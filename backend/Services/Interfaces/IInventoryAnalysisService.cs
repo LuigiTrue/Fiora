@@ -1,6 +1,6 @@
-using RepyPharma.Models.Analytics;
+using Fiora.Models.Analytics;
 
-namespace RepyPharma.Services.Interfaces;
+namespace Fiora.Services.Interfaces;
 
 /// <summary>
 /// Contratos de análise gerencial e apresentação dos indicadores de estoque.

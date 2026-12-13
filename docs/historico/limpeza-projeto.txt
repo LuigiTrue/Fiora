@@ -41,13 +41,13 @@ exclusivamente as sete tabelas descartadas. O snapshot foi atualizado e as
 migrations históricas foram preservadas para manter a evolução dos bancos.
 
 Após autorização do usuário, a migration foi aplicada em 22/11/2026 ao banco
-configurado: repypharm em 127.0.0.1:5432. As sete tabelas antigas foram
+configurado: fiora em 127.0.0.1:5432. As sete tabelas antigas foram
 excluídas, incluindo seus dados. As contagens de registros das 14 tabelas
 preservadas (estoque, DANFEs e Identity) permaneceram iguais. Não há migrations
 pendentes.
 
 Os testes de integração anteriores à aplicação utilizaram somente um cluster
-PostgreSQL temporário em /tmp/repypharma-cleanup.vAXcip, com dados fictícios.
+PostgreSQL temporário em /tmp/fiora-cleanup.vAXcip, com dados fictícios.
 
 VERIFICAÇÃO REALIZADA
 

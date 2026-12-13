@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Import.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Models.Analytics;
+using Fiora.Services.Import.Interfaces;
 
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 /// <summary>Importa somente preços por competência; nunca cria ou altera quantidades de consumo.</summary>
 public sealed class MonthlyPriceImportService(IDbContextFactory<AppDbContext> contextFactory,

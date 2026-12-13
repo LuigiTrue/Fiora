@@ -5,11 +5,11 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
-using RepyPharma.Data;
+using Fiora.Data;
 
 #nullable disable
 
-namespace RepyPharma.Migrations
+namespace Fiora.Migrations
 {
     [DbContext(typeof(AppDbContext))]
     [Migration("20261130140241_AddStockEntries")]
@@ -157,7 +157,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.AbcClassificationResult", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.AbcClassificationResult", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -211,7 +211,7 @@ namespace RepyPharma.Migrations
                         });
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.ApplicationUser", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
                         .HasColumnType("text");
@@ -293,7 +293,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Batch", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Batch", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -326,7 +326,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("batches", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.ConsumptionImportRecord", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.ConsumptionImportRecord", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -353,7 +353,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("consumption_imports", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.DailyConsumption", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.DailyConsumption", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -379,7 +379,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("daily_consumptions", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Danfe", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Danfe", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -433,7 +433,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("danfes", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.FinancialImportRecord", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.FinancialImportRecord", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -457,7 +457,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("financial_imports", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Item", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Item", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -500,7 +500,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("items", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.ItemCriticalityChange", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemCriticalityChange", b =>
                 {
                     b.Property<int>("ItemId")
                         .HasColumnType("integer");
@@ -535,7 +535,7 @@ namespace RepyPharma.Migrations
                         });
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Location", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Location", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -564,7 +564,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("locations", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.MonthlyConsumption", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.MonthlyConsumption", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -616,7 +616,7 @@ namespace RepyPharma.Migrations
                         });
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.MonthlyItemPrice", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.MonthlyItemPrice", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -649,7 +649,7 @@ namespace RepyPharma.Migrations
                         });
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.PurchaseLine", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseLine", b =>
                 {
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uuid");
@@ -721,7 +721,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("purchase_lines", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.PurchaseMemory", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseMemory", b =>
                 {
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uuid");
@@ -738,7 +738,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("purchase_memories", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.PurchaseProduct", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseProduct", b =>
                 {
                     b.Property<int>("ItemId")
                         .HasColumnType("integer");
@@ -757,7 +757,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("purchase_products", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.PurchaseRequest", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseRequest", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -793,7 +793,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("purchase_requests", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.PurchaseStage", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseStage", b =>
                 {
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uuid");
@@ -816,7 +816,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("purchase_stages", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Quotation", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Quotation", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -837,7 +837,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("quotations", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.StockBalance", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.StockBalance", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -873,7 +873,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("stock_balances", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.StockEntry", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.StockEntry", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -936,7 +936,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("stock_entries", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.StockEntryImport", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.StockEntryImport", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -963,7 +963,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("stock_entry_imports", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Supplier", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Supplier", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -1004,7 +1004,7 @@ namespace RepyPharma.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.ApplicationUser", null)
+                    b.HasOne("Fiora.Domain.Entities.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1013,7 +1013,7 @@ namespace RepyPharma.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<string>", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.ApplicationUser", null)
+                    b.HasOne("Fiora.Domain.Entities.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1028,7 +1028,7 @@ namespace RepyPharma.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("RepyPharma.Domain.Entities.ApplicationUser", null)
+                    b.HasOne("Fiora.Domain.Entities.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1037,16 +1037,16 @@ namespace RepyPharma.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<string>", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.ApplicationUser", null)
+                    b.HasOne("Fiora.Domain.Entities.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.AbcClassificationResult", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.AbcClassificationResult", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.Item", "Item")
+                    b.HasOne("Fiora.Domain.Entities.Item", "Item")
                         .WithMany("AbcClassificationResults")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1055,9 +1055,9 @@ namespace RepyPharma.Migrations
                     b.Navigation("Item");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Batch", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Batch", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.Item", "Item")
+                    b.HasOne("Fiora.Domain.Entities.Item", "Item")
                         .WithMany("Batches")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1066,9 +1066,9 @@ namespace RepyPharma.Migrations
                     b.Navigation("Item");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.DailyConsumption", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.DailyConsumption", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.Item", "Item")
+                    b.HasOne("Fiora.Domain.Entities.Item", "Item")
                         .WithMany("DailyConsumptions")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1077,15 +1077,15 @@ namespace RepyPharma.Migrations
                     b.Navigation("Item");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Danfe", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Danfe", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.Quotation", "Quotation")
+                    b.HasOne("Fiora.Domain.Entities.Quotation", "Quotation")
                         .WithMany("Danfes")
                         .HasForeignKey("QuotationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("RepyPharma.Domain.Entities.Supplier", "Supplier")
+                    b.HasOne("Fiora.Domain.Entities.Supplier", "Supplier")
                         .WithMany("Danfes")
                         .HasForeignKey("SupplierId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1096,18 +1096,18 @@ namespace RepyPharma.Migrations
                     b.Navigation("Supplier");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.ItemCriticalityChange", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemCriticalityChange", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.Item", null)
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
                         .WithMany("CriticalityChanges")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.MonthlyConsumption", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.MonthlyConsumption", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.Item", "Item")
+                    b.HasOne("Fiora.Domain.Entities.Item", "Item")
                         .WithMany("MonthlyConsumptions")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1116,63 +1116,63 @@ namespace RepyPharma.Migrations
                     b.Navigation("Item");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.PurchaseLine", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseLine", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.Item", null)
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
                         .WithMany()
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("RepyPharma.Domain.Entities.PurchaseRequest", null)
+                    b.HasOne("Fiora.Domain.Entities.PurchaseRequest", null)
                         .WithMany()
                         .HasForeignKey("RequestId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.PurchaseMemory", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseMemory", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.PurchaseLine", null)
+                    b.HasOne("Fiora.Domain.Entities.PurchaseLine", null)
                         .WithOne()
-                        .HasForeignKey("RepyPharma.Domain.Entities.PurchaseMemory", "RequestId", "ItemId")
+                        .HasForeignKey("Fiora.Domain.Entities.PurchaseMemory", "RequestId", "ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.PurchaseProduct", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseProduct", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.Item", null)
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
                         .WithOne()
-                        .HasForeignKey("RepyPharma.Domain.Entities.PurchaseProduct", "ItemId")
+                        .HasForeignKey("Fiora.Domain.Entities.PurchaseProduct", "ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.PurchaseStage", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseStage", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.PurchaseRequest", null)
+                    b.HasOne("Fiora.Domain.Entities.PurchaseRequest", null)
                         .WithMany("Stages")
                         .HasForeignKey("RequestId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.StockBalance", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.StockBalance", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.Batch", "Batch")
+                    b.HasOne("Fiora.Domain.Entities.Batch", "Batch")
                         .WithMany("StockBalances")
                         .HasForeignKey("BatchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("RepyPharma.Domain.Entities.Item", "Item")
+                    b.HasOne("Fiora.Domain.Entities.Item", "Item")
                         .WithMany("StockBalances")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("RepyPharma.Domain.Entities.Location", "Location")
+                    b.HasOne("Fiora.Domain.Entities.Location", "Location")
                         .WithMany("StockBalances")
                         .HasForeignKey("LocationId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1185,15 +1185,15 @@ namespace RepyPharma.Migrations
                     b.Navigation("Location");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.StockEntry", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.StockEntry", b =>
                 {
-                    b.HasOne("RepyPharma.Domain.Entities.StockEntryImport", null)
+                    b.HasOne("Fiora.Domain.Entities.StockEntryImport", null)
                         .WithMany()
                         .HasForeignKey("ImportId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("RepyPharma.Domain.Entities.Item", "Item")
+                    b.HasOne("Fiora.Domain.Entities.Item", "Item")
                         .WithMany()
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1202,12 +1202,12 @@ namespace RepyPharma.Migrations
                     b.Navigation("Item");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Batch", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Batch", b =>
                 {
                     b.Navigation("StockBalances");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Item", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Item", b =>
                 {
                     b.Navigation("AbcClassificationResults");
 
@@ -1222,22 +1222,22 @@ namespace RepyPharma.Migrations
                     b.Navigation("StockBalances");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Location", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Location", b =>
                 {
                     b.Navigation("StockBalances");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.PurchaseRequest", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseRequest", b =>
                 {
                     b.Navigation("Stages");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Quotation", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Quotation", b =>
                 {
                     b.Navigation("Danfes");
                 });
 
-            modelBuilder.Entity("RepyPharma.Domain.Entities.Supplier", b =>
+            modelBuilder.Entity("Fiora.Domain.Entities.Supplier", b =>
                 {
                     b.Navigation("Danfes");
                 });

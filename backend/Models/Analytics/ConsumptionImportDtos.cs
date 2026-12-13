@@ -1,4 +1,4 @@
-namespace RepyPharma.Models.Analytics;
+namespace Fiora.Models.Analytics;
 
 /// <summary>A competência é definida pelo card; o CSV Soul MV não informa mês/ano.</summary>
 public class ConsumptionImportOptionsDto

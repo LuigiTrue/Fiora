@@ -1,0 +1,7 @@
+{
+  "primary": "var(--primary)",
+  "secondary": "var(--illustration-side)",
+  "accent": "var(--accent)",
+  "neutral": "var(--muted)",
+  "base": "var(--background)"
+}

@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 
-namespace RepyPharma.Domain.Entities;
+namespace Fiora.Domain.Entities;
 
 public class ApplicationUser : IdentityUser
 {

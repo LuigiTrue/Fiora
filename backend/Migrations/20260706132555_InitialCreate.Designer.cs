@@ -5,11 +5,11 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
-using RepyPharma.Data;
+using Fiora.Data;
 
 #nullable disable
 
-namespace RepyPharma.Migrations
+namespace Fiora.Migrations
 {
     [DbContext(typeof(AppDbContext))]
     [Migration("20260706132555_InitialCreate")]
@@ -25,7 +25,7 @@ namespace RepyPharma.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("RepyPharma.Models.Batch", b =>
+            modelBuilder.Entity("Fiora.Models.Batch", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -58,7 +58,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("batches", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.DailyConsumption", b =>
+            modelBuilder.Entity("Fiora.Models.DailyConsumption", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -91,7 +91,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("daily_consumptions", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.Item", b =>
+            modelBuilder.Entity("Fiora.Models.Item", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -131,7 +131,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("items", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.Location", b =>
+            modelBuilder.Entity("Fiora.Models.Location", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -160,7 +160,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("locations", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.ReplenishmentRule", b =>
+            modelBuilder.Entity("Fiora.Models.ReplenishmentRule", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -204,7 +204,7 @@ namespace RepyPharma.Migrations
                     b.ToTable("replenishment_rules", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.StockBalance", b =>
+            modelBuilder.Entity("Fiora.Models.StockBalance", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -240,9 +240,9 @@ namespace RepyPharma.Migrations
                     b.ToTable("stock_balances", (string)null);
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.Batch", b =>
+            modelBuilder.Entity("Fiora.Models.Batch", b =>
                 {
-                    b.HasOne("RepyPharma.Models.Item", "Item")
+                    b.HasOne("Fiora.Models.Item", "Item")
                         .WithMany("Batches")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -251,9 +251,9 @@ namespace RepyPharma.Migrations
                     b.Navigation("Item");
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.DailyConsumption", b =>
+            modelBuilder.Entity("Fiora.Models.DailyConsumption", b =>
                 {
-                    b.HasOne("RepyPharma.Models.Item", "Item")
+                    b.HasOne("Fiora.Models.Item", "Item")
                         .WithMany("DailyConsumptions")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -262,32 +262,32 @@ namespace RepyPharma.Migrations
                     b.Navigation("Item");
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.ReplenishmentRule", b =>
+            modelBuilder.Entity("Fiora.Models.ReplenishmentRule", b =>
                 {
-                    b.HasOne("RepyPharma.Models.Item", "Item")
+                    b.HasOne("Fiora.Models.Item", "Item")
                         .WithOne("ReplenishmentRule")
-                        .HasForeignKey("RepyPharma.Models.ReplenishmentRule", "ItemId")
+                        .HasForeignKey("Fiora.Models.ReplenishmentRule", "ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Item");
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.StockBalance", b =>
+            modelBuilder.Entity("Fiora.Models.StockBalance", b =>
                 {
-                    b.HasOne("RepyPharma.Models.Batch", "Batch")
+                    b.HasOne("Fiora.Models.Batch", "Batch")
                         .WithMany("StockBalances")
                         .HasForeignKey("BatchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("RepyPharma.Models.Item", "Item")
+                    b.HasOne("Fiora.Models.Item", "Item")
                         .WithMany("StockBalances")
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("RepyPharma.Models.Location", "Location")
+                    b.HasOne("Fiora.Models.Location", "Location")
                         .WithMany("StockBalances")
                         .HasForeignKey("LocationId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -300,12 +300,12 @@ namespace RepyPharma.Migrations
                     b.Navigation("Location");
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.Batch", b =>
+            modelBuilder.Entity("Fiora.Models.Batch", b =>
                 {
                     b.Navigation("StockBalances");
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.Item", b =>
+            modelBuilder.Entity("Fiora.Models.Item", b =>
                 {
                     b.Navigation("Batches");
 
@@ -316,7 +316,7 @@ namespace RepyPharma.Migrations
                     b.Navigation("StockBalances");
                 });
 
-            modelBuilder.Entity("RepyPharma.Models.Location", b =>
+            modelBuilder.Entity("Fiora.Models.Location", b =>
                 {
                     b.Navigation("StockBalances");
                 });

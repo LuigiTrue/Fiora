@@ -1,10 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Models.Analytics;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Implementatios;
+namespace Fiora.Services.Implementatios;
 
 public sealed class StockExpiryRiskService(IDbContextFactory<AppDbContext> factory, TimeProvider clock) : IStockExpiryRiskService
 {
@@ -22,8 +22,12 @@ public sealed class StockExpiryRiskService(IDbContextFactory<AppDbContext> facto
 
     public async Task<ExpiryHorizon> GetHorizonAsync(ItemType? category, CancellationToken token = default)
     {
-        var today = Today();
         await using var db = await factory.CreateDbContextAsync(token);
+        return await GetHorizonAsync(db, Today(), category, token);
+    }
+
+    internal static async Task<ExpiryHorizon> GetHorizonAsync(AppDbContext db, DateOnly today, ItemType? category, CancellationToken token)
+    {
         var updated = await db.StockBalances.MaxAsync(b => (DateTime?)b.UpdatedAt, token);
         var risk = await ReadAsync(db, today, today.AddDays(90), category, token);
         var codes = risk.Lots.Select(l => l.Code).Distinct().ToArray();

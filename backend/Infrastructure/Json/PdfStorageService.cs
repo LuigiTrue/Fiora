@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain;
-using RepyPharma.Domain.Entities;
+using Fiora.Data;
+using Fiora.Domain;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Infrastructure.Json;
+namespace Fiora.Infrastructure.Json;
 
 public class PdfStorageService(
     IDbContextFactory<AppDbContext> dbContextFactory)
@@ -30,6 +30,7 @@ public class PdfStorageService(
 
         await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)");
         var itemsByCode = await context.Items.Include(i => i.CatalogSettings).ToDictionaryAsync(item => item.Code);
+        var rules = await context.Set<StockExportRule>().AsNoTracking().ToDictionaryAsync(r => r.ItemId);
         var locationsByCode = await context.Locations.ToDictionaryAsync(location => location.Code);
 
         var processed = 0;
@@ -63,7 +64,7 @@ public class PdfStorageService(
             }
             else
             {
-                if (item.CatalogSettings == null)
+                if (item.CatalogSettings == null || item.CatalogSettings.LocationOnly)
                 {
                     item.Name = produto.Name.Trim();
                     item.Unit = produto.Unit.Trim();
@@ -72,6 +73,11 @@ public class PdfStorageService(
                 item.IsActive = true;
                 item.UpdatedAt = now;
             }
+
+            rules.TryGetValue(item.Id, out var rule);
+            rule?.CheckSourceUnit(produto.Unit, code);
+            if (rule?.TargetUnit is string targetUnit)
+                item.Unit = targetUnit;
 
             foreach (var lote in produto.Batches)
             {
@@ -137,6 +143,7 @@ public class PdfStorageService(
                             balance.BatchId == batch.Id &&
                             balance.LocationId == location.Id);
 
+                    var quantity = rule?.ConvertQuantity(local.Quantity, code) ?? local.Quantity;
                     if (stockBalance is null)
                     {
                         stockBalance = new StockBalance
@@ -144,7 +151,7 @@ public class PdfStorageService(
                             Item = item,
                             Batch = batch,
                             Location = location,
-                            Quantity = local.Quantity,
+                            Quantity = quantity,
                             UpdatedAt = now
                         };
 
@@ -152,7 +159,7 @@ public class PdfStorageService(
                     }
                     else
                     {
-                        stockBalance.Quantity = local.Quantity;
+                        stockBalance.Quantity = quantity;
                         stockBalance.UpdatedAt = now;
                     }
                 }
@@ -179,7 +186,7 @@ public class PdfStorageService(
 
         context.Batches.RemoveRange(orphanBatches);
         await context.SaveChangesAsync();
-        await RepyPharma.Services.Import.InventoryPositionCapture.RecordAsync(context, now);
+        await Fiora.Services.Import.InventoryPositionCapture.RecordAsync(context, now, fromPdf: true);
         await transaction.CommitAsync();
 
     }

@@ -1,6 +1,6 @@
-using RepyPharma.Infrastructure.Json;
+using Fiora.Infrastructure.Json;
 
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 public sealed class StockMirrorImport(PdfParserService parser, PdfStorageService storage)
 {

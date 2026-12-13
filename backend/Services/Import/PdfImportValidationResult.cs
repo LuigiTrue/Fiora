@@ -1,4 +1,4 @@
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 public sealed class PdfImportValidationResult
 {

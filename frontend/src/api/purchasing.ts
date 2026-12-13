@@ -1,0 +1,47 @@
+import { post, request } from './client'
+import type { components } from './schema'
+
+type Schema = components['schemas']
+// Os registros C# sempre enviam todos os campos; o OpenAPI gerado apenas não os marca como obrigatórios.
+export type OrderSummary = Required<Schema['OrderSummaryDto']>
+export type Stage = Required<Schema['StageDto']>
+export type MonthTotal = Required<Schema['MonthTotalDto']>
+export type OrderLine = Omit<Required<Schema['OrderLineDto']>, 'history'> & { history: (MonthTotal | null)[] }
+export type PendingItem = Required<Schema['PendingItemDto']>
+export type Order = Omit<Required<Schema['OrderDto']>, 'stages' | 'lines' | 'unclassified'> & { stages: Stage[]; lines: OrderLine[]; unclassified: PendingItem[] }
+export type Receipt = { number: string; ordered: number; received: number; due: string | null }
+export type ProjectedDay = { date: string; incoming: number; loss: number; balance: number; unmet: number; simulated: number | null; simulatedUnmet: number | null }
+export type Calculation = {
+  reference: string; abc: string | null; abcAnalysis: string | null; xyz: string | null
+  price: number | null; priceMonth: string | null; demand: number | null; reserve: number | null; target: number | null
+  stock: number | null; incoming: number | null; net: number | null; packs: number | null; suggested: number | null; expired: number | null
+  shortage: string | null; incompleteData: boolean; alerts: string[]
+  policy: { horizon: number; lead: number | null; safety: number; percent: boolean; lag: number }
+  forecast: { rate: number | null; window: number | null; reason: string; limited: boolean }
+  evidence: { pack: number | null; minimum: number; ordersChecked: boolean; stockChecked: boolean; replaceStock: boolean; by: string | null; at: string | null; receipts: Receipt[] }
+  history: { date: string; quantity: number }[]
+  lots: { location: string; batch: string; expiry: string; quantity: number }[]
+  projection: ProjectedDay[]
+}
+
+const base = '/api/compras/pedidos'
+const json = async <T>(response: Response) => (await response.json()) as T
+
+export const listOrders = async (done: boolean, signal: AbortSignal) => json<OrderSummary[]>(await request(`${base}?concluidos=${done}`, { signal }))
+export const openOrder = async (id: string, signal: AbortSignal) => json<Order>(await request(`${base}/${id}`, { signal }))
+export const orderItem = async (id: string, itemId: number, version: number, signal: AbortSignal) =>
+  json<Calculation>(await request(`${base}/${id}/itens/${itemId}?versao=${version}`, { signal }))
+
+export const createOrder = async (input: { id: string; description: string; reference: string; notes: string }) => json<Order>(await post(base, input))
+export const recalculate = async (id: string, version: number) => json<Order>(await post(`${base}/${id}/recalcular`, { version }))
+export const recalculateStage = async (id: string, section: number, input: { version: number; lead: number | null; safety: number; percent: boolean; lag: number }) =>
+  json<Order>(await post(`${base}/${id}/etapas/${section}`, input))
+export const finishStage = async (id: string, section: number, version: number) => json<Order>(await post(`${base}/${id}/etapas/${section}/conclusao`, { version }))
+export const saveReview = async (id: string, version: number, quantities: Record<number, number>, approve: boolean) =>
+  json<Order>(await post(`${base}/${id}/revisao`, { version, quantities, approve }))
+export const adjust = async (id: string, itemId: number, version: number, approved: number, reason: string) =>
+  json<Order>(await post(`${base}/${id}/itens/${itemId}/ajuste`, { version, approved, reason }))
+export const classify = async (id: string, itemId: number, version: number, section: number) =>
+  json<Order>(await post(`${base}/${id}/itens/${itemId}/etapa`, { version, section }))
+export const verify = async (id: string, itemId: number, input: { version: number; pack: number | null; minimum: number; ordersChecked: boolean; stockChecked: boolean; receipts: Receipt[] }) =>
+  json<Order>(await post(`${base}/${id}/itens/${itemId}/conferencia`, { ...input, pack: input.pack ?? undefined, receipts: input.receipts.map(r => ({ ...r, due: r.due ?? undefined })) }))

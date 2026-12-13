@@ -1,0 +1,3 @@
+.fv-metric-icon { flex: none; width: 20px; height: 20px; color: var(--primary); }
+.wordmark.inverse { color: var(--primary-foreground); }
+.wordmark.inverse span { color: var(--accent); }

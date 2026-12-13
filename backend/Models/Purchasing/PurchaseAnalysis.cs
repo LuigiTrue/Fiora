@@ -1,6 +1,6 @@
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Models.Purchasing;
+namespace Fiora.Models.Purchasing;
 
 public static class Sections
 {

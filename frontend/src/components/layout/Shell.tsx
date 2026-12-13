@@ -1,0 +1,126 @@
+import { useState, useRef } from 'react'
+import { Navigate, Outlet, useLocation, Link } from 'react-router-dom'
+import { ApiError, logout, type Session } from '@/api/client'
+import { useSession } from '@/auth/SessionProvider'
+import { NotificationBell, NotificationsProvider, useNotifications } from './Notifications'
+import { Breadcrumb } from './Breadcrumb'
+import { Sidebar, ModuleSearch, navigation } from './Sidebar'
+import { PageHeader } from '@/components/fiora/shared'
+import { Menu, Search, ChevronDown, LogOut } from 'lucide-react'
+import { useProfile } from '@/features/settings/preferences'
+import { groups, homePage, pageForPath } from '@/modules'
+
+export function Shell() {
+  const { user } = useSession()
+  const location = useLocation()
+  if (!user) return <Navigate replace to="/Login" state={{ from: location.pathname + location.search }} />
+  return (
+    <NotificationsProvider key={user.username}>
+      <AuthenticatedShell user={user} />
+    </NotificationsProvider>
+  )
+}
+
+function AuthenticatedShell({ user }: { user: Session }) {
+  const { refresh } = useSession()
+  const { notify } = useNotifications()
+  const { pathname } = useLocation()
+  const page = pageForPath(pathname)
+  const [collapsed, collapse] = useState(false)
+  const [mobile, open] = useState(false)
+  const menu = useRef<HTMLButtonElement>(null)
+  function closeMenu() {
+    if (!mobile) return
+    open(false)
+    requestAnimationFrame(() => menu.current?.focus())
+  }
+  const [search, find] = useState(false)
+  const profile = useProfile(user.username, user.name)
+  const items = navigation(user)
+  const home = page.path === homePage.path
+  const [busy, setBusy] = useState(false)
+  async function leave() {
+    setBusy(true)
+    try {
+      await logout()
+      await refresh()
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) await refresh()
+      else notify('Não foi possível sair. Tente novamente.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className={collapsed ? 'app-shell sidebar-collapsed' : 'app-shell'}>
+      <a className="skip-link" href="#main-content">
+        Ir para o conteúdo
+      </a>
+      <Sidebar
+        items={items}
+        current={page.path}
+        collapsed={collapsed}
+        mobile={mobile}
+        toggle={() => collapse(!collapsed)}
+        close={closeMenu}
+        search={() => find(true)}
+      />
+      <div className="app-workspace" inert={mobile}>
+        <header className="app-topbar">
+          <Breadcrumb path={page.path} title={home ? 'Visão geral' : page.name}>
+            <button
+              ref={menu}
+              className="mobile-menu icon-button"
+              aria-label="Abrir menu"
+              aria-expanded={mobile}
+              onClick={() => open(true)}
+            >
+              <Menu size={20} />
+            </button>
+          </Breadcrumb>
+          <div className="topbar-actions">
+            <button className="search-trigger" aria-label="Buscar no Fiora" onClick={() => find(true)}>
+              <Search size={16} />
+              <span>Buscar no Fiora</span>
+              <kbd>/</kbd>
+            </button>
+            <span className="topbar-divider" />
+            <NotificationBell />
+            <Link
+              to="/Configuracoes"
+              className="profile-link"
+              title={profile.name}
+              aria-label={'Configurações de ' + profile.name}
+            >
+              <span className="profile-avatar">
+                {profile.photo ? (
+                  <img className="size-full object-cover" src={profile.photo} alt="" />
+                ) : (
+                  profile.name.slice(0, 1).toUpperCase()
+                )}
+              </span>
+              <ChevronDown size={13} />
+            </Link>
+            <button className="icon-button" aria-label="Sair" title="Sair" onClick={leave} disabled={busy}>
+              <LogOut size={16} />
+            </button>
+          </div>
+        </header>
+        <main id="main-content" className="main-content">
+          {!home && (
+            <PageHeader
+              title={page.name}
+              eyebrow={(groups.find((g) => g.paths.includes(page.path))?.label || 'Sistema').toUpperCase()}
+            />
+          )}
+          <Outlet />
+        </main>
+        <footer className="app-footer">
+          <span>Fiora. Cuidado em cada etapa.</span>
+          <span>Gestão de suprimentos hospitalares</span>
+        </footer>
+      </div>
+      <ModuleSearch items={items} searchOpen={search} setSearchOpen={find} />
+    </div>
+  )
+}

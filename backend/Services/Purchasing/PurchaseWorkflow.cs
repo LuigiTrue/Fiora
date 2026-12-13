@@ -1,10 +1,10 @@
 using System.Text.Json;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Models.Purchasing;
-using RepyPharma.Services.Import;
-using RepyPharma.Services.Interfaces;
+using Fiora.Domain.Entities;
+using Fiora.Models.Purchasing;
+using Fiora.Services.Import;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Purchasing;
+namespace Fiora.Services.Purchasing;
 
 public sealed class PurchaseWorkflow(IPurchaseRequestService requests, TimeProvider clock)
 {

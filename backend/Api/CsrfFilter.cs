@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
-namespace RepyPharma.Api;
+namespace Fiora.Api;
 
 public sealed class CsrfFilter(IAntiforgery antiforgery) : IAsyncAuthorizationFilter
 {

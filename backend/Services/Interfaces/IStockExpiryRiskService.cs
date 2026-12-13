@@ -1,9 +1,9 @@
-using RepyPharma.Models.Analytics;
+using Fiora.Models.Analytics;
 
-namespace RepyPharma.Services.Interfaces;
+namespace Fiora.Services.Interfaces;
 
 public interface IStockExpiryRiskService
 {
-    Task<ExpiryHorizon> GetHorizonAsync(RepyPharma.Domain.Entities.ItemType? category, CancellationToken token = default);
+    Task<ExpiryHorizon> GetHorizonAsync(Fiora.Domain.Entities.ItemType? category, CancellationToken token = default);
     Task<StockExpiryRisk> GetCurrentAsync(CancellationToken token = default);
 }

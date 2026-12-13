@@ -1,0 +1,62 @@
+.logistics-flow {
+  --flow-ink: color-mix(in srgb, var(--foreground) 55%, var(--primary));
+  --flow-grid: color-mix(in srgb, var(--foreground) 8%, transparent);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background-color: var(--background);
+}
+.logistics-flow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--flow-grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+  mask-image: linear-gradient(to right, transparent 12%, black 88%);
+}
+.logistics-flow__stage {
+  position: absolute;
+  top: var(--flow-top, 0px);
+  right: var(--flow-right, 3%);
+  width: var(--flow-width, 42%);
+  height: auto;
+}
+.logistics-flow__shelf {
+  fill: color-mix(in srgb, var(--muted) 40%, var(--background));
+  stroke: color-mix(in srgb, var(--flow-ink) 24%, var(--background));
+}
+.logistics-flow__stock {
+  fill: color-mix(in srgb, var(--flow-ink) 14%, var(--background));
+  stroke: color-mix(in srgb, var(--flow-ink) 30%, var(--background));
+}
+.logistics-flow__route {
+  fill: none;
+  stroke: color-mix(in srgb, var(--flow-ink) 42%, var(--background));
+  stroke-dasharray: 3 5;
+}
+.logistics-flow__nodes { fill: var(--flow-ink); }
+.logistics-flow__cargo {
+  --travel: 174px;
+  fill: color-mix(in srgb, var(--accent) 65%, var(--flow-ink));
+  stroke: var(--flow-ink);
+}
+.logistics-flow__cargo--return {
+  --travel: -114px;
+  transform: translate(var(--travel), 68px);
+  fill: color-mix(in srgb, var(--primary) 45%, var(--muted));
+}
+@media (prefers-reduced-motion: no-preference) and (update: fast) {
+  .logistics-flow__stage:not([data-static]) .logistics-flow__cargo {
+    animation: logistics-flow-transfer 16s cubic-bezier(.45, 0, .25, 1) infinite both paused;
+  }
+  .logistics-flow__stage:not([data-static]) .logistics-flow__cargo--return { animation-delay: -8s; }
+  .logistics-flow__stage[data-playing] .logistics-flow__cargo { animation-play-state: running; }
+}
+@keyframes logistics-flow-transfer {
+  0%, 4%, 50%, 100% { transform: translate(0, 0); }
+  9%, 45% { transform: translate(0, 34px); }
+  18%, 36% { transform: translate(var(--travel), 34px); }
+  23%, 31% { transform: translate(var(--travel), 68px); }
+}

@@ -1,12 +1,12 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Infrastructure.Identity;
-using RepyPharma.Models;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Infrastructure.Identity;
+using Fiora.Models;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Implementatios;
+namespace Fiora.Services.Implementatios;
 
 public class UserSettingsService : IUserSettingsService
 {

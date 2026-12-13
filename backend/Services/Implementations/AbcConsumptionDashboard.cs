@@ -1,10 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Models.Analytics;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Implementatios;
+namespace Fiora.Services.Implementatios;
 
 public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> factory) : IAbcConsumptionDashboard
 {
@@ -38,6 +38,12 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
     {
         if (from.Day != 1 || to.Day != 1 || from > to) throw new ArgumentException("Intervalo de competências inválido.");
         await using var db = await factory.CreateDbContextAsync(token);
+        return await AnalyzeAsync(db, from, to, category, token);
+    }
+
+    internal static async Task<AbcDashboardResult> AnalyzeAsync(AppDbContext db, DateOnly from, DateOnly to,
+        ItemType? category, CancellationToken token)
+    {
         var consumption = db.MonthlyConsumptions.AsNoTracking().Where(m =>
             (m.Year > from.Year || m.Year == from.Year && m.Month >= from.Month) &&
             (m.Year < to.Year || m.Year == to.Year && m.Month <= to.Month));

@@ -9,14 +9,128 @@ Em Development, abra `/swagger` ou leia `/openapi/v1.json`. O schema é gerado d
 | GET /api/auth/me | 200 com `username`, `name`, `roles`, `canReadModules`. 401 sem sessão |
 | POST /api/auth/logout | Sessão autenticada e CSRF. 204 |
 | GET /api/estoque/consumo | Quatro roles. Competência corrente de Brasília. `busca`, `filtro` e `pagina` opcional iniciada em 1. Página de 25 por nome e ID |
+| GET /api/estoque/configuracoes | Produtos ativos, saldos, regras, alertas, estoques ativos e permissão de edição. Requer acesso aos módulos. |
+| POST /api/estoque/configuracoes/{id} | Admin, Farmacia ou Almoxarifado, com CSRF. Envia versão, unidades, fatores de quantidade e preço e mínimo opcional por local. 204 ao salvar, 409 em edição concorrente. |
 | GET /api/importacoes/historico | Quatro roles. Histórico mensal dos três relatórios por registro decrescente e ID. `pagina` iniciada em 1, 25 registros |
 | POST /api/importacoes/{kind}/previa | Três roles de edição. Multipart com `arquivo` e `competencia` no formato AAAA-MM-01. Retorna prévia, issues e ticket quando confirmável |
 | POST /api/importacoes/{kind}/confirmacao | Mesmas roles. JSON com `ticket`. Retorna resultado do serviço, 200 ao concluir ou 422 com issues |
 | POST /api/importacoes/{kind}/descarte | Mesmas roles. JSON com `ticket`. Descarta a prévia e retorna 204 |
-| POST /api/importacoes/estoque/pdf | Roles da antiga consulta de estoque. Multipart com `arquivo`. 200 com nome e quantidade de itens após gravação |
+| POST /api/importacoes/estoque/pdf | Roles da antiga consulta de estoque. Multipart com `arquivo`. 200 com nome e quantidade de itens após gravação. Também grava a fotografia diária por lote em `stock_snapshots` |
+| GET /api/inteligencia/saude-dados | Quatro roles. Somente leitura. `DataHealthReport` com `asOf` (data de Brasília), `sources` (atualidade de consumo, espelho, entradas e preços, com `status` EmDia, Atencao, Atrasado ou SemDados) e `checks` (verificações de qualidade com contagem, severidade, impacto e até 10 exemplos). Regras em [Fase 2](intelligence/phase-02-data-health.md) |
+| GET /api/inteligencia/abc-xyz | Quatro roles. `de` e `ate` opcionais (AAAA-MM-01). `AbcXyzReport` com período, competências disponíveis, classes ABC e, por produto, valor, participação, regularidade do consumo e criticidade atual. `canEditCriticality` indica Farmácia ou Admin. Regras em [S10](intelligence/phase-03-abc-xyz.md) |
+| GET /api/compras/pedidos | Quatro roles. `concluidos` (padrão false). Resumo com etapas concluídas, valor e indicação de preço parcial |
+| POST /api/compras/pedidos | Admin, Farmácia ou Almoxarifado, com CSRF. `id` (GUID do formulário, torna a criação idempotente), `description`, `reference`, `notes`. Cria e calcula as cinco etapas; retorna `OrderDto` |
+| GET /api/compras/pedidos/{id} | `OrderDto`: cabeçalho, versão, etapas com parâmetros e pendências, linhas para revisão com consumo dos 3 meses anteriores, produtos sem etapa e `canEdit` |
+| GET /api/compras/pedidos/{id}/itens/{itemId}?versao= | Memória do cálculo do produto (`PurchaseCalculation`). 409 se a versão mudou |
+| POST /api/compras/pedidos/{id}/recalcular · /etapas/{s} · /etapas/{s}/conclusao · /revisao · /itens/{itemId}/ajuste · /itens/{itemId}/etapa · /itens/{itemId}/conferencia | Edição, com CSRF e `version` do pedido. Retornam o `OrderDto` atualizado; 409 em versão desatualizada ou regra violada, 404 sem pedido |
+| GET /api/inteligencia/criticidade/{itemId}/historico | Quatro roles. Últimas 20 alterações, com autor e justificativa |
+| POST /api/inteligencia/criticidade/{itemId} | Farmácia ou Admin, com CSRF. `criticality` (0 = X, 1 = Y, 2 = Z; omitido retira), `expectedVersion` e `reason` opcional. 200 com a nova versão, 403, 404 ou 409 em decisão concorrente |
 
 Use `Consumo`, `Financeiro` ou `Entradas` em `{kind}`. Envie o ticket protegido ao confirmar. O identificador interno do relatório sozinho não autoriza a operação. Permissões e CSRF também são verificados na confirmação.
 
 Em toda escrita, obtenha o token de `/api/auth/csrf` na mesma sessão e envie-o em `X-CSRF-TOKEN`, inclusive no login e logout. O cliente usa URLs relativas e cookies HttpOnly. O cookie exige Secure em produção. Nenhum token de sessão é armazenado em localStorage. A interface de login pode voltar à rota privada originalmente solicitada.
 
 Erros de transporte e de validação usam códigos HTTP e ProblemDetails. A prévia usa `canConfirm` e as issues de negócio do serviço. O status 401 sinaliza sessão ausente ou login recusado, 403 indica perfil sem acesso, 400 indica entrada ou CSRF inválido e 413 indica excesso do limite de transporte. Rotas de API inexistentes retornam 404. Em operações longas propague o CancellationToken até o ponto em que o serviço aceita cancelamento. Para a relação de contratos ainda internos consulte o [inventário](arquitetura.md).
+
+## Reposição
+
+| Operação | Contrato |
+| --- | --- |
+| `GET /api/reposicao/{estoque}` | Consulta autorizada para 997, 998 ou 1059. Retorna datas, saldos, consumo do estoque padrão, necessidade, quantidade sugerida, lotes, contagens e avisos. Código de estoque inválido retorna 400. Quantidade indisponível é nula. |
+| `POST /api/reposicao/{estoque}/contagens` | Requer edição operacional e CSRF. Recebe `id` (UUID da conferência), `itemId`, `expected` (saldo total exibido), `counted` e `unit`. Registra data e autor da sessão. Sucesso ou repetição idêntica retorna 204. Conflito de saldo, unidade ou identificador retorna 409. |
+
+A leitura de configurações de produtos expõe `settings.defaultStock` (código), `catalogVersion` e `directTo997`. Para editar esses campos, devolva as versões do catálogo e da regra de exportação. Estoque padrão nulo remove o vínculo. A opção de abastecimento direto exige 997. Clientes antigos que não enviam a versão do catálogo preservam o vínculo e a regra de abastecimento.
+
+### Indicadores do Dashboard
+
+`GET /api/estoque/indicadores?mes=2026-11-01` exige a política de leitura de módulos. A competência é opcional e inicia no mês anterior ao atual em Brasília. Informe o primeiro dia de um mês até a competência corrente. A leitura usa uma única transação PostgreSQL com isolamento de leitura repetível. O retorno inclui seis competências de conferências, giro institucional e por categoria, ABC da competência, data do espelho, exposição atual ao vencimento e linhas de saldo utilizável por SKU/local. Valores indisponíveis são nulos. O giro inclui a razão de indisponibilidade. No MVP, a grade filtra, ordena e pagina no navegador o conjunto recebido e usa a mesma seleção integral nas exportações.
+
+### Captura de NF-e
+
+`POST /api/notas-fiscais/captura` exige HTTPS, sessão Identity, política `EditOperations` e `X-CSRF-TOKEN`. Envie JSON com o campo `chave` de 44 dígitos, sem formatação. O limite do corpo é 1 KiB. O backend consulta exclusivamente o [Portal Danfe](https://portaldanfe.com/api-danfe) pelo endpoint gratuito de consulta.
+
+O sucesso HTTP 200 indica que o backend processou os documentos. O navegador ainda precisa gravá-los. A resposta `CapturedInvoice` contém `fornecedor`, `cnpj`, `numero`, `serie`, `emissao` (AAAA-MM-DD), `valorTotal`, `situacao`, `irregular`, `originalFiscalVerificado` (sempre falso nesta versão), `pdf` e `xml` em Base64 e `tracked`, que indica o registro na central de acompanhamento. A resposta usa `Cache-Control: no-store`. O destinatário e a chave completa não são campos do DTO de saída.
+
+| HTTP | Tratamento |
+| --- | --- |
+| 400 | Confira HTTPS, CSRF, chave, modelo 55, dígito verificador e período de emissão. |
+| 401 ou 403 | Verifique a sessão e a autorização operacional. |
+| 404 | A nota não foi encontrada. |
+| 429 | Respeite os segundos indicados por `Retry-After`. Inclui consulta repetida e limites locais ou do Portal. |
+| 502 | O retorno é inválido ou diverge da identificação solicitada. |
+| 503 | A integração está desligada ou o serviço está indisponível. |
+| 504 | O tempo da consulta se esgotou. |
+
+Não registre corpos de requisição ou resposta desta rota em proxies, rastreamento ou serviços de telemetria. Consulte a [descrição do módulo](captura-nfe.md).
+
+## Assinaturas no Autentique
+
+A política `EditOperations` permite Admin, Farmacia e Almoxarifado. As rotas requerem HTTPS, sessão Identity e respostas sem cache. Todos os POST exigem o token CSRF da sessão. Os endereços não incluem chaves fiscais ou links.
+
+| Método e rota | Contrato |
+| --- | --- |
+| GET `/api/autentique/configuracao` | Retorna Enabled, Configured, Sandbox e signatários padrão. Configured indica presença de credencial, sem verificar a autenticação externa. |
+| POST `/api/autentique/configuracao` | Somente Admin. Recebe SigningDefaults com três responsáveis, cada um com field, name, email e role. Retorna 204. |
+| POST `/api/autentique/envios` | Multipart com um único pdf processado de até 20 MiB e metadata em JSON com key, title, sandbox, signers e regions. O servidor define o ambiente e recusa divergências. |
+| POST `/api/autentique/registro` | Recebe `chave` da NF-e. Lê somente o registro local do autor no ambiente ativo. Retorna 204 sem reserva ativa, 200 com recibo ou 409 em caso de conflito. Somente `status=sent` permite avançar ao cartão. |
+| POST `/api/autentique/conferir` | Recebe key e sandbox. Consulta o registro do autor. Somente uma reserva inconclusiva permite consultar o provedor sob demanda. |
+
+O envio e a conferência retornam SigningReceipt, com 200 para solicitações registradas e 202 para resultado indeterminado. Um resultado indeterminado mantém o bloqueio de reenvio. A conferência retorna 404 se não houver reserva ativa. O envio retorna 422 se a NF já tiver registro para outro PDF. A API usa ProblemDetails para entradas inválidas, falta de autorização, conflitos e indisponibilidade. Os tipos gerados estão em `frontend/src/api/schema.d.ts`. Detalhes no [relatório do Autentique](autentique.md).
+
+## Descoberta do Trello
+
+A [descoberta administrativa do Trello](trello.md) exige HTTPS, sessão Identity e perfil Admin. As respostas usam `no-store`. As consultas GET abaixo são somente leitura.
+
+| Método e caminho | Resultado |
+| --- | --- |
+| GET /api/trello/status | Indicadores de configuração e último teste em memória, quando válido. Sem chamada externa |
+| GET /api/trello/conexao | Teste da conta e do quadro, com horário de verificação |
+| GET /api/trello/conta | Identificador, usuário e nome da conta do token |
+| GET /api/trello/quadros | Quadros da conta, IDs completos, nomes, shortLinks e estado de arquivamento |
+| GET /api/trello/quadro | Quadro configurado, listas com IDs, etiquetas, membros e campos personalizados com opções |
+| GET /api/trello/cartoes | Cartões do quadro, incluindo arquivados, com lista e metadados de anexos |
+| GET /api/trello/cartoes/{cardId}/comentarios | Comentários do cartão após conferir o quadro de origem |
+
+Cartões e comentários retornam `items` e `nextBefore`. Se houver cursor, passe-o em `?before=` para continuar. Com uma página cheia, a página seguinte pode estar vazia. Use o ID completo do cartão.
+
+Os códigos 401 e 403 indicam problemas na sessão ou nas permissões do Fiora. A recusa das credenciais ou da permissão externa retorna 502 com mensagem específica. Outros retornos incluem 400 para parâmetros inválidos ou HTTP sem TLS, 404 para recurso indisponível, 429 com `Retry-After`, 502 para resposta inválida, 503 para configuração ausente ou indisponibilidade e 504 para timeout.
+
+## Cartão de pagamento da NF-e
+
+Os três endpoints usam POST com JSON, HTTPS, sessão, CSRF e respostas sem cache. Exigem Admin, Farmacia ou Almoxarifado e um envio confirmado ao Autentique pela mesma conta no mesmo ambiente. O Fiora recebe a chave para localizar o recibo. O Trello recebe somente os dados do cartão.
+
+| Rota | Comportamento |
+| --- | --- |
+| `/api/trello/notas/preparar` | Recebe `key` e `sandbox`. Retorna quadro, listas ativas, etiquetas e modelo com itens, ou confere o registro já existente. Não grava no Trello. |
+| `/api/trello/notas/cartao` | Recebe também `templateId`, `listId`, `title`, `description`, `due` (AAAA-MM-DD), `labelIds`, `taskIds` e `checkedIds`. Revalida a seleção e cria a cópia uma única vez. |
+| `/api/trello/notas/checklist` | Recebe `key` e `sandbox`. Retoma apenas a conferência e o preenchimento dos itens da cópia registrada. |
+
+O retorno 200 indica prévia disponível (`ready`) ou cartão conferido (`created`). O retorno 202 indica criação incerta (`unknown`) ou checklist pendente (`partial`). Em caso de 409, confira a conta, o ambiente e o modelo. Uma recusa explícita da criação retorna 422. Consulte [operação e recuperação](trello.md#cartao-de-pagamento).
+
+### Acompanhamento de Notas Fiscais
+
+Prefixo `/api/acompanhamento`. Todos os recursos exigem HTTPS, Identity e política `EditOperations`. Todos os POST exigem `X-CSRF-TOKEN`. Respostas sem cache HTTP. Tipos gerados em `frontend/src/api/schema.d.ts`.
+
+| Método e caminho | Entrada e resultado |
+| --- | --- |
+| POST `/painel` | `TrackingFilter` com filtros, métrica, período, ordenação e página. Retorna `TrackingResult` com 25 itens por página, indicadores e gráficos. `text=true` inclui o texto de todas as pendências filtradas. |
+| GET `/{id}` | `InvoiceDetail` com evidências, dados complementares, vínculos, parcelas e histórico. |
+| POST `/xml` | Multipart com um campo `xml` de até 8 MiB. Retorna `Registration` com `id` e `existing`. |
+| POST `/manual` | `ManualInvoice` com fornecedor, CNPJ, número, série, emissão e total. Retorna `Registration`. |
+| POST `/referencia` | Chave e nome do PDF local, sem caminho. HTTP 204. |
+| POST `/{id}/revisar` | `ReviewInvoice` com revisão atual, ação, justificativa e dados específicos da operação. HTTP 204. Ações manuais de pagamento, pagamento de parcela, devolução e encaminhamento retornam 400. |
+| POST `/sincronizar` | Objeto com `id` opcional. Retorna contadores `updated`, `failed` e `message`. Verifique falhas mesmo em HTTP 200. |
+| GET `/listas` | Apenas Admin. Lista de IDs e nomes do quadro configurado. |
+| POST `/opcoes` | Apenas Admin. `TrackingOptions` com limites, uma única entrada em `lists` com ID da lista e valor `Origem`, e revisão. HTTP 204. |
+
+Trate 400 para entrada inválida, 401/403 para sessão e acesso, 404 para ficha ausente, 409 para revisão desatualizada, conflito ou duplicidade e 503 para indisponibilidade. Leituras diretas do Trello também podem retornar 429, 502 e 504. Veja [fontes, critérios e operação](acompanhamento.md).
+
+## Arquivos da nota fiscal
+
+Os três POSTs exigem HTTPS, usuário de operações e antifalsificação. As respostas não usam cache.
+
+| Endpoint | Operação |
+| --- | --- |
+| `/api/acompanhamento/pastas` | Com corpo vazio em JSON ou filtro por id da nota ou cardId, lista os vínculos ativos e os metadados dos anexos. |
+| `/api/acompanhamento/anexo` | Multipart com CardId, Key e File. Confere vínculo, lista, formato e duplicidade antes do envio. Retorna verdadeiro para um novo anexo. |
+| `/api/autentique/versao` | Recebe chave. Recupera o PDF com assinaturas disponíveis para a conta autora ou retorna 204 se ainda não há assinatura. |

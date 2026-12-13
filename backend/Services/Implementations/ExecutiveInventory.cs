@@ -1,12 +1,12 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Models.Analytics;
-using RepyPharma.Models.Purchasing;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Models.Analytics;
+using Fiora.Models.Purchasing;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Implementatios;
+namespace Fiora.Services.Implementatios;
 
 public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, IAbcConsumptionDashboard abc,
     TimeProvider clock) : IExecutiveInventory
@@ -45,9 +45,13 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
         var records = await (from p in positions
             join config in db.Set<PurchaseProduct>() on p.ItemId equals config.ItemId into configs
             from c in configs.DefaultIfEmpty()
-            select new Position(p.Month, p.ItemId, p.Item.Code, p.Item.Name, p.Item.Unit, p.Item.ItemType,
+            join rule in db.Set<StockExportRule>() on p.ItemId equals rule.ItemId into rules
+            from r in rules.DefaultIfEmpty()
+            select new Position(p.Month, p.ItemId, p.Item.Code, p.Item.Name, p.CapturedUnit ?? p.Item.Unit, p.Item.ItemType,
                 p.Quantity, p.CapturedAt, p.Item.CatalogSettings!.MillilitersPerPackage,
-                (decimal?)c.Minimum, p.Item.CatalogSettings.MaximumStock,
+                r == null ? (location == null ? (decimal?)c.Minimum : null)
+                    : r.MinimumLocationId == location && (r.TargetUnit == null || r.TargetUnit == p.Item.Unit) ? r.Minimum : null,
+                p.Item.CatalogSettings.MaximumStock,
                 p.Item.CriticalityChanges.OrderByDescending(h => h.Version).Select(h => h.Criticality).FirstOrDefault())).ToListAsync(token);
         var codes = records.Select(p => p.Code).Distinct().ToArray();
         var receipts = db.StockEntries.Where(e => e.DocumentTypeCode == "1" && e.InvoiceNumber != null &&
@@ -69,7 +73,7 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
             var p = g.First();
             var price = costs.UnitPrice(p.Code, month, p.Volume);
             return new InventoryLine(p.Code, p.Name, p.Category, p.Unit, g.Sum(v => v.Quantity),
-                location.HasValue ? null : p.Minimum, location.HasValue ? null : p.Maximum, price) { Criticality = p.Criticality };
+                p.Minimum, location.HasValue ? null : p.Maximum, price) { Criticality = p.Criticality };
         }).OrderBy(p => p.Name).ThenBy(p => p.Code).ToArray();
 
         var history = new List<InventoryMonth>();

@@ -1,4 +1,4 @@
-namespace RepyPharma.Services.Import.Dtos;
+namespace Fiora.Services.Import.Dtos;
 
 public class LocationJsonDto
 {

@@ -1,0 +1,2 @@
+.fv-page-tabs [role=tab]:focus-visible { outline-offset: -2px; }
+.fv-page-tabs [role=tab]:hover { color: var(--primary); }

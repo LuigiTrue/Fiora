@@ -2,28 +2,39 @@ import type { components, paths } from './schema'
 
 export type Session = components['schemas']['SessionResponse']
 export type LoginInput = components['schemas']['LoginRequest']
-type ApiPath = keyof paths
+export type CsvKind = 'Consumo' | 'Financeiro' | 'Entradas'
+export type SupplySite = '997' | '998' | '1059'
+type ApiPath = keyof paths | `/api/acompanhamento/${number}` | `/api/acompanhamento/${number}/revisar` | `/api/estoque/indicadores?${string}` | `/api/reposicao/${SupplySite}` | `/api/reposicao/${SupplySite}/contagens` | `/api/estoque/configuracoes/${number}` | `/api/estoque/consumo?${string}` | `/api/importacoes/${CsvKind}/${'previa' | 'confirmacao' | 'descarte'}` | `/api/importacoes/historico?pagina=${number}` | `/api/compras/pedidos${string}` | `/api/inteligencia/abc-xyz?${string}` | `/api/inteligencia/criticidade/${number}` | `/api/inteligencia/criticidade/${number}/historico`
 type Csrf = components['schemas']['CsrfResponse']
 
+export const sessionRecheck = 'fv-session-recheck'
+
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) { super(message) }
+  constructor(readonly status: number, message: string, readonly issues: components['schemas']['ConsumptionImportIssueDto'][] = []) { super(message) }
 }
 
-async function request(path: ApiPath, options?: RequestInit) {
+export async function request(path: ApiPath, options?: RequestInit) {
   const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...options })
   if (!response.ok) {
+    if ((response.status === 401 || response.status === 403) && !path.startsWith('/api/auth/')) {
+      window.dispatchEvent(new Event(sessionRecheck))
+    }
     const problem = await response.json().catch(() => null)
-    throw new ApiError(response.status, problem?.title ?? 'Não foi possível concluir a solicitação.')
+    const fallback = response.status === 403 ? 'Seu perfil não tem permissão para esta operação.' : response.status === 401 ? 'Sua sessão expirou.' : 'Não foi possível concluir a solicitação.'
+    const fields = problem?.errors && Object.values(problem.errors).flat().join(' ')
+    throw new ApiError(response.status, fields || problem?.detail || problem?.title || fallback, problem?.issues ?? [])
   }
   return response
 }
 
-async function post(path: ApiPath, data?: LoginInput) {
-  const csrf: Csrf = await (await request('/api/auth/csrf')).json()
-  await request(path, {
-    method: 'POST',
-    headers: { 'X-CSRF-TOKEN': csrf.token, 'Content-Type': 'application/json' },
-    body: data && JSON.stringify(data),
+type TrackingInput = components['schemas']['TrackingFilter' | 'ReviewInvoice' | 'TrackingOptions' | 'ManualInvoice' | 'FolderQuery' | 'SyncTarget' | 'InvoiceReference']
+export async function post(path: ApiPath, data?: TrackingInput | components['schemas']['InvoiceCardRequest'] | components['schemas']['SigningDefaults'] | components['schemas']['SigningLookup'] | components['schemas']['PhysicalCheck'] | components['schemas']['ExportSettings'] | LoginInput | FormData | { ticket: string } | components['schemas']['InvoiceCaptureRequest'] | components['schemas']['UpdateItemCriticalityDto'] | components['schemas']['CreateOrderInput' | 'VersionInput' | 'StageInput' | 'ReviewInput' | 'AdjustInput' | 'ClassifyInput' | 'VerifyInput'], signal?: AbortSignal) {
+  const csrf: Csrf = await (await request('/api/auth/csrf', { signal })).json()
+  const multipart = data instanceof FormData
+  return request(path, {
+    method: 'POST', signal,
+    headers: { 'X-CSRF-TOKEN': csrf.token, ...(multipart ? {} : { 'Content-Type': 'application/json' }) },
+    body: multipart ? data : data && JSON.stringify(data),
   })
 }
 

@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
-namespace RepyPharma.Api;
+namespace Fiora.Api;
 
 public sealed class ApiOperationFilter : IOperationFilter
 {

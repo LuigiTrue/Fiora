@@ -1,7 +1,7 @@
-using RepyPharma.Domain.Entities;
-using RepyPharma.Models.Analytics;
+using Fiora.Domain.Entities;
+using Fiora.Models.Analytics;
 
-namespace RepyPharma.Services.Interfaces;
+namespace Fiora.Services.Interfaces;
 
 public interface IAbcConsumptionDashboard
 {

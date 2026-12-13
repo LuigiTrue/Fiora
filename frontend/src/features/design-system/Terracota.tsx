@@ -1,0 +1,251 @@
+import { useEffect, useState } from 'react'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { Tabs } from 'radix-ui'
+import { Boxes, Plus, Menu } from 'lucide-react'
+import { PageHeader, SectionPanel, StatCard } from '@/components/fiora/shared'
+import { LogisticsIllustration } from '@/components/fiora/logistics-illustration'
+import { Breadcrumb } from '@/components/layout/Breadcrumb'
+import { Sidebar, navigation, ModuleSearch } from '@/components/layout/Sidebar'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+  CardAction,
+} from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter,
+  DialogClose,
+} from '@/components/ui/dialog'
+import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
+import { PageTabList } from '@/components/ui/PageTabList'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Marker } from '@/components/ui/marker'
+import { Table, Metric, ItemName } from '@/features/stock/presentation'
+import { StockSelect } from '@/features/stock/StockSelect'
+import { Select } from '@/features/tracking/shared'
+
+const items = navigation({ canReadModules: true, roles: ['Admin'] })
+const variants = ['default', 'secondary', 'outline', 'destructive', 'ghost', 'link'] as const
+const sizes = ['xs', 'sm', 'default', 'lg', 'icon-xs', 'icon-sm', 'icon', 'icon-lg'] as const
+const options = ['Todos', 'Regular', 'Crítico']
+const tabs = [
+  { id: 'inventory', label: 'Estoque' },
+  { id: 'orders', label: 'Compras' },
+]
+
+function ReturnToApp() {
+  // A entrada de desenvolvimento monta apenas o catálogo. Reabra o cliente normal ao sair dele.
+  useEffect(() => window.location.reload(), [])
+  return null
+}
+
+export default function Terracota() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/design-system" element={<Library />} />
+        <Route path="/dev/design-system" element={<Library />} />
+        <Route path="*" element={<ReturnToApp />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+function Library() {
+  const [mobile, open] = useState(false)
+  const [collapsed, toggle] = useState(false)
+  const [search, find] = useState(false)
+  const [status, choose] = useState(options[0])
+  return (
+    <div className={collapsed ? 'app-shell sidebar-collapsed' : 'app-shell'}>
+      <Sidebar
+        items={items}
+        current=""
+        collapsed={collapsed}
+        mobile={mobile}
+        toggle={() => toggle(!collapsed)}
+        close={() => open(false)}
+        search={() => find(true)}
+      />
+      <ModuleSearch items={items} searchOpen={search} setSearchOpen={find} />
+      <div className="app-workspace" inert={mobile}>
+        <header className="app-topbar">
+          <Breadcrumb title="Design System" path="/design-system">
+            <button className="mobile-menu icon-button" aria-label="Abrir menu" onClick={() => open(true)}>
+              <Menu size={20} />
+            </button>
+          </Breadcrumb>
+        </header>
+        <main className="main-content">
+          <PageHeader eyebrow="FIORA" title="Design System" description="Terracota · Componentes em uso" />
+          <div className="grid min-w-0 grid-cols-1 gap-6">
+            <SectionPanel title="Botões">
+              <div data-testid="buttons" className="grid gap-4 p-6 pt-0">
+                <div className="flex flex-wrap gap-3">
+                  {variants.map((v) => (
+                    <Button variant={v} key={v}>
+                      {v}
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  {sizes.map((s) => (
+                    <Button key={s} size={s} aria-label={s}>
+                      {s.startsWith('icon') ? <Plus /> : s}
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  {variants.map((v) => (
+                    <Button variant={v} key={v} disabled>
+                      {v}
+                    </Button>
+                  ))}
+                  <Button disabled aria-busy>
+                    <Spinner />
+                    Salvando
+                  </Button>
+                </div>
+              </div>
+            </SectionPanel>
+            <SectionPanel title="Campos e seleção">
+              <div className="filter-bar" data-testid="inputs">
+                <Label>
+                  Nome
+                  <Input placeholder="Nome do produto" />
+                </Label>
+                <Label>
+                  Inválido
+                  <Input aria-invalid defaultValue="Código inválido" />
+                </Label>
+                <Label>
+                  Somente leitura
+                  <Input readOnly value="0001" />
+                </Label>
+                <Label>
+                  Desabilitado
+                  <Input disabled value="Indisponível" />
+                </Label>
+              </div>
+              <div className="filter-bar" data-testid="selects">
+                <Select label="Situação" value={status} onChange={choose} options={options} />
+                <StockSelect
+                  label="Filtrar"
+                  value={status}
+                  onChange={choose}
+                  options={options.map((value) => ({ value, label: value }))}
+                />
+                <Label>
+                  Ativo
+                  <Switch defaultChecked />
+                </Label>
+                <Label>
+                  Inativo
+                  <Switch />
+                </Label>
+                <Label>
+                  Bloqueado
+                  <Switch disabled />
+                </Label>
+              </div>
+            </SectionPanel>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4" data-testid="cards">
+              <StatCard icon={Boxes} title="Itens" value="12" description="Produtos em estoque" />
+              <Metric label="Consumo" value="123" detail="Último mês" icon={Boxes} />
+              {(['default', 'sm'] as const).map((size) => (
+                <Card key={size} size={size}>
+                  <CardHeader>
+                    <CardTitle>Estoque</CardTitle>
+                    <CardDescription>{size}</CardDescription>
+                    <CardAction>
+                      <Boxes size={18} />
+                    </CardAction>
+                  </CardHeader>
+                  <CardContent>12 itens</CardContent>
+                  <CardFooter>Disponível</CardFooter>
+                </Card>
+              ))}
+            </div>
+            <SectionPanel title="Tabela e estados">
+              <div className="flex flex-wrap gap-2 px-5" data-testid="badges">
+                {(['default', 'secondary', 'outline', 'destructive'] as const).map((v) => (
+                  <Badge key={v} variant={v}>
+                    {v}
+                  </Badge>
+                ))}
+              </div>
+              <Table title="Itens" columns={['Produto', 'Disponível', 'Situação']}>
+                <tr>
+                  <td>
+                    <ItemName name="Produto de teste" code="0001" />
+                  </td>
+                  <td>12</td>
+                  <td>Regular</td>
+                </tr>
+              </Table>
+            </SectionPanel>
+            <SectionPanel title="Navegação e feedback">
+              <div className="grid min-w-0 gap-4 p-5 pt-0">
+                <Tabs.Root defaultValue="inventory">
+                  <PageTabList label="Módulo" tabs={tabs} />
+                  {tabs.map((t) => (
+                    <Tabs.Content value={t.id} key={t.id}>
+                      {t.label}
+                    </Tabs.Content>
+                  ))}
+                </Tabs.Root>
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button className="justify-self-start">Abrir diálogo</Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Detalhes do item</DialogTitle>
+                      <DialogDescription>Produto de teste</DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                      <DialogClose asChild>
+                        <Button>Fechar diálogo</Button>
+                      </DialogClose>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+                {(['default', 'separator', 'border'] as const).map((v) => (
+                  <Marker key={v} variant={v}>
+                    {v}
+                  </Marker>
+                ))}
+                {(['default', 'destructive'] as const).map((v) => (
+                  <Alert key={v} variant={v}>
+                    <AlertTitle>{v}</AlertTitle>
+                    <AlertDescription>Mensagem de exemplo</AlertDescription>
+                  </Alert>
+                ))}
+                <Skeleton className="h-6" />
+                <Spinner />
+              </div>
+            </SectionPanel>
+            <div className="dashboard-banner">
+              <LogisticsIllustration />
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  )
+}

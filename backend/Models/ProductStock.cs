@@ -1,4 +1,4 @@
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
 public class ProductStock
 {

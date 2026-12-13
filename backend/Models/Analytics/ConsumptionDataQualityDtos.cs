@@ -1,4 +1,4 @@
-namespace RepyPharma.Models.Analytics;
+namespace Fiora.Models.Analytics;
 
 /// <summary>
 /// Abrangência temporal dos dados para o conjunto e período consultados.

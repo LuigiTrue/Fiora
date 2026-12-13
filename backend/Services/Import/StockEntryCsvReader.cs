@@ -1,7 +1,7 @@
 using System.Globalization;
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 internal static class StockEntryCsvReader
 {

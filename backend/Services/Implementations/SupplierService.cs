@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Implementatios;
+namespace Fiora.Services.Implementatios;
 
 public class SupplierService(IDbContextFactory<AppDbContext> dbContextFactory) : ISupplierService
 {

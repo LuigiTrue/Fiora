@@ -6,7 +6,7 @@ Os serviços analíticos foram criados inicialmente como contratos para desenvol
 
 ## Organização e injeção de dependência
 
-Os sete serviços de análise seguem `Services/Interfaces` e `Services/Implementations`. Foi mantido o namespace legado `RepyPharma.Services.Implementatios` das implementações existentes. Importação e consolidação seguem `Services/Import` e `Services/Import/Interfaces`, como o importador JSON atual. Todos os nove registros novos são `Scoped` em `Program.cs`.
+Os sete serviços de análise seguem `Services/Interfaces` e `Services/Implementations`. Foi mantido o namespace legado `Fiora.Services.Implementatios` das implementações existentes. Importação e consolidação seguem `Services/Import` e `Services/Import/Interfaces`, como o importador JSON atual. Todos os nove registros novos são `Scoped` em `Program.cs`.
 
 | Interface | Implementação | Métodos |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ Os contratos públicos usam `Task<T>` e recebem `CancellationToken` como último
 
 ## DTOs e enums
 
-Os DTOs estão no namespace `RepyPharma.Models.Analytics`. São reutilizados os contratos analíticos e os DTOs da importação conjunta, sem exposição de entidades EF. Os enums de domínio existentes `ItemType` e `AbcClassification` são reutilizados; nenhuma entidade EF é exposta.
+Os DTOs estão no namespace `Fiora.Models.Analytics`. São reutilizados os contratos analíticos e os DTOs da importação conjunta, sem exposição de entidades EF. Os enums de domínio existentes `ItemType` e `AbcClassification` são reutilizados; nenhuma entidade EF é exposta.
 
 | Arquivo | Contratos |
 | --- | --- |

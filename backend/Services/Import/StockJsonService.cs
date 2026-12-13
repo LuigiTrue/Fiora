@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 public class StockJsonService : IStockJsonService
 {

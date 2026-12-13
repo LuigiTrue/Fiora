@@ -1,7 +1,7 @@
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Import.Interfaces;
+using Fiora.Models.Analytics;
+using Fiora.Services.Import.Interfaces;
 
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 public enum ReportKind { Consumo, Financeiro, Entradas }
 

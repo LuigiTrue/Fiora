@@ -1,10 +1,10 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Models.Analytics;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Implementatios;
+namespace Fiora.Services.Implementatios;
 
 public sealed class StockConsumptionQueryService(IDbContextFactory<AppDbContext> factory) : IStockConsumptionQueryService
 {

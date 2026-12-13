@@ -1,0 +1,185 @@
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Fiora.Domain.Entities;
+using Fiora.Models;
+
+namespace Fiora.Services.Tracking;
+
+public sealed record FiscalFacts(string? Text,
+    [property: Required] string[] PaymentCodes, string? Billing, string? Bank, string? Branch,
+    string? Account, string? Pix, string? Mode,
+    [property: Required] string[] Contracts,
+    [property: Required] string[] Quotes,
+    [property: Required] bool Ambiguous, bool? Irregular);
+
+public sealed class TrackingClock(TimeProvider time, IConfiguration config)
+{
+    private readonly TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(config["Tracking:TimeZone"] ?? "America/Sao_Paulo");
+    public DateTimeOffset Now => time.GetUtcNow();
+    public DateOnly Day(DateTimeOffset value) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(value, zone).DateTime);
+    public DateOnly Today => Day(Now);
+    public void Log(Danfe n, string kind, string detail, string actor, string source = "Manual",
+        DateOnly? day = null, string? externalId = null) =>
+        n.Events.Add(new() { Kind = kind, Source = source, Author = actor, Created = Now,
+            Day = day ?? Today, Detail = detail, ExternalId = externalId });
+}
+
+public sealed class InvoiceRules(TrackingClock clock)
+{
+    public const string Open = "Confirmada", Possible = "Possível", Unknown = "Não verificada", Closed = "Resolvida";
+    public static string Normalize(string text) => string.Concat(text.Normalize(NormalizationForm.FormD)
+        .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)).ToUpperInvariant();
+
+    private static Regex Rx(string pattern) => new(pattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+    private static readonly Regex Contract = Rx(@"\b(?:CONTRATO|CONTR|CTO|CG)\b[\s.:#,-]*(?:(?:DE[\s.-]+)?GESTAO\b[\s.:#,-]*)?(?:N(?:UMERO|RO)?[º°O.\s:#-]*)?0*(\d{1,6})\s*[/.\-\\]\s*0*(20\d\d)\b");
+    private static readonly Regex Quote = Rx(@"(?<![0-9])[0-9]{7}(?![0-9])");
+
+    private static readonly Regex Bank = Rx(@"\b(?:BANCO|BCO)\.?\s*[:=-]?\s*(\d{3}\b|[A-Z][A-Z ]{1,50}?)(?=\s*(?:[,;/.\n]|AG(?:ENCIA)?\b|CONTA\b|$))");
+    private static readonly Regex Branch = Rx(@"\bAG(?:ENCIA)?\.?[\s:=-]*(\d{1,6}(?:-[\dX])?)\b");
+    private static readonly Regex Account = Rx(@"\b(?:CONTA(?:\s+CORRENTE)?|C/C|CC)\.?(?:\s+N[º°.]?)?[\s:=-]*([\d.]{2,18}(?:-[\dX])?)\b");
+    private static readonly Regex Pix = Rx(@"\bPIX(?:\s*\((?:CPF|CNPJ|EMAIL|TELEFONE)\)|\s+(?:CPF|CNPJ|EMAIL|TELEFONE))?[\s:=\-]*(\S+@\S+\.\w+|[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12}|[+\d(][\d.() /-]{8,22}\d)\b");
+
+    public static FiscalFacts Extract(string? text, string[] codes, string? billing, bool? irregular)
+    {
+        var value = Normalize(text ?? "");
+        string? Read(Regex regex) => regex.Match(value) is { Success: true } m ? m.Groups[1].Value.Trim() : null;
+        var contracts = Contract.Matches(value).Select(m => int.Parse(m.Groups[1].Value) + "/" + m.Groups[2].Value).Distinct().ToArray();
+        var numbers = Quote.Matches(value).Select(m => m.Value).Distinct().ToArray();
+        var modes = codes.Select(c => c switch { "15" => "Boleto", "17" or "20" => "Pix",
+            "16" or "18" => "Transferência", _ => null }).OfType<string>().Distinct().ToList();
+        if (modes.Count == 0)
+        {
+            if (Regex.IsMatch(value, @"\bBOLETOS?\b")) modes.Add("Boleto");
+            if (Regex.IsMatch(value, @"\bPIX\b")) modes.Add("Pix");
+            if (Regex.IsMatch(value, @"\b(?:TRANSFERENCIA|TED|DOC|DEPOSITO BANCARIO)\b")) modes.Add("Transferência");
+        }
+        return new(text, codes, billing, Read(Bank), Read(Branch), Read(Account), Read(Pix),
+            modes.Count == 1 ? modes[0] : null, contracts, numbers,
+            numbers.Length > 1, irregular);
+    }
+
+    public static string Priority(int? days, InvoiceSettings settings) =>
+        days is null ? "Indeterminada" : days < 0 ? "Vencida" : days <= settings.Critical ? "Crítica"
+        : days <= settings.High ? "Alta" : days <= settings.Moderate ? "Moderada" : "Normal";
+
+    public void Evaluate(Danfe n, FiscalFacts? facts, CardTask[]? tasks = null)
+    {
+        if (n.TrelloStage is TrelloFlow.Analysis or TrelloFlow.Paid)
+        {
+            n.Operation = n.TrelloStage;
+            return;
+        }
+        var current = new HashSet<string>();
+        void Flag(string kind, string description, string state, string evidence, string source = "XML")
+        {
+            current.Add(kind);
+            var issue = n.Issues.SingleOrDefault(x => x.Kind == kind);
+            if (issue == null)
+            {
+                issue = new() { Kind = kind };
+                n.Issues.Add(issue);
+            }
+            if (issue.Reviewed || issue.State == state && issue.Evidence == evidence && issue.Description == description) return;
+            if (issue.State is "" or Closed)
+            {
+                issue.Identified = clock.Now;
+                clock.Log(n, "Abertura", kind + " · " + description, "Fiora", source);
+            }
+            else clock.Log(n, "Reavaliação", $"{kind} · {issue.State} → {state} · {issue.Evidence} → {evidence}", "Fiora", source);
+            issue.Description = description;
+            issue.State = state;
+            issue.Evidence = evidence;
+            issue.Source = source;
+            issue.Resolved = null;
+            issue.Resolver = null;
+        }
+        if (facts == null)
+        {
+            Flag("Contrato", "Conferir dizeres do contrato", Unknown, "Sem XML", "Cadastro");
+            if (n.QuotationId == null && n.Quotation == null) Flag("Número da cotação", "Conferir número na nota", Unknown, "Sem XML", "Cadastro");
+        }
+        else
+        {
+            if (facts.Irregular == true) Flag("Situação fiscal", "Verificar situação fiscal", Open, n.FiscalState ?? "Irregular");
+            if (facts.Contracts.Length == 0)
+                Flag("Contrato", "Contrato ausente", Open, "45/2022 não identificado em infCpl");
+            else if (facts.Contracts.Length > 1)
+                Flag("Contrato", "Conferir contratos", Possible, string.Join(", ", facts.Contracts));
+            else if (facts.Contracts[0] != "45/2022")
+                Flag("Contrato", "Contrato divergente", Open, "Identificado " + facts.Contracts[0]);
+            if (n.QuotationId == null && n.Quotation == null && facts.Ambiguous)
+                Flag("Número da cotação", "Conferir números candidatos", Possible, string.Join(", ", facts.Quotes));
+            else if (n.QuotationId == null && n.Quotation == null && facts.Quotes.Length == 0)
+                Flag("Número da cotação", "Número não identificado na nota", Open, "Sem referência inequívoca de 7 dígitos em infCpl");
+        }
+        bool? Checked(string name)
+        {
+            var items = tasks?.Where(t => Normalize(t.Name.Trim()) == name).ToArray();
+            return items?.Length > 0 ? items.All(t => t.Complete) : null;
+        }
+        const string checklist = "Checklist do Trello";
+        if (tasks == null && n.TrelloStage is TrelloFlow.InList or TrelloFlow.Returned)
+        {
+            // Uma edição local não substitui a evidência do checklist da última sincronização.
+            current.Add("NF assinada");
+            current.Add("Cotação");
+            if (n.PaymentMode is not ("Pix" or "Transferência")) current.Add("Boleto");
+        }
+        if (Checked("NF ASSINADA") == false)
+            Flag("NF assinada","Conferir NF assinada",Open,"Item NF assinada desmarcado",checklist);
+        if (Checked("COTACAO") == false)
+            Flag("Cotação","Conferir documento da cotação",Possible,"Item Cotação desmarcado",checklist);
+        else if (Checked("COTACAO") == null && n.QuoteState != "Localizada" && !current.Contains("Cotação"))
+            Flag("Cotação", "Conferir documento da cotação", n.QuoteState switch
+            { "Não localizada" => Open, "Aguardando conferência" => Possible, _ => Unknown },
+                n.QuoteState ?? "Acervo não consultado", n.QuoteState == null ? "Fiora" : "Manual");
+
+        var mode = n.PaymentMode;
+        if (mode is not ("Pix" or "Transferência") && Checked("BOLETO") == false)
+            Flag("Boleto","Verificar boleto",Possible,"Item Boleto desmarcado",checklist);
+        if (mode == "Boleto" || mode == null && Checked("BOLETO") == true)
+        {
+            if (!current.Contains("Boleto") && Checked("BOLETO") != true && n.HasSlip != true)
+                Flag("Boleto", "Verificar boleto", n.HasSlip == false ? Possible : Unknown,
+                    n.HasSlip == false ? "Nenhum anexo com nome e metadados de boleto" : "Anexos não verificados", "Trello");
+        }
+        else if (mode == "Pix" && facts?.Pix == null)
+            Flag("Pagamento", "Chave Pix não identificada", facts == null ? Unknown : Possible, "Conferir a chave com fonte autorizada");
+        else if (mode == "Transferência" && (facts?.Bank == null || facts.Branch == null || facts.Account == null))
+            Flag("Pagamento", "Dados bancários incompletos", facts == null ? Unknown : Possible,
+                "Conferir banco, agência e conta");
+        else if (mode == null)
+            Flag("Pagamento", "Modalidade não determinada", facts == null ? Unknown : Possible,
+                "Conferir cobrança e dados de pagamento");
+        if (n.TrelloId == null)
+            Flag("Cartão", "Conferir vínculo do cartão", n.TrelloStage == "Ambíguo" ? Possible : Unknown,
+                n.TrelloStage ?? "Quadro não verificado", "Trello");
+        if (n.AccessKey == null)
+            Flag("Identificação", "Conferir chave e possíveis duplicidades", Possible, "Cadastro sem chave de acesso", "Cadastro");
+        foreach (var issue in n.Issues.Where(i => !current.Contains(i.Kind) && !i.Reviewed && i.State != Closed))
+        {
+            issue.State = Closed;
+            issue.Resolved = clock.Now;
+            issue.Resolver = "Fiora";
+            clock.Log(n, "Resolução", issue.Kind + " · condição regularizada", "Fiora", issue.Source);
+        }
+        n.Operation = Status(n);
+    }
+
+    public static string Status(Danfe n)
+    {
+        if (n.TrelloStage is TrelloFlow.Analysis or TrelloFlow.Paid or TrelloFlow.Returned) return n.TrelloStage;
+        if (n.TrelloStage == TrelloFlow.InList)
+            return n.Issues.Any(i => i.State is Open or Possible) ? "Regularização" :
+                n.Issues.Any(i => i.State == Unknown) ? TrelloFlow.InList : "Apta";
+        if (n.Paid != null) return "Pago";
+        var movement = n.Events.Where(e => e.Kind is "Encaminhamento" or "Devolução")
+            .OrderByDescending(e => e.Day).ThenByDescending(e => e.Created).ThenByDescending(e => e.Id == 0 ? long.MaxValue : e.Id).FirstOrDefault();
+        if (movement?.Kind == "Encaminhamento") return "Encaminhada";
+        if (movement != null) return "Devolvida";
+        if (n.Issues.Any(i => i.State is Open or Possible)) return "Regularização";
+        return n.Issues.Any(i => i.State == Unknown) ? "Não encaminhada" : "Apta";
+    }
+}

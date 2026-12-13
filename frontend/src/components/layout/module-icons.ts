@@ -1,0 +1,7 @@
+import { capturePath, trackingPath } from '@/modules'
+import { ListChecks, ScanBarcode, Boxes, ChartNoAxesCombined, PackageCheck, Settings2, ShoppingCart, Workflow } from 'lucide-react'
+export const moduleIcons = {
+  '/Estoque/Itens': Boxes, '/StockAnalysis': ChartNoAxesCombined, '/DataUpdates': PackageCheck,
+  [capturePath]: ScanBarcode, [trackingPath]: ListChecks,
+  '/PedidoCompras': ShoppingCart, '/Operacional': Workflow, '/Configuracoes': Settings2,
+}

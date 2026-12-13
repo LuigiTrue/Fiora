@@ -1,6 +1,6 @@
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Models.Analytics;
+namespace Fiora.Models.Analytics;
 
 public sealed record AbcMonthOption(DateOnly Month, bool Complete, bool HasAvailablePrice);
 public enum AbcPriceSource { Unavailable, Financial, StockEntries }

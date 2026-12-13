@@ -1,0 +1,30 @@
+[
+  {
+    "selector": ".app-sidebar",
+    "changes": {}
+  },
+  {
+    "selector": ".app-topbar",
+    "changes": {}
+  },
+  {
+    "selector": ".page-heading h1",
+    "changes": {}
+  },
+  {
+    "selector": ".dashboard-banner",
+    "changes": {}
+  },
+  {
+    "selector": ".dashboard-banner a",
+    "changes": {}
+  },
+  {
+    "selector": ".logistics-art",
+    "changes": {}
+  },
+  {
+    "selector": ".stat-card",
+    "changes": {}
+  }
+]

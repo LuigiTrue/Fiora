@@ -4,12 +4,12 @@ using CsvHelper;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Microsoft.Extensions.Options;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Import.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Models.Analytics;
+using Fiora.Services.Import.Interfaces;
 
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 /// <summary>Validação e atualização transacional do consumo informado pelo Soul MV.</summary>
 public partial class ConsumptionImportService(

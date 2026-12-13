@@ -1,0 +1,73 @@
+using Fiora.Services.Interfaces;
+using System.Globalization;
+using System.Xml;
+using System.Xml.Linq;
+using Fiora.Models;
+using Fiora.Services.Implementatios;
+
+namespace Fiora.Services.Tracking;
+
+public sealed class TrackingException(string message, int status = 400) : Exception(message)
+{
+    public int Status { get; } = status;
+}
+
+public sealed record PartInput(DateOnly? Due, decimal? Amount);
+public sealed record InvoiceInput(string? Key, string Number, string Series, string Supplier, string Cnpj, DateOnly Issued,
+    decimal Total, string? Situation, FiscalFacts? Facts, PartInput[] Parts);
+
+public static class InvoiceXml
+{
+    private static decimal? Money(string? value) => decimal.TryParse(value, NumberStyles.AllowDecimalPoint,
+        CultureInfo.InvariantCulture, out var amount) && amount < 10000000000000000m ? amount : null;
+
+    public static InvoiceInput Read(byte[] bytes, CapturedInvoice? capture = null)
+    {
+        using var reader = XmlReader.Create(new MemoryStream(bytes), new XmlReaderSettings {
+            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 8 * 1024 * 1024 });
+        var root = XDocument.Load(reader).Root ?? throw new TrackingException("XML vazio.");
+        var ns = root.Name.Namespace;
+        var info = (root.Name == ns + "nfeProc" ? root.Element(ns + "NFe") : root.Name == ns + "NFe" ? root : null)
+            ?.Element(ns + "infNFe") ?? throw new TrackingException("Selecione um XML de NF-e.");
+        var key = (string?)info.Attribute("Id");
+        key = key?.StartsWith("NFe") == true ? key[3..] : key;
+        var issuer = info.Element(ns + "emit");
+        var ide = info.Element(ns + "ide");
+        string? Value(XElement? parent, string field) => parent?.Element(ns + field)?.Value.Trim();
+        string? Number(string field) => int.TryParse(Value(ide, field), out var number) ? number.ToString() : null;
+        var cnpj = Value(issuer, "CNPJ") ?? capture?.Cnpj;
+        var number = Number("nNF") ?? capture?.Numero.ToString();
+        var series = Number("serie") ?? capture?.Serie.ToString();
+        var name = new[] { capture?.Fornecedor, Value(issuer, "xFant"), Value(issuer, "xNome") }.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+        var issuance = Value(ide, "dhEmi") ?? Value(ide, "dEmi");
+        var issued = capture?.Emissao ?? (issuance?.Length >= 10 && DateOnly.TryParseExact(issuance[..10], "yyyy-MM-dd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : default);
+        var total = capture?.ValorTotal ?? Money(Value(info.Element(ns + "total")?.Element(ns + "ICMSTot"), "vNF"));
+        if (cnpj?.Length != 14 || !cnpj.All(char.IsAsciiDigit) || number is null or "0" || number.Length > 9 || !number.All(char.IsAsciiDigit) ||
+            series == null || series.Length > 3 || !series.All(char.IsAsciiDigit) ||
+            string.IsNullOrWhiteSpace(name) || name.Length > 255 || issued == default || total == null)
+            throw new TrackingException("Confira emitente, número, série, data de emissão e valor da NF-e.");
+        var prot = root.Element(ns + "protNFe")?.Element(ns + "infProt");
+        key ??= Value(prot, "chNFe");
+        if (key != null)
+        {
+            try { PortalDanfeService.ValidateKey(key); }
+            catch (CaptureException) { throw new TrackingException("A chave do XML é inválida."); }
+            if (key[6..20] != cnpj || int.Parse(key[22..25]).ToString() != series || int.Parse(key[25..34]).ToString() != number ||
+                Value(prot, "chNFe") is string other && other != key)
+                throw new TrackingException("A chave diverge dos dados da NF-e.");
+        }
+        var billing = info.Element(ns + "cobr");
+        var parts = billing?.Elements(ns + "dup").Select(p => new PartInput(
+            DateOnly.TryParseExact(Value(p, "dVenc"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                ? date : null, Money(Value(p, "vDup")))).ToArray() ?? [];
+        var codes = info.Element(ns + "pag")?.Elements(ns + "detPag").Select(p => Value(p, "tPag"))
+            .OfType<string>().Distinct().ToArray() ?? [];
+        var text = Value(info.Element(ns + "infAdic"), "infCpl");
+        var status = Value(prot, "cStat");
+        var facts = InvoiceRules.Extract(text ?? "", codes, Value(billing?.Element(ns + "fat"), "nFat"),
+            capture?.Irregular ?? (status != null && status is not ("100" or "150")));
+        return new(key, number, series, name, cnpj, issued, total.Value, capture?.Situacao ??
+            (status == null ? "Sem protocolo verificado" : "cStat " + status), facts, parts);
+    }
+}

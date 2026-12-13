@@ -1,3 +1,3 @@
-namespace RepyPharma.Services.Import.Interfaces;
+namespace Fiora.Services.Import.Interfaces;
 
 public interface IStockEntryImportService : IMonthlyReportImportService { }

@@ -1,0 +1,63 @@
+/* Receitas de frontend/transitions, adaptadas aos estados nativos e do Radix. */
+.design-lab {
+  --lab-ease-out: cubic-bezier(.22, 1, .36, 1);
+  --lab-quick: 150ms;
+  --lab-reveal: 220ms;
+  --lab-panel-open: 300ms;
+  --lab-panel-close: 180ms;
+}
+.design-lab .lab-progress > div { width: 100%; transform-origin: left; }
+.design-lab .trace-files ul:empty { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .design-lab [role=tabpanel][data-state=active] { animation: lab-content-in var(--lab-quick) var(--lab-ease-out); }
+
+  /* Panel reveal e Toast: a animação de saída mantém a presença do Radix até o último quadro. */
+  .design-lab .lab-sheet[data-state=open] { animation: lab-sheet-in var(--lab-panel-open) var(--lab-ease-out); }
+  .design-lab .lab-sheet[data-state=closed] { animation: lab-sheet-out var(--lab-panel-close) ease-in; }
+  .design-lab .sheet-overlay[data-state=open] { animation: lab-fade-in var(--lab-panel-open) ease-out; }
+  .design-lab .sheet-overlay[data-state=closed] { animation: lab-fade-out var(--lab-panel-close) ease-in; }
+  .design-lab .lab-toast[data-state=open] { animation: lab-toast-in 350ms var(--lab-ease-out); }
+  .design-lab .lab-toast[data-state=closed] { animation: lab-toast-out 250ms var(--lab-ease-out); }
+  .design-lab .lab-toast[data-swipe=move] { animation: none; transform: translateX(var(--radix-toast-swipe-move-x)); }
+  .design-lab .lab-toast[data-swipe=cancel] { transition: transform var(--lab-quick) var(--lab-ease-out); }
+  .design-lab .lab-toast[data-swipe=end] { animation: lab-swipe-out var(--lab-quick) ease-out; }
+
+  /* Accordion: aprimoramento progressivo da abertura nativa de details. */
+  .design-lab :is(.lab-colors,.d3-gallery details) summary svg:last-child,
+  .design-lab .mobile-controls-toggle svg { transition: rotate 250ms var(--lab-ease-out); }
+  .design-lab :is(.lab-colors,.d3-gallery details)::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    block-size: 0;
+    transition: block-size 250ms var(--lab-ease-out), content-visibility 250ms allow-discrete;
+  }
+  .design-lab :is(.lab-colors,.d3-gallery details)[open]::details-content { block-size: auto; }
+
+  /* Skeleton reveal, Number pop-in e Text states swap. */
+  .design-lab .lab-skeleton { animation-iteration-count: 1; }
+  .design-lab .data-scroll[aria-busy=false] tbody,
+  .design-lab .lab-chart-change { animation: lab-fade-in var(--lab-reveal) ease-in-out; }
+  .design-lab .lab-number-change, .design-lab .lab-avatar > span,
+  .design-lab #componentes tr[data-added=true] { animation: lab-content-in var(--lab-quick) var(--lab-ease-out); }
+  .design-lab .lab-progress > div { transition: transform var(--lab-panel-open) var(--lab-ease-out); }
+  .design-lab .trace-mark { transition: background-color var(--lab-quick), color var(--lab-quick); }
+  .design-lab .trace-mark svg path { stroke-dasharray: 18; animation: lab-check-in var(--lab-reveal) ease-out; }
+  .design-lab #sample-name[aria-invalid=true] { animation: lab-field-shake 280ms var(--lab-ease-out); }
+  .design-lab :is(.banner-copy button,.row-open,.lot-trace button) svg { transition: translate var(--lab-reveal) var(--lab-ease-out); }
+  .design-lab :is(.banner-copy button,.row-open,.lot-trace button:has(.lucide-arrow-right)):is(:hover,:focus-visible):enabled svg { translate: 2px; }
+  .design-lab :is(.lab-panel,select,.palette-strip i,.magic-bento__card) { transition: background-color var(--lab-quick), border-color var(--lab-quick); }
+  @media (max-width: 700px) {
+    .design-lab .lab-control-body[data-open=true] { animation: lab-content-in var(--lab-reveal) var(--lab-ease-out); }
+  }
+}
+@keyframes lab-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lab-fade-out { to { opacity: 0; } }
+@keyframes lab-content-in { from { opacity: 0; translate: 0 4px; } }
+@keyframes lab-sheet-in { from { opacity: 0; transform: translateX(48px); } }
+@keyframes lab-sheet-out { to { opacity: 0; transform: translateX(32px); } }
+@keyframes lab-toast-in { from { opacity: 0; transform: translateY(16px) scale(.97); } }
+@keyframes lab-toast-out { to { opacity: 0; transform: translateY(10px) scale(.98); } }
+@keyframes lab-swipe-out { from { transform: translateX(var(--radix-toast-swipe-end-x)); } to { transform: translateX(110%); opacity: 0; } }
+@keyframes lab-check-in { from { stroke-dashoffset: 18; } to { stroke-dashoffset: 0; } }
+@keyframes lab-field-shake { 0%,100% { translate: 0; } 28% { translate: 4px; } 57% { translate: -4px; } 79% { translate: 2px; } }

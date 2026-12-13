@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512" role="img" aria-labelledby="title">
+  <title id="title">Fiora Vital</title>
+  <defs>
+    <path id="module" d="M 8,47 C 2,47 1,43 6,38 C 13,31 24,28 30,18 C 34,11 35,4 42,3 C 46,2 48,5 48,10 L 48,23 C 48,37 37,47 23,47 Z"/>
+    <linearGradient id="deep" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0" stop-color="#0FA9A3"/>
+      <stop offset="0.55" stop-color="#087E83"/>
+      <stop offset="1" stop-color="#0B2E3B"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0" stop-color="#087F86"/>
+      <stop offset="0.52" stop-color="#0FA9A3"/>
+      <stop offset="1" stop-color="#5ED3C5"/>
+    </linearGradient>
+  </defs>
+  <use href="#module" fill="url(#deep)"/>
+  <use href="#module" fill="url(#light)" transform="rotate(90 50 50)"/>
+  <use href="#module" fill="url(#deep)" transform="rotate(180 50 50)"/>
+  <use href="#module" fill="url(#light)" transform="rotate(270 50 50)"/>
+</svg>

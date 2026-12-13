@@ -1,6 +1,6 @@
 using Npgsql;
 
-namespace RepyPharma.Data;
+namespace Fiora.Data;
 
 public static class DatabaseConnectionString
 {
@@ -11,7 +11,7 @@ public static class DatabaseConnectionString
             _ when string.Equals(environment, Environments.Development, StringComparison.OrdinalIgnoreCase)
                 => ["ConnectionStrings:LocalConnection"],
             _ when string.Equals(environment, Environments.Production, StringComparison.OrdinalIgnoreCase)
-                => ["AIVEN_DATABASE_URL"],
+                => ["DATABASE_URL", "AIVEN_DATABASE_URL"],
             _ => ["ConnectionStrings:DefaultConnection", "AIVEN_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL"]
         };
 

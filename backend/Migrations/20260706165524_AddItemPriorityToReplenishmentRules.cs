@@ -2,7 +2,7 @@
 
 #nullable disable
 
-namespace RepyPharma.Migrations
+namespace Fiora.Migrations
 {
     /// <inheritdoc />
     public partial class AddItemPriorityToReplenishmentRules : Migration

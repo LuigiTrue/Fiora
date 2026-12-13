@@ -4,7 +4,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace RepyPharma.Migrations
+namespace Fiora.Migrations
 {
     /// <inheritdoc />
     public partial class AddStockEntries : Migration

@@ -1,4 +1,4 @@
-namespace RepyPharma.Domain.Entities;
+namespace Fiora.Domain.Entities;
 
 /// <summary>Preço mensal independente da existência de cadastro ou consumo.</summary>
 public class MonthlyItemPrice

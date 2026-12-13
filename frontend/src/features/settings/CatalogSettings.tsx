@@ -1,0 +1,79 @@
+import { useState } from 'react'
+import { loadProductSettings, type Catalog, type Product } from '@/api/productSettings'
+import { Button } from '@/components/ui/button'
+import { useNotifications } from '@/components/layout/Notifications'
+import { StockSelect } from '@/features/stock/StockSelect'
+import { brl, qty } from '@/features/stock/presentation'
+import { useServiceRead } from '@/lib/useServiceRead'
+import { RuleForm } from './ProductRuleForm'
+import { SettingsLoading } from './SettingsLoading'
+import { Entry, matches, SearchField } from './SettingsParts'
+
+function ProductEditor({ product, catalog, saved }: { product: Product; catalog: Catalog; saved: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  return <>
+    <p className="cfg-meta">Saldo atual · {qty(product.balance, product.unit)} · {brl(product.stockValue)}</p>
+    {product.issues.length > 0 && <ul className="cfg-issues" aria-label="Inconsistências do produto">
+      {product.issues.map(issue => <li className="export-reason" key={issue}>{issue}</li>)}</ul>}
+    <RuleForm key={product.settings.version} product={product} catalog={catalog} saved={saved} busy={busy} setBusy={setBusy} />
+    <fieldset className="cfg-form" disabled><legend>Classificação e vínculos</legend>
+      <p className="cfg-meta">Criticidade XYZ, meta de acurácia, tipo de produto, inclusão no pedido de compras e produto pai ainda estão indisponíveis: o serviço de configurações não guarda essas regras.</p>
+    </fieldset>
+  </>
+}
+
+function Products({ catalog, reload }: { catalog: Catalog; reload: () => Promise<void> }) {
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [open, setOpen] = useState<number>()
+  const { notify } = useNotifications()
+  const records = catalog.products.filter(p => matches(query, p.name, p.code) && (filter === 'all' || p.issues.length > 0))
+  const flagged = catalog.products.filter(p => p.issues.length).length
+  return <section className="cfg-panel cfg-products"><header className="cfg-table-head"><div><h2>Catálogo de produtos</h2>
+    <p className="cfg-meta" role="status">{records.length} {records.length === 1 ? 'produto' : 'produtos'} · {flagged} para revisão</p></div>
+    <div className="cfg-filters"><SearchField label="Buscar produto por nome ou código" value={query} change={setQuery} />
+      <StockSelect label="Mostrar produtos" value={filter} onChange={setFilter}
+        options={[{ value: 'all', label: 'Todos os produtos' }, { value: 'issues', label: 'Para revisão' }]} /></div></header>
+    <div className="cfg-columns" aria-hidden="true"><span>Produto</span><span>Estoque padrão</span><span>Estoque mínimo</span><span /></div>
+    <ul className="cfg-list">{records.map(p => <Entry key={p.id} name={p.name} code={p.code} description="Produto"
+      open={open === p.id} onOpenChange={value => setOpen(value ? p.id : undefined)}
+      details={<><span className="cfg-class">{p.settings.defaultStock ?? 'Sem vínculo'}{p.issues.length > 0 && <small> · {p.issues.length} {p.issues.length === 1 ? 'alerta' : 'alertas'}</small>}</span>
+        <span className="cfg-min">{p.settings.minimum == null ? 'Sem mínimo' : qty(p.settings.minimum, p.settings.targetUnit ?? p.unit)}</span></>}>
+      {() => <ProductEditor product={p} catalog={catalog} saved={async () => {
+        setOpen(undefined)
+        notify('Configuração do produto salva.')
+        await reload()
+      }} />}
+    </Entry>)}</ul>
+    {!records.length && <p className="cfg-empty">{catalog.products.length ? <>Nenhum resultado para esta busca. <button onClick={() => { setQuery(''); setFilter('all') }}>Limpar busca</button></> :
+      'O catálogo está vazio. Exporte o espelho de estoque para carregar os produtos.'}</p>}
+  </section>
+}
+
+function Stores({ catalog }: { catalog: Catalog }) {
+  const [query, setQuery] = useState('')
+  const records = catalog.locations.filter(s => matches(query, s.name, s.code))
+  return <section className="cfg-panel cfg-stores"><header className="cfg-table-head"><div><h2>Cadastro de estoques</h2>
+    <p className="cfg-meta" role="status">{records.length} {records.length === 1 ? 'estoque' : 'estoques'}</p></div>
+    <SearchField label="Buscar estoque por nome ou código" value={query} change={setQuery} /></header>
+    <p className="cfg-meta">A edição dos produtos vinculados a cada estoque ainda está indisponível.</p>
+    <div className="cfg-columns" aria-hidden="true"><span>Estoque</span><span>Produtos vinculados</span><span /></div>
+    <ul className="cfg-list">{records.map(s => <li key={s.id}><div className="cfg-entry cfg-static"><span className="cfg-name"><strong>{s.name}</strong><small>{s.code}</small></span>
+      <span>Indisponível</span><span /></div></li>)}</ul>
+    {!records.length && <p className="cfg-empty">{catalog.locations.length ? <>Nenhum resultado para esta busca. <button onClick={() => setQuery('')}>Limpar busca</button></> : 'Nenhum estoque cadastrado.'}</p>}
+  </section>
+}
+
+export function CatalogSettings({ kind }: { kind: 'products' | 'stores' }) {
+  const { data, loading, error, retry } = useServiceRead(loadProductSettings)
+  const [fresh, setFresh] = useState<Catalog>()
+  if (loading && !fresh) return <SettingsLoading kind="catalog" />
+  if (error) return <section className="stk-panel"><p role="alert">Falha ao carregar o catálogo. {error}</p><Button variant="outline" onClick={retry}>Tentar novamente</Button></section>
+  const catalog = fresh ?? data
+  if (!catalog) return <SettingsLoading kind="catalog" />
+  async function reload() {
+    try { setFresh(await loadProductSettings()) }
+    catch { retry() }
+  }
+  return kind === 'products' ? <Products catalog={catalog} reload={reload} /> : <Stores catalog={catalog} />
+}

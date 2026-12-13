@@ -1,0 +1,165 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+
+namespace Fiora.Services.Implementatios;
+
+public sealed record ExportSettings(int Version, string? SourceUnit, string? TargetUnit, decimal Factor,
+    decimal? Minimum, int? MinimumLocationId, decimal PriceFactor = 1m, bool? DirectTo997 = null, string? DefaultStock = null, int? CatalogVersion = null)
+{
+    public string? Validate()
+    {
+        if (DirectTo997 == true && DefaultStock != "997")
+            return "Selecione o estoque padrão 997 para o abastecimento direto.";
+        if (Version < 0 || (SourceUnit == null) != (TargetUnit == null) ||
+            SourceUnit != null && (string.IsNullOrWhiteSpace(SourceUnit) || string.IsNullOrWhiteSpace(TargetUnit) ||
+            SourceUnit.Length > 100 || TargetUnit!.Length > 100))
+            return "Informe a unidade do espelho e a unidade correta.";
+        if (Factor is <= 0 or > 1000000 || decimal.Round(Factor, 6) != Factor || SourceUnit == null && Factor != 1)
+            return "Informe um fator positivo de até 1.000.000 com até seis casas decimais.";
+        if (PriceFactor is <= 0 or > 1000000 || decimal.Round(PriceFactor, 6) != PriceFactor || SourceUnit == null && PriceFactor != 1)
+            return "Confira o fator do preço por unidade.";
+        if (Minimum is <= 0 or >= 1000000000000000m || Minimum is decimal m && decimal.Round(m, 3) != m ||
+            Minimum == null && MinimumLocationId != null)
+            return "Confira o mínimo e o estoque selecionado.";
+        return null;
+    }
+}
+public sealed record ConfiguredProduct(int Id, string Code, string Name, string Unit, decimal Balance, decimal? StockValue,
+    ExportSettings Settings, List<string> Issues);
+public sealed record StockSite(int Id, string Name, string Code);
+public sealed record StockSettingsCatalog(ConfiguredProduct[] Products, StockSite[] Locations, bool Editable);
+
+public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
+{
+    private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
+
+    public async Task<StockSettingsCatalog> ReadAsync(bool editable, CancellationToken token)
+    {
+        await using var db = await factory.CreateDbContextAsync(token);
+        var sites = await db.Locations.Where(l => l.IsActive).OrderBy(l => l.Name)
+            .Select(l => new StockSite(l.Id, l.Name, l.Code)).ToArrayAsync(token);
+        var items = await db.Items.AsNoTracking().OrderBy(i => i.Name).ThenBy(i => i.Code)
+            .Select(i => new { i.Id, i.Code, i.Name, i.Unit, Max = i.CatalogSettings!.MaximumStock,
+                LegacyMinimum = db.Set<PurchaseProduct>().Where(p => p.ItemId == i.Id && p.Minimum > 0).Select(p => (decimal?)p.Minimum).SingleOrDefault(),
+                CatalogVersion = i.CatalogSettings == null ? 0 : i.CatalogSettings.Version,
+                DefaultStock = db.Locations.Where(l => (int?)l.Id == i.CatalogSettings!.DefaultLocationId).Select(l => l.Code).SingleOrDefault(),
+                Volume = i.CatalogSettings!.MillilitersPerPackage }).ToListAsync(token);
+        var rules = await db.Set<StockExportRule>().AsNoTracking().ToDictionaryAsync(r => r.ItemId, token);
+        var balances = (await db.StockBalances.GroupBy(b => new { b.ItemId, b.LocationId })
+            .Select(g => new { g.Key.ItemId, g.Key.LocationId, Quantity = g.Sum(b => b.Quantity) }).ToArrayAsync(token)).ToLookup(b => b.ItemId);
+        var today = Fiora.Services.Import.ReportCalendar.Today(clock);
+        var costs = await InventoryCosts.ReadAsync(db, items.Select(i => i.Code).ToArray(), today, token);
+        // Compare the same imported month and compatible reported units only.
+        var month = await db.StockEntryImports.Where(e => db.MonthlyConsumptions.Any(m =>
+            m.Year == e.ReferenceMonth.Year && m.Month == e.ReferenceMonth.Month && m.IsComplete))
+            .MaxAsync(e => (DateOnly?)e.ReferenceMonth, token);
+        var consumption = await db.MonthlyConsumptions.Where(m => month.HasValue && m.Year == month.GetValueOrDefault().Year &&
+            m.Month == month.GetValueOrDefault().Month && m.IsComplete)
+            .Select(m => new { m.ItemId, m.TotalQuantity, m.ReportUnit }).ToDictionaryAsync(m => m.ItemId, token);
+        var end = month?.AddMonths(1);
+        var entries = (await db.StockEntries.Where(e => e.EntryDate >= month && e.EntryDate < end &&
+            e.DocumentTypeCode == "1" && e.InvoiceNumber != null && e.InvoiceNumber.Trim() != "")
+            .GroupBy(e => new { e.ItemId, e.Unit }).Select(g => new { g.Key.ItemId, g.Key.Unit, Quantity = g.Sum(e => e.Quantity) })
+            .ToListAsync(token)).ToLookup(e => e.ItemId);
+        var valued = items.Select(i => (i.Id, Value: costs.UnitPrice(i.Code, today, i.Volume) *
+            balances[i.Id].Sum(b => b.Quantity))).Where(i => i.Value > 0).ToDictionary(i => i.Id, i => i.Value!.Value);
+        var totalValue = valued.Values.Sum();
+        var products = items.Select(i =>
+        {
+            rules.TryGetValue(i.Id, out var r);
+            var settings = new ExportSettings(r?.Version ?? 0, r?.SourceUnit, r?.TargetUnit, r?.Factor ?? 1,
+                r == null ? i.LegacyMinimum : r.Minimum, r?.MinimumLocationId, r?.PriceFactor ?? 1, r?.DirectTo997, i.DefaultStock, i.CatalogVersion);
+            var stock = balances[i.Id].Sum(b => b.Quantity);
+            var issues = new List<string>();
+            if (i.DefaultStock == null) issues.Add("Selecione o estoque padrão para incluir o produto na reposição.");
+            if (r?.SourceUnit == null && Regex.IsMatch(i.Unit.Trim(), @"^(l|lt|litros?|ml)$", RegexOptions.IgnoreCase) &&
+                Regex.IsMatch(i.Name, @"\d\s*(l|lt|litros?|ml)\b", RegexOptions.IgnoreCase))
+                issues.Add("Conferir unidade do espelho e volume da embalagem.");
+            if (valued.Count >= 5 && valued.TryGetValue(i.Id, out var itemValue) && itemValue > totalValue * .25m)
+                issues.Add($"Valor concentrado: {itemValue.ToString("C", Pt)} ({(itemValue / totalValue).ToString("P0", Pt)} do saldo com preço conhecido).");
+            if (i.Max is decimal max && stock > max)
+            {
+                var price = costs.UnitPrice(i.Code, today, i.Volume);
+                var value = price.HasValue ? $" Valor em estoque {(stock * price.Value).ToString("C", Pt)}." : "";
+                issues.Add($"Saldo {stock.ToString("G29", Pt)} {i.Unit} acima do máximo de {max.ToString("G29", Pt)}.{value}");
+            }
+            if (settings.Minimum is decimal minimum && (settings.TargetUnit == null || settings.TargetUnit == i.Unit))
+            {
+                var local = settings.MinimumLocationId;
+                var quantity = balances[i.Id].Where(b => local == null || b.LocationId == local).Sum(b => b.Quantity);
+                if (quantity < minimum)
+                {
+                    var scope = local == null ? "todos os estoques" : sites.FirstOrDefault(s => s.Id == local)?.Name ?? $"estoque {local}";
+                    issues.Add($"Abaixo do mínimo em {scope}: {quantity.ToString("G29", Pt)} de {minimum.ToString("G29", Pt)} {i.Unit}.");
+                }
+            }
+            if (consumption.TryGetValue(i.Id, out var m) && entries[i.Id].Any() &&
+                entries[i.Id].All(e => string.Equals(e.Unit.Trim(), m.ReportUnit?.Trim(), StringComparison.OrdinalIgnoreCase)))
+            {
+                var received = entries[i.Id].Sum(e => e.Quantity);
+                if (m.TotalQuantity > received * 3 || received > m.TotalQuantity * 3)
+                    issues.Add($"Conferir {month:MM/yyyy}: consumo de {m.TotalQuantity.ToString("G29", Pt)} e entradas de {received.ToString("G29", Pt)} {m.ReportUnit}.");
+            }
+            return new ConfiguredProduct(i.Id, i.Code, i.Name, i.Unit, stock, stock * costs.UnitPrice(i.Code, today, i.Volume), settings, issues);
+        }).ToArray();
+        return new(products, sites, editable);
+    }
+
+    public async Task<int> SaveAsync(int id, ExportSettings input, CancellationToken token)
+    {
+        await using var db = await factory.CreateDbContextAsync(token);
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)", token);
+        var item = await db.Items.Include(i => i.CatalogSettings).Where(i => i.Id == id)
+            .SingleOrDefaultAsync(token);
+        if (item == null) return 404;
+        if (item.CatalogSettings?.MillilitersPerPackage != null && input.TargetUnit != null &&
+            !string.Equals(input.TargetUnit.Trim(), item.Unit, StringComparison.OrdinalIgnoreCase)) return 422;
+        if (input.MinimumLocationId is int location && !await db.Locations.AnyAsync(l => l.Id == location && l.IsActive, token)) return 400;
+        var rule = await db.Set<StockExportRule>().FindAsync([id], token);
+        if ((rule?.Version ?? 0) != input.Version) return 409;
+        if (rule == null) { rule = new() { ItemId = id }; db.Add(rule); }
+        rule.SourceUnit = input.SourceUnit?.Trim();
+        rule.TargetUnit = input.TargetUnit?.Trim();
+        rule.Factor = input.Factor;
+        rule.PriceFactor = input.PriceFactor;
+        rule.Minimum = input.Minimum;
+        rule.MinimumLocationId = input.MinimumLocationId;
+        if (input.CatalogVersion is int version)
+        {
+            var catalog = item.CatalogSettings;
+            if ((catalog?.Version ?? 0) != version) return 409;
+            var currentId = catalog?.DefaultLocationId;
+            var current = await db.Locations.Where(l => l.Id == currentId)
+                .Select(l => l.Code).SingleOrDefaultAsync(token);
+            if (input.DirectTo997 == true && input.DefaultStock != "997") return 400;
+            if (input.DefaultStock != current)
+            {
+                int? locationId = null;
+                if (input.DefaultStock != null)
+                {
+                    if (!SupplyLocations.Includes(input.DefaultStock)) return 400;
+                    var site = await db.Locations.SingleOrDefaultAsync(l => l.Code == input.DefaultStock, token);
+                    if (site == null)
+                    {
+                        site = new Location { Code = input.DefaultStock, Name = $"Estoque {input.DefaultStock}" };
+                        db.Locations.Add(site);
+                        await db.SaveChangesAsync(token);
+                    }
+                    locationId = site.Id;
+                }
+                item.CatalogSettings ??= new ItemCatalogSettings { LocationOnly = true };
+                item.CatalogSettings.DefaultLocationId = locationId;
+                item.CatalogSettings.Version++;
+            }
+            rule.DirectTo997 = input.DirectTo997;
+        }
+        rule.Version++;
+        await db.SaveChangesAsync(token);
+        await tx.CommitAsync(token);
+        return 204;
+    }
+}

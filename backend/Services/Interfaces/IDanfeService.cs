@@ -1,6 +1,6 @@
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Services.Interfaces;
+namespace Fiora.Services.Interfaces;
 
 public interface IDanfeService
 {

@@ -1,4 +1,4 @@
-namespace RepyPharma.Domain.Entities;
+namespace Fiora.Domain.Entities;
 
 public sealed class StockEntryImport
 {

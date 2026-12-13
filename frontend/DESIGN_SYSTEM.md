@@ -1,0 +1,36 @@
+# Fiora Terracota
+
+Comece pelo [Design System oficial](../docs/design/DESIGN_SYSTEM.md) e pelas [capturas do Lovable](../docs/design/references/). O guia abaixo complementa as regras de implementação. A documentação de Fiora Vital registra a identidade anterior.
+
+## Fluxo obrigatório de UI
+
+1. **Consulte o Design System.** Identifique os padrões de navegação, tipografia, cor, espaçamento e estados que se aplicam à tela.
+2. **Procure componentes existentes.** Verifique os primitivos, composições, layouts e efeitos em `src/components/` e os usos em `src/features/`.
+3. **Consulte os registries quando necessário.** Se faltar uma peça, pesquise no shadcn/ui e no React Bits pelos registries configurados em `components.json`. Avalie API, acessibilidade e dependências antes de incorporar o componente.
+4. **Aplique o Impeccable.** Use a skill no contexto de `frontend/` para avaliar a tarefa do usuário, a hierarquia da informação, a legibilidade, a navegação por teclado e o comportamento móvel. As decisões aprovadas do produto orientam a aplicação dessas diretrizes.
+5. **Implemente a interface** com os componentes selecionados e os tokens semânticos do projeto.
+6. **Teste a rota alterada no Playwright MCP.** Abra a página no Vite local, percorra a tarefa principal com dados fictícios e capture a tela em desktop e celular. Inspecione as imagens e a árvore de acessibilidade. Exercite foco, teclado e os estados relevantes, como vazio, erro e sucesso. Para animações, teste também com movimento reduzido.
+7. **Corrija os problemas encontrados** de alinhamento, espaçamento, contraste, legibilidade, hierarquia, rolagem horizontal e interação na interface em desenvolvimento.
+8. **Valide novamente.** Repita o percurso e confira as capturas nos tamanhos afetados. Registre a rota, as dimensões, os estados exercitados e o resultado. Se o navegador ou a rota estiver indisponível, registre a validação visual como pendente. Tipagem e build complementam essa verificação.
+9. **Documente novos padrões aprovados.** Registre o componente ou token, quando usá-lo e onde encontrar um exemplo. Mantenha as alternativas em avaliação no laboratório.
+
+## Ferramentas locais
+
+O Playwright MCP roda pelo Codex com Chromium headless e perfil isolado. Para reproduzir a configuração em outra máquina de desenvolvimento com Node e npm, execute uma vez no terminal:
+
+```sh
+PLAYWRIGHT_SKIP_BROWSER_GC=1 npx -y --package=@playwright/mcp@0.0.86 -c 'playwright install chromium'
+codex mcp add playwright -- npx -y @playwright/mcp@0.0.86 --browser chromium --headless --isolated
+codex mcp get playwright
+```
+
+Confirme que `playwright` aparece em `/mcp` no Codex. Se a sessão já estava aberta e as ferramentas ainda não aparecerem, reabra o cliente. Com `npm run dev` em `frontend/`, use o navegador para abrir a rota da tarefa. Para verificar a instalação isoladamente, abra `http://127.0.0.1:5173/design-system`, abra o diálogo e feche-o com Escape. Redimensione o navegador e confira a tabela, o foco e a seleção das abas. Guarde as capturas localmente.
+
+O Impeccable é uma skill do Codex. Invoque `$impeccable` com a tela e o objetivo da alteração e indique este documento como referência visual. Tanto a skill quanto o servidor de navegador pertencem ao ambiente de desenvolvimento do Codex. [Playwright MCP](https://github.com/microsoft/playwright-mcp) · [Configuração MCP do Codex](https://developers.openai.com/codex/mcp/)
+
+## Abas de página
+
+O padrão obrigatório é o de **Análise de estoque**. Monte `PageTabList` dentro de `Tabs.Root`, informe `label` e a lista `tabs` com pares `id` e `label`, e use cada `id` como `value` do respectivo `Tabs.Content`. A página controla a seleção e o carregamento do painel.
+
+A lista tem fundo suave e rótulos de texto. A aba selecionada usa a superfície de cartão, texto semibold e sombra discreta. Em telas estreitas, a lista tem rolagem horizontal. Preserve a navegação por setas, o foco visível e os tokens do tema ativo. A implementação e os estilos compartilhados ficam em [PageTabList.tsx](src/components/ui/PageTabList.tsx) e [page-tabs.css](src/components/ui/page-tabs.css).
+

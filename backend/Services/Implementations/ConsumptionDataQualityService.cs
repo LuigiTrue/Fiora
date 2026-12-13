@@ -1,7 +1,7 @@
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Interfaces;
+using Fiora.Models.Analytics;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Implementatios;
+namespace Fiora.Services.Implementatios;
 
 /// <summary>
 /// Contratos de abrangência e integridade do histórico de consumo. Implementação incremental pendente.

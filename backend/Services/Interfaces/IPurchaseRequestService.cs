@@ -1,7 +1,7 @@
-using RepyPharma.Domain.Entities;
-using RepyPharma.Models.Purchasing;
+using Fiora.Domain.Entities;
+using Fiora.Models.Purchasing;
 
-namespace RepyPharma.Services.Interfaces;
+namespace Fiora.Services.Interfaces;
 
 public record RequestSummary(Guid Id, string Description, DateTimeOffset Created, string Owner, bool Complete,
     int Finished, decimal? Cost, bool Partial);

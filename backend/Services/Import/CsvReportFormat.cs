@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using CsvHelper;
 
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 internal static class CsvReportFormat
 {

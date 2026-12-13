@@ -1,12 +1,12 @@
 using Microsoft.AspNetCore.Identity;
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Infrastructure.Identity;
+namespace Fiora.Infrastructure.Identity;
 
 public static class IdentitySeedData
 {
     public const string DefaultAdminUserName = "admin";
-    public const string DefaultAdminEmail = "admin@repypharma.local";
+    public const string DefaultAdminEmail = "admin@fiora.local";
     public const string DefaultAdminPassword = "Admin@123456";
 
     public static async Task SeedAsync(IServiceProvider services, IConfiguration configuration)

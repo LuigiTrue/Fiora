@@ -1,6 +1,6 @@
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Models;
+namespace Fiora.Models;
 
 public sealed class ItemCatalogForm
 {

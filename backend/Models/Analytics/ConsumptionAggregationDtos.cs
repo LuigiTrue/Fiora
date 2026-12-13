@@ -1,4 +1,4 @@
-namespace RepyPharma.Models.Analytics;
+namespace Fiora.Models.Analytics;
 
 /// <summary>
 /// Mês, ano e seleção de itens de uma futura consolidação.

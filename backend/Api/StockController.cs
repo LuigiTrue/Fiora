@@ -1,15 +1,28 @@
+using Fiora.Services.Implementatios;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Import;
-using RepyPharma.Services.Interfaces;
+using Fiora.Models.Analytics;
+using Fiora.Services.Import;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Api;
+namespace Fiora.Api;
 
 [ApiController, Authorize(Policy = Access.ReadModules), Route("api/estoque")]
 public sealed class StockController : ControllerBase
 {
+    [HttpGet("indicadores")]
+    public async Task<ActionResult<StockIndicators>> Indicators([FromServices] StockDashboard dashboard,
+        [FromServices] TimeProvider clock, CancellationToken token, [FromQuery] DateOnly? mes = null)
+    {
+        var today = ReportCalendar.Today(clock);
+        var current = new DateOnly(today.Year, today.Month, 1);
+        var month = mes ?? current.AddMonths(-1);
+        if (month.Day != 1 || month.Year < 1900 || month > current)
+            return BadRequest("Informe uma competência válida, até o mês atual.");
+        return await dashboard.ReadAsync(month, token);
+    }
+
     [HttpGet("consumo")]
     public Task<ConsumptionOverview> Consumption([FromServices] IStockConsumptionQueryService query,
         [FromServices] TimeProvider clock, CancellationToken token, [FromQuery, StringLength(255)] string busca = "",

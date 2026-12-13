@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text;
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Domain;
+namespace Fiora.Domain;
 
 public static class ItemTypeClassifier
 {

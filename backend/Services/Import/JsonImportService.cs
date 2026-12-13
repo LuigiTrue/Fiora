@@ -1,12 +1,12 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Services.Import.Dtos;
-using RepyPharma.Services.Import.Interfaces;
+using Fiora.Data;
+using Fiora.Domain;
+using Fiora.Domain.Entities;
+using Fiora.Services.Import.Dtos;
+using Fiora.Services.Import.Interfaces;
 
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 public class JsonImportService(
     IDbContextFactory<AppDbContext> dbContextFactory,
@@ -149,7 +149,7 @@ public class JsonImportService(
             itemsByCode[item.Code] = item;
             result.ItemsCreated++;
         }
-        else if (item.CatalogSettings == null && (item.Name != stockItem.Name || item.Unit != stockItem.Unit))
+        else if ((item.CatalogSettings == null || item.CatalogSettings.LocationOnly) && (item.Name != stockItem.Name || item.Unit != stockItem.Unit))
         {
             item.Name = stockItem.Name.Trim();
             item.Unit = stockItem.Unit.Trim();

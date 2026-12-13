@@ -21,13 +21,13 @@ Um projeto web em .NET 8 mantém a identidade do assembly, o contexto EF e os se
 
 | Módulo navegável | Implementação preservada | Próxima interface ou contrato |
 | --- | --- | --- |
-| Início | ExecutiveInventory, InventoryCosts, indicadores, composição do valor em estoque e agrupamento por criticidade | Painel executivo |
+| Início | StockDashboard, InventoryCosts, AbcConsumptionDashboard, StockExpiryRiskService e StockConsumptionQueryService | Indicadores institucionais, histórico de conferências e grade por item/local |
 | Itens em estoque | StockJsonService consulta itens, lotes e saldos do banco. JsonImportService lê o formato legado. PdfParserService e PdfStorageService validam e substituem a posição | Consulta dos itens e interface do upload de PDF |
 | Análise de estoque | StockConsumptionQueryService, StockExpiryRiskService, StockTransferQueryService, AbcConsumptionDashboard e XyzCriticalityService | Detalhe por item, ABC, XYZ auditado, validade e transferências |
-| Atualização de dados | Consumo diário, preço setorial, entradas mensais, espelho de lotes, prévias e históricos independentes | Seleção de arquivos, prévia, confirmação e histórico em React |
+| Atualização de dados | Consumo diário, preço setorial, entradas mensais, espelho de lotes, prévias e históricos independentes. `DataHealthService` (S9) informa a atualidade das fontes e a qualidade dos dados na aba Situação dos dados | Seleção de arquivos, prévia, confirmação e histórico em React |
 | Pedidos de compras | PurchaseCalculator e PurchaseRequestService mantêm histórico, projeção, evidências do comprador, ajustes, travas por versão e aprovação | Contratos de pedido sem expor PurchaseRequest ou PurchaseLine do EF |
-| Notas fiscais | DanfeService, QuotationService e SupplierService mantêm consultas e cadastros reais | Contratos de notas, cotações e fornecedores. Pagamento e solicitação emergencial da tela antiga eram simulações locais |
-| Operacional | A página antiga já indicava funcionalidades em preparação | Definir operações com a equipe |
+| Notas fiscais | DanfeService, QuotationService e SupplierService mantêm consultas e cadastros reais | [Central de acompanhamento](acompanhamento.md) com dados fiscais, parcelas, movimentos e pendências. A tela `/FollowingDanfe/Following` foi removida. |
+| Operacional | Reposição usa o estoque padrão de cada produto, o diário importado, o espelho por lote e as contagens físicas | Consulta dos estoques 997, 998 e 1059 e planejamento semanal do 1059 |
 | Configurações | ItemCatalogService e UserSettingsService preservam catálogo, parâmetros, solicitações de senha e perfil | Edição por permissão e administração de senhas |
 
 Os contratos ConsumptionAnalysisService, ConsumptionForecastService, ConsumptionDataQualityService, InventoryAnalysisService, AbcClassificationService, PurchasePlanningService e ConsumptionAggregationService ainda contêm métodos com `NotImplementedException` na referência. O cálculo de compras e o painel ABC concretos têm implementações próprias. Consulte [compras](historico/pedido-de-compras.md), [indicadores](historico/painel-executivo.md) e [contratos analíticos](historico/contratos-servicos-analiticos.md) para as regras especializadas e a evolução histórica.
@@ -49,3 +49,21 @@ A emergência simulada exigia setor, item, quantidade de 1 a 1.000.000, prazo a 
 ## Persistência
 
 A aplicação mantém `AppDbContext`, `IdentityDbContext`, Npgsql e o esquema anterior. O EF lê a configuração existente de conexão. Credenciais locais devem ser fornecidas por ambiente ou User Secrets. Diretórios de dados e relatórios não integram o build. As validações desta migração não dependem de PostgreSQL operacional. Os detalhes do modelo histórico estão em [banco de dados](historico/banco-de-dados.md).
+
+## Captura de notas fiscais
+
+A rota React `/NotasFiscais/Captura` fica em Operações. O módulo `features/capture` concentra a revisão do fornecedor, as permissões locais, a gravação e o ZIP. O cliente HTTP compartilha sessão e CSRF com as outras telas. O servidor aplica `Access.EditOperations` em `InvoiceCaptureController`.
+
+`IPortalDanfeService` separa a consulta do fluxo existente de acompanhamento de DANFE. O cliente tipado de `HttpClientFactory` usa HTTPS, sem redirecionamento nem cookies, com prazo de 30 segundos e limite de resposta de 20 MiB. `PortalDanfeLimit` é único por processo. Mantém horários e hashes transitórios para limitar o volume e a repetição. O serviço de consulta não grava documentos. Depois da consulta, o controlador chama TrackingBridge para persistir apenas dados de acompanhamento pelo EF Core. A referência do diretório fica no IndexedDB por nome de usuário e origem. Veja [contrato](api.md#captura-de-nf-e) e [relatório](captura-nfe.md).
+
+### Processamento documental no navegador
+
+Em `features/capture/workflow.ts`, o contexto de uma NF reúne a captura, arquivos, destino, rascunho, regiões de assinatura e estados por etapa. O coordenador inicia o editor após a captura e controla confirmação, falha, retomada e prévia. `attestation/` separa geometria, renderização e geração local do PDF. `storage.ts` confere os dois originais antes de gravar e verificar o terceiro arquivo. O fluxo mantém os dados fiscais em memória enquanto o resultado está aberto. Para retomar após sair, o operador escolhe a subpasta da NF. Veja [coordenadas e validação](atestos.md).
+
+### Assinaturas
+
+O coordenador de captura abre a etapa de assinatura após salvar o PDF com atestos. O envio é explícito e transporta apenas o PDF processado, chave, título, responsáveis e coordenadas. O backend usa AutentiqueController, IAutentiqueService, AutentiqueService, SignaturePlacement e SigningStore. O armazenamento de registros e padrões usa arquivos protegidos por ASP.NET Core Data Protection, fora da raiz pública. Não há mudança de esquema, guarda permanente de PDF ou processamento em segundo plano. Consulte [implantação e limites da etapa 3](autentique.md).
+
+### Cartão de pagamento no Trello
+
+Após o recibo de envio, `workflow.ts` aciona `TrelloCardDialog`. O módulo `paymentTemplate.ts` sugere dados do XML e confere arquivos na pasta local. `InvoiceCardService` autoriza a operação com o recibo existente e mantém a reserva protegida em `SigningStore`. `TrelloService` lê o modelo no quadro configurado e altera somente a cópia criada após confirmação. A recuperação de cotações no Drive continua indisponível. Consulte o [contrato](api.md#cartão-de-pagamento-da-nf-e).

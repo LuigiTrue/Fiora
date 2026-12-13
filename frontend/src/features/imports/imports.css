@@ -1,0 +1,81 @@
+.imp-page [role=tabpanel][hidden] { display: none; }
+
+.imp-fields { display: grid; grid-template-columns: minmax(10rem, .65fr) minmax(0, 1.35fr); gap: 1rem; margin-block: 1.25rem; }
+.imp-fields label { display: grid; gap: .4rem; font-size: .875rem; font-weight: 500; min-width: 0; align-content: start; }
+.imp-fields label:only-child { grid-column: 1/-1; }
+.imp-fields input { min-height: 42px; padding: .5rem; min-width: 0; width: 100%; }
+.imp-fields input::file-selector-button { font: inherit; color: var(--foreground); background: var(--muted); border: 0; border-radius: .25rem; padding: .18rem .45rem; margin-right: .45rem; }
+.imp-fields small, .imp-review li, .imp-issues { font-size: .82rem; color: var(--muted-foreground); }
+.imp-message:empty { display: none; }
+.imp-message { font-size: .88rem; margin: .8rem 0 0; }
+.imp-review summary { cursor: pointer; font-size: .9rem; }
+.imp-trace { display: grid; gap: 1.35rem; padding: .75rem 0; }
+.imp-trace [data-slot=marker]:last-child { align-items: baseline; }
+.imp-trace [data-slot=marker-icon] { display: inline-flex; align-self: start; margin-top: .15rem; }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (background-clip: text) {
+    .imp-shimmer {
+      background: linear-gradient(105deg, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%) 100% 0 / 300% 100%;
+      background-clip: text;
+      color: transparent;
+      animation: fv-login-shimmer 2s linear infinite;
+    }
+  }
+}
+.imp-issues, .imp-review ul { padding-inline-start: 1.4rem; max-height: 19rem; overflow: auto; overflow-wrap: anywhere; }
+.imp-issues li, .imp-review li { padding: .35rem 0; }
+.imp-issues small { display: block; }
+.imp-page .stk-table td { overflow-wrap: anywhere; }
+
+@media (max-width: 38rem) {
+  .imp-fields { grid-template-columns: 1fr; }
+}
+
+.imp-tools, .imp-footer { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.imp-tools label { display: flex; align-items: center; gap: .4rem; font-size: .875rem; }
+.imp-tools select { border: 1px solid var(--input); background: var(--card); color: var(--foreground); border-radius: .45rem; padding: .3rem .45rem; }
+.imp-dialog { box-sizing: border-box; width: min(36rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); overflow: auto; overscroll-behavior: contain; gap: 1rem; padding: clamp(1rem, 3vw, 1.5rem); background: var(--card); color: var(--foreground); }
+.imp-dialog > * { min-width: 0; }
+.imp-dialog [data-slot=dialog-header] { padding-right: 1.75rem; }
+.imp-dialog [data-slot=dialog-title] { margin: 0; font-size: 1.125rem; line-height: 1.4; font-weight: 600; }
+.imp-dialog [data-slot=dialog-description], .imp-dialog .imp-message { margin: 0; }
+.imp-dialog .imp-fields { margin: 0; }
+.imp-fields input { box-sizing: border-box; border: 1px solid var(--input); background: var(--background); color: var(--foreground); border-radius: .45rem; }
+.imp-warning { box-sizing: border-box; overflow-wrap: anywhere; border: 1px solid var(--border); background: var(--muted); }
+.imp-warning p { margin: 0 0 .25rem; }
+.imp-footer { justify-content: flex-end; border-top: 1px solid var(--border); padding-top: .85rem; }
+@media (max-width: 38rem) {
+  .imp-dialog { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+  .imp-footer button, .imp-page td button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot=dialog-overlay], .imp-dialog { animation: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .imp-reveal { transition: opacity 150ms cubic-bezier(.23,1,.32,1); @starting-style { opacity: 0; } }
+}
+
+/* Situação dos dados (S9) */
+.imp-health { display: grid; gap: 1.25rem; }
+.imp-health-bar { justify-content: space-between; }
+.imp-status { display: inline-block; border-radius: var(--radius-structural); padding: .2rem .5rem; font-size: .78rem; white-space: nowrap;
+  background: var(--muted); color: var(--foreground); font-variant-numeric: tabular-nums; }
+.imp-status[data-status=EmDia] { background: var(--status-regular-background); }
+.imp-status[data-status=Atencao] { background: var(--status-warning-background); }
+.imp-status[data-status=Atrasado] { background: var(--status-critical-background); color: var(--destructive); }
+.imp-checks { list-style: none; margin: 1rem 0 0; padding: 0; }
+.imp-check { border-bottom: 1px solid var(--border); padding: .7rem 0; }
+.imp-check:last-child { border-bottom: 0; }
+.imp-check-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; font-size: .92rem; }
+summary.imp-check-head { cursor: pointer; border-radius: var(--radius-structural); }
+summary.imp-check-head:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.imp-check details > .stk-caption { margin-block: .6rem; }
+.imp-nowrap { white-space: nowrap; }
+.imp-check-title { display: inline-flex; align-items: center; gap: .35rem; }
+summary.imp-check-head { list-style: none; }
+summary.imp-check-head::-webkit-details-marker { display: none; }
+.imp-chevron { flex: none; color: var(--muted-foreground); transition: transform var(--transition-fast); }
+details[open] > summary .imp-chevron { transform: rotate(90deg); }
+.imp-check:not(:has(details)) .imp-check-title { padding-inline-start: calc(16px + .35rem); }
+@media (prefers-reduced-motion: reduce) { .imp-chevron { transition: none; } }

@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Models.Analytics;
+using Fiora.Models.Analytics;
 
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 public partial class ConsumptionImportService
 {

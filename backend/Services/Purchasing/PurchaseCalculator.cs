@@ -1,13 +1,14 @@
-using RepyPharma.Models.Purchasing;
+using Fiora.Models.Purchasing;
 
-namespace RepyPharma.Services.Purchasing;
+namespace Fiora.Services.Purchasing;
 
 public static class PurchaseCalculator
 {
     private static readonly int[] Windows = [30, 60, 90];
 
     public static PurchaseCalculation Calculate(DateOnly reference, Coverage policy, BuyerEvidence evidence,
-        List<Observation> history, List<Lot> lots, decimal? price, DateOnly? priceMonth, string? abc, string? xyz)
+        List<Observation> history, List<Lot> lots, decimal? price, DateOnly? priceMonth, string? abc, string? xyz,
+        bool stockKnown = false)
     {
         policy.Validate();
         evidence.Validate(reference);
@@ -23,7 +24,7 @@ public static class PurchaseCalculator
             CoverageVariation = horizon == 15 ? null : Variability(days, cutoff, horizon),
             Price = price, PriceMonth = priceMonth, Abc = abc, Xyz = xyz
         };
-        if (!evidence.FinalUse) m.Alerts.Add("Confirmar unidade e consumo final do diário, sem transferências internas.");
+        // O R_CONS_DIARIO não inclui transferências (resposta de 13/12/2026); unidades divergentes aparecem na Situação dos dados.
         if (forecast.Limited) m.Alerts.Add(forecast.Reason);
         if (evidence.StockoutFrom.HasValue) m.Alerts.Add("Consumo possivelmente limitado pela ruptura histórica registrada.");
         if (xyz == "Z" && m.Fortnights.Positive < m.Fortnights.Valid) m.Alerts.Add("Item crítico com quinzenas sem consumo positivo. Conferir mínimo operacional.");
@@ -38,14 +39,17 @@ public static class PurchaseCalculator
         if (evidence.ReplaceStock)
             usable = evidence.Lots.Where(l => l.Expiry >= reference && l.Quantity > 0)
                 .Select(l => new Lot(l.Location, l.Batch, l.Expiry!.Value, l.Quantity, reference, true)).ToList();
-        if (evidence.ReplaceStock || lots.Any(l => l.Eligible))
+        // Com espelho importado, produto ausente do espelho tem saldo zero: o espelho omite itens sem saldo.
+        if (evidence.ReplaceStock || stockKnown || lots.Any(l => l.Eligible))
             m.Stock = usable.Sum(l => l.Quantity);
         if (!evidence.StockChecked || m.Stock == null) m.Alerts.Add("Saldo provisório. Conferir lotes disponíveis, reservas e bloqueios.");
         var receipts = evidence.Receipts.Where(r => evidence.OrdersChecked && r.Status(reference, horizon) == "Elegível")
             .GroupBy(r => r.Due!.Value).ToDictionary(g => g.Key, g => g.Sum(r => r.Remaining));
         if (evidence.OrdersChecked) m.Incoming = receipts.Values.Sum();
 
-        m.IncompleteData = m.Alerts.Count > 0;
+        // Dados insuficientes descreve a base do cálculo (consumo ou saldo). Alertas de processo, como OCs não
+        // conferidas ou embalagem pendente, ficam visíveis na memória sem bloquear a etapa.
+        m.IncompleteData = forecast.Limited || m.Stock == null;
 
         // Work in multiples of the sample denominator. Repeating daily rates must not add a package.
         var scale = forecast.SampleDays;

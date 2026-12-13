@@ -1,0 +1,5 @@
+:where(.fv-skeleton) { display: block; background: var(--muted); height: .85rem; width: 64%; border-radius: .35rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .fv-skeleton { animation: fv-skeleton-pulse 1s linear infinite alternate; }
+}
+@keyframes fv-skeleton-pulse { to { opacity: .52; } }

@@ -4,10 +4,10 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Infrastructure.Identity;
+using Fiora.Domain.Entities;
+using Fiora.Infrastructure.Identity;
 
-namespace RepyPharma.Api;
+namespace Fiora.Api;
 
 public sealed record LoginRequest([Required] string Username, [Required] string Password, bool RememberMe);
 public sealed record CsrfResponse([property: Required] string Token);

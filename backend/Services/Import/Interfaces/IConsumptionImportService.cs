@@ -1,6 +1,6 @@
-using RepyPharma.Models.Analytics;
+using Fiora.Models.Analytics;
 
-namespace RepyPharma.Services.Import.Interfaces;
+namespace Fiora.Services.Import.Interfaces;
 
 public interface IConsumptionImportService : IMonthlyReportImportService
 {

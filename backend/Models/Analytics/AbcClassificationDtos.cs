@@ -1,6 +1,6 @@
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Models.Analytics;
+namespace Fiora.Models.Analytics;
 
 /// <summary>
 /// Período e conjunto de itens solicitados para uma análise ABC.

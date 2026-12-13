@@ -4,10 +4,10 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Import;
+using Fiora.Models.Analytics;
+using Fiora.Services.Import;
 
-namespace RepyPharma.Api;
+namespace Fiora.Api;
 
 public sealed record ReportPreview(string? Ticket, MonthlyImportPreviewDto Report);
 public sealed record PreviewTicket([Required] string Ticket);

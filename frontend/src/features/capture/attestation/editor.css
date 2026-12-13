@@ -1,0 +1,78 @@
+.nf-editor[data-slot=dialog-content] {
+  box-sizing:border-box; width:min(96vw,1540px); max-width:none; height:94dvh; padding:0; gap:0;
+  grid-template-rows:auto minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr);
+  overflow:hidden; box-shadow:var(--floating-shadow); font-variant-numeric:tabular-nums;
+}
+.nf-editor .nf-working { align-self:center; }
+.nf-editor button { cursor:pointer; }
+.nf-editor :is(button,select,input):focus-visible { outline:2px solid var(--ring); outline-offset:-2px; }
+.nf-editor :is(h2,h3,p) { margin:0; }
+.nf-editor :is(h2,h3) { font-family:var(--font-institutional); font-weight:600; line-height:1.4; }
+.nf-heading,.nf-footer,.nf-toolbar,.nf-toolbar div,.nf-field,.nf-field button { display:flex; align-items:center; }
+.nf-heading { padding:.9rem 1.25rem; gap:.85rem; border-bottom:1px solid var(--border); }
+.nf-heading > div { min-width:0; }
+.nf-heading p { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nf-heading > svg,.nf-heading > span { color:var(--action-ink); flex:none; }
+.nf-heading > span { margin-left:auto; font-size:.8rem; font-weight:600; }
+.nf-workspace { display:grid; grid-template-columns:minmax(0,1fr) 19rem; min-height:0; }
+.nf-document { display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0; min-width:0; }
+.nf-toolbar { justify-content:space-between; padding:.35rem .85rem; gap:.25rem; font-size:.82rem; flex-wrap:wrap; }
+.nf-toolbar div { gap:.25rem; }
+.nf-toolbar button[title] { background:none; border:0; color:inherit; font:inherit; width:3.4rem; }
+.nf-stage { overflow:auto; background:var(--muted); border-top:1px solid var(--border); padding:1.25rem; overscroll-behavior:contain; }
+.nf-paper { position:relative; margin:auto; background:white; box-shadow:0 2px 10px rgb(6 48 62 / .18); }
+.nf-paper canvas,.nf-stamp img { display:block; width:100%; height:100%; pointer-events:none; }
+.nf-render { position:absolute; inset:0; background:var(--card); padding:1rem; }
+/* A altura vem do PDF. O mínimo global dos botões distorce carimbos em zoom reduzido. */
+.nf-editor .nf-stamp { position:absolute; min-height:0; border:none; padding:0; background:white; outline:1px dashed var(--action-ink); touch-action:none; user-select:none; cursor:grab; }
+.nf-editor .nf-stamp:active { cursor:grabbing; }
+.nf-editor .nf-stamp:hover { outline:2px solid var(--primary); }
+.nf-editor .nf-stamp[aria-pressed=true] { outline:2px solid var(--action-ink); outline-offset:0; z-index:2; }
+.nf-editor .nf-stamp[aria-invalid=true] { outline:2px solid var(--destructive); }
+.nf-stamp i { position:absolute; width:12px; height:12px; background:white; border-radius:3px; border:2px solid var(--action-ink); box-sizing:border-box; cursor:nwse-resize; }
+.nf-stamp i:after { content:''; position:absolute; inset:-6px; }
+.nf-stamp [data-edge^=n] { top:-7px; }
+.nf-stamp [data-edge^=s] { bottom:-7px; }
+.nf-stamp [data-edge$=w] { left:-7px; }
+.nf-stamp [data-edge$=e] { right:-7px; }
+.nf-stamp :is([data-edge=ne],[data-edge=sw]) { cursor:nesw-resize; }
+.nf-side { overflow:auto; padding:1.1rem; display:flex; flex-direction:column; gap:.6rem; border-left:1px solid var(--border); }
+.nf-side > * { flex:none; }
+.nf-side h3 { font-size:.92rem; }
+.nf-side p,.nf-footer span,.nf-width { font-size:.815rem; color:var(--muted-foreground); line-height:1.45; }
+.nf-field,.nf-presets button { border:1px solid var(--input); border-radius:var(--radius); background:var(--card); color:inherit; }
+.nf-field button,.nf-field select { background:none; border:none; font:inherit; color:inherit; padding:0 .6rem; height:2.65rem; }
+.nf-field button { flex:1; gap:.55rem; font-weight:500; }
+.nf-field select { font-size:.8rem; cursor:pointer; }
+.nf-field:hover,.nf-presets button:hover { border-color:var(--primary); }
+.nf-field[data-selected=true] { color:var(--action-ink); background:var(--action-tint); border-color:var(--action-ink); }
+.nf-field[data-invalid=true] { color:var(--destructive); border-color:currentColor; }
+.nf-width { display:grid; gap:.5rem; padding:.35rem 0 .9rem; border-bottom:1px solid var(--border); margin-bottom:.25rem; }
+.nf-width input { accent-color:var(--action-ink); cursor:pointer; }
+.nf-presets { display:grid; grid-template-columns:repeat(3,1fr); gap:.4rem; }
+.nf-presets button { font:inherit; font-size:.77rem; display:grid; justify-items:center; gap:.35rem; padding:.55rem .1rem; }
+.nf-presets span { width:44px; height:26px; display:grid; gap:3px; grid-template-columns:1fr 1fr; align-content:center; }
+.nf-presets i { height:9px; background:var(--action-tint); border:1px solid var(--action-ink); border-radius:2px; }
+.nf-presets [data-layout=pair] i:last-child { grid-column:1/3; width:45%; justify-self:center; }
+.nf-presets [data-layout=stack] i:last-child { grid-column:2; grid-row:1/3; align-self:center; }
+.nf-presets [data-layout=row] { grid-template-columns:repeat(3,1fr); }
+.nf-footer { gap:.7rem; padding:.8rem 1.25rem; border-top:1px solid var(--border); }
+.nf-footer span { margin-right:auto; }
+.nf-footer span[role=alert] { color:var(--destructive); font-weight:600; }
+.nf-footer button { min-height:2.5rem; }
+@media(max-width:760px) {
+  .nf-editor[data-slot=dialog-content] { width:100vw; height:100dvh; border-radius:0; }
+  .nf-workspace { grid-template-columns:100%; grid-template-rows:minmax(0,1fr) min(30dvh,15rem); }
+  .nf-side { border-top:1px solid var(--border); padding:.7rem; }
+  .nf-heading,.nf-footer { gap:.4rem; padding:.6rem .75rem; }
+  .nf-heading h2 { font-size:.88rem; }
+  .nf-heading > svg { display:none; }
+  .nf-toolbar { font-size:.75rem; padding:.2rem; }
+  .nf-toolbar div { gap:0; }
+  .nf-toolbar button[title] { width:2.7rem; }
+  .nf-stage { padding:.7rem; }
+  .nf-footer { display:grid; grid-template-columns:auto minmax(0,1fr); }
+  .nf-footer span { grid-column:1/-1; font-size:.76rem; }
+  .nf-footer button { padding-inline:.35rem; font-size:.8rem; min-height:44px; }
+  .nf-footer svg { display:none; }
+}

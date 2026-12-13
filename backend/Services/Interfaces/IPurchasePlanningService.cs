@@ -1,6 +1,6 @@
-using RepyPharma.Models.Analytics;
+using Fiora.Models.Analytics;
 
-namespace RepyPharma.Services.Interfaces;
+namespace Fiora.Services.Interfaces;
 
 /// <summary>
 /// Contratos de necessidade, prioridade e indicadores de planejamento de compras.

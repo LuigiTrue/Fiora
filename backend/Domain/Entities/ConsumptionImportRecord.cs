@@ -1,4 +1,4 @@
-namespace RepyPharma.Domain.Entities;
+namespace Fiora.Domain.Entities;
 
 /// <summary>Histórico de gravações de CSV de consumo concluídas com sucesso.</summary>
 public class ConsumptionImportRecord

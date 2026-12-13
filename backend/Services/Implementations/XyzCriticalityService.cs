@@ -1,13 +1,13 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Infrastructure.Identity;
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Infrastructure.Identity;
+using Fiora.Models.Analytics;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Implementatios;
+namespace Fiora.Services.Implementatios;
 
 public class XyzCriticalityService(IDbContextFactory<AppDbContext> factory, IHttpContextAccessor http,
     TimeProvider clock) : IXyzCriticalityService

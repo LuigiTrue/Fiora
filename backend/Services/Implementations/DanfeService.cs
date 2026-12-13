@@ -1,10 +1,10 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Implementatios;
+namespace Fiora.Services.Implementatios;
 
 public class DanfeService(IDbContextFactory<AppDbContext> dbContextFactory) : IDanfeService
 {
@@ -85,7 +85,7 @@ public class DanfeService(IDbContextFactory<AppDbContext> dbContextFactory) : ID
     public async Task<IReadOnlyList<Danfe>> GetDanfesByQuotationNumberAsync(string quotationNumber, CancellationToken cancellationToken = default)
     {
         var number = NormalizeNumber(quotationNumber, 50, nameof(quotationNumber));
-        return await GetDanfesAsync(danfe => danfe.Quotation.QuotationNumber == number, cancellationToken);
+        return await GetDanfesAsync(danfe => danfe.Quotation!.QuotationNumber == number, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Danfe>> GetDanfesByPaymentDueDateAsync(DateTime dueDate, CancellationToken cancellationToken = default)
@@ -172,7 +172,7 @@ public class DanfeService(IDbContextFactory<AppDbContext> dbContextFactory) : ID
     {
         ArgumentNullException.ThrowIfNull(danfe);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(danfe.SupplierId);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(danfe.QuotationId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(danfe.QuotationId.GetValueOrDefault());
         ArgumentOutOfRangeException.ThrowIfNegative(danfe.Value);
         ArgumentOutOfRangeException.ThrowIfNegative(danfe.ItemsQuantity);
         if (danfe.PaymentDueAt?.Date < danfe.ReceivedAt?.Date)

@@ -1,6 +1,6 @@
-using RepyPharma.Models.Analytics;
+using Fiora.Models.Analytics;
 
-namespace RepyPharma.Services.Interfaces;
+namespace Fiora.Services.Interfaces;
 
 /// <summary>
 /// Contratos de classificação ABC por período e conjunto de itens.

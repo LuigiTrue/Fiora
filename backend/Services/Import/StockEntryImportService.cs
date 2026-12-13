@@ -2,12 +2,12 @@ using System.Collections.Concurrent;
 using CsvHelper;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Import.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Models.Analytics;
+using Fiora.Services.Import.Interfaces;
 
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 public sealed class StockEntryImportService(IDbContextFactory<AppDbContext> factory, TimeProvider clock,
     IOptions<ConsumptionReportsImportOptions> options) : IStockEntryImportService

@@ -1,4 +1,4 @@
-namespace RepyPharma.Models.Analytics;
+namespace Fiora.Models.Analytics;
 
 public sealed record ConsumptionMonth(DateOnly Month, int ItemCount, int PricedItems, int PartialItems, decimal? KnownValue);
 

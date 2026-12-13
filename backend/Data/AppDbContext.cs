@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Data;
+namespace Fiora.Data;
 
 public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<ApplicationUser, IdentityRole, string>(options)
 {
@@ -25,10 +25,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<StockEntry> StockEntries => Set<StockEntry>();
     public DbSet<StockEntryImport> StockEntryImports => Set<StockEntryImport>();
+    public DbSet<StockSnapshot> StockSnapshots => Set<StockSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        InvoiceMapping.Configure(modelBuilder);
         modelBuilder.Entity<PurchaseRequest>(e =>
         {
             e.ToTable("purchase_requests");
@@ -218,12 +220,47 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<LocationStockCheck>(e =>
+        {
+            e.ToTable("location_stock_checks");
+            e.HasIndex(c => new { c.StockCode, c.Day, c.ItemId });
+            e.Property(c => c.StockCode).HasMaxLength(4);
+            e.Property(c => c.Book).HasPrecision(24, 3);
+            e.Property(c => c.Counted).HasPrecision(24, 3);
+            e.HasOne<Item>().WithMany().HasForeignKey(c => c.ItemId);
+        });
+        modelBuilder.Entity<StockSnapshot>(entity =>
+        {
+            entity.ToTable("stock_snapshots");
+            // O número do lote é único por item (batches), portanto identifica o lote dentro do dia e do estoque.
+            entity.HasKey(s => new { s.Day, s.LocationId, s.ItemId, s.BatchNumber });
+            entity.HasIndex(s => new { s.ItemId, s.Day });
+            entity.Property(s => s.BatchNumber).HasMaxLength(100);
+            entity.Property(s => s.Unit).HasMaxLength(100);
+            entity.Property(s => s.Quantity).HasPrecision(18, 3);
+            entity.HasOne<Item>().WithMany().HasForeignKey(s => s.ItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Location>().WithMany().HasForeignKey(s => s.LocationId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<InventoryPosition>(entity =>
         {
             entity.ToTable("inventory_positions");
+            entity.Property(p => p.PriceFactor).HasPrecision(18, 6).HasDefaultValue(1m);
+            entity.Property(p => p.CapturedUnit).HasMaxLength(100);
             entity.HasKey(p => new { p.Month, p.LocationId, p.ItemId });
             entity.HasOne(p => p.Item).WithMany().HasForeignKey(p => p.ItemId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Location>().WithMany().HasForeignKey(p => p.LocationId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<StockExportRule>(entity =>
+        {
+            entity.ToTable("stock_export_rules");
+            entity.HasKey(r => r.ItemId);
+            entity.HasOne<Item>().WithOne().HasForeignKey<StockExportRule>(r => r.ItemId);
+            entity.HasOne<Location>().WithMany().HasForeignKey(r => r.MinimumLocationId).OnDelete(DeleteBehavior.Restrict);
+            entity.Property(r => r.SourceUnit).HasMaxLength(100);
+            entity.Property(r => r.TargetUnit).HasMaxLength(100);
+            entity.Property(r => r.PriceFactor).HasPrecision(18, 6).HasDefaultValue(1m);
+            entity.Property(r => r.Factor).HasPrecision(18, 6);
+            entity.Property(r => r.Minimum).HasPrecision(18, 3);
         });
         modelBuilder.Entity<ItemCatalogSettings>(entity =>
         {

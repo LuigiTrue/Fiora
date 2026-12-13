@@ -1,4 +1,4 @@
-namespace RepyPharma.Models;
+namespace Fiora.Models;
 
 public class UserProfileSettings
 {

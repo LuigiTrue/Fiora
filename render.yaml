@@ -1,0 +1,92 @@
+# Blueprint do Render: aplicação (Docker) + PostgreSQL (Docker) na mesma rede privada.
+# Render → New → Blueprint → repositório LuigiTrue/Fiora, branch main.
+# Discos persistentes exigem instâncias pagas (Starter ou superior).
+services:
+  - type: web
+    name: fiora
+    runtime: docker
+    repo: https://github.com/LuigiTrue/Fiora
+    branch: main
+    region: virginia
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeploy: true
+    healthCheckPath: /healthz
+    # Aplica as migrations (e cria o admin inicial, se IdentitySeed__AdminPassword existir) antes de cada deploy.
+    preDeployCommand: /app/docker-entrypoint.sh migrate
+    disk:
+      name: fiora-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # Conexão com o Postgres privado (montada pelo entrypoint em DATABASE_URL).
+      - key: DB_HOST
+        fromService:
+          type: pserv
+          name: fiora-db
+          property: host
+      - key: DB_PORT
+        value: "5432"
+      - key: DB_NAME
+        value: fiora
+      - key: DB_USER
+        value: fiora
+      - key: DB_PASSWORD
+        fromService:
+          type: pserv
+          name: fiora-db
+          envVarKey: POSTGRES_PASSWORD
+      # Pastas privadas no disco persistente.
+      - key: DataProtection__KeysPath
+        value: /var/data/keys
+      - key: Autentique__StoragePath
+        value: /var/data/autentique
+      # Administrador inicial (criado só se ainda não existir).
+      - key: IdentitySeed__AdminUserName
+        value: admin
+      - key: IdentitySeed__AdminEmail
+        sync: false
+      - key: IdentitySeed__AdminPassword
+        sync: false
+      # Integrações.
+      - key: PortalDanfe__Enabled
+        value: "true"
+      - key: Autentique__Enabled
+        value: "true"
+      - key: Autentique__Sandbox
+        value: "true"
+      - key: Autentique__ApiToken
+        sync: false
+      - key: Trello__ApiKey
+        sync: false
+      - key: Trello__ApiToken
+        sync: false
+      - key: Trello__BoardId
+        sync: false
+      - key: Tracking__TimeZone
+        value: America/Sao_Paulo
+
+  - type: pserv
+    name: fiora-db
+    runtime: image
+    image:
+      url: docker.io/library/postgres:17-bookworm
+    region: virginia
+    plan: starter
+    disk:
+      name: fiora-pgdata
+      mountPath: /var/lib/postgresql/data
+      sizeGB: 10
+    envVars:
+      - key: POSTGRES_DB
+        value: fiora
+      - key: POSTGRES_USER
+        value: fiora
+      - key: POSTGRES_PASSWORD
+        generateValue: true
+      # Subpasta: a raiz do disco contém lost+found, que o initdb recusa.
+      - key: PGDATA
+        value: /var/lib/postgresql/data/pgdata

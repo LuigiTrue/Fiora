@@ -1,12 +1,12 @@
 using System.Data;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Models.Purchasing;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Models.Purchasing;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Purchasing;
+namespace Fiora.Services.Purchasing;
 
 public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContext> factory, TimeProvider clock) : IPurchaseRequestService
 {
@@ -33,16 +33,30 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         var lines = await db.Set<PurchaseLine>().AsNoTracking().Where(l => l.RequestId == id).OrderBy(l => l.Name).ThenBy(l => l.Code).ToListAsync();
         var referenceMonth = new DateOnly(header.Reference.Year, header.Reference.Month, 1);
         DateOnly[] months = [referenceMonth.AddMonths(-3), referenceMonth.AddMonths(-2), referenceMonth.AddMonths(-1)];
-        var visibleItems = lines.Where(l => header.Complete ? l.Approved > 0 : l.Suggested > 0).Select(l => l.ItemId).ToArray();
+        var visibleItems = lines.Where(l => header.Complete ? l.Approved > 0 : Reviewable(l)).Select(l => l.ItemId).ToArray();
         // Aggregate the saved observations without transferring each item's full calculation to the grid.
         var consumption = visibleItems.Length == 0 ? [] : await db.Database.SqlQuery<PurchaseMonthConsumption>($"""
-            SELECT m."ItemId", date_trunc('month', d."Date"::timestamp)::date AS "Month",
-                   count(*)::int AS "Days", sum(d."Quantity") AS "Total"
-            FROM purchase_memories AS m
-            CROSS JOIN LATERAL jsonb_to_recordset(m."Snapshot" -> 'History') AS d("Date" date, "Quantity" numeric)
-            WHERE m."RequestId" = {id} AND m."ItemId" = ANY({visibleItems})
-              AND d."Date" >= {months[0]} AND d."Date" < {referenceMonth}
-            GROUP BY m."ItemId", date_trunc('month', d."Date"::timestamp)::date
+            WITH recorded AS (
+                SELECT m."ItemId", date_trunc('month', d."Date"::timestamp)::date AS "Month",
+                       count(*)::int AS "Days", sum(d."Quantity") AS "Total"
+                FROM purchase_memories AS m
+                CROSS JOIN LATERAL jsonb_to_recordset(m."Snapshot" -> 'History') AS d("Date" date, "Quantity" numeric)
+                WHERE m."RequestId" = {id} AND m."ItemId" = ANY({visibleItems})
+                  AND d."Date" >= {months[0]} AND d."Date" < {referenceMonth}
+                GROUP BY m."ItemId", date_trunc('month', d."Date"::timestamp)::date),
+            covered AS (
+                -- Dias do mês cobertos pelo diário importado: sem registro do item, esses dias valem zero.
+                SELECT i."ReferenceMonth" AS "Month",
+                       max(least(i."RecordedThrough", (i."ReferenceMonth" + interval '1 month' - interval '1 day')::date) - i."ReferenceMonth" + 1)::int AS "Days"
+                FROM consumption_imports AS i
+                WHERE i."ReferenceMonth" >= {months[0]} AND i."ReferenceMonth" < {referenceMonth}
+                GROUP BY i."ReferenceMonth")
+            SELECT v."ItemId", c."Month", greatest(coalesce(r."Days", 0), c."Days") AS "Days", coalesce(r."Total", 0) AS "Total"
+            FROM covered AS c CROSS JOIN unnest({visibleItems}) AS v("ItemId")
+            LEFT JOIN recorded AS r ON r."ItemId" = v."ItemId" AND r."Month" = c."Month"
+            UNION ALL
+            SELECT r."ItemId", r."Month", r."Days", r."Total" FROM recorded AS r
+            WHERE NOT EXISTS (SELECT 1 FROM covered AS c WHERE c."Month" = r."Month")
             """).ToListAsync();
         await tx.CommitAsync();
         return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month)));
@@ -223,6 +237,10 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
             r.Complete = true;
         }
     });
+
+    /// <summary>Linhas que pedem revisão: necessidade positiva, pendência de cálculo, risco de ruptura ou decisão registrada.</summary>
+    public static bool Reviewable(PurchaseLine line) =>
+        line.Section >= 0 && (line.Suggested != 0 || line.Shortage.HasValue || line.Reason != null || line.Approved > 0);
 
     private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json)!;
 }

@@ -1,4 +1,4 @@
-namespace RepyPharma.Models.Analytics;
+namespace Fiora.Models.Analytics;
 
 public sealed record ConsumptionImportProgressDto(string Message);
 

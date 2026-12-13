@@ -1,6 +1,6 @@
-# Pedido de Compras do RepyPharma
+# Pedido de Compras do Fiora
 
-> A seção Tela atual descreve o acesso e a geração disponíveis em Pedido de Compras. O restante deste relatório registra a implementação anterior e suas regras de cálculo.
+> Desde 13/12/2026 o fluxo está exposto em `api/compras/pedidos` e na tela React; mudanças de regra estão em [Pedido de compras](../intelligence/phase-04-pedido-de-compras.md). A seção Tela atual descreve o acesso e a geração disponíveis em Pedido de Compras. O restante deste relatório registra a implementação anterior e suas regras de cálculo.
 
 ## Tela atual
 
@@ -109,7 +109,7 @@ O projeto aplica migrations explicitamente. Em um banco já atualizado até `Add
 | `Services/Purchasing/PurchaseCalculator.cs` | Previsão, ensaio retrospectivo, variabilidade, validade, rupturas e embalagem. |
 | `Services/Purchasing/PurchaseRequestService*.cs` | Leitura em lote, gravação, integridade do pedido e snapshots por item. |
 | `Services/Interfaces/IPurchaseRequestService.cs` e `Program.cs` | Contrato do fluxo e injeção de dependência. |
-| `tests/RepyPharma.Consumption.Tests/Purchase*Tests.cs` | Cálculos e fluxo persistido em PostgreSQL isolado. |
+| `tests/Fiora.Consumption.Tests/Purchase*Tests.cs` | Cálculos e fluxo persistido em PostgreSQL isolado. |
 
 ## Validação executada em 29/11/2026
 
@@ -122,4 +122,4 @@ O projeto aplica migrations explicitamente. Em um banco já atualizado até `Add
 
 ## Aplicação no banco local
 
-Em 29/11/2026, o EF Core aplicou `20261129202349_AddPurchaseRequests` ao banco `repypharm` em `127.0.0.1:5432`. A conferência confirmou as cinco tabelas de compras e o histórico de migrations atualizado. As 21 tabelas de dados preexistentes mantiveram suas contagens de linhas. O backup anterior à aplicação está em `/home/luigi/.local/state/repypharma/backups/repypharm-before-purchase-requests-20261129T205610Z.dump`.
+Em 29/11/2026, o EF Core aplicou `20261129202349_AddPurchaseRequests` ao banco `fiora` em `127.0.0.1:5432`. A conferência confirmou as cinco tabelas de compras e o histórico de migrations atualizado. As 21 tabelas de dados preexistentes mantiveram suas contagens de linhas. O backup anterior à aplicação está em `/home/luigi/.local/state/fiora/backups/fiora-before-purchase-requests-20261129T205610Z.dump`.

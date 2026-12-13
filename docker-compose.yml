@@ -1,0 +1,50 @@
+# Ambiente completo em Docker para uso local: banco, migrations e aplicação.
+#   cp .env.example .env   (e preencha os valores)
+#   docker compose up --build
+#   http://localhost:8080
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fiora
+      POSTGRES_USER: fiora
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fiora -d fiora"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build: .
+    image: fiora:local
+    command: ["migrate"]
+    env_file: .env
+    environment:
+      DB_HOST: db
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: fiora:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DataProtection__KeysPath: /var/data/keys
+      Autentique__StoragePath: /var/data/autentique
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - appdata:/var/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
+  appdata:

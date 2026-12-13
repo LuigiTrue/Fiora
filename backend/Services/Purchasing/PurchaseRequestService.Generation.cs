@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Models.Purchasing;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Models.Purchasing;
 
-namespace RepyPharma.Services.Purchasing;
+namespace Fiora.Services.Purchasing;
 
 public sealed partial class PurchaseRequestService
 {
@@ -37,6 +37,7 @@ public sealed partial class PurchaseRequestService
             var assumed = day.AddDays(policy.Lag);
             availability[day] = (import != null && LocalDate(import.Imported) > assumed ? LocalDate(import.Imported) : assumed, import);
         }
+        var stockKnown = await db.StockBalances.AnyAsync();
         var stock = (await db.StockBalances.Where(s => ids.Contains(s.ItemId)).OrderBy(s => s.Id)
             .Select(s => new { s.ItemId, s.Location.Code, s.Batch.BatchNumber, s.Batch.Validity, s.Quantity, s.UpdatedAt })
             .ToListAsync()).ToLookup(s => s.ItemId);
@@ -52,6 +53,7 @@ public sealed partial class PurchaseRequestService
         var endExclusive = TimeZoneInfo.ConvertTimeToUtc(reference.AddDays(1).ToDateTime(TimeOnly.MinValue), Brasilia);
         var xyz = (await db.ItemCriticalityChanges.Where(c => ids.Contains(c.ItemId) && c.ChangedAt < endExclusive)
             .OrderByDescending(c => c.Version).Select(c => new { c.ItemId, c.Criticality, c.Version }).ToListAsync()).ToLookup(c => c.ItemId);
+        var computedAbc = await Fiora.Services.Intelligence.AbcXyzService.ClassesAsync(db, reference, default);
         var saved = (await db.Set<PurchaseMemory>().Where(m => m.RequestId == request.Id && ids.Contains(m.ItemId))
             .Select(m => m.ItemId).ToListAsync()).ToHashSet();
         var catalog = await db.Items.Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.Unit, i.Name }).ToDictionaryAsync(i => i.Id);
@@ -60,11 +62,18 @@ public sealed partial class PurchaseRequestService
             var item = line.ItemId;
             line.Unit = catalog[item].Unit;
             line.Name = catalog[item].Name;
-            var observations = days[item].Select(d => new Observation(d.Date, d.Quantity, availability[d.Date].Date, availability[d.Date].Source?.Id)).ToList();
+            var recorded = days[item].Select(d => new Observation(d.Date, d.Quantity, availability[d.Date].Date, availability[d.Date].Source?.Id)).ToList();
+            // Dia coberto por uma importação sem registro do item é consumo zero, não lacuna: o relatório omite
+            // os produtos sem movimento. Dias sem importação continuam como lacuna.
+            var recordedDays = recorded.Select(d => d.Date).ToHashSet();
+            var observations = recorded.Concat(availability
+                    .Where(a => a.Value.Source != null && !recordedDays.Contains(a.Key))
+                    .Select(a => new Observation(a.Key, 0, a.Value.Date, a.Value.Source!.Id)))
+                .OrderBy(d => d.Date).ToList();
             var lots = stock[item].Select(s => new Lot(s.Code, s.BatchNumber, DateOnly.FromDateTime(s.Validity), s.Quantity,
                 LocalDate(s.UpdatedAt), Eligible: true)).ToList();
             var evidence = Read<BuyerEvidence>(line.Evidence);
-            var consumptionSignature = Fingerprint(new { line.Unit, Days = observations.Where(d => d.Available <= reference).Select(d => new { d.Date, d.Quantity }) });
+            var consumptionSignature = Fingerprint(new { line.Unit, Days = recorded.Where(d => d.Available <= reference).Select(d => new { d.Date, d.Quantity }) });
             var stockSignature = Fingerprint(new { line.Unit, Lots = lots });
             if (evidence.DailySignature != null && evidence.DailySignature != consumptionSignature) evidence.FinalUse = false;
             if (!evidence.ReplaceStock && evidence.StockSignature != null && evidence.StockSignature != stockSignature) evidence.StockChecked = false;
@@ -72,12 +81,17 @@ public sealed partial class PurchaseRequestService
             evidence.DailySignature = consumptionSignature;
             line.Evidence = JsonSerializer.Serialize(evidence);
             var price = prices[line.Code].FirstOrDefault();
+            var persisted = abc[item].FirstOrDefault();
+            var abcClass = persisted?.Classification.ToString()
+                ?? (computedAbc is { } curve && curve.Classes.TryGetValue(line.Code, out var computed) ? computed : null);
             var calc = PurchaseCalculator.Calculate(reference, policy, evidence, observations, lots, price?.UnitPurchasePrice,
-                price?.ReferenceMonth, abc[item].FirstOrDefault()?.Classification.ToString(), xyz[item].FirstOrDefault()?.Criticality?.ToString());
+                price?.ReferenceMonth, abcClass, xyz[item].FirstOrDefault()?.Criticality?.ToString(), stockKnown);
             calc.Generated = clock.GetUtcNow();
             calc.Sources = calc.History.Select(d => availability[d.Date].Source).OfType<DiarySource>().DistinctBy(s => s.Id).ToList();
-            var analysis = abc[item].FirstOrDefault();
-            calc.AbcAnalysis = analysis == null ? null : $"{analysis.AnalysisId} ({analysis.StartDate:dd/MM/yyyy} – {analysis.EndDate:dd/MM/yyyy})";
+            // A memória guarda só os dias registrados; os zeros implícitos são reconstruídos pela cobertura das fontes.
+            calc.History = calc.History.Where(d => recordedDays.Contains(d.Date)).ToList();
+            calc.AbcAnalysis = persisted != null ? $"{persisted.AnalysisId} ({persisted.StartDate:dd/MM/yyyy} – {persisted.EndDate:dd/MM/yyyy})"
+                : abcClass != null ? computedAbc!.Value.Label : null;
             calc.XyzVersion = xyz[item].FirstOrDefault()?.Version;
             line.Demand = calc.Demand;
             line.Stock = calc.Stock;

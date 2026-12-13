@@ -61,7 +61,7 @@ Além da unicidade por análise/item, existem índices para consulta por item e 
 
 A migration `20261122162925_AddConsumptionAndAbcClassification` cria somente as três novas tabelas, seus índices e restrições. Seu rollback remove somente essas tabelas. O histórico de migrations anteriores foi preservado, inclusive a antiga estrutura de consumo diário, que havia sido removida e não foi reutilizada.
 
-Após confirmação explícita do usuário, a migration foi aplicada manualmente ao banco configurado `repypharm` em `127.0.0.1:5432`. Não foi adicionada execução automática de migrations à inicialização da aplicação.
+Após confirmação explícita do usuário, a migration foi aplicada manualmente ao banco configurado `fiora` em `127.0.0.1:5432`. Não foi adicionada execução automática de migrations à inicialização da aplicação.
 
 Antes da aplicação foram realizados testes de integração em PostgreSQL temporário, fora do banco da aplicação, cobrindo: unicidade diária/mensal, períodos e conjuntos ABC distintos, duplicidade em uma análise, datas `DateOnly`, precisão decimal, IDs acima do limite de `int`, FKs, exclusão restrita, navegações de `Item`, valores inválidos e o escopo da migration.
 
@@ -69,7 +69,7 @@ A verificação posterior confirmou contagens inalteradas nas 14 tabelas preexis
 
 A migration incremental `20261122183039_AddUnitPurchasePriceToMonthlyConsumptions` adiciona somente `UnitPurchasePrice` e a restrição de preço não negativo à tabela mensal. Os testes em PostgreSQL temporário confirmaram preservação dos registros anteriores, preço ausente como `NULL`, precisão de seis casas decimais, preços independentes por mês, distinção entre zero e ausência de preço e rejeição de valores negativos.
 
-Essa migration também foi aplicada ao banco configurado `repypharm`. A conferência posterior validou a coluna opcional `numeric(18,6)`, a preservação das contagens de todas as tabelas, os preços antigos sem preenchimento fictício e a ausência de migrations pendentes.
+Essa migration também foi aplicada ao banco configurado `fiora`. A conferência posterior validou a coluna opcional `numeric(18,6)`, a preservação das contagens de todas as tabelas, os preços antigos sem preenchimento fictício e a ausência de migrations pendentes.
 
 ## Importação CSV de consumo — atualização de 24/11/2026
 
@@ -89,6 +89,6 @@ A migration `20261124221329_EnableConsumptionCsvPersistence` remove as restriç�
 
 Foram retirados o modo mock, a entrada especial de dezembro, a competência digitada manualmente, o histórico de consumo fictício, os contadores do CSV e a listagem diária/mensal no console. Os cards mantêm sua estrutura visual e utilizam `Anexar CSV` ou `Atualizar CSV` para abrir o painel existente. O fluxo de estoque permanece separado e utiliza o importador PDF existente; os cards de consumo continuam exclusivos para CSV.
 
-Os testes automatizados ficam em `tests/RepyPharma.Consumption.Tests`. A suíte de persistência cria um banco PostgreSQL temporário exclusivo; a aplicação continua sem executar migrations automaticamente ao iniciar.
+Os testes automatizados ficam em `tests/Fiora.Consumption.Tests`. A suíte de persistência cria um banco PostgreSQL temporário exclusivo; a aplicação continua sem executar migrations automaticamente ao iniciar.
 
 A migration foi aplicada ao banco configurado em 24/11/2026, após backup local. A conferência confirmou preservação dos registros preexistentes e ausência de importações de teste no banco real. As validações no navegador e as gravações do CSV foram realizadas em uma cópia PostgreSQL isolada. O cadastro atual apresenta produtos ausentes e unidades divergentes em relação ao CSV de agosto; essas pendências precisam ser regularizadas antes de importar o arquivo completo.

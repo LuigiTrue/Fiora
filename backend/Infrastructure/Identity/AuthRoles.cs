@@ -1,4 +1,4 @@
-namespace RepyPharma.Infrastructure.Identity;
+namespace Fiora.Infrastructure.Identity;
 
 public static class AuthRoles
 {

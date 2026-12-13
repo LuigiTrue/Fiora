@@ -1,6 +1,6 @@
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Models.Analytics;
+namespace Fiora.Models.Analytics;
 
 /// <summary>
 /// Horizonte e parâmetros para futuros cálculos de compra, sem valores de política predefinidos.

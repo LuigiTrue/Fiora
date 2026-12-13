@@ -1,5 +1,5 @@
-using RepyPharma.Models.Analytics;
-namespace RepyPharma.Services.Import.Interfaces;
+using Fiora.Models.Analytics;
+namespace Fiora.Services.Import.Interfaces;
 
 public interface ISectorConsumptionImportService
 {

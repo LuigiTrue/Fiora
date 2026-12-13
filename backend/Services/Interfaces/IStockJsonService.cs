@@ -1,6 +1,6 @@
-using RepyPharma.Models;
+using Fiora.Models;
 
-namespace RepyPharma.Services.Interfaces;
+namespace Fiora.Services.Interfaces;
 
 public interface IStockJsonService
 {

@@ -1,11 +1,11 @@
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Infrastructure.Identity;
-using RepyPharma.Models;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Infrastructure.Identity;
+using Fiora.Models;
+using Fiora.Services.Interfaces;
 
-namespace RepyPharma.Services.Implementatios;
+namespace Fiora.Services.Implementatios;
 
 public sealed class ItemCatalogService(IDbContextFactory<AppDbContext> factory, IHttpContextAccessor http) : IItemCatalogService
 {
@@ -83,6 +83,7 @@ public sealed class ItemCatalogService(IDbContextFactory<AppDbContext> factory, 
         item.UpdatedAt = DateTime.UtcNow;
         item.CatalogSettings ??= new();
         item.CatalogSettings.DefaultLocationId = form.DefaultLocationId;
+        item.CatalogSettings.LocationOnly = false;
         item.CatalogSettings.MaximumStock = form.MaximumStock;
         item.CatalogSettings.MillilitersPerPackage = form.MillilitersPerPackage;
         item.CatalogSettings.Version++;

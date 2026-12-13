@@ -1,4 +1,4 @@
-namespace RepyPharma.Models.Analytics;
+namespace Fiora.Models.Analytics;
 
 public sealed record MonthlyImportProductDto(string ProductCode, string Description,
     decimal? TotalQuantity = null, decimal? AverageDailyConsumption = null,

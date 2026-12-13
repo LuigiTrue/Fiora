@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using CsvHelper;
-using RepyPharma.Models.Analytics;
-using RepyPharma.Services.Import.Interfaces;
+using Fiora.Models.Analytics;
+using Fiora.Services.Import.Interfaces;
 
-namespace RepyPharma.Services.Import;
+namespace Fiora.Services.Import;
 
 /// <summary>Obtém o preço mensal do CSV setorial; pondera somente preços positivos distintos, sem acessar o banco.</summary>
 public sealed class SectorConsumptionImportService(ILogger<SectorConsumptionImportService> logger) : ISectorConsumptionImportService

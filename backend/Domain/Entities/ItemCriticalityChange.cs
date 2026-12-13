@@ -1,6 +1,6 @@
-using RepyPharma.Models.Analytics;
+using Fiora.Models.Analytics;
 
-namespace RepyPharma.Domain.Entities;
+namespace Fiora.Domain.Entities;
 
 public class ItemCriticalityChange
 {

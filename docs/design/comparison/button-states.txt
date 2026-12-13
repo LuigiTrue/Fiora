@@ -1,0 +1,8 @@
+lovable default transform 0.14s, box-shadow 0.14s, background 0.14s | none | none | oklch(0.859599 0.0917957 75.7304) | 3px none oklch(0 0 0) | 500
+lovable hover transform 0.14s, box-shadow 0.14s, background 0.14s | matrix(1, 0, 0, 1, -1, -1) | oklch(0.290922 0.0245115 47.8587) 2px 2px 0px 0px | oklab(0.859599 0.0226262 0.0889635 / 0.85) | 3px none oklch(0 0 0) | 500
+lovable active transform 0.14s, box-shadow 0.14s, background 0.14s | matrix(1, 0, 0, 1, 1, 1) | none | oklab(0.859599 0.0226262 0.0889635 / 0.85) | 3px none oklch(0 0 0) | 500
+lovable focus transform 0.14s, box-shadow 0.14s, background 0.14s | none | rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklch(0.450501 0.104296 36.4396) 0px 0px 0px 1px, rgba(0, 0, 0, 0) 0px 0px 0px 0px | oklch(0.859599 0.0917957 75.7304) | 2px none oklch(0.450501 0.104296 36.4396) | 500
+fiora default transform 0.14s, box-shadow 0.14s, background 0.14s | none | none | oklch(0.859599 0.0917957 75.7304) | 3px none oklch(0 0 0) | 500
+fiora hover transform 0.14s, box-shadow 0.14s, background 0.14s | matrix(1, 0, 0, 1, -1, -1) | oklch(0.290922 0.0245115 47.8587) 2px 2px 0px 0px | oklab(0.859599 0.0226262 0.0889635 / 0.85) | 3px none oklch(0 0 0) | 500
+fiora active transform 0.14s, box-shadow 0.14s, background 0.14s | matrix(1, 0, 0, 1, 1, 1) | none | oklab(0.859599 0.0226262 0.0889635 / 0.85) | 3px none oklch(0 0 0) | 500
+fiora focus transform 0.14s, box-shadow 0.14s, background 0.14s | none | rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklch(0.450501 0.104296 36.4396) 0px 0px 0px 1px, rgba(0, 0, 0, 0) 0px 0px 0px 0px | oklch(0.859599 0.0917957 75.7304) | 2px none oklch(0.450501 0.104296 36.4396) | 500

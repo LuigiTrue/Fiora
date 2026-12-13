@@ -1,4 +1,4 @@
-namespace RepyPharma.Models.Analytics;
+namespace Fiora.Models.Analytics;
 
 /// <summary>
 /// Criticidade assistencial e operacional atribuída manualmente; não representa variabilidade de consumo.

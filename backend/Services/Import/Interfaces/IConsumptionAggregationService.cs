@@ -1,6 +1,6 @@
-using RepyPharma.Models.Analytics;
+using Fiora.Models.Analytics;
 
-namespace RepyPharma.Services.Import.Interfaces;
+namespace Fiora.Services.Import.Interfaces;
 
 /// <summary>
 /// Contratos de consolidação e recálculo futuro do consumo mensal.

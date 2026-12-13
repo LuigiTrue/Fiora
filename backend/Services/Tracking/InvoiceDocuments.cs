@@ -1,0 +1,139 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Infrastructure.Json;
+using Fiora.Models;
+using Fiora.Services.Interfaces;
+
+namespace Fiora.Services.Tracking;
+
+public sealed record CardFolder([property:Required] string CardId, [property:Required] string Key,
+    [property:Required] string Supplier,[property:Required] string Number,
+    [property:Required] TrelloAttachment[] Attachments, [property:Required] bool CanReadSigned);
+
+public sealed class InvoiceDocuments(IDbContextFactory<AppDbContext> factory, ITrelloService trello,
+    SigningStore store, IConfiguration config)
+{
+    public async Task<string> Source(CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var settings = await db.Set<InvoiceSettings>().AsNoTracking().SingleOrDefaultAsync(ct) ?? new();
+        return TrelloFlow.Source(settings) ?? config["Tracking:SourceListId"]
+            ?? throw new TrelloException(409,"Selecione a lista acompanhada antes de criar cartões.");
+    }
+
+    public async Task<TrelloCardLink?> Prior(string key, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var n = await db.Danfes.AsNoTracking().Include(n=>n.Supplier).SingleOrDefaultAsync(n=>n.AccessKey==key,ct);
+        if (n == null) return null;
+        if (n.TrelloStage is TrelloFlow.Analysis or TrelloFlow.Paid || n.Paid != null)
+            throw new TrelloException(409,"Nota já encaminhada ou baixada. Confira o acompanhamento antes de prosseguir.");
+        var board = await trello.BoardAsync(ct);
+        var source = await Source(ct);
+        if (n.TrelloId == null)
+        {
+            var cards = await trello.TrackingCardsAsync(board.Board.Id,source,ct);
+            var match = new InvoiceSync.BoardIndex(cards).Match(n);
+            if (match.Ambiguous || match.Card != null || n.TrelloStage == "Ambíguo")
+                throw new TrelloException(409,"Existe um possível cartão para esta NF. Sincronize o acompanhamento e confira o vínculo antes de criar outro.");
+            return null;
+        }
+        var card = await trello.TrackedCardAsync(board.Board.Id,n.TrelloId,ct);
+        if (card == null || card.Closed || card.ListId != source)
+            throw new TrelloException(409,"Cartão vinculado fora da lista ou inacessível. Confira o pagamento. Nenhum cartão foi recriado.");
+        return new(card.Id,card.Url);
+    }
+
+    public static string? FolderSupplier(TrackingCard card,string number)
+    {
+        var text = card.Description.Replace("\r","");
+        var matches = Regex.Matches(text,@"(?m)^Fornecedor: ([^\n]{1,255})\nNF-e (\d{1,9})\b");
+        var title = Regex.Match(card.Title,@"(?:^| - )NF\s+(\d{1,9}) - (.+?) - COTA[ÇC][ÃA]O(?: |$)",RegexOptions.IgnoreCase);
+        if (title.Success && title.Groups[1].Value != number) return null;
+        if (matches.Count == 0) return title.Success ? title.Groups[2].Value.Trim() : null;
+        if (matches.Count != 1 || matches[0].Groups[2].Value != number) return null;
+        var supplier = matches[0].Groups[1].Value.Trim();
+        return title.Success && InvoiceRules.Normalize(title.Groups[2].Value.Trim()) != InvoiceRules.Normalize(supplier)
+            ? null : supplier;
+    }
+
+    public async Task<CardFolder[]> Folders(string owner, string? cardId, int? invoiceId, CancellationToken ct)
+    {
+        var source = await Source(ct);
+        var board = await trello.BoardAsync(ct);
+        if (board.Board.Closed) throw new TrelloException(409,"Quadro arquivado.");
+        await using var db = await factory.CreateDbContextAsync(ct);
+        if (invoiceId != null)
+        {
+            cardId = await db.Danfes.Where(n=>n.Id==invoiceId).Select(n=>n.TrelloId).SingleOrDefaultAsync(ct);
+            if (cardId == null) return [];
+        }
+        if (cardId != null && !Regex.IsMatch(cardId,"^[a-f0-9]{24}$"))
+            throw new TrelloException(400,"Cartão inválido.");
+        var cards = cardId == null ? await trello.TrackingCardsAsync(board.Board.Id,source,ct)
+            : await trello.TrackedCardAsync(board.Board.Id,cardId,ct) is { } one ? [one] : Array.Empty<TrackingCard>();
+        var available = cards.Where(c=>!c.Closed && c.ListId==source).ToDictionary(c=>c.Id);
+        if (available.Count == 0) return [];
+        var ids = available.Keys.ToArray();
+        var notes = await db.Danfes.AsNoTracking().Where(n=>n.AccessKey!=null && n.TrelloId!=null && ids.Contains(n.TrelloId))
+            .Select(n=>new {n.TrelloId,n.DanfeNumber,n.AccessKey,n.SigningId,n.SigningSandbox,n.LocalPdf,n.Supplier.Name}).ToListAsync(ct);
+        var result = new List<CardFolder>();
+        foreach (var note in notes)
+        {
+            var card = available[note.TrelloId!];
+            var supplier = FolderSupplier(card,note.DanfeNumber);
+            if (string.IsNullOrWhiteSpace(supplier)) continue;
+            // Uma edição da descrição do cartão não pode redirecionar a leitura para outra pasta.
+            if (InvoiceRules.Normalize(note.Name) != InvoiceRules.Normalize(supplier)
+                && !string.Equals(note.LocalPdf, supplier+" "+note.DanfeNumber+".pdf",StringComparison.OrdinalIgnoreCase))
+                continue;
+            var signed = false;
+            if (note.SigningSandbox is bool sandbox && sandbox == config.GetValue("Autentique:Sandbox",true))
+            {
+                var entry = store.Read<SigningEntry>(SigningStore.Id(note.AccessKey!,sandbox));
+                signed = entry?.Owner == owner && entry.Receipt.DocumentId == note.SigningId && entry.Receipt.Status == "sent";
+            }
+            result.Add(new(card.Id,note.AccessKey!,supplier,note.DanfeNumber,card.Attachments,signed));
+        }
+        return result.ToArray();
+    }
+
+    public static string ValidateFile(string name, byte[] data, string key)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 240 || name.StartsWith('.') || name.StartsWith("~")
+            || name.Any(c=>char.IsControl(c) || "/\\:*?\"<>|".Contains(c)))
+            throw new TrelloException(400,"Nome de documento inválido.");
+        var span = data.AsSpan();
+        return Path.GetExtension(name).ToLowerInvariant() switch {
+            ".pdf" when span.StartsWith("%PDF-"u8) && span.IndexOf("%%EOF"u8)>=0 => "application/pdf",
+            ".xml" when InvoiceXml.Read(data).Key == key => "application/xml",
+            ".jpg" or ".jpeg" when span.StartsWith(new byte[]{255,216,255}) => "image/jpeg",
+            ".png" when span.StartsWith(new byte[]{137,80,78,71,13,10,26,10}) => "image/png",
+            ".docx" or ".xlsx" or ".odt" or ".ods" when span.StartsWith("PK\x03\x04"u8) => "application/octet-stream",
+            ".doc" or ".xls" when span.StartsWith(new byte[]{208,207,17,224,161,177,26,225}) => "application/octet-stream",
+            ".txt" when !span.Contains((byte)0) => "text/plain",
+            _ => throw new TrelloException(400,"Confira o formato, o conteúdo e a chave do documento.")
+        };
+    }
+
+    public async Task<bool> Upload(string owner, string id, string key, string name, byte[] data, CancellationToken ct)
+    {
+        if (!Regex.IsMatch(id,"^[a-f0-9]{24}$")) throw new TrelloException(400,"Cartão inválido.");
+        using var guard = store.Lock("anexos-"+id);
+        var folder = (await Folders(owner,id,null,ct)).SingleOrDefault();
+        if (folder == null || folder.Key != key)
+            throw new TrelloException(409,"O cartão mudou de lista ou não corresponde à NF.");
+        var mime = ValidateFile(name,data,key);
+        var prior = folder.Attachments.FirstOrDefault(a=>a.IsUpload && a.Name.Normalize().Equals(name.Normalize(),StringComparison.OrdinalIgnoreCase));
+        if (prior != null)
+        {
+            if (prior.Bytes != data.LongLength) throw new TrelloException(409,"Já existe outro arquivo com este nome no cartão.");
+            return false;
+        }
+        await trello.AttachAsync(id,name,data,mime,ct);
+        return true;
+    }
+}

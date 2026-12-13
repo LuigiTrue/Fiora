@@ -2,7 +2,7 @@
 
 O modelo permanece em `Data/AppDbContext.cs`, com PostgreSQL e ASP.NET Core Identity.
 
-O diagrama completo foi extraído diretamente dos catálogos do banco `repypharm` em 22/11/2026: **15 tabelas, 86 colunas, 12 chaves estrangeiras e 32 índices**, incluindo autenticação e `__EFMigrationsHistory`.
+O diagrama completo foi extraído diretamente dos catálogos do banco `fiora` em 22/11/2026: **15 tabelas, 86 colunas, 12 chaves estrangeiras e 32 índices**, incluindo autenticação e `__EFMigrationsHistory`.
 
 - [Imagem PNG em alta resolução](../wwwroot/img/diagrama-banco-dados.png).
 - [Imagem SVG para ampliar sem perder qualidade](../wwwroot/img/diagrama-banco-dados.svg).
@@ -49,7 +49,7 @@ A migration `20261122150535_RemoveLegacyConsumptionAndReplenishment` elimina exc
 - `report_imports`;
 - `quotation_x_items`.
 
-O histórico anterior de migrations foi mantido para bancos já existentes. O snapshot reflete o modelo atual. A migration nova foi aplicada, por solicitação do usuário, em 22/11/2026 ao banco `repypharm` em `127.0.0.1:5432`. As sete tabelas acima e seus dados foram excluídos. A conferência posterior confirmou contagens inalteradas nas tabelas preservadas e ausência de migrations pendentes. O rollback recria as estruturas excluídas, sem recuperar seus registros.
+O histórico anterior de migrations foi mantido para bancos já existentes. O snapshot reflete o modelo atual. A migration nova foi aplicada, por solicitação do usuário, em 22/11/2026 ao banco `fiora` em `127.0.0.1:5432`. As sete tabelas acima e seus dados foram excluídos. A conferência posterior confirmou contagens inalteradas nas tabelas preservadas e ausência de migrations pendentes. O rollback recria as estruturas excluídas, sem recuperar seus registros.
 
 A aplicação continua sem executar `Database.Migrate` automaticamente. Esta atualização foi aplicada manualmente pelo comando `dotnet ef database update 20261122150535_RemoveLegacyConsumptionAndReplenishment --context AppDbContext --no-build`.
 

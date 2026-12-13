@@ -13,7 +13,7 @@ No Ubuntu 24.04, o SDK pode ser instalado com `sudo apt update` e `sudo apt inst
 No terminal do VS Code, entre na pasta que contém `Dockerfile`, `backend/` e `frontend/`. Neste computador:
 
 ```bash
-cd /mnt/A41E89C91E899548/Projects/RepyPharma/RepyPharma
+cd /caminho/para/Fiora
 git status --short --branch
 dotnet --list-sdks
 dotnet --list-runtimes
@@ -24,22 +24,22 @@ npm --version
 ## Instalar dependências e compilar
 
 ```bash
-dotnet restore RepyPharma.sln
+dotnet restore Fiora.sln
 npm --prefix frontend ci
-dotnet build RepyPharma.sln
+dotnet build Fiora.sln
 npm --prefix frontend run typecheck
 npm --prefix frontend run build
 ```
 
-O build do React também executa a verificação de tipos e escreve em `frontend/dist/`. O arquivo de lock fixa as versões. Para trabalhar apenas no C#, compile com `dotnet build backend/RepyPharma.csproj`. Para trabalhar apenas no React, basta o npm e o contrato TypeScript já versionado.
+O build do React também executa a verificação de tipos e escreve em `frontend/dist/`. O arquivo de lock fixa as versões. Para trabalhar apenas no C#, compile com `dotnet build backend/Fiora.csproj`. Para trabalhar apenas no React, basta o npm e o contrato TypeScript já versionado.
 
 ## Configurar a conexão
 
-O perfil de desenvolvimento usa `ConnectionStrings:LocalConnection`. O destino padrão em `backend/appsettings.Development.json` é o PostgreSQL local em `127.0.0.1:5432`, banco `repypharm`. Neste computador, a conexão completa está nos User Secrets do projeto. Em outra máquina, salve a conexão local autorizada uma vez, a partir da raiz Git. Este comando solicita a string Npgsql completa (host, porta, banco, usuário e senha) e oculta a digitação.
+O perfil de desenvolvimento usa `ConnectionStrings:LocalConnection`. O destino padrão em `backend/appsettings.Development.json` é o PostgreSQL local em `127.0.0.1:5432`, banco `fiora`. Neste computador, a conexão completa está nos User Secrets do projeto. Em outra máquina, salve a conexão local autorizada uma vez, a partir da raiz Git. Este comando solicita a string Npgsql completa (host, porta, banco, usuário e senha) e oculta a digitação.
 
 ```bash
 python3 -c 'import getpass,json; print(json.dumps({"ConnectionStrings:LocalConnection": getpass.getpass("Conexão PostgreSQL local: ")}))' \
-  | dotnet user-secrets set --project backend/RepyPharma.csproj
+  | dotnet user-secrets set --project backend/Fiora.csproj
 ```
 
 Em Production, configure o segredo `AIVEN_DATABASE_URL` no serviço com a URI de conexão fornecida pelo Aiven. Se o serviço guardava essa URI em `ConnectionStrings__DefaultConnection`, `DATABASE_URL` ou `POSTGRES_URL`, copie o valor para `AIVEN_DATABASE_URL` antes da próxima publicação. A API e a fábrica do EF usam a mesma seleção por ambiente. Segredos pertencem apenas ao backend.
@@ -49,9 +49,9 @@ Em Production, configure o segredo `AIVEN_DATABASE_URL` no serviço com a URI de
 **Terminal 1, backend.** Na raiz, execute um dos comandos:
 
 ```bash
-dotnet run --project backend/RepyPharma.csproj
+dotnet run --project backend/Fiora.csproj
 # Durante a edição de C#, use no lugar do comando acima
-dotnet watch --project backend/RepyPharma.csproj run
+dotnet watch --project backend/Fiora.csproj run
 ```
 
 A API fica em `http://localhost:5197`. A documentação interativa fica em `http://localhost:5197/swagger`. O documento JSON fica em `http://localhost:5197/openapi/v1.json`. O perfil local seleciona Development. O backend isolado atende os endpoints, e a SPA precisa da compilação estática ou do Vite.
@@ -63,6 +63,8 @@ npm --prefix frontend run dev
 ```
 
 Abra `http://localhost:5173`. Alterações em TSX e CSS são atualizadas pelo Vite. O menu e as telas privadas dependem de uma sessão válida obtida da API. Com apenas o Vite, é possível editar e compilar o cliente, mas a consulta de sessão mostrará erro se a API estiver desligada. Para trabalhar nos dois lados, mantenha os dois terminais abertos. Use Ctrl+C no terminal correspondente para parar cada processo.
+
+O [laboratório do Design System](../frontend/docs/design-system.md) pode ser aberto em `http://localhost:5173/dev/design-system` com apenas o Vite em desenvolvimento.
 
 ## Tipos da API e testes
 
@@ -78,8 +80,8 @@ Revise a alteração de `frontend/src/api/schema.d.ts` junto com a mudança de D
 A partir da raiz, estes comandos executam os testes de regressão e de HTTP sem habilitar a fixture PostgreSQL:
 
 ```bash
-dotnet build RepyPharma.sln
-env -u REPY_RUN_POSTGRES_TESTS -u CONSUMPTION_TEST_CONNECTION dotnet test RepyPharma.sln --no-build
+dotnet build Fiora.sln
+env -u FIORA_RUN_POSTGRES_TESTS -u CONSUMPTION_TEST_CONNECTION dotnet test Fiora.sln --no-build
 ```
 
 Os testes de sessão exercitam o Identity com um provedor em memória. Os testes relacionais legados são informados como ignorados. A fixture relacional cria e remove bancos descartáveis e inclui um teste que aplica migrations. Ela deve permanecer desligada sob as restrições desta migração.
@@ -91,11 +93,11 @@ No Ubuntu, a partir da raiz:
 ```bash
 npm --prefix frontend ci
 npm --prefix frontend run build
-dotnet publish backend/RepyPharma.csproj -c Release -o artifacts/publicacao /p:UseAppHost=false
+dotnet publish backend/Fiora.csproj -c Release -o artifacts/publicacao /p:UseAppHost=false
 mkdir -p artifacts/publicacao/wwwroot
 cp -R frontend/dist/. artifacts/publicacao/wwwroot/
 cd artifacts/publicacao
-ASPNETCORE_ENVIRONMENT=Production PORT=8080 dotnet RepyPharma.dll
+ASPNETCORE_ENVIRONMENT=Production PORT=8080 dotnet Fiora.dll
 ```
 
 A pasta publicada é autônoma em relação ao Node e depende do runtime ASP.NET Core 8. Em produção o acesso do navegador precisa de HTTPS para autenticação e CSRF. A porta HTTP interna é adequada atrás do proxy que termina TLS. Para desenvolvimento local com login por HTTP, use o perfil Development.
@@ -108,21 +110,58 @@ A partir da **raiz Git**, informe a conexão local acessível pelo contêiner. U
 read -rs -p 'Conexão PostgreSQL local para Docker: ' ConnectionStrings__LocalConnection
 echo
 export ConnectionStrings__LocalConnection
-docker build -t repypharma:local .
+docker build -t fiora:local .
 docker run --rm -p 127.0.0.1:8080:8080 \
   -e ASPNETCORE_ENVIRONMENT=Development \
   --add-host=host.docker.internal:host-gateway \
-  -e ConnectionStrings__LocalConnection repypharma:local
+  -e ConnectionStrings__LocalConnection fiora:local
 unset ConnectionStrings__LocalConnection
 ```
 
 Abra `http://localhost:8080`. Development neste comando permite o teste local de cookies via HTTP. O padrão da imagem é Production.
 
-## Publicar no Render futuramente
+### Ambiente completo com docker-compose
 
-No Web Service existente, confira o repositório e a branch que estiver autorizada para publicação. Use runtime Docker, contexto na raiz e `./Dockerfile`. Deixe o comando de inicialização a cargo da imagem. Defina `ASPNETCORE_ENVIRONMENT=Production` e confira o segredo `AIVEN_DATABASE_URL` e o HTTPS do Render. O host lê `PORT` e escuta em todas as interfaces. Não configure comando de pré-deploy que aplique migrations ou seed.
+`docker-compose.yml` sobe o PostgreSQL, aplica as migrations e inicia a aplicação, tudo em contêineres. Copie `.env.example` para `.env`, que é ignorado pelo Git, e preencha pelo menos `DB_PASSWORD` e `IdentitySeed__AdminPassword`. O admin precisa de 8+ caracteres com maiúscula, minúscula, dígito e símbolo.
 
-Após uma futura publicação autorizada, confira o carregamento de uma rota React direta, a sessão via HTTPS e o retorno 404 de `/api/inexistente`. As chaves de Data Protection assinam cookies e tickets. A substituição do contêiner com chaves efêmeras pode exigir novo login. A persistência dessas chaves depende da infraestrutura disponível no serviço. [Docker no Render](https://render.com/docs/docker) · [Portas e Web Services](https://render.com/docs/web-services)
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Abra `http://localhost:8080`. O serviço `migrate` roda `docker-entrypoint.sh migrate`, que aplica o bundle de migrations do EF Core e cria roles e o administrador inicial se ainda não existirem. Os dados ficam nos volumes `pgdata` e `appdata`.
+
+## Publicar no Render
+
+O `render.yaml` na raiz é um Blueprint com dois serviços na mesma região e rede privada:
+
+| Serviço | Tipo | Conteúdo | Disco |
+| --- | --- | --- | --- |
+| `fiora` | Web Service, runtime Docker | Imagem deste `Dockerfile` (API + SPA) | `/var/data` (1 GB): chaves de Data Protection e registros do Autentique |
+| `fiora-db` | Private Service, imagem `postgres:17` | PostgreSQL, sem acesso público | `/var/lib/postgresql/data` (10 GB) |
+
+Discos persistentes exigem instâncias pagas (Starter ou superior). Serviços com disco não fazem deploy sem interrupção e não escalam para múltiplas instâncias.
+
+O Render termina o TLS no domínio `https://<serviço>.onrender.com` ou no domínio próprio, com certificado automático, e redireciona HTTP para HTTPS. O Kestrel escuta HTTP na porta interna e respeita `X-Forwarded-Proto`. Cookies saem com `Secure` e a resposta inclui HSTS. A captura de NF usa `showDirectoryPicker`, que exige contexto seguro, atendido pelo HTTPS do Render.
+
+O entrypoint monta `DATABASE_URL` a partir de `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD`. Em Production, `DATABASE_URL` tem prioridade sobre `AIVEN_DATABASE_URL`. O comando de pré-deploy `/app/docker-entrypoint.sh migrate` aplica as migrations antes de cada versão. Se `IdentitySeed__AdminPassword` estiver definido, também cria o administrador inicial, sem alterar senha de conta existente. O contêiner inicia como root só para ajustar a posse do disco e depois roda como o usuário `app`. O health check é `GET /healthz`.
+
+As chaves de Data Protection ficam em `DataProtection__KeysPath` (`/var/data/keys`). Elas assinam cookies e criptografam os dados fiscais (`ProtectedFacts`) gravados no banco. Perder o disco deixa esses campos ilegíveis. Os snapshots diários do disco no Render servem de cópia.
+
+### Trazer os dados do Aiven
+
+O Postgres do Render nasce vazio. Para copiar o banco atual, com o deploy já concluído, abra o Shell do serviço `fiora-db` no painel e execute, informando a URL do Aiven sem gravá-la em arquivo:
+
+```bash
+read -rs -p 'URL do Aiven: ' SRC; echo
+pg_dump --format=custom --no-owner --no-acl "$SRC" -f /tmp/fiora.dump
+pg_restore --clean --if-exists --no-owner --no-acl -U fiora -d fiora /tmp/fiora.dump
+rm /tmp/fiora.dump; unset SRC
+```
+
+Depois, reinicie o `fiora` e rode novamente o deploy para que o pré-deploy confira as migrations. Dados criptografados com chaves anteriores, que eram efêmeras, não são recuperáveis. Não guarde dumps fora do ambiente controlado.
+
+Após a publicação, confira o carregamento de uma rota React direta, a sessão via HTTPS e o retorno 404 de `/api/inexistente`. [Blueprints](https://render.com/docs/blueprint-spec) · [Docker no Render](https://render.com/docs/docker) · [Discos](https://render.com/docs/disks) · [Private Services](https://render.com/docs/private-services)
 
 ## Abrir sessões futuras do Codex
 
@@ -134,3 +173,117 @@ codex -C backend "Trabalhe somente no backend. Preserve o esquema e os importado
 ```
 
 A opção `-C` define o diretório de trabalho. Se a alteração depender da outra camada, peça ao agente que identifique a dependência antes de ampliar a tarefa. Para uma tarefa que atravesse as duas camadas, inicie na raiz e consulte os dois AGENTS.md. [Contexto por diretório no Codex](https://developers.openai.com/codex/guides/agents-md/)
+
+## Telas conectadas aos serviços
+
+| Tela | Dados e ações disponíveis |
+| --- | --- |
+| Início | Consumo valorizado do mês com tendência, histórico de 12 meses, acuracidade mensal, itens com cobertura crítica e grade operacional exportável. Contas sem acesso aos módulos veem o diretório autorizado. |
+| Análise de estoque e Itens em estoque | Consulta da competência corrente, pesquisa por nome ou código, seis filtros do serviço, paginação e ficha dos valores retornados. Em Análise, **Vencimentos** mostra lotes e valor em risco, **Curva ABC** mostra a classificação por valor consumido e a regularidade do consumo, e **Criticidade XYZ** reúne a matriz ABC × XYZ e a fila de classificação da Farmácia; Transferências aparece como indisponível. Em Itens também é possível importar o espelho de estoque. |
+| Atualização de dados | Histórico e importação dos três CSVs, além do espelho PDF. Entradas mensais recebe R_RESUMO_ENTRADA e substitui os movimentos da competência após confirmação. |
+| Compras | Lista de pedidos em revisão e aprovados. **Novo pedido** cria o pedido e calcula a sugestão de 30 dias nas cinco etapas. Na revisão: quantidades aprovadas editáveis, filtros (risco de ruptura, criticidade Z, dados insuficientes, pendências), **Conferir** com cálculo, projeção, lotes, conferência de OCs e decisão justificada, parâmetros por etapa, conclusão de etapa e **Aprovar pedido completo**. Regras em [Pedido de compras](intelligence/phase-04-pedido-de-compras.md). |
+| Operacional | **Reposição**: sugestões diárias para 997 e 998, planejamento semanal do 1059, nível de abastecimento, lotes FEFO, contagens e avisos. **Registro de erros de estoque**: acurácia por produto e registro de contagem por estoque; o histórico de conferências está indisponível. **Empréstimos Realizados**: indisponível. |
+| Configurações | **Produtos**: catálogo com busca, filtro **Para revisão** e edição das regras de exportação, estoque padrão e mínimo em painel lateral. **Estoques**: locais cadastrados; vínculos indisponíveis. Integrações documentais, Trello e Conta seguem as permissões. |
+
+Em **Configurações → Produtos**, escolha o **Estoque padrão** (997, 998 ou 1059) e salve. É possível remover o vínculo escolhendo **Sem vínculo**. A análise atribui o histórico diário ao estoque padrão vigente, inclusive quando o espelho omite um produto zerado. Saldos em outro local não criam vínculos. Selecione **Direto no 997** para psicotrópicos e outros produtos fornecidos diretamente. Para os controlados, medicamentos de classe genérica ou produtos com natureza a confirmar, revise a forma de abastecimento antes da primeira sugestão.
+
+Em **Operacional → Reposição**, selecione o estoque. Para 997 e 998, a necessidade cobre o maior valor entre a média diária e o mínimo específico daquele local, descontando o saldo utilizável. A média usa os dias registrados nos últimos 28 dias, inclui os zeros e exige unidades compatíveis. A grade mostra a cobertura disponível. Sem dispensação positiva, o serviço não sugere transferência. A separação percorre os lotes disponíveis no 1059 em ordem de validade, inclusive o dia do vencimento, e informa quando a origem cobre apenas parte da necessidade.
+
+Para o 1059, o painel projeta sete dias, usando cada produto uma única vez no estoque padrão. A cada dia desconta os lotes que já venceram e considera o consumo e os saldos do destino e da origem. O planejamento informa a quantidade externa necessária para o 1059. As sugestões não movimentam o estoque.
+
+Em **Separação e conferência**, consulte o primeiro lote utilizável e os alertas de validade, ordem FEFO, local de armazenamento ou acurácia. Registre a quantidade física total do produto no estoque selecionado para compará-la ao saldo do sistema. O alerta de acurácia aparece quando menos de 95% das contagens dos últimos 28 dias coincidem.
+
+Em **Configurações → Produtos**, abra um produto na lista. Use **Para revisão** para ver apenas os produtos com alertas. Quando cada L do PDF representa um galão, use L como origem, galão como destino e quantidade 1. Se o custo já corresponde a um galão, mantenha o multiplicador de preço em 1. Se o custo corresponde a um único litro e o galão contém 50 litros, informe 50. A próxima exportação do PDF aplica a regra a cada lote e local. Uma unidade de origem divergente interrompe a exportação antes da substituição dos saldos.
+
+O estoque mínimo é opcional. Escolha todos os estoques para avaliar o saldo total ou selecione um local para avaliar somente seu saldo. A fila sinaliza saldo abaixo do mínimo ou acima do máximo cadastrado, possível ambiguidade de embalagem e concentração superior a 25% do valor conhecido quando pelo menos cinco produtos têm saldo positivo avaliado. O alerta de movimentação compara consumo completo e entradas com nota da mesma competência e unidade quando um supera o triplo do outro. Os alertas pedem revisão humana.
+
+Os contratos públicos estão em [Contratos HTTP](api.md). As funcionalidades sem serviço no backend aparecem como indisponíveis e não gravam dados no navegador: empréstimos, histórico de conferências, regras de classificação de produtos (criticidade XYZ, meta de acurácia, tipo, inclusão no pedido e produto pai), vínculos de estoques, lista de lotes por validade e Transferências. Em desenvolvimento, apenas **Itens em estoque** mantém o link **Abrir demonstração com dados fictícios**.
+
+A antiga tela `/FollowingDanfe/Following` foi removida. As entradas mensais continuam em **Atualização de dados** e as notas fiscais ficam na central de acompanhamento e na captura.
+
+### Atualização de dados
+
+Em `/DataUpdates` ou `/DateUpdates`, escolha o ano e use **Anexar arquivo** ou **Atualizar arquivo** na linha da competência. O diálogo mostra o alcance da substituição e o arquivo anterior quando disponível. **Consumo diário** recebe o CSV R_CONS_DIARIO. **Consumo por estoque** recebe o CSV R_SAI_SETOR_ESP_CONSO para a consolidação dos preços mensais. Clique em **Processar arquivo** para acompanhar a conferência. Ao terminar, o indicador desaparece e as ocorrências e os produtos ficam disponíveis para revisão. A prévia válida libera **Exportar**, que grava os dados no banco. Cancelar descarta a prévia. O perfil Consulta pode ler o histórico dos CSVs.
+
+**Posição de estoque** recebe o espelho em PDF. O processamento local confere o formato. **Exportar** envia o espelho para validação e substituição da posição vigente em todos os locais. Consulte na grade os comprovantes recebidos nesta sessão do navegador.
+
+### Dashboard de estoque
+
+Em **Início**, a competência seleciona a acuracidade e a curva ABC da grade. O consumo valorizado e o histórico usam as competências registradas. A acuracidade por estoque está indisponível. O percentual de acuracidade considera cada conferência local registrada, inclusive recontagens. O número de itens conferidos conta códigos distintos. O escopo reúne os itens da posição da competência e os conferidos. A variação entre meses é apresentada em pontos percentuais.
+
+Cada mês fornece um único fechamento. Para novembro, por exemplo, o giro divide o consumo valorizado de novembro pela média dos valores dos fechamentos de outubro e novembro. A posição capturada no último dia da competência em Brasília segue a regra de fechamento do painel executivo. O primeiro mês sem fechamento anterior fica indisponível.
+
+A cobertura usa o saldo positivo em lotes válidos e a demanda média dos dias registrados na janela móvel de 28 dias, com unidade compatível e consumo líquido positivo. A demanda é atribuída ao local padrão do produto. A faixa inicial crítica é inferior a 7 dias e o excesso é superior a 90 dias. O valor em risco de vencimento estima o saldo exposto nos próximos 90 dias e identifica lotes sem preço. Uma perda realizada exige registro de baixa.
+
+Os filtros de local, status e busca atuam na grade. Excel e PDF incluem todas as linhas filtradas na ordem selecionada e informam a referência do espelho e do ABC.
+
+### Acompanhamento de Notas Fiscais
+
+Abra **Operações → Acompanhamento de Notas Fiscais** em `/NotasFiscais/Acompanhamento`. A fila inicial mostra primeiro o vencimento pendente mais próximo, incluindo vencidos. Clique em um indicador para filtrar as notas ou em **Análises** para ver o histórico.
+
+Use **Registrar nota** para importar um XML ou cadastrar sem chave. Abra uma nota para consultar **Dados da nota** ou tratar as ocorrências em **Pendências**. O andamento vem do Trello. O cartão que sai da lista entra em análise e, se ficar inacessível depois, tem baixa presumida. A volta à lista reabre a nota. O botão **Relação de pendências** prepara o texto filtrado para revisão e cópia. Veja [regras, implantação e permissões](acompanhamento.md).
+
+### Captura de Notas Fiscais
+
+A integração vem desligada. Para ativar, configure a variável de ambiente `PortalDanfe__Enabled=true` no backend e reinicie o serviço. Para desativar, use `false`. Sirva o Fiora por HTTPS e preserve o protocolo original no proxy confiável. O endpoint de captura rejeita HTTP, inclusive no ambiente de desenvolvimento. Ao ativar a consulta, a chave da nota será enviada ao Portal Danfe.
+
+#### HTTPS no desenvolvimento local
+
+Mantenha a API em `http://localhost:5197` no perfil Development. Para a captura, use o comando abaixo na raiz do projeto. A porta 5173 continua disponível para o fluxo HTTP de desenvolvimento.
+
+```bash
+npm --prefix frontend run dev:https
+```
+
+Abra [Captura de Notas Fiscais em HTTPS](https://localhost:5174/NotasFiscais/Captura). O servidor local do Vite termina o TLS e informa o protocolo HTTPS ao ASP.NET Core somente no proxy desta porta. O certificado vem do SDK .NET e os arquivos temporários de exportação são removidos na inicialização. O comando não altera a confiança do computador.
+
+Se o navegador rejeitar o certificado, verifique com `dotnet dev-certs https --check --trust`. Para confiar no certificado de desenvolvimento de localhost na sua conta, use `dotnet dev-certs https --trust` e reinicie o navegador. Em Linux, a integração com navegadores que usam NSS precisa de `certutil` (pacote `libnss3-tools` no Ubuntu). Consulte a [documentação do SDK .NET](https://learn.microsoft.com/dotnet/core/tools/dotnet-dev-certs). A pasta de destino precisa ser selecionada uma vez na origem HTTPS, mesmo que já tenha sido selecionada em HTTP.
+
+#### Uso da captura
+
+1. Entre com perfil Admin, Farmacia ou Almoxarifado e abra **Operações → Captura de Notas Fiscais**.
+2. No Firefox, prossiga diretamente à leitura da chave. No Chrome ou Edge, selecione a pasta do ano em **Configurações → Integrações documentais → Pasta padrão das notas fiscais** ou na captura. Conceda acesso de leitura e gravação. A escolha vale para sua conta neste navegador.
+3. Ative **Revisar nome antes de salvar** quando quiser editar o nome usado na pasta. A gravação ocorre ao confirmar os atestos. Notas irregulares sempre aguardam revisão.
+4. Leia o código de barras com um leitor USB que emita Enter, ou cole a chave e pressione Enter ou **Buscar NF**. Confira o contador de 44 dígitos.
+5. Se houver subpastas com o número completo da nota, escolha o destino e clique em **Preparar atestos**. Por exemplo, para a NF 1234, aparecem `BEE 1234` e `HOSPMED 1234`. Confira o fornecedor e o conteúdo da pasta antes de sincronizar com o Trello.
+6. Se não houver correspondência, o Fiora usa o nome do fornecedor e o número para criar a subpasta na confirmação. Sem acesso direto às pastas, o navegador inicia os downloads após a confirmação.
+
+O XML é uma cópia para consulta. O Fiora não verifica a assinatura digital nem o protocolo de autorização. Veja [limitações e testes](captura-nfe.md).
+
+#### Atestos e recebimento
+
+1. Confira o fornecedor e o número da NF. O editor começa na última página do DANFE com os dois atestos e o recebimento.
+2. Arraste os carimbos e ajuste o tamanho pelos cantos ou pelo controle de largura. As setas movem o campo em foco. Use Shift com as setas para deslocamentos maiores.
+3. Para mudar um campo de página, altere **Pág.** ao lado dele. Os botões **Em par**, **Pilha** e **Em linha** reposicionam os três na página visível. Use **Desfazer** ou **Refazer** se precisar.
+4. Confira todas as páginas utilizadas. É possível cobrir linhas vazias da tabela. Deixe os dados fiscais visíveis. Use **Adicionar folha de atesto** somente se faltar espaço. Remova a folha se ela ficar vazia.
+5. Clique em **Confirmar e gerar atestos**. O Fiora abre **Enviar para assinatura**. Use **Visualizar documento** para revisar o PDF em outra aba. Confira o PDF com atestos e o XML, por exemplo `BEE 2849.pdf` e `BEE 2849.xml`. O PDF sem atestos fica apenas em memória.
+6. Para interromper, escolha **Cancelar**. **Retomar atestos** recupera a disposição enquanto o resultado estiver na tela. Depois de sair, use **Retomar da pasta** e selecione a subpasta da nota com o PDF e o XML de mesmo nome. Confira a situação fiscal separadamente, pois a retomada é local.
+
+No Firefox, confira o PDF e o XML em Downloads. A confirmação dos atestos baixa um terceiro PDF. Use os botões de download individuais da nota se o navegador bloquear algum arquivo. Para gravar em subpastas e retomar pela pasta, use o Chrome ou Edge em HTTPS.
+
+#### Envio para assinatura
+
+1. Um administrador pode abrir **Configurações → Integrações documentais** para associar os responsáveis a Recebimento, Atesto 1 e Atesto 2. Informe função, nome e e-mail para cada campo. Escolha **Salvar signatários**.
+2. Ao concluir os atestos, confira o ambiente, a nota, o título e o PDF em **Visualizar documento**. Confira especialmente a situação fiscal, o conteúdo visível e a área de assinatura de cada carimbo.
+3. Revise os três e-mails distintos. As alterações desta janela afetam apenas a nota atual. **Cancelar** mantém o PDF e a edição na tela. Use **Enviar para assinatura** no resultado para retomar.
+4. Confirme pelo botão **Enviar para assinatura** no diálogo. Mesmo no Sandbox use apenas documentos fictícios ou autorizados e destinatários de teste. O Fiora solicitará as três assinaturas simultaneamente por e-mail. Cada carimbo reserva espaço para a assinatura e, logo abaixo, para a data em que o responsável assinar. Se o editor avisar que falta espaço, amplie o carimbo indicado.
+5. Na prévia do cartão, clique em **Ver envio** para conferir o identificador e os destinatários. Os links de assinatura são individuais e sigilosos. Compartilhe cada um apenas com seu titular. **Finalizar processamento** encerra esta etapa. O envio não comprova a assinatura.
+6. Se houver dúvida sobre o resultado, escolha **Conferir envio**. Se persistir a dúvida, confira o painel do Autentique com o administrador. Evite recriar o documento ou apagar o registro.
+
+Veja [configuração segura e validação do Sandbox](autentique.md).
+
+#### Criar cartão de pagamento
+
+**Nota já enviada** — informe a chave de acesso ou clique em **Retomar da pasta** e selecione a subpasta da NF. Com um envio confirmado no Fiora pela mesma conta e no ambiente atual, a prévia do cartão abre diretamente. Pela chave, o sistema abre diretamente a subpasta memorizada e compara a chave do XML. Se os originais estiverem indisponíveis, o fluxo de captura permite obtê-los novamente. **Ver envio** recupera o recibo. Se a situação estiver incerta, use **Conferir envio**. Um cartão já criado é exibido sem criar uma segunda cópia.
+
+1. Após a confirmação do Autentique, revise a prévia do modelo do Trello. **Mesmo com Autentique em Sandbox, a criação no quadro é real.** Confira a lista de origem definida no acompanhamento.
+2. Confira o número da cotação e o vencimento do boleto. Uma única data de duplicata do XML entra como sugestão. Para várias parcelas, escolha a data correta ou digite outra. Esse vencimento preenche VALIDADE no título e a data do cartão. Se editar o título manualmente, use **Restaurar título do modelo** para voltar ao preenchimento automático.
+3. A cotação deve ter sete dígitos. O Fiora sugere o único número identificado em informações adicionais. Havendo mais de um, escolha uma opção ou digite outro número.
+4. Revise os documentos que podem ser compartilhados, o título, a descrição e as etiquetas. Clique em **Criar cartão**. O Fiora anexa os arquivos da subpasta e a versão disponível do Autentique. Preencha o checklist no Trello após conferir os documentos. Use **Sincronizar** no acompanhamento para verificar novos arquivos e assinaturas.
+5. Se a resposta ficar incerta, escolha **Conferir cartão**. Se faltar completar o checklist, escolha **Concluir checklist**. Ambas as ações preservam o cartão existente. Use **Abrir no Trello** para conferir o resultado.
+
+## Consultar a integração do Trello
+
+Entre com perfil Admin e abra **Configurações → Trello**. Clique em **Testar conexão** para conferir a conta e o quadro. Confira os nomes das listas, copie os IDs pelos botões ao lado de cada uma e revise as etiquetas e os campos personalizados. O horário indica quando os dados foram verificados. A tela não altera o Trello.
+
+Consulte a [configuração do Trello](trello.md) para preparar as credenciais no backend.

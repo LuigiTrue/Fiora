@@ -47,6 +47,6 @@ Execute `dotnet build` e `dotnet test --no-build`. Testes PostgreSQL utilizam ba
 
 Em 29/11/2026, a compilação terminou sem erros ou avisos e os 93 testes passaram, incluindo integração PostgreSQL e migração com dados anteriores. A instância de testes foi criada em `/tmp`, separada do banco da aplicação.
 
-A migration foi aplicada manualmente ao banco local `repypharm` em `127.0.0.1:5432`, após backup em `/home/luigi/.local/state/repypharma/backups/repypharm-before-independent-prices-20261129T132947Z.dump`. A comparação de contagens e hashes confirmou conteúdo idêntico nas 18 tabelas preexistentes. Não havia consumos mensais antigos para copiar nesse banco; a preservação de preços positivos e null foi exercitada no teste de migração. O histórico financeiro iniciou vazio, sem dados de teste.
+A migration foi aplicada manualmente ao banco local `fiora` em `127.0.0.1:5432`, após backup em `/home/luigi/.local/state/fiora/backups/fiora-before-independent-prices-20261129T132947Z.dump`. A comparação de contagens e hashes confirmou conteúdo idêntico nas 18 tabelas preexistentes. Não havia consumos mensais antigos para copiar nesse banco; a preservação de preços positivos e null foi exercitada no teste de migração. O histórico financeiro iniciou vazio, sem dados de teste.
 
 A validação em Chromium com banco e conta temporários confirmou os uploads separados, a prévia de cadastro automático, a tolerância da média do exemplo 1060,5 / 1061,0, o consumo sem preços, a importação financeira e o histórico após recarregar, além do layout em 390 px.

@@ -1,16 +1,18 @@
+using Fiora.Services.Tracking;
 using Microsoft.AspNetCore.Mvc;
-using RepyPharma.Api;
+using Fiora.Api;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using RepyPharma.Data;
-using RepyPharma.Domain.Entities;
-using RepyPharma.Infrastructure.Identity;
-using RepyPharma.Services.Implementatios;
-using RepyPharma.Services.Import;
-using RepyPharma.Infrastructure.Json;
-using RepyPharma.Services.Import.Interfaces;
-using RepyPharma.Services.Interfaces;
+using Fiora.Data;
+using Fiora.Domain.Entities;
+using Fiora.Infrastructure.Identity;
+using Fiora.Services.Implementatios;
+using Fiora.Services.Import;
+using Fiora.Infrastructure.Json;
+using Fiora.Services.Import.Interfaces;
+using Fiora.Services.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,6 +37,12 @@ builder.Services.AddAntiforgery(o =>
     o.Cookie.HttpOnly = true;
     o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 });
+// Fora do contêiner local as chaves ficam em memória. Em produção, o caminho aponta para o disco persistente,
+// pois elas protegem cookies, tickets e os dados fiscais gravados no banco.
+var keysPath = builder.Configuration["DataProtection:KeysPath"];
+var dataProtection = builder.Services.AddDataProtection();
+if (!string.IsNullOrWhiteSpace(keysPath))
+    dataProtection.PersistKeysToFileSystem(Directory.CreateDirectory(keysPath));
 builder.Services.AddDbContextFactory<AppDbContext>(options =>
 {
     options.UseNpgsql(DatabaseConnectionString.GetRequired(builder.Configuration, builder.Environment.EnvironmentName));
@@ -83,8 +91,42 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 // Application services
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<IPurchaseRequestService, RepyPharma.Services.Purchasing.PurchaseRequestService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<TrackingCache>();
+builder.Services.AddSingleton<SyncGate>();
+builder.Services.AddSingleton<TrackingClock>();
+builder.Services.AddScoped<InvoiceRules>();
+builder.Services.AddScoped<InvoiceRegister>();
+builder.Services.AddScoped<TrackingBridge>();
+builder.Services.AddScoped<InvoiceDocuments>();
+builder.Services.AddScoped<TrackingDashboard>();
+builder.Services.AddScoped<InvoiceSync>();
+builder.Services.AddHostedService<InvoiceWorker>();
+builder.Services.AddScoped<IPurchaseRequestService, Fiora.Services.Purchasing.PurchaseRequestService>();
 builder.Services.AddScoped<IDanfeService, DanfeService>();
+builder.Services.Configure<TrelloOptions>(builder.Configuration.GetSection("Trello"));
+builder.Services.AddSingleton<TrelloState>();
+builder.Services.AddScoped<IInvoiceCardService, InvoiceCardService>();
+builder.Services.AddHttpClient<ITrelloService, TrelloService>(client =>
+{
+    client.BaseAddress = new Uri("https://api.trello.com/1/");
+    client.Timeout = TimeSpan.FromSeconds(12);
+    client.MaxResponseContentBufferSize = 8 * 1024 * 1024;
+}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddSingleton<SigningStore>();
+builder.Services.AddHttpClient<IAutentiqueService, AutentiqueService>(client =>
+{
+    client.BaseAddress = new Uri("https://api.autentique.com.br/");
+    client.Timeout = TimeSpan.FromSeconds(22);
+    client.MaxResponseContentBufferSize = 20 * 1024 * 1024;
+}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddSingleton<PortalDanfeLimit>();
+builder.Services.AddHttpClient<IPortalDanfeService, PortalDanfeService>(client =>
+{
+    client.BaseAddress = new Uri("https://portaldanfe.com/");
+    client.Timeout = TimeSpan.FromSeconds(30);
+    client.MaxResponseContentBufferSize = 20 * 1024 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddScoped<ISupplierService, SupplierService>();
 builder.Services.AddScoped<IQuotationService, QuotationService>();
 builder.Services.AddScoped<IStockJsonService, StockJsonService>();
@@ -97,7 +139,12 @@ builder.Services.AddScoped<IStockConsumptionQueryService, StockConsumptionQueryS
 builder.Services.AddScoped<IStockExpiryRiskService, StockExpiryRiskService>();
 builder.Services.AddScoped<IStockTransferQueryService, StockTransferQueryService>();
 builder.Services.AddScoped<IConsumptionAnalysisService, ConsumptionAnalysisService>();
+builder.Services.AddScoped<StockProductSettings>();
+builder.Services.AddScoped<ReplenishmentService>();
+builder.Services.AddScoped<Fiora.Services.Intelligence.DataHealthService>();
+builder.Services.AddScoped<Fiora.Services.Intelligence.AbcXyzService>();
 builder.Services.AddScoped<IItemCatalogService, ItemCatalogService>();
+builder.Services.AddScoped<StockDashboard>();
 builder.Services.AddScoped<IExecutiveInventory, ExecutiveInventory>();
 builder.Services.AddScoped<IAbcConsumptionDashboard, AbcConsumptionDashboard>();
 builder.Services.AddScoped<IAbcClassificationService, AbcClassificationService>();
@@ -121,9 +168,20 @@ builder.Services.AddScoped<PdfStorageService>();
 builder.Services.AddScoped<PdfParserService>();
 builder.Services.AddScoped<StockMirrorImport>();
 builder.Services.AddScoped<MonthlyReports>();
-builder.Services.AddScoped<RepyPharma.Services.Purchasing.PurchaseWorkflow>();
+builder.Services.AddScoped<Fiora.Services.Purchasing.PurchaseWorkflow>();
 
 var app = builder.Build();
+
+// Usado pelo comando de pré-deploy: cria roles e o administrador inicial, se ainda não existirem.
+if (args.Contains("--seed-admin"))
+{
+    if (string.IsNullOrWhiteSpace(app.Configuration["IdentitySeed:AdminPassword"]))
+        throw new InvalidOperationException("Defina IdentitySeed__AdminPassword para criar o administrador inicial.");
+    await using var scope = app.Services.CreateAsyncScope();
+    await IdentitySeedData.SeedAsync(scope.ServiceProvider, app.Configuration);
+    return;
+}
+
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 if (!app.Environment.IsDevelopment())
@@ -136,8 +194,9 @@ app.UseAuthorization();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger(o => o.RouteTemplate = "openapi/{documentName}.json");
-    app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "RepyPharma v1"));
+    app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "Fiora v1"));
 }
+app.MapGet("/healthz", () => Results.Text("ok")).ExcludeFromDescription();
 app.MapControllers();
 app.MapFallback("/api/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");

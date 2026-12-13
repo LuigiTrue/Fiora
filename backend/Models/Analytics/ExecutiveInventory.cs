@@ -1,6 +1,6 @@
-using RepyPharma.Domain.Entities;
+using Fiora.Domain.Entities;
 
-namespace RepyPharma.Models.Analytics;
+namespace Fiora.Models.Analytics;
 
 public sealed record InventoryLocation(int Id, string Name);
 public sealed record InventoryOptions(InventoryLocation[] Locations, ItemType[] Categories, DateOnly[] EndMonths)

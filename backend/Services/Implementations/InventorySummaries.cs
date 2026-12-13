@@ -1,7 +1,7 @@
-using RepyPharma.Models;
-using RepyPharma.Models.Analytics;
+using Fiora.Models;
+using Fiora.Models.Analytics;
 
-namespace RepyPharma.Services.Implementatios;
+namespace Fiora.Services.Implementatios;
 
 public static class InventorySummaries
 {

@@ -4,6 +4,8 @@
 !backend/**
 !frontend/
 !frontend/**
+!deploy/
+!deploy/**
 **/bin
 **/obj
 **/dist
