@@ -16,7 +16,7 @@ const messages = {
   password: 'Informe sua senha.',
   pending: 'Verificando credenciais…',
   denied: 'Confira o usuário e a senha e tente novamente.',
-  unavailable: 'Serviço indisponível. Tente novamente em instantes.',
+  unavailable: 'O Fiora está fora do ar agora. Tenta entrar de novo em alguns minutos.',
   connection: 'Verifique sua conexão e tente novamente.',
   limited: 'Muitas tentativas. Aguarde e tente novamente.',
 }

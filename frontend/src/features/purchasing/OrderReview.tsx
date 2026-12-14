@@ -113,7 +113,7 @@ function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage
         </tr>
       })}
     </Table>
-    {rows.length === 0 ? <p role="status" className="stk-empty">{lines.length === 0 ? 'Nenhum produto desta etapa precisa de revisão.' : 'Nenhum produto encontrado para estes filtros.'}</p>
+    {rows.length === 0 ? <p role="status" className="stk-empty">{lines.length === 0 ? 'Nenhum produto desta etapa precisa de revisão.' : 'Nenhum produto com esses filtros. Tenta tirar algum.'}</p>
       : <div className="stk-tools"><span>{qty(rows.length)} {rows.length === 1 ? 'produto' : 'produtos'} · Página {current} de {pages}</span>
         <Button variant="outline" disabled={current <= 1} onClick={() => setPage({ n: current - 1, key })}>Anterior</Button>
         <Button variant="outline" disabled={current >= pages} onClick={() => setPage({ n: current + 1, key })}>Próxima</Button></div>}
@@ -169,7 +169,7 @@ export function OrderReview({ id, initial, back }: { id: string; initial?: Order
   const run: Run = useCallback(async action => {
     setState({ busy: true })
     try { setCurrent(await action()); setState({ busy: false }); return true }
-    catch (error) { setState({ busy: false, error: error instanceof Error ? error.message : 'Não foi possível concluir a operação.' }); return false }
+    catch (error) { setState({ busy: false, error: error instanceof Error ? error.message : 'O pedido não foi atualizado. Confere a conexão e tenta de novo.' }); return false }
   }, [])
   function reload() { setCurrent(undefined); setEdits({}); setState({ busy: false }); fetched.retry() }
   async function review(approve: boolean) {

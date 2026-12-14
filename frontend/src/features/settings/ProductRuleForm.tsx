@@ -28,7 +28,7 @@ export function RuleForm({ product, catalog, saved, busy, setBusy }: {
         targetUnit: correct ? target.trim() : null, factor: correct ? Number(factor) : 1,
         priceFactor: correct ? Number(priceFactor) : 1, minimum: useMinimum ? Number(minimum) : null, minimumLocationId: useMinimum && site ? Number(site) : null })
       await saved()
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Falha ao salvar a configuração.') }
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'A regra do produto não foi salva. Tenta de novo em alguns segundos.') }
     finally { setBusy(false) }
   }
   return <form onSubmit={submit} className="cfg-form export-form">

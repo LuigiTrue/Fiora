@@ -52,7 +52,7 @@ function CreateOrder({ back, created }: { back: () => void; created: (order: Ord
     event.preventDefault()
     setState({ saving: true })
     try { created(await createOrder({ ...form, description: form.description.trim(), notes: form.notes.trim() })) }
-    catch (error) { setState({ saving: false, error: error instanceof Error ? error.message : 'Não foi possível criar o pedido.' }) }
+    catch (error) { setState({ saving: false, error: error instanceof Error ? error.message : 'O pedido não foi criado. Confere a conexão e tenta de novo.' }) }
   }
   return <>
     <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
@@ -87,7 +87,7 @@ function Orders({ start, open }: { start: () => void; open: (id: string) => void
     </Tabs.Root>
     {loading ? <div className="po-orders" role="status"><span className="sr-only">Carregando pedidos…</span>{[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
       : error ? <><p role="alert">Falha ao consultar os pedidos. {error}</p><Button onClick={retry}>Tentar novamente</Button></>
-      : data!.length === 0 ? <p className="po-caption po-empty" role="status">{done ? 'Nenhum pedido aprovado.' : 'Nenhum pedido em revisão. Crie um pedido para gerar as sugestões.'}</p>
+      : data!.length === 0 ? <p className="po-caption po-empty" role="status">{done ? 'Nenhum pedido aprovado.' : 'Nenhum pedido em revisão. Sem novidade, por enquanto. Crie um pedido pra gerar as sugestões.'}</p>
       : <ul className="po-orders">{data!.map(order => <li key={order.id}><button type="button" onClick={() => open(order.id)}>
         <div><strong>{order.description}</strong><small>{order.owner} · criado em {date(order.created)}</small></div>
         <span>{order.complete ? 'Aprovado' : `${order.finishedStages} de 5 etapas concluídas`}</span>

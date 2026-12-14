@@ -26,7 +26,7 @@ const shortMonth = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 
 function Tile<T>({ name, read, children }: { name: string; read: Read<T>; children: (data: T) => ReactNode }) {
   return <section className={'inv-card inv-' + name} aria-busy={read.loading}>
     {read.loading ? <div className="inv-placeholder" aria-hidden="true"><Skeleton className="inv-placeholder-title" /><Skeleton /><Skeleton className="inv-placeholder-body" /></div> :
-      read.error || !read.data ? <div className="inv-placeholder"><p role="alert">Falha ao carregar os dados. {read.error}</p>
+      read.error || !read.data ? <div className="inv-placeholder"><p role="alert">Aiiiim luiginho… esse quadro não carregou. {read.error}</p>
         <Button variant="outline" size="sm" onClick={read.retry}>Tentar novamente</Button></div> : children(read.data)}
   </section>
 }

@@ -40,7 +40,7 @@ export function IndicatorGrid({ data }: { data: Indicators }) {
   async function download(format: 'xlsx' | 'pdf') {
     setBusy(true); setError('')
     try { await exportGrid(format, rows, data.month, data.updated) }
-    catch { setError('Falha ao gerar o arquivo. Tente novamente.') }
+    catch { setError('Aiiiim luiginho… a planilha não saiu. Tenta gerar de novo.') }
     finally { setBusy(false) }
   }
   return <section className="stk-panel"><div className="stk-panel-title"><h2>Estoque por item e local</h2>

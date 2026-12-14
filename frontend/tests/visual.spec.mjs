@@ -74,7 +74,7 @@ test('Navegação entre módulos, perfil e permissões', async ({ page }) => {
   await expect(page).toHaveURL(/NotasFiscais\/Captura$/)
   await expect(page.getByLabel('Chave de acesso da NF-e')).toBeVisible()
   await page.getByRole('button', { name: 'Notificações' }).click()
-  await expect(page.getByText('Nenhuma notificação nesta sessão.')).toBeVisible()
+  await expect(page.getByText('Sem novidade por aqui.')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.route('**/api/auth/me', (r) =>
     r.fulfill({ json: { username: 'leitura', name: 'Leitura', canReadModules: false, roles: [] } }),

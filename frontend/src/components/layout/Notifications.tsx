@@ -50,7 +50,7 @@ export function NotificationBell() {
     <Popover.Portal><Popover.Content className="fv-notice-panel" align="end" sideOffset={8} collisionPadding={12} aria-label="Notificações da sessão">
       <header><h2>Notificações</h2><Popover.Close aria-label="Fechar central de notificações"><X size={16} /></Popover.Close></header>
       {notices.length ? <ul>{notices.map(n => <li key={n.id}><span>{n.message}</span>
-        <time dateTime={n.at.toISOString()}>{n.at.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}</time></li>)}</ul> : <p>Nenhuma notificação nesta sessão.</p>}
+        <time dateTime={n.at.toISOString()}>{n.at.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}</time></li>)}</ul> : <p>Sem novidade por aqui.</p>}
     </Popover.Content></Popover.Portal>
   </Popover.Root>
 }
