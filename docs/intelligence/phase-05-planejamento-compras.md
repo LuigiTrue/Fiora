@@ -74,7 +74,9 @@ O motor do Fiora já conta zero no dia importado sem registro (Fase 4) e escolhe
 
 - **Cobertura.** O `R_POS_EST.csv` de 23/11 tem 8 estoques. A posição de 14/12 (`.xls`) e o `R_CONF_LOTE` têm 57. Os 49 estoques que faltavam guardam R$ 165 mil, 15% do valor total, e 113 produtos aparecem apenas neles. Eles são de dois tipos (ver [Papel dos estoques](#papel-dos-estoques)):
   - **41 carrinhos, maletas e kits**, com R$ 14 mil e 25 produtos exclusivos. Esse saldo é reserva e não deve abater a compra.
-  - **8 estoques de setor** (CME, hemodiálise, EPI, nutrição, higienização, lavanderia e manutenção), com R$ 151 mil e 88 produtos exclusivos. Esse saldo está disponível para o consumo do próprio setor. A rotina atual gera o `R_POS_EST` só com os estoques 996, 997, 998, 999, 1059, 1103, 1765 e 1458 (anotações de 14/12). Como CME, hemodiálise, SESMT e manutenção fazem os próprios pedidos (ver [Escopo do pedido](#escopo-do-pedido)), a ausência desses estoques só afeta os produtos compartilhados.
+  - **8 estoques de setor** (CME, hemodiálise, EPI, nutrição, higienização, lavanderia e manutenção), com R$ 151 mil e 88 produtos exclusivos.
+
+  **Decisão de 14/12: o pedido considera somente os estoques 996, 997, 998, 999, 1059, 1103, 1765 e 1458**, os mesmos da rotina atual. O saldo dos outros 49 não abate a compra. Ao chegar a um setor ou a um carrinho, o produto já saiu do controle do pedido.
 - **Validade.** A posição de estoque não traz lote nem validade. No `R_CONF_LOTE` de 14/12 há 3.653 lotes:
   - 5 vencidos;
   - 113 vencem em até 90 dias;
@@ -87,41 +89,42 @@ O motor do Fiora já conta zero no dia importado sem registro (Fase 4) e escolhe
 
 Seguindo a orientação de 14/12, o papel de cada estoque foi inferido pelo conjunto de produtos que ele guarda. O almoxarifado (996) e o CAF (999) ficaram de fora da comparação, porque todo produto passa por eles antes da transferência. Estoques com conjuntos parecidos (índice de Jaccard ≥ 0,6) formam um grupo. A espécie e a classe do `R_POS_EST` e os produtos característicos indicam o papel.
 
-| Papel inferido | Estoques | Produtos | Valor | Entra no pedido do almoxarifado e da farmácia |
+| Papel inferido | Estoques | Produtos | Valor | Saldo conta no pedido |
 | --- | --- | --- | --- | --- |
 | Almoxarifado | 996 | 436 | R$ 415 mil | Sim |
 | CAF | 999 | 175 | R$ 274 mil | Sim |
 | Farmácias | 997 (principal), 998 (centro cirúrgico), 1059 | 450 | R$ 157 mil | Sim |
-| Higienização e lavanderia | 1765, 1768, 2669 | 52 | R$ 56 mil | Sim |
-| Manutenção e engenharia clínica | 1458, 2730 | 31 | R$ 53 mil | **Não**: o setor faz o próprio pedido |
-| CME | 1055 | 35 | R$ 49 mil | **Não**: o setor faz o próprio pedido |
-| Nutrição | 1137, 2749 | 17 | R$ 29 mil | A confirmar |
-| SESMT (EPI) | 1163 | 18 | R$ 20 mil | **Não**: o setor faz o próprio pedido |
-| Hemodiálise | 2390 | 17 | R$ 20 mil | **Não**: o setor faz o próprio pedido |
-| OPME e cirurgias | 1103 | 7 | R$ 7 mil | A confirmar |
-| Carrinho de parada, padrão completo | 13 estoques (990 a 995, 1000 a 1004, 1069, 1071) | 80 (núcleo de 45 em todos) | R$ 7 mil | Sim, os produtos. O saldo **não** abate a compra |
-| Carrinho ou maleta de emergência, padrão reduzido | 8 estoques (1008 a 1011, 1450, 1786, 1858, 2015) | 59 (núcleo de 39) | R$ 2 mil | Sim, os produtos. O saldo **não** abate a compra |
-| Maleta de cirurgia (anestesia) | 11 estoques (1013, 1032 a 1034, 1152, 1153, 1158 a 1162) | 43 (núcleo de 18) | R$ 2 mil | Sim, os produtos. O saldo **não** abate a compra |
-| Maleta de transporte ou remoção | 1036, 2729 | 30 | R$ 0,2 mil | Sim, os produtos. O saldo **não** abate a compra |
-| Maleta de ambulatório | 1017 | 36 | R$ 0,7 mil | Sim, os produtos. O saldo **não** abate a compra |
-| Kits específicos (obstétrico, via aérea, curativo) | 1018, 1019, 1119, 1121, 1453, 1657 | 57 | R$ 3 mil | Sim, os produtos. O saldo **não** abate a compra |
+| Higienização e lavanderia | 1765, 1768, 2669 | 52 | R$ 56 mil | Só 1765 |
+| Manutenção e engenharia clínica | 1458, 2730 | 31 | R$ 53 mil | Só 1458 |
+| CME | 1055 | 35 | R$ 49 mil | Não |
+| Nutrição | 1137, 2749 | 17 | R$ 29 mil | Não |
+| SESMT (EPI) | 1163 | 18 | R$ 20 mil | Não |
+| Hemodiálise | 2390 | 17 | R$ 20 mil | Não |
+| OPME e cirurgias | 1103 | 7 | R$ 7 mil | Sim |
+| Carrinho de parada, padrão completo | 13 estoques (990 a 995, 1000 a 1004, 1069, 1071) | 80 (núcleo de 45 em todos) | R$ 7 mil | Não |
+| Carrinho ou maleta de emergência, padrão reduzido | 8 estoques (1008 a 1011, 1450, 1786, 1858, 2015) | 59 (núcleo de 39) | R$ 2 mil | Não |
+| Maleta de cirurgia (anestesia) | 11 estoques (1013, 1032 a 1034, 1152, 1153, 1158 a 1162) | 43 (núcleo de 18) | R$ 2 mil | Não |
+| Maleta de transporte ou remoção | 1036, 2729 | 30 | R$ 0,2 mil | Não |
+| Maleta de ambulatório | 1017 | 36 | R$ 0,7 mil | Não |
+| Kits específicos (obstétrico, via aérea, curativo) | 1018, 1019, 1119, 1121, 1453, 1657 | 57 | R$ 3 mil | Não |
 
 O **núcleo** é o conjunto de produtos presente em todos os estoques do grupo. Como os carrinhos e maletas ficam sempre abastecidos, o núcleo, com a quantidade mais frequente de cada produto, é uma boa estimativa da **composição padrão** de cada tipo. Ela pode ser sugerida pelo Fiora e confirmada pela Farmácia, sem digitação de listas.
 
-Os papéis de 1059, 1017, 1036/2729 e dos kits foram inferidos com menos segurança e precisam de confirmação. O 1055 reúne material de esterilização e também de gesso.
+Os papéis de 1017, 1036/2729 e dos kits foram inferidos com menos segurança. Como esses estoques não contam no saldo, eles só importam para a troca por validade e a recomposição (P3b).
 
 ### Escopo do pedido
 
-Resposta de 14/12: o pedido do almoxarifado e da farmácia cobre **medicamentos, materiais médico-hospitalares, higienização e escritório**. CME, hemodiálise, SESMT, manutenção e engenharia clínica fazem os próprios pedidos e os enviam para compra. Os escritórios pedem pontualmente, sem consumo regular.
+Respostas de 14/12: o pedido do almoxarifado e da farmácia cobre **medicamentos, materiais médico-hospitalares, higienização e escritório**. **Somente três setores enviam pedido próprio: Nutrição (1137), CME (1055) e Hemodiálise (2390).** SESMT, manutenção e engenharia clínica entram no pedido normal. Os escritórios pedem pontualmente, sem consumo regular. O saldo considerado vem só dos estoques 996, 997, 998, 999, 1059, 1103, 1765 e 1458.
 
 Consequências:
 
-- **Os produtos desses setores devem sair da sugestão.** No diário de 2026, eles respondem por 8,6% do valor consumido na CME, 3,3% na hemodiálise, 1,1% no SESMT e 0,3% em manutenção e engenharia clínica. Hoje o pedido do Fiora os sugere, e isso duplicaria o pedido do setor:
-  - `Sections.FromType` coloca hemodiálise, EPI e equipamentos clínicos na etapa Materiais;
-  - a Fase 4 tem uma etapa CME.
-- **Alguns produtos são compartilhados.** 12 produtos da CME, 4 da hemodiálise e 2 do SESMT também estão no almoxarifado, no CAF ou nas farmácias. Para cada um, é preciso definir quem pede. Proposta: o setor pede quando o produto só sai para ele; o almoxarifado ou a farmácia pede quando o produto também abastece outros setores.
+- **Os produtos dos três setores devem sair da sugestão.** No diário de 2026, eles respondem por 8,6% do valor consumido (CME), 3,3% (hemodiálise) e cerca de 3% (nutrição). Hoje o pedido do Fiora sugere esses produtos, e isso duplica o pedido do setor:
+  - `Sections.FromType` coloca os itens de hemodiálise na etapa Materiais;
+  - a Fase 4 tem uma etapa CME, que deve sair do pedido do almoxarifado e da farmácia.
+- **Alguns produtos são compartilhados.** 12 produtos da CME, 4 da hemodiálise e 2 da nutrição também estão nos 8 estoques do pedido. Para cada um, é preciso definir quem pede. Proposta: o setor pede quando o produto só sai para ele; o almoxarifado ou a farmácia pede quando o produto também abastece outros setores.
 - **Os pedidos dos setores continuam no Fiora, como registro.** A demanda enviada pelo setor entra como pedido do setor, com acompanhamento de OC e entrega (S5 e P7), mas sem sugestão calculada.
 - **Os itens pontuais de escritório** são os esporádicos da seção 2: compra sob demanda, sem previsão.
+- **O código atual conta o saldo de todos os locais.** `PurchaseRequestService.Generation.cs` marca como elegível todo lote importado do espelho, de qualquer estoque. Com o espelho completo, isso somaria R$ 165 mil de carrinhos, maletas e setores ao saldo de 172 produtos que também estão nos 8 estoques, e o pedido compraria de menos. O filtro pelos 8 estoques é a primeira correção de P3.
 
 ### 3b. Transferências em aberto somem do saldo
 
@@ -216,13 +219,12 @@ Itens Z mantêm alto nível em qualquer classe ABC. Em hospital, o custo de falt
 ### Saldo utilizável
 
 ```
-Saldo utilizável = Σ lotes (R_CONF_LOTE) dos estoques de consumo
+Saldo utilizável = Σ lotes (R_CONF_LOTE) dos estoques 996, 997, 998, 999, 1059, 1103, 1765 e 1458
                  − lotes vencidos na referência
                  − parte que vence antes de ser consumida (projeção FEFO já existente)
-                 − carrinhos de parada, maletas e kits (composição fixa)
 ```
 
-Os estoques de setor (CME, hemodiálise, nutrição e outros) **entram** no saldo. Os produtos já foram transferidos, mas ainda não foram consumidos, e o diário só registra a saída final.
+A lista de estoques do pedido é a decisão de 14/12 e fica configurável. Carrinhos, maletas, kits e estoques de setor ficam fora.
 
 Lotes sem validade ou com validade implausível entram, mas ficam marcados em Pontos de atenção e na Situação dos dados (S9).
 
@@ -244,10 +246,10 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | Etapa | Entrega | Depende de | Observações |
 | --- | --- | --- | --- |
 | **P1. Espelho completo** | O `R_CONF_LOTE` é o próprio espelho, que o Fiora já importa em PDF. Verificar se o importador grava os 57 estoques, o código do estoque e a validade de cada lote. Se faltar algo, ou se o PDF for frágil, aceitar também o CSV no mesmo importador, com a mesma gravação (`inventory_positions` e `stock_snapshots`) | — | Importação **diária** (confirmada em 14/12). Datas implausíveis vão para S9. A fotografia diária também destrava S11 (ruptura observada) |
-| **P0. Escopo do pedido** | Campo **quem pede** por produto: almoxarifado e farmácia, ou o setor (CME, hemodiálise, SESMT, manutenção, engenharia clínica). Sugestão inicial pelo tipo do item e pelo estoque de setor em que ele aparece, com confirmação. Produtos do setor saem da sugestão. A etapa CME e o mapeamento de `Sections.FromType` são revistos | Respostas da equipe | Muda o contrato do pedido: atualizar a Fase 4 e os testes. Os produtos compartilhados precisam de decisão um a um |
+| **P0. Escopo do pedido** | Campo **quem pede** por produto: almoxarifado e farmácia, ou o setor (Nutrição, CME, Hemodiálise). Sugestão inicial pelo estoque do setor em que o produto aparece (1137, 1055, 2390) e pelo tipo do item, com confirmação. Produtos dos setores saem da sugestão. Sai a etapa CME, e o mapeamento de `Sections.FromType` é revisto | Respostas da equipe | Muda o contrato do pedido: atualizar a Fase 4 e os testes. Os produtos compartilhados precisam de decisão um a um |
 | **P1b. Conferência de transferências** | Passo obrigatório "Transferências em aberto conferidas" (responsável, data e hora) ao criar o pedido. Aviso quando o espelho do pedido é anterior à conferência. Registro de exceção por item | P1 | Ver [seção 3b](#3b-transferências-em-aberto-somem-do-saldo). Não depende de relatório novo |
-| **P2. Papel de cada estoque** | Cadastro do papel de cada código de estoque: central (almoxarifado, CAF), farmácia, setor ou **composição fixa** (carrinho, maleta, kit). O Fiora sugere o papel pelo agrupamento de produtos descrito em [Papel dos estoques](#papel-dos-estoques), ignorando almoxarifado e CAF, e o usuário confirma. Um estoque novo que aparecer no `R_CONF_LOTE` fica pendente até a confirmação. Reaproveitar `stock_export_rules`/locais se couber | P1 | Sem migration, se a estrutura existente comportar |
-| **P3. Saldo utilizável no pedido** | `PurchaseCalculator` passa a descontar a parte que vence antes do uso, além dos lotes vencidos, e a excluir os estoques de composição fixa. A memória do cálculo mostra cada desconto | P1, P2 | A projeção FEFO atual já calcula a perda. Falta abatê-la do saldo |
+| **P2. Estoques do pedido** | Lista configurável dos estoques cujo saldo conta no pedido, começando por 996, 997, 998, 999, 1059, 1103, 1765 e 1458. Os demais estoques do espelho ficam registrados, mas fora do saldo. Para P3b, o Fiora sugere quais dos demais são carrinhos, maletas e kits pelo agrupamento de produtos, e o usuário confirma. Um estoque novo no espelho fica pendente até a classificação. Reaproveitar `stock_export_rules`/locais se couber | P1 | Sem migration, se a estrutura existente comportar |
+| **P3. Saldo utilizável no pedido** | A geração passa a marcar como elegíveis só os lotes dos estoques do pedido (hoje marca todos). `PurchaseCalculator` passa a descontar a parte que vence antes do uso, além dos lotes vencidos. A memória do cálculo mostra cada desconto | P1, P2 | A projeção FEFO atual já calcula a perda. Falta abatê-la do saldo |
 | **P3b. Carrinhos, maletas e kits** | Composição padrão de cada tipo, sugerida pelo núcleo do grupo e confirmada pela Farmácia. Lista de lotes que vencem nos próximos 90 dias, por carrinho ou maleta, para troca programada (parte de S12; hoje 79 lotes). No pedido, o mínimo do estoque central cobre a troca desses lotes e uma recomposição | P2 | 25 produtos só existem nesses estoques. Sem esta etapa, eles não aparecem no pedido até a reposição virar emergência |
 | **P4. Padrão de demanda** | Classificação de Syntetos, Boylan e Croston no `AbcXyzService` (ou serviço vizinho), exibida em Análise de estoque e no pedido | — | Reutiliza a cobertura de importações do diário (dia importado sem registro = 0) |
 | **P5. Nível de serviço e segurança estatística** | Matriz ABC × criticidade com níveis aprovados. SS por erro de previsão (suaves e erráticos), quantil empírico (intermitentes e irregulares) ou mínimo fixo (esporádicos). Segurança manual fica como substituição justificada, e o maior mês recente aparece na grade para comparação. Testes com séries sintéticas de cada padrão | P4 | **Condição para adotar:** simular o saldo dia a dia sobre o histórico real, num ambiente local, comparando a nova regra com a regra do maior mês: rupturas, estoque médio e valor comprado. O ensaio mês a mês desta fase não mede o efeito da sobra que passa de um mês para o outro. Mudança de regra: documentar o antes e o depois, como na Fase 4 |
@@ -288,21 +290,26 @@ A planilha se chama **CMM** (consumo médio mensal) e usa o `R_CONS_ESTOQUE`. Is
 
 | Pergunta | Resposta | Consequência |
 | --- | --- | --- |
-| Papéis inferidos | CME, hemodiálise, SESMT, manutenção e engenharia clínica fazem os próprios pedidos. Os escritórios pedem pontualmente. O pedido do almoxarifado e da farmácia cobre medicamentos, materiais médico-hospitalares, higienização e escritório | [Escopo do pedido](#escopo-do-pedido) e P0 |
+| Papéis inferidos | CME, hemodiálise, SESMT, manutenção e engenharia clínica fazem os próprios pedidos (corrigido na terceira rodada: só Nutrição, CME e Hemodiálise). Os escritórios pedem pontualmente. O pedido do almoxarifado e da farmácia cobre medicamentos, materiais médico-hospitalares, higienização e escritório | [Escopo do pedido](#escopo-do-pedido) e P0 |
 | Diferença entre o diário e o mensal | O usuário vai averiguar | P6 continua aguardando |
 | `R_CONF_LOTE` e espelho PDF | O `R_CONF_LOTE` é o próprio espelho. O `R_POS_EST` é a posição consolidada que a gestora gera no início de cada mês | P1 vira verificação do importador existente. P9 importa a posição mensal para conferência |
 | Matriz de nível de serviço | Não ficou clara | Reescrita com exemplos em [Segmentação](#segmentação-três-eixos-já-disponíveis). A pergunta continua aberta |
 | Intervalo entre pedidos | Quinzenal | R = 15 dias. Horizonte = 15 + L |
 | Transferências em aberto | Conferir a tela de transferências antes de gerar o espelho e avisar o setor responsável para receber | O espelho já sai com o saldo no lugar certo. P1b vira um passo registrado no pedido, sem relatório novo |
 
+## Respostas de 14/12/2026 (terceira rodada)
+
+| Pergunta | Resposta | Consequência |
+| --- | --- | --- |
+| Setores com pedido próprio | Somente Nutrição (1137), CME (1055) e Hemodiálise (2390) | Produtos desses setores saem da sugestão. Sai a etapa CME (P0) |
+| Estoques considerados no pedido | 996, 997, 998, 999, 1059, 1103, 1765 e 1458 | O saldo vem só desses estoques. O código atual soma todos os locais e precisa do filtro (P2, P3) |
+
 ## Dúvidas para a equipe
 
-1. **Etapa CME do pedido:** se a CME faz o próprio pedido, a etapa CME da Fase 4 deve sair do pedido do almoxarifado e da farmácia? E a Nutrição e a OPME: quem pede?
-2. **Produtos compartilhados:** a regra proposta em [Escopo do pedido](#escopo-do-pedido) serve para decidir quem pede?
-3. **Nível de serviço:** com a explicação nova, a tabela proposta serve como ponto de partida? Uma forma de responder é por exemplo: "para um antídoto, aceito faltar uma vez a cada quantos anos?"
-4. **Prazo (L):** quantos dias, em média, passam entre a solicitação no Soul MV e o produto disponível para uso? Até haver medição (P7), esse valor fica cadastrado na etapa.
-5. **Diferença entre o diário e o mensal:** a causa da divergência de 4% a 7% (averiguação em andamento). Vale conferir se o `R_CONS_ESTOQUE` é gerado com seleção de estoques (ver [Rotina atual](#rotina-atual-anotações-de-14122026)).
-6. **Papéis menos seguros:** 1059, 1017, 1036/2729 e os kits.
+1. **Produtos compartilhados:** a regra proposta em [Escopo do pedido](#escopo-do-pedido) serve para decidir quem pede?
+2. **Nível de serviço:** com a explicação nova, a tabela proposta serve como ponto de partida? Uma forma de responder é por exemplo: "para um antídoto, aceito faltar uma vez a cada quantos anos?"
+3. **Prazo (L):** quantos dias, em média, passam entre a solicitação no Soul MV e o produto disponível para uso? Até haver medição (P7), esse valor fica cadastrado na etapa.
+4. **Diferença entre o diário e o mensal:** a causa da divergência de 4% a 7% (averiguação em andamento). Vale conferir se o `R_CONS_ESTOQUE` é gerado com seleção de estoques (ver [Rotina atual](#rotina-atual-anotações-de-14122026)).
 
 ## Limites desta análise
 
