@@ -252,17 +252,17 @@ export default function CapturePage({ username }: { username: string }) {
       </Card>
     </form>
     {!result && <Steps capture={busy ? 'running' : error ? 'error' : 'pending'} />}
-    {warning && <p role="status" className="text-sm text-muted-foreground">{warning}</p>}
-    {error && <Alert variant="destructive"><CircleAlert /><AlertTitle>{error}</AlertTitle></Alert>}
+    {warning && <p role="status" className="text-sm text-muted-foreground wrap-anywhere">{warning}</p>}
+    {error && <Alert variant="destructive"><CircleAlert /><AlertTitle className="wrap-anywhere">{error}</AlertTitle></Alert>}
     {busy === 'Consultando…' && <CaptureSkeleton result />}
     {edited && <CaptureResult result={edited} processedUrl={processedUrl}>
       {!pending && edited.receipt?.status === 'sent' && <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm">{edited.card ? 'Cartão criado no Trello' : edited.steps.card.error || 'Cartão do Trello pendente'}</span>
+        <span className="min-w-0 text-sm wrap-anywhere">{edited.card ? 'Cartão criado no Trello' : edited.steps.card.error || 'Cartão do Trello pendente'}</span>
         {edited.card ? <Button asChild variant="outline"><a href={edited.card.url} target="_blank" rel="noopener noreferrer">Abrir no Trello</a></Button>
           : <Button onClick={flow.openCard}>Retomar cartão</Button>}
       </div>}
       {!pending && (edited.processed || edited.receipt) && <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm">{edited.receipt?.status === 'sent'
+        <span className="min-w-0 text-sm wrap-anywhere">{edited.receipt?.status === 'sent'
           ? 'Solicitações registradas · ' + edited.receipt.documentId : edited.steps.sign.error}</span>
         <Button onClick={() => {
           const receipt = edited.receipt
@@ -278,7 +278,7 @@ export default function CapturePage({ username }: { username: string }) {
           edited.uncertain ? 'Conferir envio' : 'Enviar para assinatura'}</Button>
       </div>}
       {!pending && !edited.processed && !edited.receipt && !operation && !editor && <div className="flex flex-wrap items-center gap-2">
-        {flow.problem && <span className="text-destructive" role="alert">{flow.problem}</span>}
+        {flow.problem && <span className="min-w-0 text-destructive wrap-anywhere" role="alert">{flow.problem}</span>}
         {edited.root && <Button variant="outline" onClick={() => {
           setResult({ ...edited, steps: { ...edited.steps, capture: { status: 'waiting' } } })
         }}>Revisar destino</Button>}

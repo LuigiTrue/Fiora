@@ -41,9 +41,9 @@ export function CaptureResult({ result, processedUrl, children }: { result: Resu
     ['Situação', invoice.situacao],
   ]
   return <Card>
-    <CardContent className="grid gap-4">
+    <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="m-0 text-base font-semibold">NF-e {invoice.numero} · Série {invoice.serie}</h2>
+        <h2 className="m-0 min-w-0 text-base font-semibold wrap-anywhere">NF-e {invoice.numero} · Série {invoice.serie}</h2>
         <span role="status" className={'flex items-center gap-2 font-medium ' + (done ? 'text-(--action-ink)' : 'text-foreground')}>
           {done ? <><CircleCheck size={18} className={result.fromFolder ? undefined : 'fv-enter-icon'} />PDF e XML salvos</> : result.downloads ? 'Nota capturada' :
             saved ? 'Gravação incompleta' : 'Aguardando gravação'}
@@ -61,7 +61,7 @@ export function CaptureResult({ result, processedUrl, children }: { result: Resu
         </div>)}
       </dl>
       <Steps result={result} />
-      {result.warning && <p role="status">{result.warning}</p>}
+      {result.warning && <p role="status" className="m-0 wrap-anywhere">{result.warning}</p>}
       {children}
       {result.processed && <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="wrap-anywhere">{name}.pdf</strong>
