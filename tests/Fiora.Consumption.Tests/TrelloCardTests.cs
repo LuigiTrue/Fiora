@@ -20,7 +20,7 @@ public sealed class TrelloCardTests : IDisposable
     private const string Model = "000000000000000000000002";
     private const string Card = "000000000000000000000003";
     private const string List = "000000000000000000000004";
-    private const string Name = "ENVIO DE PAGAMENTO - NF - FORNECEDOR - COTAÇÃO - VALIDADE";
+    private const string Name = "PREPARAÇAO PARA APROVAÇÃO DE PAGAMENTO - NF - FORNECEDOR - COTAÇÃO - VENCIMENTO 01/2027";
     private static readonly string[] Items = ["NF assinada", "Boleto", "Cotação"];
     private static string Item(int i, bool copy = false) => (i + (copy ? 20 : 10)).ToString("D24");
     private readonly string folder = Directory.CreateTempSubdirectory().FullName;
@@ -123,6 +123,7 @@ public sealed class TrelloCardTests : IDisposable
     {
         var plan = await service.PrepareAsync("user", lookup, default);
         Assert.Equal(Items, plan.Template!.Tasks.Select(t => t.Name));
+        Assert.Equal(Model, Assert.Single(plan.Templates!).Id);
         Assert.Equal(0, fake.Creates);
         Assert.Equal("created", (await service.CreateAsync("user", input, default)).Status);
         Assert.Equal(Card, (await service.CreateAsync("user", input, default)).Card!.Id);

@@ -14,7 +14,8 @@ public interface ITrelloService
     Task<TrelloStructure> BoardAsync(CancellationToken token);
     Task<TrelloConnection> TestAsync(CancellationToken token);
     Task<TrelloStructure> CurrentBoardAsync(CancellationToken token);
-    Task<PaymentTemplate> TemplateAsync(string boardId, CancellationToken token);
+    Task<PaymentTemplate[]> TemplatesAsync(string boardId, CancellationToken token);
+    Task<PaymentTemplate> TemplateAsync(string boardId, string templateId, CancellationToken token);
     Task ApplyChecklistAsync(string boardId, string cardId, string marker, CardTask[] tasks, CancellationToken token);
     Task<TrelloCardLink> CreateCardAsync(string boardId, InvoiceCardRequest input, string marker, CancellationToken token);
     Task<TrelloCardLink?> FindCardAsync(string boardId, string marker, CancellationToken token);

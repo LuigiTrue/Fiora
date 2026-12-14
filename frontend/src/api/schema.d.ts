@@ -5065,6 +5065,7 @@ export interface components {
             labels: components["schemas"]["TrelloLabel"][];
             card?: components["schemas"]["TrelloCardLink"];
             template?: components["schemas"]["PaymentTemplate"];
+            templates?: components["schemas"]["PaymentTemplate"][];
         };
         InvoiceCardRequest: {
             key: string;

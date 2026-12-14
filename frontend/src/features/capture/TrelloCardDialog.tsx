@@ -38,7 +38,8 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
   const active = useRef<AbortController | null>(null)
   const card = plan?.card
   const partial = plan?.status === 'partial'
-  const template = plan?.template
+  const templates = plan?.templates?.length ? plan.templates : plan?.template ? [plan.template] : []
+  const template = templates.find(t => t.id === draft?.templateId) ?? plan?.template
   const ready = plan?.status === 'ready' && template && draft && !check
   const valid = ready && (quotes.length < 2 && !draft.quotation || /^[0-9]{7}$/.test(draft.quotation)) && plan.lists.some(l => l.id === draft.listId) && draft.due &&
     draft.title.trim() && draft.title.length <= 512 && draft.description.trim() && draft.description.length <= 3000
@@ -81,7 +82,9 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
         setError(message)
         update('error', draft, undefined, message)
       } else if (response.template) {
-        const fresh = preview(result, response.template, dates)
+        // Mantém o modelo escolhido antes, se ele ainda estiver ativo no quadro.
+        const chosen = response.templates?.find(t => t.id === draft?.templateId) ?? response.template
+        const fresh = preview(result, chosen, dates)
         const same = draft && draft.templateId === fresh.templateId && draft.taskIds.join() === fresh.taskIds.join()
         const next = same ? { ...draft } : fresh
         if (response.lists.length === 1) next.listId = response.lists[0].id
@@ -112,6 +115,15 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
     if (!draft || !template) return
     const automatic = draft.title === cardTitle(template.name, result, draft.quotation, draft.due)
     setDraft({ ...draft, quotation, due, title: automatic ? cardTitle(template.name, result, quotation, due) : draft.title })
+  }
+
+  function pick(id: string) {
+    const next = templates.find(t => t.id === id)
+    if (!draft || !plan || !next) return
+    const fresh = preview(result, next, dates)
+    setDraft({ ...fresh, quotation: draft.quotation, due: draft.due, listId: draft.listId,
+      title: cardTitle(next.name, result, draft.quotation, draft.due),
+      labelIds: fresh.labelIds?.filter(id => plan.labels.some(l => l.id === id)) ?? [] })
   }
 
   function leave(next: () => void) {
@@ -155,6 +167,15 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
                 ? 'O Autentique está em Sandbox. O cartão será publicado no quadro real do Trello.'
                 : 'Os membros do quadro poderão ver as informações abaixo.'}</span>
             </div>
+            <label className="grid min-w-0 gap-1 font-medium">Modelo do cartão
+              <select required className="w-full" value={draft.templateId} disabled={templates.length < 2}
+                onChange={e => pick(e.target.value)}>
+                {templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+              <span className="text-xs font-normal text-muted-foreground">{templates.length > 1
+                ? 'Trocar o modelo refaz o título, a descrição, as etiquetas e o checklist.'
+                : 'Só tem esse modelo ativo no quadro. Pra ter outra opção, marque outro cartão como modelo no Trello.'}</span>
+            </label>
             <div className="grid gap-3 sm:grid-cols-[3fr_2fr_2fr]">
               <label className="grid min-w-0 gap-1 font-medium">Lista de destino
                 <select required className="w-full" value={draft.listId} onChange={e => setDraft({ ...draft, listId: e.target.value })}>

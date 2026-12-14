@@ -31,10 +31,15 @@ export function cardTitle(model: string, result: Result, quotation: string, due:
   const { numero } = result.invoice
   const fornecedor = supplier(result)
   const fields: Record<string, string> = {
-    nf: 'NF ' + numero, fornecedor, cotacao: 'COTAÇÃO ' + (quotation.trim() || 'PENDENTE'),
-    validade: 'VALIDADE ' + (due ? date(due) : 'PENDENTE'),
+    nf: 'NF ' + numero, fornecedor, cotacao: quotation.trim() || 'COTAÇÃO PENDENTE',
   }
-  return model.split(/\s+-\s+/).map(part => fields[normalize(part.trim())] ?? part).join(' - ')
+  // "VENCIMENTO 01/2027" (o mês muda no modelo) ou "VALIDADE" viram a data do boleto.
+  const deadline = (part: string) => /^(vencimento|validade)\b/.exec(normalize(part))?.[1].toUpperCase()
+  return model.split(/\s+-\s+/).map(part => {
+    const word = deadline(part.trim())
+    if (word) return word + ' ' + (due ? date(due) : 'PENDENTE')
+    return fields[normalize(part.trim())] ?? part
+  }).join(' - ')
 }
 
 export function preview(result: Result, template: Template, dates: string[]): PaymentDraft {

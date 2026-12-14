@@ -15,9 +15,17 @@ const model = {
 test('preenche o modelo sem comprovar assinatura ou enviar dados privados', () => {
   const data = preview({ ...result, additionalInfo: 'Ref 0123456' }, model, ['2027-01-05'])
   assert.deepEqual(data.checkedIds, [])
-  assert.equal(data.title, 'PAGAMENTO - NF 2849 - BEE - COTAÇÃO 0123456 - VALIDADE 05/01/2027')
+  assert.equal(data.title, 'PAGAMENTO - NF 2849 - BEE - 0123456 - VALIDADE 05/01/2027')
   assert.match(data.description, /^Departamento/)
   assert.doesNotMatch(JSON.stringify(data), /privad[oa]/)
+})
+
+test('modelo do almoxarifado: cotação só com o número e vencimento com a data completa', () => {
+  const real = { ...model, name: 'PREPARAÇAO PARA APROVAÇÃO DE PAGAMENTO - NF - FORNECEDOR - COTAÇÃO - VENCIMENTO 01/2027' }
+  const data = preview({ ...result, additionalInfo: 'Ref 1698427' }, real, ['2027-01-02'])
+  assert.equal(data.title, 'PREPARAÇAO PARA APROVAÇÃO DE PAGAMENTO - NF 2849 - BEE - 1698427 - VENCIMENTO 02/01/2027')
+  const pending = preview({ ...result, additionalInfo: '' }, real, [])
+  assert.equal(pending.title, 'PREPARAÇAO PARA APROVAÇÃO DE PAGAMENTO - NF 2849 - BEE - COTAÇÃO PENDENTE - VENCIMENTO PENDENTE')
 })
 
 test('não infere documentos pela cotação ou duplicatas do XML e não escolhe entre parcelas', () => {

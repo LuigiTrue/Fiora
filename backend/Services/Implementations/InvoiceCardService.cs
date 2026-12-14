@@ -60,8 +60,9 @@ public sealed class InvoiceCardService(ITrelloService trello, SigningStore store
             return Result(item);
         }
         if (structure.Board.Closed) throw new TrelloException(409, "O quadro do Trello está arquivado.");
+        var templates = await trello.TemplatesAsync(structure.Board.Id, token);
         return new("ready", structure.Board.Name, structure.Lists.Where(l => !l.Closed && (source == null || source == l.Id)).ToArray(), structure.Labels, null,
-            await trello.TemplateAsync(structure.Board.Id, token));
+            templates[0], templates);
     }
 
     public async Task<InvoiceCardPlan> CompleteAsync(string owner, SigningLookup lookup, CancellationToken token)
@@ -112,8 +113,8 @@ public sealed class InvoiceCardService(ITrelloService trello, SigningStore store
             labels.Length != labels.Distinct().Count() || labels.Any(label => !structure.Labels.Any(l => l.Id == label)))
             throw new TrelloException(400, "Escolha uma lista ativa e etiquetas disponíveis no quadro configurado.");
 
-        var template = await trello.TemplateAsync(structure.Board.Id, token);
-        if (input.TemplateId != template.Id || !input.TaskIds.SequenceEqual(template.Tasks.Select(t => t.Id)) ||
+        var template = await trello.TemplateAsync(structure.Board.Id, input.TemplateId, token);
+        if (!input.TaskIds.SequenceEqual(template.Tasks.Select(t => t.Id)) ||
             input.CheckedIds.Except(input.TaskIds).Any())
             throw new TrelloException(400, "O modelo mudou. Confira o checklist novamente.");
         if (input.Due == default) throw new TrelloException(400, "Informe o vencimento do boleto.");

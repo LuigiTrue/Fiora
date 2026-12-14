@@ -111,7 +111,7 @@ public sealed record InvoiceCardPlan(
     [property: Required] string BoardName,
     [property: Required] TrelloList[] Lists,
     [property: Required] TrelloLabel[] Labels,
-    TrelloCardLink? Card, PaymentTemplate? Template = null);
+    TrelloCardLink? Card, PaymentTemplate? Template = null, PaymentTemplate[]? Templates = null);
 
 public sealed record TrackingCard(string Id, string Title, string Description, string ListId, string Url,
     bool Closed, TrelloAttachment[] Attachments, CardTask[]? Tasks = null, DateTimeOffset? Due = null);

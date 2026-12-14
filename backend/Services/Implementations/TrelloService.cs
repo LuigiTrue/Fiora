@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using Fiora.Models;
 using Fiora.Services.Interfaces;
@@ -18,6 +19,9 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '~' or '=' or '+' or '/');
     private bool Configured => Credential(settings.ApiKey) && Credential(settings.ApiToken);
     private bool BoardConfigured => Id(settings.BoardId) || ShortLink(settings.BoardId);
+    // Aceita "APROVAÇÃO", "APROVAÇAO" ou "APROVACAO": o título do modelo nem sempre tem os acentos.
+    private static readonly Regex PaymentModel = new(@"APROVA[CÇ][AÃÁ]O\s+DE\s+PAGAMENTO",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public TrelloStatus Status() => new(Configured, BoardConfigured, state.Connection.Read());
 
@@ -87,23 +91,38 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
 
     private const string WithChecklist = "?fields=idBoard,name,desc,closed,idLabels,isTemplate&checklists=all&checkItem_fields=name,state,pos";
 
-    public async Task<PaymentTemplate> TemplateAsync(string boardId, CancellationToken token)
+    private const int MaxTemplates = 20;
+
+    // Lista os modelos ativos do quadro. O de “APROVAÇÃO DE PAGAMENTO” vem primeiro e serve de sugestão.
+    public async Task<PaymentTemplate[]> TemplatesAsync(string boardId, CancellationToken token)
     {
-        var id = await Get($"boards/{boardId}/cards?filter=all&fields=isTemplate,name,closed&limit=1000", data =>
+        var ids = await Get($"boards/{boardId}/cards?filter=all&fields=isTemplate,name,closed&limit=1000", data =>
+            data.EnumerateArray()
+                .Where(c => c.GetProperty("isTemplate").GetBoolean() && !c.GetProperty("closed").GetBoolean())
+                .Select(c => (Id: Text(c, "id"), Name: Text(c, "name")))
+                .OrderBy(c => PaymentModel.IsMatch(c.Name) ? 0 : 1).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                .Take(MaxTemplates).Select(c => c.Id).ToArray(), token);
+        if (ids.Length == 0) throw new TrelloException(409,
+            "O quadro não tem modelos de cartão ativos. No Trello, abra o cartão base e escolha “Tornar modelo”.");
+        var templates = new List<PaymentTemplate>();
+        foreach (var id in ids)
         {
-            var matches = data.EnumerateArray().Where(c => c.GetProperty("isTemplate").GetBoolean() &&
-                !c.GetProperty("closed").GetBoolean() &&
-                Text(c, "name").Contains("ENVIO DE PAGAMENTO", StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (matches.Length != 1) throw new TrelloException(409,
-                "O quadro precisa de um único modelo ativo com “ENVIO DE PAGAMENTO” no título.");
-            return Text(matches[0], "id");
-        }, token);
-        if (!Id(id)) throw Invalid();
-        return await Get($"cards/{id}{WithChecklist}", card =>
+            // Um modelo sem checklist válido não impede o uso dos demais.
+            try { templates.Add(await TemplateAsync(boardId, id, token)); }
+            catch (TrelloException e) when (e.Status == 409) { }
+        }
+        return templates.Count > 0 ? templates.ToArray() : throw new TrelloException(409,
+            "Nenhum modelo do quadro tem um checklist com itens distintos. Confira os modelos no Trello.");
+    }
+
+    public async Task<PaymentTemplate> TemplateAsync(string boardId, string templateId, CancellationToken token)
+    {
+        if (!Id(templateId)) throw new TrelloException(400, "Escolha um modelo do quadro.");
+        return await Get($"cards/{templateId}{WithChecklist}", card =>
         {
-            if (Text(card, "id") != id || Text(card, "idBoard") != boardId ||
+            if (Text(card, "id") != templateId || Text(card, "idBoard") != boardId ||
                 !card.GetProperty("isTemplate").GetBoolean() || card.GetProperty("closed").GetBoolean()) throw Invalid();
-            return new PaymentTemplate(id, Text(card, "name"), Text(card, "desc"),
+            return new PaymentTemplate(templateId, Text(card, "name"), Text(card, "desc"),
                 card.GetProperty("idLabels").EnumerateArray().Select(l => l.GetString() ?? throw Invalid()).ToArray(), Tasks(card));
         }, token);
     }
