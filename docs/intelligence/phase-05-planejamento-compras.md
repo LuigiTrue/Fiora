@@ -124,7 +124,9 @@ Consequências:
 - **Quem pede cada produto se decide pelo destino das saídas.** Estar no almoxarifado ou no CAF não indica uso compartilhado, porque todo produto passa por eles. O critério é o `R_SAI_SETOR_ESP_CONSO`, que mostra para quais setores o produto saiu. Proposta: o produto é do setor quando pelo menos 80% das saídas vão para ele. Aplicada aos 18 produtos que aparecem tanto num estoque de setor (1055, 2390, 1137) quanto nos 8 estoques do pedido, com as saídas de out/2025 a nov/2026:
   - **Do setor (4):** detergente enzimático (89% para a CME), fita crepe (99% CME), tubo de silicone (97% CME) e filtro dialisador (100% hemodiálise).
   - **Do pedido do almoxarifado e da farmácia (9):** ataduras crepe, de algodão e gessadas e malha tubular (78% a 86% para urgência e emergência) e kit de campos cirúrgicos (81% centro cirúrgico). O estoque 1055 guarda esses itens, mas quem consome é o restante do hospital.
-  - **A decidir (5):** soro fisiológico 1.000 mL, solução de bicarbonato para hemodiálise, capa para videocirurgia e os dois equipos de nutrição enteral. Eles saem principalmente para UTI e enfermaria clínica (60% a 100%), e a parte da hemodiálise fica entre 19% e 28%. Se a equipe de hemodiálise ou de nutrição atende nesses setores, o produto é do setor, mesmo saindo para a UTI.
+  - **Decididos em 14/12 (5):** a capa para videocirurgia e os dois equipos de nutrição enteral entram no pedido do almoxarifado e da farmácia. O soro fisiológico 1.000 mL e a solução de bicarbonato para hemodiálise ficam com o pedido da hemodiálise.
+
+  Resultado: dos 18 produtos, **12 ficam no pedido do almoxarifado e da farmácia** e **6 com os setores** (4 da CME e 2 da hemodiálise). Para produtos novos, vale a regra dos 80%, com confirmação do usuário.
 - **Os pedidos dos setores continuam no Fiora, como registro.** A demanda enviada pelo setor entra como pedido do setor, com acompanhamento de OC e entrega (S5 e P7), mas sem sugestão calculada.
 - **Os itens pontuais de escritório** são os esporádicos da seção 2: compra sob demanda, sem previsão.
 - **O código atual conta o saldo de todos os locais.** `PurchaseRequestService.Generation.cs` marca como elegível todo lote importado do espelho, de qualquer estoque. Com o espelho completo, isso somaria R$ 165 mil de carrinhos, maletas e setores ao saldo de 172 produtos que também estão nos 8 estoques, e o pedido compraria de menos. O filtro pelos 8 estoques é a primeira correção de P3.
@@ -202,7 +204,7 @@ O **nível de serviço** responde a uma pergunta simples: *em quantos pedidos, d
 
 Quanto mais alto o nível, maior o estoque de segurança, e o custo cresce rápido perto de 100%. A regra atual do maior mês dá, sem querer, cerca de 67% na média, sem distinguir os itens (seção 2; medido por mês, não por quinzena). A proposta é escolher o nível pela importância do item: alto onde faltar é grave, baixo onde faltar é tolerável.
 
-A tabela abaixo é uma **proposta inicial** e deve ser aprovada pela Farmácia e pelo Almoxarifado:
+A tabela abaixo foi **aceita como ponto de partida em 14/12**. Os níveis devem ser revistos com o nível de serviço realizado (P8):
 
 | | Z (alta criticidade) | Y | X | Sem criticidade |
 | --- | --- | --- | --- | --- |
@@ -318,10 +320,16 @@ A planilha se chama **CMM** (consumo médio mensal) e usa o `R_CONS_ESTOQUE`. Is
 | Prazo (L) | Definido no momento do pedido, pelos prazos que o setor de compras envia por e-mail dias antes | L informado na etapa do pedido (já existe). P7 compara com o realizado |
 | Diferença entre o diário e o mensal | Provavelmente a consolidação de estoque: inventários frequentes para corrigir saldo, lote e validade. O diário abrange todo o consumo | O diário segue como base. P6 perde prioridade |
 
+## Respostas de 14/12/2026 (quinta rodada)
+
+| Pergunta | Resposta | Consequência |
+| --- | --- | --- |
+| Cinco produtos sem dono claro | Capa para videocirurgia e equipos de nutrição enteral entram no pedido. Soro 1.000 mL e bicarbonato para hemodiálise ficam com a hemodiálise | 12 produtos no pedido, 6 com os setores ([Escopo do pedido](#escopo-do-pedido)) |
+| Tabela de nível de serviço | Pode ser considerada | Matriz aceita como ponto de partida para P5 |
+
 ## Dúvidas para a equipe
 
-1. **Cinco produtos sem dono claro:** soro fisiológico 1.000 mL, solução de bicarbonato para hemodiálise, capa para videocirurgia e os dois equipos de nutrição enteral. Quem pede: o setor (hemodiálise ou nutrição) ou o almoxarifado e a farmácia?
-2. **Nível de serviço:** a tabela proposta em [Segmentação](#segmentação-três-eixos-já-disponíveis) serve como ponto de partida?
+Não há dúvidas abertas que bloqueiem o início. As decisões de 13 e 14/12 cobrem P0 a P5. As próximas perguntas devem surgir na simulação de P5 e na verificação do importador do espelho (P1).
 
 ## Limites desta análise
 
