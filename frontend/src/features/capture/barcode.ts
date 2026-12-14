@@ -79,12 +79,10 @@ export type Scanner = { stream: MediaStream; torch: boolean; setTorch(on: boolea
 // Abre a câmera traseira, exibe no vídeo e procura a chave na faixa central até achar ou o sinal abortar.
 export async function scan(video: HTMLVideoElement, signal: AbortSignal, found: (key: string) => void): Promise<Scanner> {
   if (!cameraAvailable()) throw new CameraError('unsupported')
+  const base: MediaTrackConstraints = { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
   let stream: MediaStream
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-    })
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: base })
   } catch (e) {
     throw cameraError(e)
   }
@@ -104,12 +102,44 @@ export async function scan(video: HTMLVideoElement, signal: AbortSignal, found: 
     throw signal.aborted ? signal.reason : e instanceof CameraError ? e : cameraError(e)
   }
   const [track] = stream.getVideoTracks()
-  const capabilities = (track?.getCapabilities?.() ?? {}) as { torch?: boolean }
+  const capabilities = (track?.getCapabilities?.() ?? {}) as Capabilities
+  const tuning = await tune(track, base, capabilities)
   return {
     stream,
     torch: !!capabilities.torch,
-    setTorch: on => track.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] }),
+    // applyConstraints substitui todas as restrições da faixa: sem repetir resolução, foco e zoom,
+    // alguns Android voltam para 640×480 ao ligar a lanterna.
+    setTorch: on => track.applyConstraints({ ...base, advanced: [{ ...tuning, torch: on } as MediaTrackConstraintSet] }),
   }
+}
+
+type Range = { min: number; max: number }
+type Capabilities = { torch?: boolean; focusMode?: string[]; zoom?: Range }
+
+// Zoom de leitura: com 2×, o código do DANFE ocupa a faixa a uns 20 cm, distância em que a câmera
+// principal ainda foca. Sem zoom, o usuário aproxima o celular abaixo do foco mínimo e a imagem borra.
+const scanZoom = 2
+
+// Pede foco contínuo e um pouco de zoom quando a câmera oferece. Falhas aqui não impedem a leitura.
+async function tune(track: MediaStreamTrack | undefined, base: MediaTrackConstraints, capabilities: Capabilities) {
+  const tuning: Record<string, unknown> = {}
+  if (!track) return tuning
+  if (capabilities.focusMode?.includes('continuous')) tuning.focusMode = 'continuous'
+  if (capabilities.zoom && capabilities.zoom.max > capabilities.zoom.min)
+    tuning.zoom = Math.min(Math.max(scanZoom, capabilities.zoom.min), capabilities.zoom.max)
+  if (!Object.keys(tuning).length) return tuning
+  try {
+    await track.applyConstraints({ ...base, advanced: [tuning as MediaTrackConstraintSet] })
+  } catch {
+    try {
+      // Algumas câmeras recusam o conjunto inteiro; o foco sozinho ainda ajuda.
+      delete tuning.zoom
+      if (tuning.focusMode) await track.applyConstraints({ ...base, advanced: [tuning as MediaTrackConstraintSet] })
+    } catch {
+      delete tuning.focusMode
+    }
+  }
+  return tuning
 }
 
 // Recorta a faixa central (onde o usuário alinha o código) para reduzir o custo de cada leitura.

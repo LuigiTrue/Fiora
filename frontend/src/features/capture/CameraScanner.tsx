@@ -83,7 +83,7 @@ export function CameraScanner({ close, found }: { close: () => void; found: (key
         </div>}
       </div>
       <p className="m-0 min-h-16 px-5 py-3 text-sm text-muted-foreground" role="status" aria-live="polite">
-        {problem ? '' : hint ? 'Aproxime o celular até o código ocupar a faixa, melhore a iluminação ou digite a chave.'
+        {problem ? '' : hint ? 'Ajuste a distância até o código ficar nítido e ocupar a faixa, melhore a iluminação ou digite a chave.'
           : scanner ? 'Procurando a chave de acesso…' : ''}
       </p>
       <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3 [&>*]:max-w-full [&>*]:whitespace-normal">
