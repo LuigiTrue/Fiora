@@ -341,5 +341,54 @@ public sealed class InvoiceTrackingTests : IDisposable
             new(1,action,null,"conferência",clock.Today,1,null),"admin",default));
     }
 
+    [Fact]
+    public async Task ExistingCardsWithoutInvoiceAppearAndXmlCompletesTheSameRecord()
+    {
+        var result=await sync.Run(null,default);
+        Assert.Equal(1,result.Updated);
+        var row=Assert.Single((await Query()).Rows);
+        Assert.Equal("2849",row.Number);
+        Assert.Equal("TESTE",row.Supplier);
+        Assert.Null(row.Total);
+        var adopted=await register.Detail(row.Id,default);
+        Assert.Equal(CardAdoption.Origin,adopted.Origin);
+        Assert.Equal(Id,adopted.CardId);
+        Assert.Equal(TrelloFlow.InList,adopted.Stage);
+        Assert.Contains(adopted.Issues,i=>i.Kind=="Identificação");
+        await sync.Run(null,default);
+        Assert.Single((await Query()).Rows);
+
+        var imported=await register.Import(Input(),"operator","XML",default);
+        Assert.Equal(row.Id,imported.Id);
+        var complete=await register.Detail(row.Id,default);
+        Assert.Equal(100,complete.Total);
+        Assert.Equal("12345678000195",complete.Cnpj);
+        Assert.Equal(Id,complete.CardId);
+        Assert.DoesNotContain(complete.Issues,i=>i.Kind=="Identificação" && i.State!=InvoiceRules.Closed);
+        await sync.Run(null,default);
+        Assert.Equal(100,Assert.Single((await Query()).Rows).Total);
+    }
+
+    [Theory]
+    [InlineData("NF 123 - ACME LTDA - 1234567 - VENCIMENTO 10/01/2027","","123","ACME LTDA","1234567")]
+    [InlineData("NF 0456 - Fornecedor Exemplo - COTAÇÃO PENDENTE - VALIDADE PENDENTE","","456","Fornecedor Exemplo",null)]
+    [InlineData("Pagamento","Fornecedor: Beta SA\nNF-e 77 · Série 2\nTotal: R$ 1.234,50","77","Beta SA",null)]
+    public void ReadsBoardTitlesAndFioraDescriptions(string title,string description,string number,string supplier,string? quote)
+    {
+        var data=CardAdoption.Read(new(Id,title,description,Source,"",false,[]));
+        Assert.NotNull(data);
+        Assert.Equal(number,data.Number);
+        Assert.Equal(supplier,data.Supplier);
+        Assert.Equal(quote,data.Quote);
+        if (description.Contains("Total")) Assert.Equal(1234.50m,data.Total);
+    }
+
+    [Theory]
+    [InlineData("Reunião de fechamento","")]
+    [InlineData("NF 12 e NF 13 - ACME","")]
+    [InlineData("NF 12","")]
+    public void CardsWithoutSingleInvoiceAndSupplierAreLeftOut(string title,string description) =>
+        Assert.Null(CardAdoption.Read(new(Id,title,description,Source,"",false,[])));
+
     public void Dispose()=>Directory.Delete(dir,true);
 }
