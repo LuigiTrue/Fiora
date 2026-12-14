@@ -1,5 +1,8 @@
 @layer base {
   * { box-sizing: border-box; }
+  /* Nenhum conteúdo pode alargar a página no celular: o Chrome amplia o viewport de layout e só recupera ao recarregar. */
+  html, body { max-width: 100%; overflow-x: hidden; }
+  @supports (overflow: clip) { html, body { overflow-x: clip; } }
   body { margin: 0; font: 400 1rem/1.5 var(--font-operational); color: var(--foreground); background-color: var(--background); }
   button, input, select { font: inherit; color: inherit; }
   select, input:not([type=checkbox],[type=radio],[data-slot]) { border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); }

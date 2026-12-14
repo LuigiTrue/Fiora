@@ -1,5 +1,6 @@
 .nf-steps { margin:0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:.8rem; font-size:.78rem; line-height:1.35; }
-.nf-steps li { display:flex; flex:1 1 auto; align-items:flex-start; gap:.4rem; font-weight:600; }
+.nf-steps li { display:flex; flex:1 1 auto; min-width:0; max-width:100%; align-items:flex-start; gap:.4rem; font-weight:600; }
+.nf-steps li > span { min-width:0; overflow-wrap:anywhere; }
 .nf-steps small { display:block; font-weight:400; color:var(--muted-foreground); font-size:.74rem; }
 .nf-steps [data-state=unavailable] { color:var(--muted-foreground); font-weight:400; }
 .nf-steps :is([data-state=done],[data-state=waiting],[data-state=running]) { color:var(--action-ink); }

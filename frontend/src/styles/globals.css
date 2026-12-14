@@ -55,7 +55,7 @@
 .sidebar-collapsed .sidebar-nav { margin-top: 35px; }
 .sidebar-collapsed .nav-item { justify-content: center; padding: 12px 0; }
 .sidebar-collapsed .collapse-control { justify-content: center; }
-.app-workspace { margin-left: var(--sidebar-width); min-height: 100vh; display: flex; flex-direction: column; }
+.app-workspace { margin-left: var(--sidebar-width); min-width: 0; min-height: 100vh; display: flex; flex-direction: column; }
 .app-topbar { height: 65px; background: var(--card); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 0 32px; }
 .breadcrumbs { min-width: 0; display: flex; gap: 11px; align-items: center; font-size: 13px; }
 .breadcrumb-root { color: var(--muted-foreground); }
@@ -68,7 +68,7 @@
 .icon-button:hover { background: var(--muted); color: var(--primary); }
 .profile-link { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); }
 .profile-avatar { display: grid; place-items: center; width: 31px; height: 31px; border: 1px solid var(--input); background: var(--muted); color: var(--primary); font-weight: 600; }
-.main-content { width: 100%; max-width: 1660px; margin: 0 auto; padding: 31px 32px 37px; }
+.main-content { width: 100%; min-width: 0; max-width: 1660px; margin: 0 auto; padding: 31px 32px 37px; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 27px; }
 .eyebrow { color: var(--primary); font-size: 10px; letter-spacing: 1.7px; margin-bottom: 9px; font-weight: 600; }
 .page-heading h1 { font-size: 34px; letter-spacing: -1.1px; line-height: 1.2; }
