@@ -182,10 +182,20 @@ if (args.Contains("--migrate") || args.Contains("--seed-admin"))
         await db.Database.MigrateAsync();
     }
 
+    var adminName = app.Configuration["IdentitySeed:AdminUserName"] ?? IdentitySeedData.DefaultAdminUserName;
     if (!string.IsNullOrWhiteSpace(app.Configuration["IdentitySeed:AdminPassword"]))
+    {
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var existed = await users.FindByNameAsync(adminName) is not null;
         await IdentitySeedData.SeedAsync(scope.ServiceProvider, app.Configuration);
+        Console.WriteLine(existed
+            ? $"Administrador '{adminName}' já existia: a senha atual foi mantida."
+            : $"Administrador '{adminName}' criado com a senha de IdentitySeed__AdminPassword.");
+    }
     else if (args.Contains("--seed-admin"))
         throw new InvalidOperationException("Defina IdentitySeed__AdminPassword para criar o administrador inicial.");
+    else
+        Console.WriteLine("IdentitySeed__AdminPassword ausente: nenhum administrador foi criado.");
     return;
 }
 
