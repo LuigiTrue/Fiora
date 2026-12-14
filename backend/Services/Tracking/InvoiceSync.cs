@@ -117,6 +117,7 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
         if (string.IsNullOrEmpty(source)) throw new TrackingException("Configure a lista de origem do Trello.");
         var errors = 0;
         var updated = 0;
+        var ignored = 0;
         string? failure = null;
         try
         {
@@ -126,7 +127,11 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
             if (board.Board.Closed || !board.Lists.Any(l => !l.Closed && l.Id == source))
                 throw new TrelloException(409,"A lista de origem não está ativa no quadro configurado.");
             var cards = await Retry(() => trello.TrackingCardsAsync(board.Board.Id,source,ct),ct);
-            if (id == null) await register.RecoverCards(board.Board.Id,cards,ct);
+            if (id == null)
+            {
+                await register.RecoverCards(board.Board.Id,cards,ct);
+                ignored = await CardAdoption.Adopt(db,cards,clock,ct);
+            }
             settings.ListStages = JsonSerializer.Serialize(new Dictionary<string,string> { [source] = "Origem" });
             var index = new BoardIndex(cards);
             var selected = cards.Select(c => c.Id).ToArray();
@@ -201,7 +206,10 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
         if (errors == 0) settings.Success = clock.Now;
         settings.Revision++;
         await db.SaveChangesAsync(ct);
-        return new(updated,errors,failure ?? (updated == 0 ? "Nenhuma nota vinculada à lista de origem." : null));
+        var skipped = ignored == 0 ? null : ignored == 1
+            ? "1 cartão sem NF e fornecedor identificáveis, ou com outra ficha possível, ficou para conferência."
+            : $"{ignored} cartões sem NF e fornecedor identificáveis, ou com outra ficha possível, ficaram para conferência.";
+        return new(updated,errors,failure ?? skipped ?? (updated == 0 ? "Nenhuma nota vinculada à lista de origem." : null));
     }
 }
 

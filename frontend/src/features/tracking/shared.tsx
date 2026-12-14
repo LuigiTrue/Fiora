@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 
-export const money = (n: number) => n.toLocaleString('pt-BR',{ style: 'currency', currency: 'BRL' })
+export const money = (n?: number | null) => n == null ? 'A conferir' : n.toLocaleString('pt-BR',{ style: 'currency', currency: 'BRL' })
 export const date = (s?: string | null) => s ? s.slice(0,10).split('-').reverse().join('/') : '—'
 export const stamp = (s?: string | null) => s ? new Date(s).toLocaleString('pt-BR',{dateStyle:'short', timeStyle:'short'}) : 'Ainda não realizada'
 export const problem = (e: unknown) => e instanceof ApiError ? e.message : 'O servidor não respondeu. Confere a conexão e tenta de novo.'

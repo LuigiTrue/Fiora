@@ -36,7 +36,7 @@ public sealed record InvoiceDetail([property: Required] int Id,
     [property: Required] string Number, string? Series,
     [property: Required] string Supplier, string? Cnpj,
     DateOnly? Issued, DateTime? Entry,
-    [property: Required] decimal Total, string? Origin, string? Situation, string? Pdf, string? Mode, string? Contract,
+    decimal? Total, string? Origin, string? Situation, string? Pdf, string? Mode, string? Contract,
     string? Quote, string? QuoteState, FiscalFacts? Facts, string? CardId, string? CardUrl, string? List, string? Stage,
     [property: Required] string[] Attachments, string? SigningId, bool? Sandbox, string? DocumentUrl, string? Operation, DateOnly? Paid, DateTimeOffset? Synced,
     string? Error,
@@ -117,7 +117,7 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
             { /* O registro fiscal independe da disponibilidade do recibo. */ }
         }
         return new(n.Id, n.Revision, n.AccessKey, n.DanfeNumber, n.Series, n.Supplier.Name, n.Supplier.Cnpj,
-            n.Issued, n.ReceivedAt, n.Value, n.Origin, n.FiscalState, n.LocalPdf, n.PaymentMode, n.Contract,
+            n.Issued, n.ReceivedAt, CardAdoption.UnknownTotal(n.Origin,n.AccessKey,n.Value) ? null : n.Value, n.Origin, n.FiscalState, n.LocalPdf, n.PaymentMode, n.Contract,
             n.Quotation?.QuotationNumber, n.QuoteState, Facts(n), n.TrelloId, n.TrelloUrl, n.TrelloList, n.TrelloStage,
             n.Attachments == null ? [] : JsonSerializer.Deserialize<string[]>(n.Attachments) ?? [], n.SigningId, n.SigningSandbox, documentUrl,
             n.Operation, n.Paid, n.SyncedAt, n.SyncError,
@@ -167,6 +167,25 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
             n.FiscalState ??= x.Situation;
             clock.Log(n,"Importação","Ficha complementada pelo XML. Dados manuais preservados.",actor,source);
         }
+        else if (await Adopted(db, x, ct) is { } adopted)
+        {
+            // A ficha criada pelo cartão recebe os dados fiscais e mantém o vínculo, as pendências e o histórico.
+            n = existing = adopted;
+            if (n.Value != 0 && n.Value != x.Total || n.Series != null && n.Series != x.Series ||
+                n.Issued != null && n.Issued != x.Issued)
+                throw new TrackingException("A ficha criada pelo cartão do Trello tem dados divergentes. Confira o cartão e a nota.",409);
+            if (n.Supplier.Cnpj != x.Cnpj)
+                n.Supplier = await db.Suppliers.SingleOrDefaultAsync(s => s.Cnpj == x.Cnpj, ct) ?? new() { Name = x.Supplier, Cnpj = x.Cnpj };
+            n.Revision++;
+            n.AccessKey = x.Key;
+            n.Series = x.Series;
+            n.Issued = x.Issued;
+            n.Value = x.Total;
+            n.FiscalState ??= x.Situation;
+            n.PaymentMode ??= x.Facts?.Mode;
+            n.Origin = source;
+            clock.Log(n,"Importação","Ficha criada pelo cartão do Trello completada pelos dados da nota.",actor,source);
+        }
         else
         {
             var supplier = await db.Suppliers.SingleOrDefaultAsync(s => s.Cnpj == x.Cnpj, ct);
@@ -206,6 +225,16 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
         await db.SaveChangesAsync(ct);
         if (tx != null) await tx.CommitAsync(ct);
         return new(n.Id, existing != null);
+    }
+
+    private static async Task<Danfe?> Adopted(AppDbContext db, InvoiceInput x, CancellationToken ct)
+    {
+        var candidates = (await Full(db).Where(d => d.Origin == CardAdoption.Origin && d.AccessKey == null &&
+                d.DanfeNumber == x.Number && (d.Supplier.Cnpj == null || d.Supplier.Cnpj == x.Cnpj)).ToListAsync(ct))
+            .Where(d => d.Supplier.Cnpj == x.Cnpj || CardAdoption.SameSupplier(d.Supplier.Name, x.Supplier)).ToArray();
+        if (candidates.Length > 1)
+            throw new TrackingException("Mais de uma ficha criada por cartão do Trello corresponde à nota. Confira os cartões.",409);
+        return candidates.SingleOrDefault();
     }
 
     // Usa apenas o ID do recibo. Links individuais e endereços dos signatários ficam no cofre original.
@@ -344,8 +373,12 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
                 break;
             case "Chave" when n.AccessKey == null:
                 try { PortalDanfeService.ValidateKey(value); } catch (CaptureException) { throw invalid; }
-                if (value[6..20] != n.Supplier.Cnpj || int.Parse(value[25..34]).ToString() != n.DanfeNumber ||
+                if (n.Supplier.Cnpj != null && value[6..20] != n.Supplier.Cnpj || int.Parse(value[25..34]).ToString() != n.DanfeNumber ||
                     n.Series != null && int.Parse(value[22..25]).ToString() != n.Series) throw invalid;
+                // Fichas criadas pelo cartão só conhecem o nome do fornecedor. A chave traz o CNPJ.
+                if (n.Supplier.Cnpj == null)
+                    n.Supplier = await db.Suppliers.SingleOrDefaultAsync(s => s.Cnpj == value.Substring(6,14), ct)
+                        ?? new() { Name = n.Supplier.Name, Cnpj = value[6..20] };
                 n.AccessKey = value;
                 n.Series = int.Parse(value[22..25]).ToString();
                 detail = "Chave conferida";

@@ -28,7 +28,7 @@ public sealed class TrackingFilter
 public sealed record TrackingRow([property: Required] int Id,
     [property: Required] string Number,
     [property: Required] string Supplier, string? Quote,
-    [property: Required] decimal Total, DateOnly? Due,
+    decimal? Total, DateOnly? Due,
     int? Days,
     [property: Required] string Priority,
     [property: Required] string Operation,
@@ -70,7 +70,7 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
 {
     private sealed record Flag(string Kind, string State, string Description);
     private sealed record Point(DateOnly Day, string Kind);
-    private sealed record Summary(int Id, string Number, string Supplier, string? Quote, decimal Total,
+    private sealed record Summary(int Id, string Number, string Supplier, string? Quote, decimal? Total,
         DateOnly? Issued, DateTime? Entry, DateTime? LegacyDue, string? Operation, DateOnly? LastForward,
         DateTimeOffset? Synced, string? Error, DateOnly? Paid, Flag[] Flags, DateOnly?[] Dues, Point[] Events);
     private sealed record Item(TrackingRow Row, Summary Data);
@@ -89,7 +89,8 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
             var summaries = await db.Danfes.AsNoTracking().AsSplitQuery()
                 .Where(n => source != null && n.TrelloId != null && n.TrelloStage != null &&
                     n.Events.Any(e => e.ExternalId == prefix + n.TrelloId)).Select(n => new Summary(n.Id,n.DanfeNumber,
-                n.Supplier.Name, n.Quotation == null ? null : n.Quotation.QuotationNumber,n.Value,n.Issued,n.ReceivedAt,
+                n.Supplier.Name, n.Quotation == null ? null : n.Quotation.QuotationNumber,
+                n.Origin == CardAdoption.Origin && n.AccessKey == null && n.Value == 0 ? null : n.Value,n.Issued,n.ReceivedAt,
                 n.PaymentDueAt,n.Operation,n.LastForward,n.SyncedAt,n.SyncError,n.Paid,
                 n.Issues.Where(i => i.State != InvoiceRules.Closed).Select(i => new Flag(i.Kind,i.State,i.Description)).ToArray(),
                 n.Parts.Where(p => p.Paid == null).Select(p => p.Due).ToArray(),
@@ -139,7 +140,7 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
         void Count(string id, string label, Func<Item,bool> matches, bool money = false)
         {
             var items = filtered.Where(matches).ToList();
-            metrics.Add(new(id,label,money ? items.Sum(x => x.Row.Total) : items.Count,money));
+            metrics.Add(new(id,label,money ? items.Sum(x => x.Row.Total ?? 0) : items.Count,money));
             if (f.Metric == id) selection = items;
         }
         Count("all","Notas registradas", _ => true);

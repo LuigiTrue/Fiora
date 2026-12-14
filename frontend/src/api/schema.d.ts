@@ -5096,7 +5096,7 @@ export interface components {
             /** Format: date-time */
             entry?: string | null;
             /** Format: double */
-            total: number;
+            total?: number | null;
             origin?: string | null;
             situation?: string | null;
             pdf?: string | null;
@@ -5763,7 +5763,7 @@ export interface components {
             supplier: string;
             quote?: string | null;
             /** Format: double */
-            total: number;
+            total?: number | null;
             /** Format: date */
             due?: string | null;
             /** Format: int32 */

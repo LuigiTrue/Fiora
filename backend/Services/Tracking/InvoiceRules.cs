@@ -157,7 +157,8 @@ public sealed class InvoiceRules(TrackingClock clock)
             Flag("Cartão", "Conferir vínculo do cartão", n.TrelloStage == "Ambíguo" ? Possible : Unknown,
                 n.TrelloStage ?? "Quadro não verificado", "Trello");
         if (n.AccessKey == null)
-            Flag("Identificação", "Conferir chave e possíveis duplicidades", Possible, "Cadastro sem chave de acesso", "Cadastro");
+            Flag("Identificação", "Conferir chave e possíveis duplicidades", Possible,
+                n.Origin == CardAdoption.Origin ? "Ficha criada pelo cartão do Trello. Importe o XML" : "Cadastro sem chave de acesso", "Cadastro");
         foreach (var issue in n.Issues.Where(i => !current.Contains(i.Kind) && !i.Reviewed && i.State != Closed))
         {
             issue.State = Closed;
