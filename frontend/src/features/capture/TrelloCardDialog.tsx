@@ -122,11 +122,11 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
 
   return <Dialog open>
     <DialogContent showCloseButton={false} onEscapeKeyDown={e => e.preventDefault()} onInteractOutside={e => e.preventDefault()}
-      className="max-h-[94dvh] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-3xl">
-      <header className="flex items-center gap-3 border-b border-border px-5 py-4">
+      className="max-h-[94dvh] min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-3xl">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-4">
         <Columns3 className="shrink-0 text-(--action-ink)" />
-        <div className="min-w-0">
-          <DialogTitle>{partial ? 'Checklist pendente' : card ? 'Cartão criado' : 'Criar cartão no Trello'}</DialogTitle>
+        <div className="min-w-0 flex-[1_1_12rem]">
+          <DialogTitle className="wrap-anywhere">{partial ? 'Checklist pendente' : card ? 'Cartão criado' : 'Criar cartão no Trello'}</DialogTitle>
           <DialogDescription className="m-0 mt-1 wrap-anywhere">NF-e {result.invoice.numero} · {result.invoice.fornecedor}</DialogDescription>
         </div>
         <span className="ml-auto shrink-0 text-xs font-semibold text-(--action-ink)">Etapa 5 de 5</span>
@@ -214,7 +214,7 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
           </> : null}
           {error && <div role="alert" className="text-sm text-destructive">{error}</div>}
         </div>
-        <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">
+        <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3 [&>*]:max-w-full [&>*]:whitespace-normal">
           <Button variant="outline" onClick={() => leave(close)}>{card && !partial ? 'Finalizar processamento' : 'Agora não'}</Button>
           {card ? <Button asChild><a href={card.url} target="_blank" rel="noopener noreferrer"><ExternalLink />Abrir no Trello</a></Button>
             : ready ? <Button disabled={!valid} onClick={() => void submit('create')}><Plus />Criar cartão</Button>
