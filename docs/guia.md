@@ -129,7 +129,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Abra `http://localhost:8080`. O serviço `migrate` roda `docker-entrypoint.sh migrate`, que aplica o bundle de migrations do EF Core e cria roles e o administrador inicial se ainda não existirem. Os dados ficam nos volumes `pgdata` e `appdata`.
+Abra `http://localhost:8080`. O serviço `migrate` roda `docker-entrypoint.sh migrate`, que executa `dotnet Fiora.dll --migrate`: aplica as migrations do EF Core compiladas na aplicação e cria roles e o administrador inicial se ainda não existirem. Os dados ficam nos volumes `pgdata` e `appdata`.
 
 ## Publicar no Render
 

@@ -172,13 +172,20 @@ builder.Services.AddScoped<Fiora.Services.Purchasing.PurchaseWorkflow>();
 
 var app = builder.Build();
 
-// Usado pelo comando de pré-deploy: cria roles e o administrador inicial, se ainda não existirem.
-if (args.Contains("--seed-admin"))
+// Usado pelo comando de pré-deploy: aplica as migrations e, se configurado, cria roles e o administrador inicial.
+if (args.Contains("--migrate") || args.Contains("--seed-admin"))
 {
-    if (string.IsNullOrWhiteSpace(app.Configuration["IdentitySeed:AdminPassword"]))
-        throw new InvalidOperationException("Defina IdentitySeed__AdminPassword para criar o administrador inicial.");
     await using var scope = app.Services.CreateAsyncScope();
-    await IdentitySeedData.SeedAsync(scope.ServiceProvider, app.Configuration);
+    if (args.Contains("--migrate"))
+    {
+        await using var db = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await db.Database.MigrateAsync();
+    }
+
+    if (!string.IsNullOrWhiteSpace(app.Configuration["IdentitySeed:AdminPassword"]))
+        await IdentitySeedData.SeedAsync(scope.ServiceProvider, app.Configuration);
+    else if (args.Contains("--seed-admin"))
+        throw new InvalidOperationException("Defina IdentitySeed__AdminPassword para criar o administrador inicial.");
     return;
 }
 

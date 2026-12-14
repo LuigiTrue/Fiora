@@ -37,12 +37,8 @@ case "${1:-serve}" in
         run_as_app dotnet /app/Fiora.dll
         ;;
     migrate)
-        echo "Aplicando migrations..."
-        /app/efbundle
-        if [ -n "${IdentitySeed__AdminPassword:-}" ]; then
-            echo "Conferindo roles e administrador inicial..."
-            dotnet /app/Fiora.dll --seed-admin
-        fi
+        echo "Aplicando migrations e conferindo o administrador inicial..."
+        dotnet /app/Fiora.dll --migrate
         echo "Banco pronto."
         ;;
     *)
