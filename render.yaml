@@ -3,7 +3,7 @@
 # Discos persistentes exigem instâncias pagas (Starter ou superior).
 services:
   - type: web
-    name: fiora
+    name: fiora-webservice
     runtime: docker
     repo: https://github.com/LuigiTrue/Fiora
     branch: main
