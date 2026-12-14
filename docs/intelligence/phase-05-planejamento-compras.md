@@ -11,10 +11,10 @@ Nenhum relatório basta sozinho. O pedido precisa de três bases e de três apoi
 | Papel | Relatório | Por quê |
 | --- | --- | --- |
 | **Demanda** | `R_CONS_DIARIO` (já importado) | É o consumo final do hospital, sem transferências (resposta de 13/12). Por ser diário, permite medir variabilidade, intermitência e ruptura. Também é a única base em que dia sem saída vale zero |
-| **Saldo utilizável** | `R_CONF_LOTE` (novo importador) | Coincide com a posição de estoque em 99,3% dos pares produto × estoque. Além disso, traz o lote, a validade e todos os 57 estoques |
+| **Saldo utilizável** | `R_CONF_LOTE`, que é o próprio espelho de estoque (resposta de 14/12) | Coincide com a posição de estoque em 99,3% dos pares produto × estoque. Além disso, traz o lote, a validade e todos os 57 estoques. O Fiora já importa a versão em PDF |
 | **Recebimentos, preço e fornecedor** | `R_RESUMO_ENTRADA` (já importado) | Registra cada entrada com data, quantidade, preço, fornecedor e nota. Serve para conciliar as OCs do Fiora e, depois, medir o prazo de entrega real |
 | Histórico longo e conferência | `R_CONS_ESTOQUE` | Tem consumo mensal de 01/2024 a 11/2026 (35 meses), contra 17 meses do diário. Serve para sazonalidade e para conferir o diário. A coluna de média **não** deve ser usada (ver abaixo) |
-| Cadastro e parâmetros legados | `R_POS_EST` | Traz a hierarquia espécie → classe → subclasse, útil para as etapas do pedido. Os mínimos e máximos só existem no CAF (999): 122 produtos na posição de 14/12 |
+| Fechamento mensal e cadastro | `R_POS_EST` | É a posição consolidada que a gestora gera no início de cada mês (resposta de 14/12). Serve para conferir o espelho do mesmo dia e traz a hierarquia espécie → classe → subclasse, útil para as etapas do pedido. Os mínimos e máximos só existem no CAF (999): 122 produtos na posição de 14/12 |
 | Explicação de picos e preço | `R_SAI_SETOR_ESP_CONSO`, `R_COMPARATIVO_PRECOS` | Já são usados para preço. O primeiro também mostra qual setor causou um pico |
 
 O **consumo por estoque** (`R_CONSUMO_ALFABETICA`) não serve como base do pedido de compras. Ele mede a saída de um estoque, o que inclui as transferências internas, e o CSV não informa nem o estoque nem o período. Esse relatório pertence à reposição interna 997/998 (S7 da [Fase 1](phase-01-data-audit.md)), não à compra.
@@ -87,28 +87,41 @@ O motor do Fiora já conta zero no dia importado sem registro (Fase 4) e escolhe
 
 Seguindo a orientação de 14/12, o papel de cada estoque foi inferido pelo conjunto de produtos que ele guarda. O almoxarifado (996) e o CAF (999) ficaram de fora da comparação, porque todo produto passa por eles antes da transferência. Estoques com conjuntos parecidos (índice de Jaccard ≥ 0,6) formam um grupo. A espécie e a classe do `R_POS_EST` e os produtos característicos indicam o papel.
 
-| Papel inferido | Estoques | Produtos | Valor | Entra no saldo do pedido |
+| Papel inferido | Estoques | Produtos | Valor | Entra no pedido do almoxarifado e da farmácia |
 | --- | --- | --- | --- | --- |
 | Almoxarifado | 996 | 436 | R$ 415 mil | Sim |
 | CAF | 999 | 175 | R$ 274 mil | Sim |
 | Farmácias | 997 (principal), 998 (centro cirúrgico), 1059 | 450 | R$ 157 mil | Sim |
 | Higienização e lavanderia | 1765, 1768, 2669 | 52 | R$ 56 mil | Sim |
-| Manutenção e equipamentos | 1458, 2730 | 31 | R$ 53 mil | Sim |
-| CME | 1055 | 35 | R$ 49 mil | Sim |
-| Nutrição | 1137, 2749 | 17 | R$ 29 mil | Sim |
-| EPI | 1163 | 18 | R$ 20 mil | Sim |
-| Hemodiálise | 2390 | 17 | R$ 20 mil | Sim |
-| OPME e cirurgias | 1103 | 7 | R$ 7 mil | Sim |
-| Carrinho de parada, padrão completo | 13 estoques (990 a 995, 1000 a 1004, 1069, 1071) | 80 (núcleo de 45 em todos) | R$ 7 mil | **Não** |
-| Carrinho ou maleta de emergência, padrão reduzido | 8 estoques (1008 a 1011, 1450, 1786, 1858, 2015) | 59 (núcleo de 39) | R$ 2 mil | **Não** |
-| Maleta de cirurgia (anestesia) | 11 estoques (1013, 1032 a 1034, 1152, 1153, 1158 a 1162) | 43 (núcleo de 18) | R$ 2 mil | **Não** |
-| Maleta de transporte ou remoção | 1036, 2729 | 30 | R$ 0,2 mil | **Não** |
-| Maleta de ambulatório | 1017 | 36 | R$ 0,7 mil | **Não** |
-| Kits específicos (obstétrico, via aérea, curativo) | 1018, 1019, 1119, 1121, 1453, 1657 | 57 | R$ 3 mil | **Não** |
+| Manutenção e engenharia clínica | 1458, 2730 | 31 | R$ 53 mil | **Não**: o setor faz o próprio pedido |
+| CME | 1055 | 35 | R$ 49 mil | **Não**: o setor faz o próprio pedido |
+| Nutrição | 1137, 2749 | 17 | R$ 29 mil | A confirmar |
+| SESMT (EPI) | 1163 | 18 | R$ 20 mil | **Não**: o setor faz o próprio pedido |
+| Hemodiálise | 2390 | 17 | R$ 20 mil | **Não**: o setor faz o próprio pedido |
+| OPME e cirurgias | 1103 | 7 | R$ 7 mil | A confirmar |
+| Carrinho de parada, padrão completo | 13 estoques (990 a 995, 1000 a 1004, 1069, 1071) | 80 (núcleo de 45 em todos) | R$ 7 mil | Sim, os produtos. O saldo **não** abate a compra |
+| Carrinho ou maleta de emergência, padrão reduzido | 8 estoques (1008 a 1011, 1450, 1786, 1858, 2015) | 59 (núcleo de 39) | R$ 2 mil | Sim, os produtos. O saldo **não** abate a compra |
+| Maleta de cirurgia (anestesia) | 11 estoques (1013, 1032 a 1034, 1152, 1153, 1158 a 1162) | 43 (núcleo de 18) | R$ 2 mil | Sim, os produtos. O saldo **não** abate a compra |
+| Maleta de transporte ou remoção | 1036, 2729 | 30 | R$ 0,2 mil | Sim, os produtos. O saldo **não** abate a compra |
+| Maleta de ambulatório | 1017 | 36 | R$ 0,7 mil | Sim, os produtos. O saldo **não** abate a compra |
+| Kits específicos (obstétrico, via aérea, curativo) | 1018, 1019, 1119, 1121, 1453, 1657 | 57 | R$ 3 mil | Sim, os produtos. O saldo **não** abate a compra |
 
 O **núcleo** é o conjunto de produtos presente em todos os estoques do grupo. Como os carrinhos e maletas ficam sempre abastecidos, o núcleo, com a quantidade mais frequente de cada produto, é uma boa estimativa da **composição padrão** de cada tipo. Ela pode ser sugerida pelo Fiora e confirmada pela Farmácia, sem digitação de listas.
 
 Os papéis de 1059, 1017, 1036/2729 e dos kits foram inferidos com menos segurança e precisam de confirmação. O 1055 reúne material de esterilização e também de gesso.
+
+### Escopo do pedido
+
+Resposta de 14/12: o pedido do almoxarifado e da farmácia cobre **medicamentos, materiais médico-hospitalares, higienização e escritório**. CME, hemodiálise, SESMT, manutenção e engenharia clínica fazem os próprios pedidos e os enviam para compra. Os escritórios pedem pontualmente, sem consumo regular.
+
+Consequências:
+
+- **Os produtos desses setores devem sair da sugestão.** No diário de 2026, eles respondem por 8,6% do valor consumido na CME, 3,3% na hemodiálise, 1,1% no SESMT e 0,3% em manutenção e engenharia clínica. Hoje o pedido do Fiora os sugere, e isso duplicaria o pedido do setor:
+  - `Sections.FromType` coloca hemodiálise, EPI e equipamentos clínicos na etapa Materiais;
+  - a Fase 4 tem uma etapa CME.
+- **Alguns produtos são compartilhados.** 12 produtos da CME, 4 da hemodiálise e 2 do SESMT também estão no almoxarifado, no CAF ou nas farmácias. Para cada um, é preciso definir quem pede. Proposta: o setor pede quando o produto só sai para ele; o almoxarifado ou a farmácia pede quando o produto também abastece outros setores.
+- **Os pedidos dos setores continuam no Fiora, como registro.** A demanda enviada pelo setor entra como pedido do setor, com acompanhamento de OC e entrega (S5 e P7), mas sem sugestão calculada.
+- **Os itens pontuais de escritório** são os esporádicos da seção 2: compra sob demanda, sem previsão.
 
 ### 4. Não existe prazo de entrega medido
 
@@ -146,7 +159,7 @@ Necessidade   = S − (saldo utilizável + OCs em trânsito elegíveis)
 Compra        = necessidade arredondada para cima em embalagens (com pedido mínimo)
 ```
 
-R é o intervalo entre pedidos da etapa e L é o prazo até a disponibilidade para uso. Tudo isso já existe no `PurchaseCalculator`. A mudança proposta está em **como** se calcula o estoque de segurança e o saldo utilizável.
+R é o intervalo entre pedidos e L é o prazo até a disponibilidade para uso. **O pedido é quinzenal (resposta de 14/12): R = 15 dias**, que já é o valor padrão de `Coverage.Review`. O horizonte de cálculo passa a ser 15 dias + L, e não a cobertura manual de 30 dias que a etapa usa por padrão. Tudo isso já existe no `PurchaseCalculator`. A mudança proposta está em **como** se calcula o estoque de segurança e o saldo utilizável.
 
 ### Segmentação: três eixos, já disponíveis
 
@@ -156,7 +169,18 @@ R é o intervalo entre pedidos da etapa e L é o prazo até a disponibilidade pa
 | Criticidade XYZ | Definida pela Farmácia (S10) | Nível de serviço-alvo |
 | Padrão de demanda (suave, errático, intermitente, irregular, esporádico) | **Novo**: classificação de Syntetos, Boylan e Croston sobre o diário | Como calcular a proteção |
 
-A matriz de nível de serviço (probabilidade de não romper no ciclo) é uma **proposta inicial** e deve ser aprovada pela Farmácia e pelo Almoxarifado:
+O **nível de serviço** responde a uma pergunta simples: *em quantos pedidos, de cada 100, aceitamos que o item falte antes de o pedido seguinte chegar?* Com pedido quinzenal, são cerca de 26 ciclos por ano. Para um item:
+
+| Nível de serviço | Faltas esperadas | Uma falta a cada |
+| --- | --- | --- |
+| 90% | 10 em 100 ciclos | cerca de 5 meses |
+| 95% | 5 em 100 | cerca de 10 meses |
+| 97% | 3 em 100 | cerca de 1 ano e 3 meses |
+| 99% | 1 em 100 | cerca de 4 anos |
+
+Quanto mais alto o nível, maior o estoque de segurança, e o custo cresce rápido perto de 100%. A regra atual do maior mês dá, sem querer, cerca de 67% na média, sem distinguir os itens (seção 2; medido por mês, não por quinzena). A proposta é escolher o nível pela importância do item: alto onde faltar é grave, baixo onde faltar é tolerável.
+
+A tabela abaixo é uma **proposta inicial** e deve ser aprovada pela Farmácia e pelo Almoxarifado:
 
 | | Z (alta criticidade) | Y | X | Sem criticidade |
 | --- | --- | --- | --- | --- |
@@ -205,7 +229,8 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 
 | Etapa | Entrega | Depende de | Observações |
 | --- | --- | --- | --- |
-| **P1. Importador `R_CONF_LOTE`** | Leitor CSV (Windows-1252, linhas de continuação por lote, estoque por linha), prévia e confirmação como os demais. Grava a fotografia diária por lote em `stock_snapshots`. Importação **diária** (confirmada em 14/12) | — | Comparar com o espelho PDF: se for equivalente, vira a fonte preferida de saldo, por ser mais simples e trazer todos os estoques. Datas implausíveis vão para S9. A fotografia diária também destrava S11 (ruptura observada) |
+| **P1. Espelho completo** | O `R_CONF_LOTE` é o próprio espelho, que o Fiora já importa em PDF. Verificar se o importador grava os 57 estoques, o código do estoque e a validade de cada lote. Se faltar algo, ou se o PDF for frágil, aceitar também o CSV no mesmo importador, com a mesma gravação (`inventory_positions` e `stock_snapshots`) | — | Importação **diária** (confirmada em 14/12). Datas implausíveis vão para S9. A fotografia diária também destrava S11 (ruptura observada) |
+| **P0. Escopo do pedido** | Campo **quem pede** por produto: almoxarifado e farmácia, ou o setor (CME, hemodiálise, SESMT, manutenção, engenharia clínica). Sugestão inicial pelo tipo do item e pelo estoque de setor em que ele aparece, com confirmação. Produtos do setor saem da sugestão. A etapa CME e o mapeamento de `Sections.FromType` são revistos | Respostas da equipe | Muda o contrato do pedido: atualizar a Fase 4 e os testes. Os produtos compartilhados precisam de decisão um a um |
 | **P2. Papel de cada estoque** | Cadastro do papel de cada código de estoque: central (almoxarifado, CAF), farmácia, setor ou **composição fixa** (carrinho, maleta, kit). O Fiora sugere o papel pelo agrupamento de produtos descrito em [Papel dos estoques](#papel-dos-estoques), ignorando almoxarifado e CAF, e o usuário confirma. Um estoque novo que aparecer no `R_CONF_LOTE` fica pendente até a confirmação. Reaproveitar `stock_export_rules`/locais se couber | P1 | Sem migration, se a estrutura existente comportar |
 | **P3. Saldo utilizável no pedido** | `PurchaseCalculator` passa a descontar a parte que vence antes do uso, além dos lotes vencidos, e a excluir os estoques de composição fixa. A memória do cálculo mostra cada desconto | P1, P2 | A projeção FEFO atual já calcula a perda. Falta abatê-la do saldo |
 | **P3b. Carrinhos, maletas e kits** | Composição padrão de cada tipo, sugerida pelo núcleo do grupo e confirmada pela Farmácia. Lista de lotes que vencem nos próximos 90 dias, por carrinho ou maleta, para troca programada (parte de S12; hoje 79 lotes). No pedido, o mínimo do estoque central cobre a troca desses lotes e uma recomposição | P2 | 25 produtos só existem nesses estoques. Sem esta etapa, eles não aparecem no pedido até a reposição virar emergência |
@@ -214,9 +239,9 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | **P6. Importador `R_CONS_ESTOQUE`** | Histórico mensal desde 01/2024 para sazonalidade (comparação ano a ano) e para conferir o diário. A média do relatório é descartada e recalculada com zeros | Investigar a divergência de 4% a 7% | Não substitui o diário na previsão |
 | **P7. OCs e prazo real** | Próximo passo da Fase 4: OC, fornecedor e previsão por item, conciliação das entregas com o `R_RESUMO_ENTRADA` e prazo real por fornecedor. O L e o σ_L do SS passam a vir dessa medição | Fase 4 (fluxo após aprovação) | Substitui o segundo uso da planilha: acompanhar a chegada dos pedidos. A solicitação no Soul MV continua manual, a partir das quantidades aprovadas. Até haver histórico, o prazo da etapa continua cadastrado |
 | **P8. Painel de acurácia** | WAPE e viés por padrão e por ABC, nível de serviço realizado, cobertura, giro e perda por validade. Comparação contínua com o método da planilha | P5, S11 | Aba em Análise de estoque, no padrão `PageTabList` |
-| **P9. Hierarquia do `R_POS_EST`** | Espécie → classe → subclasse sugere a etapa do pedido (Medicamentos, Materiais, Higienização, Escritório, CME) e reduz a aba **Sem etapa**. Os mínimos e máximos do 999 entram só como referência comparativa | — | Pode ser feito em paralelo |
+| **P9. Posição mensal (`R_POS_EST`)** | Importar a posição consolidada que a gestora gera no início do mês. Ela serve para conferir o espelho do mesmo dia (diferença por produto e estoque) e para a hierarquia espécie → classe → subclasse, que sugere a etapa do pedido e reduz a aba **Sem etapa**. Os mínimos e máximos do 999 entram só como referência comparativa | — | Pode ser feito em paralelo |
 
-**Ordem recomendada:** P1 → P2 → P3 → P3b dá o ganho mais imediato: deixar de comprar o que vai vencer e de contar como disponível o saldo dos carrinhos. P4 → P5 substitui a regra do maior mês por uma proteção diferenciada por item. P7 depende do fluxo pós-aprovação. P6, P8 e P9 podem correr em paralelo.
+**Ordem recomendada:** P0 primeiro, porque define o que entra no pedido. Depois, P1 → P2 → P3 → P3b dá o ganho mais imediato: deixar de comprar o que vai vencer e de contar como disponível o saldo dos carrinhos. P4 → P5 substitui a regra do maior mês por uma proteção diferenciada por item. P7 depende do fluxo pós-aprovação. P6, P8 e P9 podem correr em paralelo.
 
 ## Respostas de 14/12/2026
 
@@ -227,13 +252,24 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | Diferença entre `R_CONS_ESTOQUE` e `R_CONS_DIARIO` | O usuário vai averiguar | P6 aguarda. O pedido não depende disso |
 | `R_CONF_LOTE` diário | Pode ser emitido todos os dias | P1 com importação diária. A fotografia por data também alimenta S11 |
 
+## Respostas de 14/12/2026 (segunda rodada)
+
+| Pergunta | Resposta | Consequência |
+| --- | --- | --- |
+| Papéis inferidos | CME, hemodiálise, SESMT, manutenção e engenharia clínica fazem os próprios pedidos. Os escritórios pedem pontualmente. O pedido do almoxarifado e da farmácia cobre medicamentos, materiais médico-hospitalares, higienização e escritório | [Escopo do pedido](#escopo-do-pedido) e P0 |
+| Diferença entre o diário e o mensal | O usuário vai averiguar | P6 continua aguardando |
+| `R_CONF_LOTE` e espelho PDF | O `R_CONF_LOTE` é o próprio espelho. O `R_POS_EST` é a posição consolidada que a gestora gera no início de cada mês | P1 vira verificação do importador existente. P9 importa a posição mensal para conferência |
+| Matriz de nível de serviço | Não ficou clara | Reescrita com exemplos em [Segmentação](#segmentação-três-eixos-já-disponíveis). A pergunta continua aberta |
+| Intervalo entre pedidos | Quinzenal | R = 15 dias. Horizonte = 15 + L |
+
 ## Dúvidas para a equipe
 
-1. **Papéis inferidos:** confirmar a tabela de [Papel dos estoques](#papel-dos-estoques), principalmente 1059, 1017, 1036/2729, os kits e o 1055 (CME com material de gesso).
-2. **Diferença entre o diário e o mensal:** a causa da divergência de 4% a 7% (averiguação em andamento).
-3. **O `R_CONF_LOTE` substitui o espelho PDF**, ou os dois mostram o mesmo saldo por caminhos diferentes?
-4. **A matriz de nível de serviço** proposta é aceitável como ponto de partida, sabendo que 99% nos irregulares custa caro?
-5. **Intervalo entre pedidos (R) por etapa:** o pedido é mensal para todas as cinco etapas, ou alguma tem ciclo quinzenal ou semanal?
+1. **Etapa CME do pedido:** se a CME faz o próprio pedido, a etapa CME da Fase 4 deve sair do pedido do almoxarifado e da farmácia? E a Nutrição e a OPME: quem pede?
+2. **Produtos compartilhados:** a regra proposta em [Escopo do pedido](#escopo-do-pedido) serve para decidir quem pede?
+3. **Nível de serviço:** com a explicação nova, a tabela proposta serve como ponto de partida? Uma forma de responder é por exemplo: "para um antídoto, aceito faltar uma vez a cada quantos anos?"
+4. **Prazo (L):** quantos dias, em média, passam entre a solicitação no Soul MV e o produto disponível para uso? Até haver medição (P7), esse valor fica cadastrado na etapa.
+5. **Diferença entre o diário e o mensal:** a causa da divergência de 4% a 7% (averiguação em andamento).
+6. **Papéis menos seguros:** 1059, 1017, 1036/2729 e os kits.
 
 ## Limites desta análise
 
