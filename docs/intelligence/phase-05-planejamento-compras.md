@@ -21,9 +21,9 @@ O **consumo por estoque** (`R_CONSUMO_ALFABETICA`) não serve como base do pedid
 
 ## Por que as planilhas erram
 
-### 1. A média ignora os meses sem consumo
+### 1. A coluna de média do `R_CONS_ESTOQUE` ignora os meses sem consumo
 
-O próprio `R_CONS_ESTOQUE` avisa: *"O cálculo da média deste relatório é feito com base nos meses que houveram movimentações"*. Num item que saiu 30 unidades em um único mês de seis, essa média dá 30 por mês, quando o real é 5.
+A planilha calcula a própria média e conta os meses sem consumo (resposta de 14/12). Este problema, portanto, não a afeta, mas impede o Fiora de reaproveitar a coluna do relatório. O próprio `R_CONS_ESTOQUE` avisa: *"O cálculo da média deste relatório é feito com base nos meses que houveram movimentações"*. Num item que saiu 30 unidades em um único mês de seis, essa média dá 30 por mês, quando o real é 5.
 
 Medido nos 12 meses fechados de 11/2025 a 10/2026, em 1.188 produtos com consumo:
 
@@ -38,7 +38,7 @@ Em 61% dos produtos, a média "só meses com movimento" fica mais de 25% acima d
 
 ### 2. A quantidade é escolhida perto do maior mês, para todos os itens
 
-Resposta de 14/12: a planilha mostra, por produto, o consumo de cada mês e a média aritmética simples. O comprador define a quantidade a partir da média, **geralmente considerando o mês de maior consumo**. Em seguida, usa a planilha para acompanhar a chegada e para fazer a solicitação no Soul MV.
+Resposta de 14/12: a planilha mostra, por produto, o consumo de cada mês e a média aritmética simples, que conta os meses sem consumo. O comprador define a quantidade a partir da média, **geralmente considerando o mês de maior consumo dos últimos 3 meses**. Em seguida, usa a planilha para acompanhar a chegada e para fazer a solicitação no Soul MV.
 
 Escolher o maior mês é, na prática, um estoque de segurança implícito, igual para todos os itens. Para medir o efeito, classificamos o padrão de demanda semanal de 2026 de cada produto pelo método de Syntetos, Boylan e Croston (intervalo médio entre demandas × variação do tamanho). Depois, ensaiamos cada regra contra o consumo do mês seguinte, em sete origens (03 a 09/2026). Medimos três coisas:
 
@@ -57,8 +57,8 @@ Escolher o maior mês é, na prática, um estoque de segurança implícito, igua
 
 Cada célula mostra WAPE / viés / cobre o mês. Leituras:
 
-- **A regra do maior mês compra de 51% a 94% acima do consumo e, mesmo assim, deixa faltar em 22% a 33% dos meses.** A proteção extra é distribuída por igual, e por isso fica cara nos itens irregulares e insuficiente nos críticos.
-- **Nos itens regulares (59% do valor), o custo é moderado:** +15% a +23% para cobrir 72% a 81% dos meses. A maior parte do excesso vem dos itens intermitentes e irregulares (28% do valor), em que a regra compra de 1,9 a 2,9 vezes o consumo.
+- **A regra da planilha (maior mês dos últimos 3) compra 51% acima do consumo e, mesmo assim, deixa faltar em 33% dos meses.** A proteção extra é distribuída por igual, e por isso fica cara nos itens irregulares e insuficiente nos críticos. A coluna de 6 meses aparece só como comparação.
+- **Nos itens regulares (59% do valor), o custo é moderado:** +15% para cobrir 72% dos meses. A maior parte do excesso vem dos itens intermitentes e irregulares (28% do valor), em que a regra compra de 1,9 a 2,0 vezes o consumo.
 - **Nenhuma regra cobre os esporádicos.** Para eles, prever pelo histórico não funciona, e a política é outra: mínimo fixo para os críticos e compra sob demanda para os demais.
 - **Média com zeros não tem viés.** Por isso ela é o ponto de partida certo para a previsão. A proteção deve ser somada à parte, item a item.
 - **Métodos sofisticados não ajudaram.** O SBA (Croston corrigido) não superou a média simples com zeros na agregação mensal (WAPE total de 61% contra 51%). Isso é coerente com a literatura de demanda intermitente: com histórico curto, a política de estoque pesa mais que o modelo de previsão.
@@ -72,14 +72,43 @@ O motor do Fiora já conta zero no dia importado sem registro (Fase 4) e escolhe
 
 ### 3. A posição de estoque esconde saldo e validade
 
-- **Cobertura.** O `R_POS_EST.csv` de 23/11 tem 8 estoques. A posição de 14/12 (`.xls`) e o `R_CONF_LOTE` têm 57. Os 49 estoques que faltavam guardam R$ 165 mil, 15% do valor total, e 113 produtos aparecem apenas neles. Esses estoques são carrinhos e maletas, que não devem abater a compra. A visão de 8 estoques acerta ao deixá-los de fora, mas por acaso: ela também esconde a validade desses lotes e os 113 produtos que só existem neles.
+- **Cobertura.** O `R_POS_EST.csv` de 23/11 tem 8 estoques. A posição de 14/12 (`.xls`) e o `R_CONF_LOTE` têm 57. Os 49 estoques que faltavam guardam R$ 165 mil, 15% do valor total, e 113 produtos aparecem apenas neles. Eles são de dois tipos (ver [Papel dos estoques](#papel-dos-estoques)):
+  - **41 carrinhos, maletas e kits**, com R$ 14 mil e 25 produtos exclusivos. Esse saldo é reserva e não deve abater a compra.
+  - **8 estoques de setor** (CME, hemodiálise, EPI, nutrição, higienização, lavanderia e manutenção), com R$ 151 mil e 88 produtos exclusivos. Esse saldo está disponível para o consumo do setor e deve abater a compra. Uma planilha montada com os 8 estoques do CSV compra de novo o que já está nesses setores.
 - **Validade.** A posição de estoque não traz lote nem validade. No `R_CONF_LOTE` de 14/12 há 3.653 lotes:
   - 5 vencidos;
   - 113 vencem em até 90 dias;
   - 310 sem validade informada;
   - 47 com validade posterior a 2035 (provável erro de digitação).
 - **Vencimento antes do consumo.** Com o ritmo de consumo de ago a out/2026 e consumo FEFO, 96 produtos têm saldo que vence antes de ser usado, cerca de R$ 40 mil. Esse saldo não protege contra ruptura e não deveria abater a compra.
-- **Estoques de composição fixa.** Os 49 estoques adicionais são carrinhos de parada, maletas de cirurgia e maletas de ambulatório (resposta de 14/12). O saldo deles é reserva obrigatória e não está disponível para o consumo corrente. Por isso, **não entra no saldo utilizável**. Somá-lo levaria a comprar de menos. Ignorá-lo também tem custo: quando um carrinho é aberto, a reposição sai do estoque central, e os lotes desses estoques vencem sem passar pela FEFO do almoxarifado.
+- **Estoques de composição fixa.** Carrinhos de parada, maletas e kits ficam sempre abastecidos (resposta de 14/12). O saldo deles é reserva obrigatória e não está disponível para o consumo corrente. Por isso, **não entra no saldo utilizável**. Somá-lo levaria a comprar de menos. Ignorá-lo também tem custo: quando um carrinho é aberto, a reposição sai do estoque central, e os lotes desses estoques vencem sem passar pela FEFO do almoxarifado. Nos 41 estoques de composição fixa há 1.743 lotes: 2 vencidos, 79 que vencem em até 90 dias, 149 entre 91 e 180 dias e 42 sem validade.
+
+### Papel dos estoques
+
+Seguindo a orientação de 14/12, o papel de cada estoque foi inferido pelo conjunto de produtos que ele guarda. O almoxarifado (996) e o CAF (999) ficaram de fora da comparação, porque todo produto passa por eles antes da transferência. Estoques com conjuntos parecidos (índice de Jaccard ≥ 0,6) formam um grupo. A espécie e a classe do `R_POS_EST` e os produtos característicos indicam o papel.
+
+| Papel inferido | Estoques | Produtos | Valor | Entra no saldo do pedido |
+| --- | --- | --- | --- | --- |
+| Almoxarifado | 996 | 436 | R$ 415 mil | Sim |
+| CAF | 999 | 175 | R$ 274 mil | Sim |
+| Farmácias | 997 (principal), 998 (centro cirúrgico), 1059 | 450 | R$ 157 mil | Sim |
+| Higienização e lavanderia | 1765, 1768, 2669 | 52 | R$ 56 mil | Sim |
+| Manutenção e equipamentos | 1458, 2730 | 31 | R$ 53 mil | Sim |
+| CME | 1055 | 35 | R$ 49 mil | Sim |
+| Nutrição | 1137, 2749 | 17 | R$ 29 mil | Sim |
+| EPI | 1163 | 18 | R$ 20 mil | Sim |
+| Hemodiálise | 2390 | 17 | R$ 20 mil | Sim |
+| OPME e cirurgias | 1103 | 7 | R$ 7 mil | Sim |
+| Carrinho de parada, padrão completo | 13 estoques (990 a 995, 1000 a 1004, 1069, 1071) | 80 (núcleo de 45 em todos) | R$ 7 mil | **Não** |
+| Carrinho ou maleta de emergência, padrão reduzido | 8 estoques (1008 a 1011, 1450, 1786, 1858, 2015) | 59 (núcleo de 39) | R$ 2 mil | **Não** |
+| Maleta de cirurgia (anestesia) | 11 estoques (1013, 1032 a 1034, 1152, 1153, 1158 a 1162) | 43 (núcleo de 18) | R$ 2 mil | **Não** |
+| Maleta de transporte ou remoção | 1036, 2729 | 30 | R$ 0,2 mil | **Não** |
+| Maleta de ambulatório | 1017 | 36 | R$ 0,7 mil | **Não** |
+| Kits específicos (obstétrico, via aérea, curativo) | 1018, 1019, 1119, 1121, 1453, 1657 | 57 | R$ 3 mil | **Não** |
+
+O **núcleo** é o conjunto de produtos presente em todos os estoques do grupo. Como os carrinhos e maletas ficam sempre abastecidos, o núcleo, com a quantidade mais frequente de cada produto, é uma boa estimativa da **composição padrão** de cada tipo. Ela pode ser sugerida pelo Fiora e confirmada pela Farmácia, sem digitação de listas.
+
+Os papéis de 1059, 1017, 1036/2729 e dos kits foram inferidos com menos segurança e precisam de confirmação. O 1055 reúne material de esterilização e também de gesso.
 
 ### 4. Não existe prazo de entrega medido
 
@@ -152,8 +181,10 @@ Itens Z mantêm alto nível em qualquer classe ABC. Em hospital, o custo de falt
 Saldo utilizável = Σ lotes (R_CONF_LOTE) dos estoques de consumo
                  − lotes vencidos na referência
                  − parte que vence antes de ser consumida (projeção FEFO já existente)
-                 − carrinhos de parada, maletas de cirurgia e maletas de ambulatório (composição fixa)
+                 − carrinhos de parada, maletas e kits (composição fixa)
 ```
+
+Os estoques de setor (CME, hemodiálise, nutrição e outros) **entram** no saldo. Os produtos já foram transferidos, mas ainda não foram consumidos, e o diário só registra a saída final.
 
 Lotes sem validade ou com validade implausível entram, mas ficam marcados em Pontos de atenção e na Situação dos dados (S9).
 
@@ -175,9 +206,9 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | Etapa | Entrega | Depende de | Observações |
 | --- | --- | --- | --- |
 | **P1. Importador `R_CONF_LOTE`** | Leitor CSV (Windows-1252, linhas de continuação por lote, estoque por linha), prévia e confirmação como os demais. Grava a fotografia diária por lote em `stock_snapshots`. Importação **diária** (confirmada em 14/12) | — | Comparar com o espelho PDF: se for equivalente, vira a fonte preferida de saldo, por ser mais simples e trazer todos os estoques. Datas implausíveis vão para S9. A fotografia diária também destrava S11 (ruptura observada) |
-| **P2. Papel de cada estoque** | Cadastro do papel de cada código de estoque: central, farmácia satélite ou **composição fixa** (carrinho de parada, maleta de cirurgia ou de ambulatório). Os 49 estoques adicionais começam como composição fixa. Reaproveitar `stock_export_rules`/locais se couber | P1 | Sem migration, se a estrutura existente comportar |
+| **P2. Papel de cada estoque** | Cadastro do papel de cada código de estoque: central (almoxarifado, CAF), farmácia, setor ou **composição fixa** (carrinho, maleta, kit). O Fiora sugere o papel pelo agrupamento de produtos descrito em [Papel dos estoques](#papel-dos-estoques), ignorando almoxarifado e CAF, e o usuário confirma. Um estoque novo que aparecer no `R_CONF_LOTE` fica pendente até a confirmação. Reaproveitar `stock_export_rules`/locais se couber | P1 | Sem migration, se a estrutura existente comportar |
 | **P3. Saldo utilizável no pedido** | `PurchaseCalculator` passa a descontar a parte que vence antes do uso, além dos lotes vencidos, e a excluir os estoques de composição fixa. A memória do cálculo mostra cada desconto | P1, P2 | A projeção FEFO atual já calcula a perda. Falta abatê-la do saldo |
-| **P3b. Carrinhos e maletas** | Lista de lotes dos estoques de composição fixa que vencem nos próximos 90 dias, por carrinho ou maleta, para troca programada (parte de S12). No pedido, o mínimo do estoque central cobre a troca desses lotes e uma recomposição | P2 | Hoje 113 produtos só existem nesses estoques. Sem esta etapa, eles não aparecem no pedido até a reposição virar emergência |
+| **P3b. Carrinhos, maletas e kits** | Composição padrão de cada tipo, sugerida pelo núcleo do grupo e confirmada pela Farmácia. Lista de lotes que vencem nos próximos 90 dias, por carrinho ou maleta, para troca programada (parte de S12; hoje 79 lotes). No pedido, o mínimo do estoque central cobre a troca desses lotes e uma recomposição | P2 | 25 produtos só existem nesses estoques. Sem esta etapa, eles não aparecem no pedido até a reposição virar emergência |
 | **P4. Padrão de demanda** | Classificação de Syntetos, Boylan e Croston no `AbcXyzService` (ou serviço vizinho), exibida em Análise de estoque e no pedido | — | Reutiliza a cobertura de importações do diário (dia importado sem registro = 0) |
 | **P5. Nível de serviço e segurança estatística** | Matriz ABC × criticidade com níveis aprovados. SS por erro de previsão (suaves e erráticos), quantil empírico (intermitentes e irregulares) ou mínimo fixo (esporádicos). Segurança manual fica como substituição justificada, e o maior mês recente aparece na grade para comparação. Testes com séries sintéticas de cada padrão | P4 | **Condição para adotar:** simular o saldo dia a dia sobre o histórico real, num ambiente local, comparando a nova regra com a regra do maior mês: rupturas, estoque médio e valor comprado. O ensaio mês a mês desta fase não mede o efeito da sobra que passa de um mês para o outro. Mudança de regra: documentar o antes e o depois, como na Fase 4 |
 | **P6. Importador `R_CONS_ESTOQUE`** | Histórico mensal desde 01/2024 para sazonalidade (comparação ano a ano) e para conferir o diário. A média do relatório é descartada e recalculada com zeros | Investigar a divergência de 4% a 7% | Não substitui o diário na previsão |
@@ -191,25 +222,24 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 
 | Pergunta | Resposta | Consequência |
 | --- | --- | --- |
-| Papel dos 49 estoques adicionais | Carrinhos de parada, maletas de cirurgia e maletas de ambulatório | Ficam fora do saldo utilizável (P2, P3). A validade e a recomposição deles passam a ter uma etapa própria (P3b) |
-| Como as planilhas decidem | Média aritmética simples e consumo de cada mês, por produto. O comprador define a quantidade a partir da média, geralmente considerando o mês de maior consumo. Depois, usa a planilha para acompanhar as chegadas e para solicitar no Soul MV | A comparação foi refeita com a regra do maior mês (seção 2). O acompanhamento das chegadas entra em P7 |
+| Papel dos 49 estoques adicionais | Carrinhos de parada, maletas de cirurgia e maletas de ambulatório, sempre abastecidos. Esses estoques e os de setor (hemodiálise, CME, farmácia do centro cirúrgico) podem ser identificados pelos produtos que guardam, desconsiderando o almoxarifado e o CAF | Feita a identificação: 41 de composição fixa, fora do saldo, e 8 de setor, dentro do saldo ([Papel dos estoques](#papel-dos-estoques)). Validade e recomposição dos fixos em P3b |
+| Como as planilhas decidem | Média aritmética simples, que conta os meses sem consumo, e consumo de cada mês, por produto. O comprador define a quantidade a partir da média, geralmente considerando o maior mês dos últimos 3. Depois, usa a planilha para acompanhar as chegadas e para solicitar no Soul MV | Comparação refeita com o maior mês dos últimos 3 (seção 2). O acompanhamento das chegadas entra em P7 |
 | Diferença entre `R_CONS_ESTOQUE` e `R_CONS_DIARIO` | O usuário vai averiguar | P6 aguarda. O pedido não depende disso |
 | `R_CONF_LOTE` diário | Pode ser emitido todos os dias | P1 com importação diária. A fotografia por data também alimenta S11 |
 
 ## Dúvidas para a equipe
 
-1. **Média da planilha:** a média vem da coluna do `R_CONS_ESTOQUE`, que só considera os meses com movimento, ou é calculada sobre todos os meses? A seção 1 só se aplica no primeiro caso. A conclusão sobre o maior mês vale nos dois.
-2. **Janela do maior mês:** o comprador olha os últimos 3 meses, os últimos 6 ou o ano? O ensaio testou 3 e 6 meses.
-3. **Diferença entre o diário e o mensal:** a causa da divergência de 4% a 7% (averiguação em andamento).
-4. **O `R_CONF_LOTE` substitui o espelho PDF**, ou os dois mostram o mesmo saldo por caminhos diferentes?
-5. **Composição dos carrinhos e maletas:** existe uma lista padrão por tipo de carrinho ou maleta? Com ela, o Fiora calcula o mínimo de recomposição sem depender do saldo do dia.
-6. **A matriz de nível de serviço** proposta é aceitável como ponto de partida, sabendo que 99% nos irregulares custa caro?
-7. **Intervalo entre pedidos (R) por etapa:** o pedido é mensal para todas as cinco etapas, ou alguma tem ciclo quinzenal ou semanal?
+1. **Papéis inferidos:** confirmar a tabela de [Papel dos estoques](#papel-dos-estoques), principalmente 1059, 1017, 1036/2729, os kits e o 1055 (CME com material de gesso).
+2. **Diferença entre o diário e o mensal:** a causa da divergência de 4% a 7% (averiguação em andamento).
+3. **O `R_CONF_LOTE` substitui o espelho PDF**, ou os dois mostram o mesmo saldo por caminhos diferentes?
+4. **A matriz de nível de serviço** proposta é aceitável como ponto de partida, sabendo que 99% nos irregulares custa caro?
+5. **Intervalo entre pedidos (R) por etapa:** o pedido é mensal para todas as cinco etapas, ou alguma tem ciclo quinzenal ou semanal?
 
 ## Limites desta análise
 
 - O ensaio usou o preço médio de 2026 do `R_CONS_ESTOQUE` como peso, e não o preço de cada mês.
 - A classificação de padrão usou semanas de jan a out/2026, sem histórico de saldo. Rupturas passadas aparecem como "sem demanda" (S11 resolve com o histórico diário de saldo).
 - O cálculo de vencimento antes do consumo usou uma taxa simples de 90 dias por produto e o custo médio da posição. É uma ordem de grandeza, não uma provisão contábil.
-- A regra do maior mês foi aproximada pelo maior consumo dos últimos 3 ou 6 meses. A decisão real do comprador pode ficar entre a média e o maior mês, ou incluir outros fatores.
+- A regra da planilha foi aproximada pelo maior consumo dos últimos 3 meses, como informado. A decisão real do comprador pode ficar entre a média e o maior mês, ou incluir outros fatores.
+- O papel dos estoques foi inferido pelos produtos que guardam na posição de 14/12. Um estoque vazio nesse dia não aparece.
 - "Cobre o mês" considera só os meses com consumo e não leva em conta a sobra do mês anterior. Ele compara as regras entre si, mas não é o nível de serviço real.
