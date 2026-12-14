@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { CircleAlert, FolderOpen, ScanBarcode, Search } from 'lucide-react'
+import { Camera, CircleAlert, FolderOpen, ScanBarcode, Search } from 'lucide-react'
 import { check, registered } from '@/api/autentique'
 import { register, saveReference } from '@/api/tracking'
 import { capture } from '@/api/capture'
@@ -12,6 +12,8 @@ import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { CaptureSkeleton } from './CaptureSkeleton'
+import { CameraScanner } from './CameraScanner'
+import { hasCamera } from './barcode'
 import { TrelloCardDialog } from './TrelloCardDialog'
 import { SigningDialog } from './signing/SigningDialog'
 import { CaptureResult, usePdfUrl } from './CaptureResult'
@@ -40,6 +42,8 @@ export default function CapturePage({ username }: { username: string }) {
   const processedUrl = usePdfUrl(result?.processed?.pdf)
   const Editor = editor?.module.default
   const [error, setError] = useState('')
+  const [camera, setCamera] = useState(false)
+  const [scanning, setScanning] = useState(false)
   const [warning, setWarning] = useState('')
   const pending = result?.steps.capture.status === 'waiting'
   const disabled = Boolean(busy || pending || editor || operation || flow.dialog)
@@ -56,6 +60,12 @@ export default function CapturePage({ username }: { username: string }) {
   useEffect(() => {
     if (!loading && !disabled) input.current?.focus()
   }, [loading, disabled])
+
+  useEffect(() => {
+    let current = true
+    void hasCamera().then(value => { if (current) setCamera(value) })
+    return () => { current = false }
+  }, [])
 
   async function select() {
     const directory = await chooseDirectory()
@@ -131,16 +141,16 @@ export default function CapturePage({ username }: { username: string }) {
     })
   }
 
-  function search(event: FormEvent) {
-    event.preventDefault()
+  function search(event?: FormEvent, value = key) {
+    event?.preventDefault()
     if (disabled) return
-    if (result?.key === key && result.receipt?.status === 'sent') {
+    if (result?.key === value && result.receipt?.status === 'sent') {
       setKey('')
       setError('')
       flow.openCard()
       return
     }
-    if (key.length !== 44) {
+    if (value.length !== 44) {
       setError('Informe exatamente 44 dígitos.')
       return
     }
@@ -155,10 +165,10 @@ export default function CapturePage({ username }: { username: string }) {
       }
       signal.throwIfAborted()
       setBusy('Verificando o envio para assinatura…')
-      const receipt = await registered(key, signal)
+      const receipt = await registered(value, signal)
       if (receipt && target) {
         setBusy('Procurando a nota na pasta selecionada…')
-        const saved = await findSavedInvoice(target, username, key, signal).catch(() => undefined)
+        const saved = await findSavedInvoice(target, username, value, signal).catch(() => undefined)
         signal.throwIfAborted()
         if (saved) {
           setKey('')
@@ -167,12 +177,12 @@ export default function CapturePage({ username }: { username: string }) {
         }
       }
       setBusy('Consultando…')
-      const response = await capture(key, signal)
+      const response = await capture(value, signal)
       signal.throwIfAborted()
       const { pdf, xml, ...invoice } = response
       if (invoice.tracked === false) setWarning('Nota capturada. Importe o XML no Acompanhamento de Notas Fiscais para conferir o registro.')
       const label = supplierName(invoice.fornecedor)
-      const item = { ...start(key, invoice, decode({ pdf, xml }), label + ' ' + invoice.numero), receipt }
+      const item = { ...start(value, invoice, decode({ pdf, xml }), label + ' ' + invoice.numero), receipt }
       setSupplier(label)
       if (receipt) {
         // Sem pasta recuperada, mantenha o fluxo de assinatura já registrado.
@@ -197,6 +207,12 @@ export default function CapturePage({ username }: { username: string }) {
       ? <Editor username={username} result={result} pdf={editor.pdf} pages={editor.pages} operation={operation}
           problem={flow.problem} cancel={flow.cancel} confirm={flow.confirm} />
       : (busy || operation) && <Processing title={operation || busy} />}
+    {scanning && <CameraScanner close={() => { setScanning(false); setTimeout(() => input.current?.focus()) }} found={value => {
+      setScanning(false)
+      setKey(value)
+      setError('')
+      search(undefined, value)
+    }} />}
     <form onSubmit={search} aria-busy={!!busy}>
       <Card>
         <CardContent className="grid gap-5 sm:pt-1">
@@ -205,14 +221,22 @@ export default function CapturePage({ username }: { username: string }) {
               <Label htmlFor="nf-key">Chave de acesso da NF-e</Label>
               <span id="nf-count" className={key.length > 44 ? 'text-destructive' : 'text-muted-foreground'}>{key.length}/44</span>
             </div>
-            <div className="relative">
-              <ScanBarcode className="absolute top-3 left-3 text-muted-foreground" size={20} aria-hidden />
-              <Input id="nf-key" ref={input} autoComplete="off" inputMode="numeric" value={key} disabled={disabled}
-                aria-describedby="nf-count nf-help" aria-invalid={key.length > 44} placeholder="Digite ou cole a chave"
-                className="h-11 pl-10 tabular-nums md:text-base"
-                onChange={e => { setKey(e.target.value.replace(/\D/g, '')); setError('') }} />
+            <div className="flex min-w-0 gap-2">
+              <div className="relative min-w-0 flex-1">
+                <ScanBarcode className="absolute top-3 left-3 text-muted-foreground" size={20} aria-hidden />
+                <Input id="nf-key" ref={input} autoComplete="off" inputMode="numeric" value={key} disabled={disabled}
+                  aria-describedby="nf-count nf-help" aria-invalid={key.length > 44} placeholder="Digite ou cole a chave"
+                  className="h-11 pl-10 tabular-nums md:text-base"
+                  onChange={e => { setKey(e.target.value.replace(/\D/g, '')); setError('') }} />
+              </div>
+              {camera && <Button type="button" variant="outline" className="h-11 shrink-0" disabled={disabled}
+                aria-label="Ler o código de barras com a câmera" onClick={() => setScanning(true)}>
+                <Camera /><span className="max-sm:sr-only">Câmera</span>
+              </Button>}
             </div>
-            <p className="m-0 text-muted-foreground" id="nf-help">Use o leitor de código de barras ou pressione Enter para consultar no Portal Danfe.</p>
+            <p className="m-0 text-muted-foreground" id="nf-help">{camera
+              ? 'Use a câmera ou o leitor de código de barras, ou digite a chave e pressione Enter para consultar no Portal Danfe.'
+              : 'Use o leitor de código de barras ou pressione Enter para consultar no Portal Danfe.'}</p>
           </div>
           <div className="grid items-end gap-4">
             <div className="grid min-w-0 grid-cols-1 gap-2">

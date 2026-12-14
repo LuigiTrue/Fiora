@@ -52,7 +52,7 @@ A aplicação mantém `AppDbContext`, `IdentityDbContext`, Npgsql e o esquema an
 
 ## Captura de notas fiscais
 
-A rota React `/NotasFiscais/Captura` fica em Operações. O módulo `features/capture` concentra a revisão do fornecedor, as permissões locais, a gravação e o ZIP. O cliente HTTP compartilha sessão e CSRF com as outras telas. O servidor aplica `Access.EditOperations` em `InvoiceCaptureController`.
+A rota React `/NotasFiscais/Captura` fica em Operações. O módulo `features/capture` concentra a revisão do fornecedor, as permissões locais, a gravação e o ZIP. `barcode.ts` e `CameraScanner.tsx` leem a chave pela câmera no navegador (BarcodeDetector ou ZXing sob demanda) e repetem a validação do dígito verificador de `PortalDanfeService.ValidateKey`; o backend continua decidindo. O cliente HTTP compartilha sessão e CSRF com as outras telas. O servidor aplica `Access.EditOperations` em `InvoiceCaptureController`.
 
 `IPortalDanfeService` separa a consulta do fluxo existente de acompanhamento de DANFE. O cliente tipado de `HttpClientFactory` usa HTTPS, sem redirecionamento nem cookies, com prazo de 30 segundos e limite de resposta de 20 MiB. `PortalDanfeLimit` é único por processo. Mantém horários e hashes transitórios para limitar o volume e a repetição. O serviço de consulta não grava documentos. Depois da consulta, o controlador chama TrackingBridge para persistir apenas dados de acompanhamento pelo EF Core. A referência do diretório fica no IndexedDB por nome de usuário e origem. Veja [contrato](api.md#captura-de-nf-e) e [relatório](captura-nfe.md).
 
