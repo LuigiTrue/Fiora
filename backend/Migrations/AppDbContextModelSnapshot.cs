@@ -358,6 +358,10 @@ namespace Fiora.Migrations
                     b.Property<string>("TrelloStage")
                         .HasColumnType("text");
 
+                    b.Property<string>("TrelloTitle")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<string>("TrelloUrl")
                         .HasColumnType("text");
 

@@ -231,6 +231,54 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
         },token,content);
     }
 
+    // Baixa um anexo enviado ao cartão. O Trello pode redirecionar para o armazenamento dele; só esses hosts são aceitos,
+    // e a credencial nunca acompanha o redirecionamento.
+    public async Task<byte[]> DownloadAsync(string cardId, TrelloAttachment attachment, long maxBytes, CancellationToken token)
+    {
+        if (!Id(cardId) || !Id(attachment.Id) || !attachment.IsUpload || attachment.Bytes > maxBytes) throw Invalid();
+        if (!Configured) throw new TrelloException(503, "Configure as credenciais do Trello no servidor.");
+        var failure = new TrelloException(502, "Não foi possível baixar o anexo do cartão no Trello.");
+        state.Reserve(false);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"cards/{cardId}/attachments/{attachment.Id}/download/{Uri.EscapeDataString(attachment.Name)}");
+            request.Headers.Authorization = new AuthenticationHeaderValue("OAuth",
+                $"oauth_consumer_key=\"{settings.ApiKey}\", oauth_token=\"{settings.ApiToken}\"");
+            var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+            try
+            {
+                if ((int)response.StatusCode is >= 300 and < 400)
+                {
+                    var target = response.Headers.Location;
+                    if (target == null || !target.IsAbsoluteUri || target.Scheme != Uri.UriSchemeHttps || !(target.Host == "trello.com" ||
+                        target.Host.EndsWith(".trello.com", StringComparison.OrdinalIgnoreCase) ||
+                        target.Host.EndsWith(".trellocdn.com", StringComparison.OrdinalIgnoreCase) ||
+                        target.Host.Equals("trello-attachments.s3.amazonaws.com", StringComparison.OrdinalIgnoreCase)))
+                        throw failure;
+                    response.Dispose();
+                    response = await http.SendAsync(new HttpRequestMessage(HttpMethod.Get, target), HttpCompletionOption.ResponseHeadersRead, token);
+                }
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                    throw state.Pause(response.Headers.RetryAfter?.Delta ?? response.Headers.RetryAfter?.Date - clock.GetUtcNow());
+                if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > maxBytes) throw failure;
+                await using var stream = await response.Content.ReadAsStreamAsync(token);
+                using var buffer = new MemoryStream();
+                var chunk = new byte[81920];
+                int read;
+                while ((read = await stream.ReadAsync(chunk, token)) > 0)
+                {
+                    if (buffer.Length + read > maxBytes) throw failure;
+                    buffer.Write(chunk, 0, read);
+                }
+                return buffer.ToArray();
+            }
+            finally { response.Dispose(); }
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw Timeout(); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException) { throw failure; }
+    }
+
     private const string TrackingFields = "fields=name,idBoard,desc,idList,shortUrl,closed,isTemplate,due" +
         "&attachments=true&attachment_fields=name,mimeType,bytes,isUpload&checklists=all&checkItem_fields=name,state,pos";
 

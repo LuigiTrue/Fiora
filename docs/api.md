@@ -113,13 +113,13 @@ Prefixo `/api/acompanhamento`. Todos os recursos exigem HTTPS, Identity e polít
 
 | Método e caminho | Entrada e resultado |
 | --- | --- |
-| POST `/painel` | `TrackingFilter` com filtros, métrica, período, ordenação e página. Retorna `TrackingResult` com 25 itens por página, indicadores e gráficos. `text=true` inclui o texto de todas as pendências filtradas. `total` é nulo nas fichas criadas por cartão do Trello sem valor conhecido. |
+| POST `/painel` | `TrackingFilter` com filtros, métrica, período, ordenação e página. Retorna `TrackingResult` com 25 itens por página, indicadores e gráficos. `text=true` inclui o texto de todas as pendências filtradas. `total` é nulo nas fichas criadas por cartão do Trello sem valor conhecido. `title` traz o título do cartão, da NF ao vencimento. |
 | GET `/{id}` | `InvoiceDetail` com evidências, dados complementares, vínculos, parcelas e histórico. `total` segue a mesma regra do painel. |
 | POST `/xml` | Multipart com um campo `xml` de até 8 MiB e `cardId` opcional. Com `cardId`, o XML só completa a ficha criada por esse cartão e retorna 409 se a NF não corresponder. Retorna `Registration` com `id` e `existing`. |
 | POST `/manual` | `ManualInvoice` com fornecedor, CNPJ, número, série, emissão e total. Retorna `Registration`. |
 | POST `/referencia` | Chave e nome do PDF local, sem caminho. HTTP 204. |
 | POST `/{id}/revisar` | `ReviewInvoice` com revisão atual, ação, justificativa e dados específicos da operação. HTTP 204. Ações manuais de pagamento, pagamento de parcela, devolução e encaminhamento retornam 400. |
-| POST `/sincronizar` | Objeto com `id` opcional. Sem `id`, também cria fichas para os cartões da lista de origem que ainda não têm nota. Retorna contadores `updated`, `failed` e `message`. Verifique falhas mesmo em HTTP 200. |
+| POST `/sincronizar` | Objeto com `id` opcional. Sem `id`, também cria fichas para os cartões da lista de origem que ainda não têm nota. Fichas sem chave são completadas pelo XML anexado ao cartão. Retorna contadores `updated`, `failed` e `message`. Verifique falhas mesmo em HTTP 200. |
 | GET `/listas` | Apenas Admin. Lista de IDs e nomes do quadro configurado. |
 | POST `/opcoes` | Apenas Admin. `TrackingOptions` com limites, uma única entrada em `lists` com ID da lista e valor `Origem`, e revisão. HTTP 204. |
 

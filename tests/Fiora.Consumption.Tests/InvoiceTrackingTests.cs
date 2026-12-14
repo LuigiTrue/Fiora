@@ -39,6 +39,7 @@ public sealed class InvoiceTrackingTests : IDisposable
     private const string Board = "100000000000000000000001";
     private const string Source = "100000000000000000000004";
     private const string Id = "100000000000000000000002";
+    private const string XmlId = "c00000000000000000000001";
     private sealed class Transport : HttpMessageHandler
     {
         public bool Fail;
@@ -48,6 +49,9 @@ public sealed class InvoiceTrackingTests : IDisposable
         public bool Away;
         public bool Archived;
         public bool Returned;
+        public byte[]? Xml;
+        public string Title = "NF 2849 - TESTE";
+        public int Downloads;
         public HttpStatusCode? DirectFailure;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken ct)
         {
@@ -61,11 +65,17 @@ public sealed class InvoiceTrackingTests : IDisposable
             }
             Assert.Equal(HttpMethod.Get,req.Method);
             if (Fail) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
-            object Card(string id) => new { id, name = "NF 2849 - TESTE", idBoard = Board, shortUrl = "https://trello.com/c/abcd1234",
+            if (req.RequestUri!.AbsolutePath.StartsWith("/1/cards/"+Id+"/attachments/"+XmlId+"/download/"))
+            {
+                Downloads++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Xml!) });
+            }
+            var files = new[] { new { id = "a",name = "Boleto 2849.pdf",isUpload = true,bytes = (long)2024,mimeType = (string?)"application/pdf" } };
+            if (Xml != null) files = [..files, new { id = XmlId, name = "arquivo da fornecedora", isUpload = true, bytes = (long)Xml.Length, mimeType = (string?)null }];
+            object Card(string id) => new { id, name = Title, idBoard = Board, shortUrl = "https://trello.com/c/abcd1234",
                 desc = "Fornecedor: TESTE\nNF-e 2849 · Série 1", idList = Away ? "end" : Source, closed = Archived, isTemplate = false,
                 checklists = new[] { new { name = "Documentos",checkItems = new[] { new { id = "item",name = "NF assinada",state = Checked ? "complete" : "incomplete" } } } },
-                attachments = new[] {
-                    new { id = "a",name = "Boleto 2849.pdf",isUpload = true,bytes = 2024,mimeType = "application/pdf" } } };
+                attachments = files };
             object Move(int i, string from, string to) => new { id = "move"+i, date = DateTimeOffset.UtcNow.AddDays(-4+i),
                 data = new { board = new { id = Board },card = new { id = Id },listBefore = new {id = from},listAfter = new {id = to} } };
             if (req.RequestUri!.AbsolutePath == "/1/cards/"+Id && DirectFailure.HasValue)
@@ -405,6 +415,61 @@ public sealed class InvoiceTrackingTests : IDisposable
         var detail=await register.Detail(row.Id,default);
         Assert.Equal(100,detail.Total);
         Assert.NotNull(detail.Facts);
+    }
+
+    private byte[] NoteXml(string number = "2849")
+    {
+        var x = Input();
+        var id = number == x.Number ? "NFe" + x.Key : "";
+        var xml = "<nfeProc xmlns=\"http://www.portalfiscal.inf.br/nfe\"><NFe><infNFe Id=\"" + id + "\">" +
+            $"<ide><nNF>{number}</nNF><serie>1</serie><dhEmi>{clock.Today:yyyy-MM-dd}T10:00:00-03:00</dhEmi></ide>" +
+            $"<emit><CNPJ>{x.Cnpj}</CNPJ><xNome>TESTE COMERCIO LTDA</xNome></emit>" +
+            "<total><ICMSTot><vNF>100.00</vNF></ICMSTot></total>" +
+            $"<cobr><dup><dVenc>{clock.Today.AddDays(9):yyyy-MM-dd}</dVenc><vDup>100.00</vDup></dup></cobr>" +
+            "<infAdic><infCpl>Contrato de gestão 45/2022</infCpl></infAdic></infNFe></NFe></nfeProc>";
+        return System.Text.Encoding.UTF8.GetBytes(xml);
+    }
+
+    [Fact]
+    public async Task XmlAttachedToCardRegistersTheNoteWhateverItsName()
+    {
+        transport.Title = "PAGAMENTO URGENTE - NF 2849 - TESTE - 1234567 - VENCIMENTO 23/12/2026 - conferir";
+        transport.Xml = NoteXml();
+        var result = await sync.Run(null,default);
+        Assert.Equal(1,transport.Downloads);
+        Assert.Contains("1 nota registrada pelo XML anexado ao cartão",result.Message);
+        var row = Assert.Single((await Query()).Rows);
+        Assert.Equal(100,row.Total);
+        Assert.Equal("NF 2849 - TESTE - 1234567 - VENCIMENTO 23/12/2026",row.Title);
+        var detail = await register.Detail(row.Id,default);
+        Assert.Equal(Input().Key,detail.Key);
+        Assert.Equal(Id,detail.CardId);
+        Assert.Equal("Anexo do Trello",detail.Origin);
+        Assert.Contains(detail.Parts,p => p.Due == clock.Today.AddDays(9));
+        var folder = Assert.Single(await documents.Folders("operator",null,null,default));
+        Assert.Equal("TESTE",folder.Supplier);
+        await sync.Run(null,default);
+        Assert.Equal(1,transport.Downloads);
+    }
+
+    [Fact]
+    public async Task XmlOfAnotherNoteIsIgnored()
+    {
+        transport.Xml = NoteXml("2850");
+        var result = await sync.Run(null,default);
+        Assert.Equal(1,transport.Downloads);
+        Assert.Null(Assert.Single((await Query()).Rows).Total);
+        Assert.DoesNotContain("registrada",result.Message ?? "");
+    }
+
+    [Theory]
+    [InlineData("Aprovação - NF 123 - ACME LTDA - 1234567 - VENCIMENTO 10/01/2027 - ok","NF 123 - ACME LTDA - 1234567 - VENCIMENTO 10/01/2027","123","ACME LTDA")]
+    [InlineData("NF 77 - BETA SA - COTAÇÃO PENDENTE - VALIDADE PENDENTE","NF 77 - BETA SA - COTAÇÃO PENDENTE - VALIDADE PENDENTE","77","BETA SA")]
+    [InlineData("Lembrete - NF-e 0045 - Gama ME","NF-e 0045 - Gama ME","45","Gama ME")]
+    public void TitleRunsFromInvoiceToDueDate(string raw,string title,string number,string supplier)
+    {
+        Assert.Equal(title,CardAdoption.Title(raw));
+        Assert.Equal((number,supplier),CardAdoption.TitleParts(raw));
     }
 
     [Fact]

@@ -57,7 +57,7 @@ A retomada de uma NF enviada foi validada com dados fictícios pela chave em 136
 
 ## Acompanhamento das notas
 
-A [central de acompanhamento](acompanhamento.md) consulta o quadro, metadados de anexos e [ações de mudança de lista](https://developer.atlassian.com/cloud/trello/guides/rest-api/action-types/) com GET. O administrador escolhe uma única lista de origem na central. A saída inicia a análise, a perda posterior de acesso individual permite presumir a baixa e o retorno reabre a nota. Sincronizar nunca cria cartões nem marca itens. O navegador envia anexos faltantes. O fluxo preexistente de criação confirmada compartilha o ID retornado com a central.
+A [central de acompanhamento](acompanhamento.md) consulta o quadro, metadados de anexos e [ações de mudança de lista](https://developer.atlassian.com/cloud/trello/guides/rest-api/action-types/) com GET. O administrador escolhe uma única lista de origem na central. A saída inicia a análise, a perda posterior de acesso individual permite presumir a baixa e o retorno reabre a nota. Sincronizar nunca cria cartões nem marca itens. Ela pode baixar o XML anexado ao cartão para registrar a nota. O navegador envia anexos faltantes. O fluxo preexistente de criação confirmada compartilha o ID retornado com a central.
 
 ## Pasta padrão e anexos
 

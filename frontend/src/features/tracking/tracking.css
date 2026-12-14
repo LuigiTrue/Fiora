@@ -27,6 +27,7 @@
 .track-table small { display:block; margin-top:.2rem; font-size:.74rem; white-space:nowrap; color:var(--muted-foreground); }
 .track-table small[data-level=Vencida] { color:var(--destructive); font-weight:600; }
 .track-table small:is([data-level=Crítica],[data-level=Alta]) { color:var(--primary); font-weight:600; }
+.track-card-title { display:none; }
 .track-bar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.3rem; padding:.35rem; text-align:left; cursor:pointer; overflow-wrap:anywhere; }
 @media(max-width:950px) {
  .track-metrics,.track-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
@@ -55,6 +56,14 @@
    border-radius:var(--radius-card); box-shadow:var(--surface-shadow); }
  .track .track-table tbody tr:is(:hover,:focus-within) { background:var(--card); }
  .track .track-table tbody tr:focus-within { outline:2px solid var(--primary); outline-offset:2px; }
+ /* Com o título do cartão (da NF ao vencimento), ele vira o cabeçalho do card e já inclui o fornecedor. */
+ .track .track-table tr[data-titled] td:nth-child(1) { grid-column:1/-1; grid-row:1; }
+ .track .track-table tr[data-titled] td:nth-child(2) { display:none; }
+ .track .track-table tr[data-titled] td:nth-child(4) { grid-column:1/-1; grid-row:2; text-align:left; }
+ .track .track-table tr[data-titled] td:nth-child(4)::before { content:'Valor'; font-weight:400; }
+ .track .track-table tr[data-titled] .track-nf { display:none; }
+ .track .track-table tr[data-titled] .track-card-title { display:block; white-space:normal; text-align:left; font-size:1rem; line-height:1.35; overflow-wrap:anywhere; }
+ .track .track-table tr[data-titled] button:has(.track-card-title) { white-space:normal; }
  .track-carousel-nav { display:flex; align-items:center; justify-content:center; gap:.75rem; padding:0 1rem 1rem; font-variant-numeric:tabular-nums; }
  .track-carousel-nav span { min-width:7.5rem; text-align:center; }
  .track .track-table :is(th,td) { border:0; min-width:0; padding:0; max-width:none; }

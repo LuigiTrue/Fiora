@@ -85,8 +85,10 @@ function Queue({data,filter,change,open}:{data:Panel;filter:Filter;change:(f:Fil
           {key?<button type="button" onClick={()=>change({sort:key,descending:filter.sort===key && !filter.descending})}>
             {label}{filter.sort===key && (filter.descending?<ArrowDown size={14}/>:<ArrowUp size={14}/>)}</button>:label}
         </th>)}</tr></thead>
-        <tbody ref={carousel.track} onScroll={carousel.onScroll}>{data.rows.map(n=><tr key={n.id} onClick={()=>open(n.id)}>
-          <td><button className="font-semibold text-(--action-ink)" onClick={e=>{e.stopPropagation();open(n.id)}}>NF {n.number}</button></td>
+        <tbody ref={carousel.track} onScroll={carousel.onScroll}>{data.rows.map(n=><tr key={n.id} onClick={()=>open(n.id)} data-titled={n.title?true:undefined}>
+          <td><button className="font-semibold text-(--action-ink)" onClick={e=>{e.stopPropagation();open(n.id)}}>
+            <span className="track-nf">NF {n.number}</span>{n.title && <span className="track-card-title">{n.title}</span>}
+          </button></td>
           <td className="max-w-55 min-w-36 font-medium wrap-anywhere">{n.supplier}</td>
           <td>{n.quote || '—'}</td><td className="whitespace-nowrap">{money(n.total)}</td>
           <td><strong>{date(n.due)}</strong><small data-level={n.priority}>{n.operation==='Pago por inferência do Trello'?'Baixa presumida':n.priority}{n.days!=null && ' · '+(n.days===0?'hoje':n.days<0?'há '+(-n.days)+' d':n.days+' d')}</small></td>

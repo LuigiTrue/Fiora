@@ -48,18 +48,9 @@ public sealed class InvoiceDocuments(IDbContextFactory<AppDbContext> factory, IT
         return new(card.Id,card.Url);
     }
 
-    public static string? FolderSupplier(TrackingCard card,string number)
-    {
-        var text = card.Description.Replace("\r","");
-        var matches = Regex.Matches(text,@"(?m)^Fornecedor: ([^\n]{1,255})\nNF-e (\d{1,9})\b");
-        var title = Regex.Match(card.Title,@"(?:^| - )NF\s+(\d{1,9}) - (.+?) - COTA[ÇC][ÃA]O(?: |$)",RegexOptions.IgnoreCase);
-        if (title.Success && title.Groups[1].Value != number) return null;
-        if (matches.Count == 0) return title.Success ? title.Groups[2].Value.Trim() : null;
-        if (matches.Count != 1 || matches[0].Groups[2].Value != number) return null;
-        var supplier = matches[0].Groups[1].Value.Trim();
-        return title.Success && InvoiceRules.Normalize(title.Groups[2].Value.Trim()) != InvoiceRules.Normalize(supplier)
-            ? null : supplier;
-    }
+    // A pasta segue o padrão FORNECEDOR NÚMERO, sempre lido do título do cartão.
+    public static string? FolderSupplier(TrackingCard card,string number) =>
+        CardAdoption.TitleParts(card.Title) is { } parts && parts.Number == number ? parts.Supplier : null;
 
     public async Task<CardFolder[]> Folders(string owner, string? cardId, int? invoiceId, CancellationToken ct)
     {
@@ -86,9 +77,7 @@ public sealed class InvoiceDocuments(IDbContextFactory<AppDbContext> factory, IT
         foreach (var note in notes)
         {
             var card = available[note.TrelloId!];
-            // Cartões sem a descrição do Fiora usam o fornecedor do título, como na criação da ficha.
-            var supplier = FolderSupplier(card,note.DanfeNumber) ??
-                (CardAdoption.Read(card) is { } data && data.Number == note.DanfeNumber ? data.Supplier : null);
+            var supplier = FolderSupplier(card,note.DanfeNumber);
             if (string.IsNullOrWhiteSpace(supplier)) continue;
             // Uma edição da descrição do cartão não pode redirecionar a leitura para outra pasta.
             if (!CardAdoption.SameSupplier(note.Name, supplier)

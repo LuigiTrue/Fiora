@@ -39,8 +39,10 @@ public static class CardAdoption
         var number = key != null ? int.Parse(key[25..34]).ToString() : numbers.Length == 1 ? numbers[0] : null;
         if (number == null || numbers.Length > 1 || numbers.Length == 1 && numbers[0] != number) return null;
 
-        var supplier = Regex.Match(description, @"(?im)^\s*Fornecedor\s*:\s*([^\n]{1,255})$") is { Success: true } line
-            ? line.Groups[1].Value.Trim() : TitleSupplier(card.Title);
+        // O título do cartão é a fonte do fornecedor. A descrição do Fiora só cobre títulos sem ele.
+        var supplier = TitleParts(card.Title)?.Supplier ??
+            (Regex.Match(description, @"(?im)^\s*Fornecedor\s*:\s*([^\n]{1,255})$") is { Success: true } line
+                ? line.Groups[1].Value.Trim() : null);
         if (supplier is not { Length: >= 2 and <= 255 }) return null;
 
         var series = Regex.Match(text, @"\bSERIE[\s.:#-]*0*(\d{1,3})\b") is { Success: true } s ? s.Groups[1].Value : null;
@@ -51,6 +53,34 @@ public static class CardAdoption
         decimal? total = Regex.Match(description, @"(?im)^\s*Total\s*:\s*R\$\s*([0-9.]+,\d{2})\s*$") is { Success: true } t &&
             decimal.TryParse(t.Groups[1].Value, NumberStyles.Number, Br, out var value) && value > 0 ? value : null;
         return new(number, supplier, series, key, quotes.Length == 1 ? quotes[0] : null, issued, total);
+    }
+
+    private static readonly Regex TitleStart = new(@"\bNF(?:-?E)?\b", RegexOptions.IgnoreCase);
+    private static readonly Regex TitleEnd = new(@"\b(?:VENCIMENTO|VALIDADE)\b[^-–—]*", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Título do cartão a partir da NF até o vencimento: "NF 123 - FORNECEDOR - 1234567 - VENCIMENTO 10/01/2027".
+    /// O que vem antes da NF e depois do vencimento é descartado. Sem NF, devolve o título inteiro.
+    /// </summary>
+    public static string Title(string raw)
+    {
+        var title = raw.Trim();
+        var start = TitleStart.Match(title);
+        if (start.Success) title = title[start.Index..];
+        var end = TitleEnd.Match(title);
+        if (end.Success) title = title[..(end.Index + end.Length)];
+        return Regex.Replace(title, @"\s+", " ").Trim().TrimEnd('-', '–', '—', ' ');
+    }
+
+    /// <summary>Título exibido nos cards do Fiora, limitado à coluna.</summary>
+    public static string CardTitle(string raw) => Title(raw) is { Length: > 512 } t ? t[..512] : Title(raw);
+
+    /// <summary>Número e fornecedor do título do cartão, que definem a pasta FORNECEDOR NÚMERO.</summary>
+    public static (string Number, string Supplier)? TitleParts(string raw)
+    {
+        var title = Title(raw);
+        var numbers = Number.Matches(InvoiceRules.Normalize(title)).Select(m => m.Groups[1].Value).Distinct().ToArray();
+        return numbers.Length == 1 && TitleSupplier(title) is { Length: >= 2 and <= 255 } supplier ? (numbers[0], supplier) : null;
     }
 
     // Modelo do quadro: "NF 123 - FORNECEDOR - 1234567 - VENCIMENTO 10/01/2027". O fornecedor é o
@@ -127,7 +157,7 @@ public static class CardAdoption
             var newQuote = data.Quote != null && !quotes.TryGetValue(data.Quote, out quote);
             if (newQuote) quote = new() { QuotationNumber = data.Quote! };
             var n = new Danfe { Supplier = supplier, DanfeNumber = data.Number, Series = data.Series, AccessKey = data.Key,
-                Issued = data.Issued, Value = data.Total ?? 0, Origin = Origin, TrelloId = card.Id, TrelloUrl = card.Url,
+                Issued = data.Issued, Value = data.Total ?? 0, Origin = Origin, TrelloId = card.Id, TrelloUrl = card.Url, TrelloTitle = CardTitle(card.Title),
                 Quotation = quote, Revision = 1 };
             clock.Log(n, "Cadastro", "Ficha criada a partir do cartão do Trello. Importe o XML para completar os dados fiscais.",
                 "Fiora", "Trello");

@@ -6,6 +6,7 @@ public interface ITrelloService
 {
     TrelloStatus Status();
     Task<TrelloAttachment> AttachAsync(string cardId, string name, byte[] bytes, string mime, CancellationToken token);
+    Task<byte[]> DownloadAsync(string cardId, TrelloAttachment attachment, long maxBytes, CancellationToken token);
     Task<TrackingCard[]> TrackingCardsAsync(string boardId, string listId, CancellationToken token);
     Task<TrackingCard?> TrackedCardAsync(string boardId, string cardId, CancellationToken token);
     Task<ListMove[]> MovesAsync(string boardId, string cardId, CancellationToken token);

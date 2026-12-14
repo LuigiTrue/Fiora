@@ -62,6 +62,55 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
         }
     }
 
+    private const long XmlLimit = 8 * 1024 * 1024;
+    private const int Downloads = 20;
+
+    // O nome do arquivo não importa: qualquer anexo enviado que possa ser texto é lido e conferido pelo conteúdo.
+    // PDFs, imagens e documentos de escritório ficam de fora para poupar downloads.
+    private static bool MaybeXml(TrelloAttachment a) => a.IsUpload && a.Bytes is null or (> 0 and <= XmlLimit) &&
+        (a.MimeType is null || a.MimeType.Contains("xml", StringComparison.OrdinalIgnoreCase) ||
+         a.MimeType is "text/plain" or "application/octet-stream" || a.Name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase));
+
+    private static bool Xml(TrelloAttachment a) => a.Name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) ||
+        a.MimeType?.Contains("xml", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>Completa as fichas criadas pelo cartão com o XML da NF anexado a ele.</summary>
+    private async Task<int> FromAttachments(AppDbContext db, TrackingCard[] cards, int? id, CancellationToken ct)
+    {
+        var byId = cards.DistinctBy(c => c.Id).ToDictionary(c => c.Id);
+        var ids = byId.Keys.ToArray();
+        var pending = await db.Danfes.AsNoTracking().Where(n => n.Origin == CardAdoption.Origin && n.AccessKey == null &&
+                n.TrelloId != null && ids.Contains(n.TrelloId) && (id == null || n.Id == id))
+            .Select(n => new { n.TrelloId, n.DanfeNumber }).ToListAsync(ct);
+        int done = 0, budget = Downloads;
+        foreach (var note in pending)
+        {
+            var card = byId[note.TrelloId!];
+            foreach (var file in card.Attachments.Where(MaybeXml).OrderByDescending(Xml))
+            {
+                if (budget-- <= 0) return done;
+                byte[] data;
+                try { data = await trello.DownloadAsync(card.Id,file,XmlLimit,ct); }
+                catch (TrelloException ex) when (ex.Status is not (429 or 503 or 504)) { continue; }
+                var text = System.Text.Encoding.UTF8.GetString(data, 0, Math.Min(data.Length, 512)).TrimStart('\uFEFF', ' ', '\r', '\n', '\t');
+                if (!text.StartsWith('<')) continue;
+                InvoiceInput input;
+                try { input = InvoiceXml.Read(data); }
+                catch (Exception ex) when (ex is TrackingException or System.Xml.XmlException or CaptureException or FormatException
+                    or InvalidOperationException or OverflowException) { continue; }
+                if (input.Number != note.DanfeNumber) continue;
+                try
+                {
+                    await register.Import(input,"Fiora","Anexo do Trello",ct,card.Id);
+                    done++;
+                    break;
+                }
+                catch (TrackingException) { }
+            }
+        }
+        return done;
+    }
+
     public async Task<TrelloList[]> Lists(CancellationToken ct) => (await trello.CurrentBoardAsync(ct)).Lists;
     internal static async Task<InvoiceSettings> Settings(AppDbContext db, CancellationToken ct)
     {
@@ -118,6 +167,7 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
         var errors = 0;
         var updated = 0;
         var ignored = 0;
+        var completed = 0;
         string? failure = null;
         try
         {
@@ -131,6 +181,13 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
             {
                 await register.RecoverCards(board.Board.Id,cards,ct);
                 ignored = await CardAdoption.Adopt(db,cards,clock,ct);
+            }
+            completed = await FromAttachments(db,cards,id,ct);
+            if (completed > 0)
+            {
+                // O XML foi gravado por outro contexto. Relê as fichas e a configuração para não sobrescrever a revisão.
+                db.ChangeTracker.Clear();
+                settings = await Settings(db,ct);
             }
             settings.ListStages = JsonSerializer.Serialize(new Dictionary<string,string> { [source] = "Origem" });
             var index = new BoardIndex(cards);
@@ -209,7 +266,11 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
         var skipped = ignored == 0 ? null : ignored == 1
             ? "1 cartão sem NF e fornecedor identificáveis, ou com outra ficha possível, ficou para conferência."
             : $"{ignored} cartões sem NF e fornecedor identificáveis, ou com outra ficha possível, ficaram para conferência.";
-        return new(updated,errors,failure ?? skipped ?? (updated == 0 ? "Nenhuma nota vinculada à lista de origem." : null));
+        var read = completed == 0 ? null : completed == 1 ? "1 nota registrada pelo XML anexado ao cartão."
+            : $"{completed} notas registradas pelo XML anexado ao cartão.";
+        var notes = string.Join(" ", new[] { read, skipped }.OfType<string>());
+        return new(updated,errors,failure ?? (notes.Length > 0 ? notes : null) ??
+            (updated == 0 ? "Nenhuma nota vinculada à lista de origem." : null));
     }
 }
 

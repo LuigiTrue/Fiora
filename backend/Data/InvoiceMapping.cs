@@ -10,6 +10,7 @@ internal static class InvoiceMapping
         var nf = model.Entity<Danfe>();
         nf.Property(n => n.Revision).IsConcurrencyToken();
         nf.Property(n => n.AccessKey).HasMaxLength(44);
+        nf.Property(n => n.TrelloTitle).HasMaxLength(512);
         nf.HasIndex(n => n.AccessKey).IsUnique();
         nf.HasIndex(n => n.TrelloId).IsUnique();
         nf.HasIndex(n => new { n.SupplierId, n.DanfeNumber, n.Series });

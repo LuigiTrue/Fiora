@@ -34,7 +34,7 @@ public sealed record TrackingRow([property: Required] int Id,
     [property: Required] string Operation,
     [property: Required] string[] Issues,
     [property: Required] string Document, DateOnly? Forwarded,
-    DateTimeOffset? Synced, string? Error);
+    DateTimeOffset? Synced, string? Error, string? Title = null);
 public sealed record Metric([property: Required] string Id,
     [property: Required] string Label,
     [property: Required] decimal Value,
@@ -72,7 +72,7 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
     private sealed record Point(DateOnly Day, string Kind);
     private sealed record Summary(int Id, string Number, string Supplier, string? Quote, decimal? Total,
         DateOnly? Issued, DateTime? Entry, DateTime? LegacyDue, string? Operation, DateOnly? LastForward,
-        DateTimeOffset? Synced, string? Error, DateOnly? Paid, Flag[] Flags, DateOnly?[] Dues, Point[] Events);
+        DateTimeOffset? Synced, string? Error, DateOnly? Paid, Flag[] Flags, DateOnly?[] Dues, Point[] Events, string? Title);
     private sealed record Item(TrackingRow Row, Summary Data);
 
     public async Task<TrackingResult> Query(TrackingFilter f, CancellationToken ct)
@@ -95,7 +95,7 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
                 n.Issues.Where(i => i.State != InvoiceRules.Closed).Select(i => new Flag(i.Kind,i.State,i.Description)).ToArray(),
                 n.Parts.Where(p => p.Paid == null).Select(p => p.Due).ToArray(),
                 n.Events.Where(h => h.Kind == "Encaminhamento" || h.Kind == "Abertura" || h.Kind == "Resolução")
-                    .Select(h => new Point(h.Day,h.Kind)).ToArray())).ToListAsync(ct);
+                    .Select(h => new Point(h.Day,h.Kind)).ToArray(),n.TrelloTitle)).ToListAsync(ct);
             return (options,summaries);
         });
         var (options,data) = snapshot;
@@ -108,7 +108,7 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
         {
             ct.ThrowIfCancellationRequested();
             if (n.Operation == TrelloFlow.Paid && f.Operation != TrelloFlow.Paid) continue;
-            if (search.Length > 0 && !InvoiceRules.Normalize($"{n.Number} {n.Supplier} {n.Quote}").Contains(search) ||
+            if (search.Length > 0 && !InvoiceRules.Normalize($"{n.Number} {n.Supplier} {n.Quote} {n.Title}").Contains(search) ||
                 supplier.Length > 0 && !InvoiceRules.Normalize(n.Supplier).Contains(supplier)) continue;
             var due = n.Paid != null ? null : n.Dues.Min() ?? (n.LegacyDue is DateTime d ? DateOnly.FromDateTime(d) : (DateOnly?)null);
             var days = due?.DayNumber - today.DayNumber;
@@ -129,7 +129,7 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
                 _ => Within(n.Issued)
             })) continue;
             filtered.Add(new(new(n.Id,n.Number,n.Supplier,n.Quote,n.Total,due,days,priority,operation,
-                issues.Select(i => i.Kind).ToArray(),document,n.LastForward,n.Synced,n.Error),n with {Flags=issues}));
+                issues.Select(i => i.Kind).ToArray(),document,n.LastForward,n.Synced,n.Error,n.Title),n with {Flags=issues}));
         }
 
         bool Has(Item x, string kind) => x.Row.Issues.Contains(kind);

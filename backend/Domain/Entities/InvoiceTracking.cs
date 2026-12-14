@@ -16,6 +16,7 @@ public partial class Danfe
     public string? TrelloList { get; set; }
     public string? TrelloStage { get; set; }
     public string? TrelloUrl { get; set; }
+    public string? TrelloTitle { get; set; }
     public string? Attachments { get; set; }
     public bool? HasSlip { get; set; }
     public string? SigningId { get; set; }

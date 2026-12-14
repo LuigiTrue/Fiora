@@ -5778,6 +5778,7 @@ export interface components {
             /** Format: date-time */
             synced?: string | null;
             error?: string | null;
+            title?: string | null;
         };
         TrelloAttachment: {
             id: string;

@@ -69,6 +69,7 @@ public static class TrelloFlow
         }
         n.TrelloId = card.Id;
         n.TrelloUrl = card.Url;
+        n.TrelloTitle = CardAdoption.CardTitle(card.Title);
         n.TrelloList = Name(card.ListId);
         n.TrelloStage = !home ? Analysis : returned || previous == Returned || returnEvent && sentEvent ? Returned : InList;
         if (!home) return;
