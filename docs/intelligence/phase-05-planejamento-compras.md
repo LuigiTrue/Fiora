@@ -129,20 +129,13 @@ As anotações da rotina de 14/12 marcam um passo como **extremamente importante
 
 Uma transferência enviada e ainda não recebida já saiu do estoque de origem, mas ainda não entrou no de destino. Por isso, ela não aparece no espelho (`R_CONF_LOTE`) nem na posição (`R_POS_EST`). Para o pedido, esse saldo existe: está a caminho de uma farmácia ou de um satélite e vai ser consumido como qualquer outro. Se o pedido ignorar a transferência, o saldo fica menor que o real e a sugestão compra a mais. Se o comprador somar a transferência por conta própria, sem registro, o cálculo do Fiora não confere com a planilha.
 
-O motor atual não trata esse caso. O Fiora não tem nenhuma fonte de transferências: o relatório de transferências da [Fase 1](phase-01-data-audit.md) ainda não chegou. Esta análise também não mede o efeito, porque o pacote não traz transferências em aberto.
+**Solução (resposta de 14/12): resolver no processo, não no cálculo.** Antes de gerar o espelho que vai alimentar o pedido, o responsável abre a tela de transferências, identifica as que estão em aberto e avisa o setor de destino para receber. Com as transferências recebidas, o espelho já mostra o saldo no lugar certo, e o Fiora não precisa de uma fonte de transferências nem de um ajuste no saldo.
 
-Proposta (P1b):
+O que o Fiora faz para apoiar esse passo (P1b):
 
-1. **Fonte:** um relatório ou exportação do Soul MV com as transferências pendentes (produto, lote, origem, destino, quantidade e data de envio), importado junto com o espelho do dia.
-2. **Até haver a fonte:** registro manual no pedido. A aba Conferência da Fase 4 já aceita o saldo conferido. Ela passa a ter um campo específico, "em transferência", com quantidade e destino, para que o ajuste fique separado do saldo e registrado na memória do cálculo.
-3. **No cálculo:**
-
-   ```
-   Saldo utilizável = espelho + transferências em aberto para estoques de consumo − descontos
-   ```
-
-   Uma transferência para carrinho ou maleta não entra, pela mesma regra do saldo desses estoques.
-4. **Alerta:** uma transferência aberta há mais de N dias vai para Situação dos dados (S9). Uma transferência esquecida distorce o saldo de dois estoques.
+1. **Passo obrigatório na criação do pedido:** "Transferências em aberto conferidas", com o responsável, a data e a hora. É o mesmo passo da rotina atual, agora registrado.
+2. **Ordem das fontes:** o espelho usado no pedido deve ser importado **depois** dessa conferência. Se o espelho mais recente for anterior, a tela avisa e sugere reimportar.
+3. **Exceção:** se uma transferência não puder ser recebida a tempo, o comprador registra produto, quantidade e destino como ponto de atenção do item. O ajuste fica visível na memória do cálculo, separado do saldo do espelho.
 
 ### 4. Não existe prazo de entrega medido
 
@@ -252,7 +245,7 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | --- | --- | --- | --- |
 | **P1. Espelho completo** | O `R_CONF_LOTE` é o próprio espelho, que o Fiora já importa em PDF. Verificar se o importador grava os 57 estoques, o código do estoque e a validade de cada lote. Se faltar algo, ou se o PDF for frágil, aceitar também o CSV no mesmo importador, com a mesma gravação (`inventory_positions` e `stock_snapshots`) | — | Importação **diária** (confirmada em 14/12). Datas implausíveis vão para S9. A fotografia diária também destrava S11 (ruptura observada) |
 | **P0. Escopo do pedido** | Campo **quem pede** por produto: almoxarifado e farmácia, ou o setor (CME, hemodiálise, SESMT, manutenção, engenharia clínica). Sugestão inicial pelo tipo do item e pelo estoque de setor em que ele aparece, com confirmação. Produtos do setor saem da sugestão. A etapa CME e o mapeamento de `Sections.FromType` são revistos | Respostas da equipe | Muda o contrato do pedido: atualizar a Fase 4 e os testes. Os produtos compartilhados precisam de decisão um a um |
-| **P1b. Transferências em aberto** | Fonte das transferências pendentes do Soul MV, se existir relatório. Até lá, campo "em transferência" na Conferência do pedido. Soma no saldo utilizável e alerta de transferência antiga | P1 | Ver [seção 3b](#3b-transferências-em-aberto-somem-do-saldo). Depende de saber se há relatório |
+| **P1b. Conferência de transferências** | Passo obrigatório "Transferências em aberto conferidas" (responsável, data e hora) ao criar o pedido. Aviso quando o espelho do pedido é anterior à conferência. Registro de exceção por item | P1 | Ver [seção 3b](#3b-transferências-em-aberto-somem-do-saldo). Não depende de relatório novo |
 | **P2. Papel de cada estoque** | Cadastro do papel de cada código de estoque: central (almoxarifado, CAF), farmácia, setor ou **composição fixa** (carrinho, maleta, kit). O Fiora sugere o papel pelo agrupamento de produtos descrito em [Papel dos estoques](#papel-dos-estoques), ignorando almoxarifado e CAF, e o usuário confirma. Um estoque novo que aparecer no `R_CONF_LOTE` fica pendente até a confirmação. Reaproveitar `stock_export_rules`/locais se couber | P1 | Sem migration, se a estrutura existente comportar |
 | **P3. Saldo utilizável no pedido** | `PurchaseCalculator` passa a descontar a parte que vence antes do uso, além dos lotes vencidos, e a excluir os estoques de composição fixa. A memória do cálculo mostra cada desconto | P1, P2 | A projeção FEFO atual já calcula a perda. Falta abatê-la do saldo |
 | **P3b. Carrinhos, maletas e kits** | Composição padrão de cada tipo, sugerida pelo núcleo do grupo e confirmada pela Farmácia. Lista de lotes que vencem nos próximos 90 dias, por carrinho ou maleta, para troca programada (parte de S12; hoje 79 lotes). No pedido, o mínimo do estoque central cobre a troca desses lotes e uma recomposição | P2 | 25 produtos só existem nesses estoques. Sem esta etapa, eles não aparecem no pedido até a reposição virar emergência |
@@ -283,7 +276,7 @@ As anotações descrevem o pedido feito hoje, quinzena a quinzena. Cada passo e 
 | Copiar a planilha CMM (modelo do pedido) e renomear para o mês e a quinzena | **Novo pedido** (Fase 4): nome e data de referência |
 | Liberar a célula C18 e filtrar todos os itens | Não se aplica: a grade do pedido já mostra todos os itens da etapa |
 | Copiar os itens não cadastrados para a tabela de dados do IMPORTRANGE | O importador do diário já aceita item novo. Item novo sem etapa aparece na aba **Sem etapa** |
-| **Conferir as transferências em aberto (`M_RECEB_TRANSFERENCIA`)** | **P1b**. Hoje não existe no Fiora |
+| **Conferir as transferências em aberto (`M_RECEB_TRANSFERENCIA`)** e avisar o setor para receber | **P1b**: passo registrado antes da importação do espelho |
 | Gerar o `R_POS_EST` dos estoques 996, 997, 998, 999, 1059, 1103, 1765 e 1458 | Espelho diário (P1) com o papel dos estoques (P2) |
 | Gerar o `R_CONS_ESTOQUE` e executar o script de atualização do consumo | Diário importado (já existe). O `R_CONS_ESTOQUE` fica para conferência (P6) |
 | Preencher o checklist pelo fluxo de entrega recebido por e-mail | P7 (OCs, previsão e entregas) |
@@ -300,6 +293,7 @@ A planilha se chama **CMM** (consumo médio mensal) e usa o `R_CONS_ESTOQUE`. Is
 | `R_CONF_LOTE` e espelho PDF | O `R_CONF_LOTE` é o próprio espelho. O `R_POS_EST` é a posição consolidada que a gestora gera no início de cada mês | P1 vira verificação do importador existente. P9 importa a posição mensal para conferência |
 | Matriz de nível de serviço | Não ficou clara | Reescrita com exemplos em [Segmentação](#segmentação-três-eixos-já-disponíveis). A pergunta continua aberta |
 | Intervalo entre pedidos | Quinzenal | R = 15 dias. Horizonte = 15 + L |
+| Transferências em aberto | Conferir a tela de transferências antes de gerar o espelho e avisar o setor responsável para receber | O espelho já sai com o saldo no lugar certo. P1b vira um passo registrado no pedido, sem relatório novo |
 
 ## Dúvidas para a equipe
 
@@ -309,7 +303,6 @@ A planilha se chama **CMM** (consumo médio mensal) e usa o `R_CONS_ESTOQUE`. Is
 4. **Prazo (L):** quantos dias, em média, passam entre a solicitação no Soul MV e o produto disponível para uso? Até haver medição (P7), esse valor fica cadastrado na etapa.
 5. **Diferença entre o diário e o mensal:** a causa da divergência de 4% a 7% (averiguação em andamento). Vale conferir se o `R_CONS_ESTOQUE` é gerado com seleção de estoques (ver [Rotina atual](#rotina-atual-anotações-de-14122026)).
 6. **Papéis menos seguros:** 1059, 1017, 1036/2729 e os kits.
-7. **Transferências em aberto:** o Soul MV gera algum relatório, em CSV ou PDF, das transferências pendentes da `M_RECEB_TRANSFERENCIA`? Na conferência de hoje, o comprador soma a quantidade em trânsito ao saldo do destino ou só aguarda o recebimento antes de pedir?
 
 ## Limites desta análise
 
