@@ -186,11 +186,25 @@ if (args.Contains("--migrate") || args.Contains("--seed-admin"))
     if (!string.IsNullOrWhiteSpace(app.Configuration["IdentitySeed:AdminPassword"]))
     {
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        var existed = await users.FindByNameAsync(adminName) is not null;
+        var existing = await users.FindByNameAsync(adminName);
         await IdentitySeedData.SeedAsync(scope.ServiceProvider, app.Configuration);
-        Console.WriteLine(existed
-            ? $"Administrador '{adminName}' já existia: a senha atual foi mantida."
-            : $"Administrador '{adminName}' criado com a senha de IdentitySeed__AdminPassword.");
+        if (existing is null)
+            Console.WriteLine($"Administrador '{adminName}' criado com a senha de IdentitySeed__AdminPassword.");
+        else if (app.Configuration.GetValue<bool>("IdentitySeed:ResetPassword"))
+        {
+            // Redefinição pontual: remova IdentitySeed__ResetPassword depois do deploy.
+            var token = await users.GeneratePasswordResetTokenAsync(existing);
+            var reset = await users.ResetPasswordAsync(existing, token, app.Configuration["IdentitySeed:AdminPassword"]!);
+            if (!reset.Succeeded)
+                throw new InvalidOperationException("Falha ao redefinir a senha do administrador: " +
+                    string.Join("; ", reset.Errors.Select(e => e.Description)));
+            await users.ResetAccessFailedCountAsync(existing);
+            await users.SetLockoutEndDateAsync(existing, null);
+            Console.WriteLine($"Senha do administrador '{adminName}' redefinida e bloqueio removido. Remova IdentitySeed__ResetPassword.");
+        }
+        else
+            Console.WriteLine($"Administrador '{adminName}' já existia: a senha atual foi mantida. " +
+                "Para redefini-la, defina IdentitySeed__ResetPassword=true e faça um novo deploy.");
     }
     else if (args.Contains("--seed-admin"))
         throw new InvalidOperationException("Defina IdentitySeed__AdminPassword para criar o administrador inicial.");
