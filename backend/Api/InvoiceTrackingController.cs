@@ -21,7 +21,7 @@ public sealed class CardFile
     public required IFormFile File { get; init; }
 }
 public sealed record SyncTarget(int? Id);
-public sealed class InvoiceFile { public required IFormFile Xml { get; init; } }
+public sealed class InvoiceFile { public required IFormFile Xml { get; init; } public string? CardId { get; init; } }
 
 [ApiController, Authorize(Policy = Access.EditOperations), Route("api/acompanhamento")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -59,7 +59,9 @@ public sealed class InvoiceTrackingController(InvoiceRegister register, Tracking
         if (file.Xml.Length is < 1 or > 8388608 || Request.Form.Files.Count != 1) throw new TrackingException("Envie um XML de até 8 MiB.");
         using var data = new MemoryStream();
         await file.Xml.CopyToAsync(data,ct);
-        return Ok(await register.Import(InvoiceXml.Read(data.ToArray()),Actor,"XML local",ct));
+        if (file.CardId != null && !System.Text.RegularExpressions.Regex.IsMatch(file.CardId,"^[a-f0-9]{24}$"))
+            throw new TrackingException("Cartão inválido.");
+        return Ok(await register.Import(InvoiceXml.Read(data.ToArray()),Actor,file.CardId == null ? "XML local" : "Pasta da nota",ct,file.CardId));
     }, true);
 
     [HttpPost("manual"), ProducesResponseType<Registration>(200)]

@@ -131,16 +131,17 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
     private static async Task<Quotation> FindQuote(AppDbContext db, string code, CancellationToken ct) =>
         await db.Quotations.FirstOrDefaultAsync(q => q.QuotationNumber == code, ct) ?? new() { QuotationNumber = code };
 
-    public async Task<Registration> Import(InvoiceInput input, string actor, string source, CancellationToken ct)
+    /// <param name="cardId">Quando informado, o XML só pode completar a ficha criada por esse cartão.</param>
+    public async Task<Registration> Import(InvoiceInput input, string actor, string source, CancellationToken ct, string? cardId = null)
     {
         for (int attempt = 0; ; attempt++)
         {
-            try { return await ImportOnce(input, actor, source, ct); }
+            try { return await ImportOnce(input, actor, source, ct, cardId); }
             catch (DbUpdateException e) when (attempt < 2 && e.InnerException is PostgresException { SqlState: "23505" }) { }
         }
     }
 
-    private async Task<Registration> ImportOnce(InvoiceInput x, string actor, string source, CancellationToken ct)
+    private async Task<Registration> ImportOnce(InvoiceInput x, string actor, string source, CancellationToken ct, string? cardId)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         // Serializa também a verificação alternativa quando não há chave no XML.
@@ -151,6 +152,8 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({identity}, 0))",ct);
         }
         var existing = x.Key == null ? null : await Full(db).SingleOrDefaultAsync(d => d.AccessKey == x.Key,ct);
+        if (cardId != null && existing != null && existing.TrelloId != cardId)
+            throw new TrackingException("A chave deste XML já pertence a outra ficha. Confira a pasta e o cartão.",409);
         Danfe n;
         if (existing != null)
         {
@@ -167,7 +170,7 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
             n.FiscalState ??= x.Situation;
             clock.Log(n,"Importação","Ficha complementada pelo XML. Dados manuais preservados.",actor,source);
         }
-        else if (await Adopted(db, x, ct) is { } adopted)
+        else if ((cardId != null ? await ForCard(db, x, cardId, ct) : await Adopted(db, x, ct)) is { } adopted)
         {
             // A ficha criada pelo cartão recebe os dados fiscais e mantém o vínculo, as pendências e o histórico.
             n = existing = adopted;
@@ -225,6 +228,15 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
         await db.SaveChangesAsync(ct);
         if (tx != null) await tx.CommitAsync(ct);
         return new(n.Id, existing != null);
+    }
+
+    private static async Task<Danfe> ForCard(AppDbContext db, InvoiceInput x, string cardId, CancellationToken ct)
+    {
+        var n = await Full(db).SingleOrDefaultAsync(d => d.TrelloId == cardId, ct);
+        if (n == null || n.Origin != CardAdoption.Origin || n.AccessKey != null || n.DanfeNumber != x.Number ||
+            n.Supplier.Cnpj != null && n.Supplier.Cnpj != x.Cnpj)
+            throw new TrackingException("O XML não corresponde à nota do cartão. Confira a pasta.",409);
+        return n;
     }
 
     private static async Task<Danfe?> Adopted(AppDbContext db, InvoiceInput x, CancellationToken ct)

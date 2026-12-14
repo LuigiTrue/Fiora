@@ -61,7 +61,7 @@ A [central de acompanhamento](acompanhamento.md) consulta o quadro, metadados de
 
 ## Pasta padrão e anexos
 
-Com acesso direto ao diretório, a captura cria a pasta FORNECEDOR NUMERO diretamente no destino autorizado. O nome também deve constar no cartão. A lista acompanhada delimita o envio. Os vínculos com a NF e o cartão precisam existir no Fiora. A criação confirmada, a retomada de cartão e o botão **Sincronizar** verificam anexos. A central aberta e visível também pode acompanhar um novo lote concluído pelo servidor quando o navegador já tiver permissão. O servidor sozinho nunca acessa pastas locais.
+Com acesso direto ao diretório, a captura cria a pasta FORNECEDOR NUMERO diretamente no destino autorizado. A sincronização também cria essa pasta para os cartões da lista que ainda não a têm, e lê o XML da pasta para completar as fichas criadas pelo cartão. O nome também deve constar no cartão. A lista acompanhada delimita o envio. Os vínculos com a NF e o cartão precisam existir no Fiora. A criação confirmada, a retomada de cartão e o botão **Sincronizar** verificam anexos. A central aberta e visível também pode acompanhar um novo lote concluído pelo servidor quando o navegador já tiver permissão. O servidor sozinho nunca acessa pastas locais.
 
 O navegador abre diretamente a pasta correspondente. Guarde nela apenas os documentos que o quadro pode receber. São aceitos PDF, XML da própria NF, JPEG, PNG, TXT, DOC, DOCX, XLS, XLSX, ODT e ODS. Limite de 20 MiB por arquivo e 8 MiB para o XML. O envio não percorre subpastas. Um XML incompatível impede o envio do conjunto. A comparação usa nome e tamanho. Em caso de tamanhos divergentes, revise o anexo e use outro nome para uma versão nova.
 
