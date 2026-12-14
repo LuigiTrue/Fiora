@@ -121,7 +121,10 @@ Consequências:
 - **Os produtos dos três setores devem sair da sugestão.** No diário de 2026, eles respondem por 8,6% do valor consumido (CME), 3,3% (hemodiálise) e cerca de 3% (nutrição). Hoje o pedido do Fiora sugere esses produtos, e isso duplica o pedido do setor:
   - `Sections.FromType` coloca os itens de hemodiálise na etapa Materiais;
   - a Fase 4 tem uma etapa CME, que deve sair do pedido do almoxarifado e da farmácia.
-- **Alguns produtos são compartilhados.** 12 produtos da CME, 4 da hemodiálise e 2 da nutrição também estão nos 8 estoques do pedido. Para cada um, é preciso definir quem pede. Proposta: o setor pede quando o produto só sai para ele; o almoxarifado ou a farmácia pede quando o produto também abastece outros setores.
+- **Quem pede cada produto se decide pelo destino das saídas.** Estar no almoxarifado ou no CAF não indica uso compartilhado, porque todo produto passa por eles. O critério é o `R_SAI_SETOR_ESP_CONSO`, que mostra para quais setores o produto saiu. Proposta: o produto é do setor quando pelo menos 80% das saídas vão para ele. Aplicada aos 18 produtos que aparecem tanto num estoque de setor (1055, 2390, 1137) quanto nos 8 estoques do pedido, com as saídas de out/2025 a nov/2026:
+  - **Do setor (4):** detergente enzimático (89% para a CME), fita crepe (99% CME), tubo de silicone (97% CME) e filtro dialisador (100% hemodiálise).
+  - **Do pedido do almoxarifado e da farmácia (9):** ataduras crepe, de algodão e gessadas e malha tubular (78% a 86% para urgência e emergência) e kit de campos cirúrgicos (81% centro cirúrgico). O estoque 1055 guarda esses itens, mas quem consome é o restante do hospital.
+  - **A decidir (5):** soro fisiológico 1.000 mL, solução de bicarbonato para hemodiálise, capa para videocirurgia e os dois equipos de nutrição enteral. Eles saem principalmente para UTI e enfermaria clínica (60% a 100%), e a parte da hemodiálise fica entre 19% e 28%. Se a equipe de hemodiálise ou de nutrição atende nesses setores, o produto é do setor, mesmo saindo para a UTI.
 - **Os pedidos dos setores continuam no Fiora, como registro.** A demanda enviada pelo setor entra como pedido do setor, com acompanhamento de OC e entrega (S5 e P7), mas sem sugestão calculada.
 - **Os itens pontuais de escritório** são os esporádicos da seção 2: compra sob demanda, sem previsão.
 - **O código atual conta o saldo de todos os locais.** `PurchaseRequestService.Generation.cs` marca como elegível todo lote importado do espelho, de qualquer estoque. Com o espelho completo, isso somaria R$ 165 mil de carrinhos, maletas e setores ao saldo de 172 produtos que também estão nos 8 estoques, e o pedido compraria de menos. O filtro pelos 8 estoques é a primeira correção de P3.
@@ -153,7 +156,9 @@ O prazo e a sua variação são o segundo termo do estoque de segurança. Sem el
 
 ### 5. O diário e o mensal divergem em 4% a 7% dos produtos por mês
 
-Na mesma competência, o `R_CONS_ESTOQUE` coincide com a soma do diário em 88% a 97% dos produtos. Nas divergências, o mensal fica abaixo do diário em 537 casos, acima em 29, e falta no mensal em 99 casos. A causa não foi identificada. Este achado não muda nada no pedido, que usa o diário, mas impede usar o mensal como substituto antes de entender a diferença.
+Na mesma competência, o `R_CONS_ESTOQUE` coincide com a soma do diário em 88% a 97% dos produtos. Nas divergências, o mensal fica abaixo do diário em 537 casos, acima em 29, e falta no mensal em 99 casos.
+
+**Causa provável (resposta de 14/12):** consolidação de estoque. Muitos produtos são inventariados com frequência, para corrigir erros de saldo ou de lançamento, como lote e validade incorretos. O mensal reflete essa consolidação, e o diário registra todo o consumo. O pedido continua usando o diário, e o mensal não deve substituí-lo. Uma consequência para S9: se algum ajuste de inventário aparecer no diário como saída, ele inflaria a demanda. Os dias com quantidade negativa (1.955 dias-produto de 2025 a 2026) são o primeiro lugar para verificar.
 
 ## Método proposto
 
@@ -209,7 +214,7 @@ Itens Z mantêm alto nível em qualquer classe ABC. Em hospital, o custo de falt
 
 ### Estoque de segurança pela distribuição, não por dias fixos
 
-- **Itens suaves e erráticos**: SS = z × σ, em que σ é o desvio do **erro de previsão** sobre o horizonte R + L, e não o desvio do consumo. O Fiora já calcula esses erros nos ensaios retrospectivos de cada janela (`SelectForecast`). Basta guardar a dispersão deles. Quando houver prazo medido, incluir a variação do prazo: σ² = (R+L)·σ_d² + d²·σ_L².
+- **Itens suaves e erráticos**: SS = z × σ, em que σ é o desvio do **erro de previsão** sobre o horizonte R + L, e não o desvio do consumo. O Fiora já calcula esses erros nos ensaios retrospectivos de cada janela (`SelectForecast`). Basta guardar a dispersão deles. O prazo L é o informado no pedido. Quando houver histórico de prazo realizado (P7), incluir a variação do prazo: σ² = (R+L)·σ_d² + d²·σ_L².
 - **Itens intermitentes e irregulares**: o alvo S passa a ser o **quantil empírico** da demanda acumulada em R + L. Esse quantil sai de todos os blocos de R + L dias do histórico diário (reamostragem), no nível de serviço da matriz. Isso evita a hipótese de distribuição normal, que falha com muitos zeros. O ensaio mostrou que esse quantil é caro: +156% a +180% para cobrir 76% dos meses. Por isso, ele só deve ser usado com nível alto nos itens Z e A. Para os itens C sem criticidade, a matriz admite nível baixo, e o mínimo operacional pode substituir o quantil.
 - **Itens esporádicos** (menos de 2 semanas com saída no ano): sem previsão estatística. Os críticos recebem um **mínimo fixo** aprovado pela Farmácia. Os demais são comprados sob demanda, com alerta de reativação (S1).
 - **Mínimo operacional** (já existe) continua prevalecendo para os itens Z e de uso eventual mas obrigatório, como os antídotos. Para os itens de carrinhos e maletas, o mínimo do estoque central deve cobrir ao menos uma recomposição completa (ver P3b).
@@ -253,8 +258,8 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | **P3b. Carrinhos, maletas e kits** | Composição padrão de cada tipo, sugerida pelo núcleo do grupo e confirmada pela Farmácia. Lista de lotes que vencem nos próximos 90 dias, por carrinho ou maleta, para troca programada (parte de S12; hoje 79 lotes). No pedido, o mínimo do estoque central cobre a troca desses lotes e uma recomposição | P2 | 25 produtos só existem nesses estoques. Sem esta etapa, eles não aparecem no pedido até a reposição virar emergência |
 | **P4. Padrão de demanda** | Classificação de Syntetos, Boylan e Croston no `AbcXyzService` (ou serviço vizinho), exibida em Análise de estoque e no pedido | — | Reutiliza a cobertura de importações do diário (dia importado sem registro = 0) |
 | **P5. Nível de serviço e segurança estatística** | Matriz ABC × criticidade com níveis aprovados. SS por erro de previsão (suaves e erráticos), quantil empírico (intermitentes e irregulares) ou mínimo fixo (esporádicos). Segurança manual fica como substituição justificada, e o maior mês recente aparece na grade para comparação. Testes com séries sintéticas de cada padrão | P4 | **Condição para adotar:** simular o saldo dia a dia sobre o histórico real, num ambiente local, comparando a nova regra com a regra do maior mês: rupturas, estoque médio e valor comprado. O ensaio mês a mês desta fase não mede o efeito da sobra que passa de um mês para o outro. Mudança de regra: documentar o antes e o depois, como na Fase 4 |
-| **P6. Importador `R_CONS_ESTOQUE`** | Histórico mensal desde 01/2024 para sazonalidade (comparação ano a ano) e para conferir o diário. A média do relatório é descartada e recalculada com zeros | Investigar a divergência de 4% a 7% | Não substitui o diário na previsão |
-| **P7. OCs e prazo real** | Próximo passo da Fase 4: OC, fornecedor e previsão por item, conciliação das entregas com o `R_RESUMO_ENTRADA` e prazo real por fornecedor. O L e o σ_L do SS passam a vir dessa medição | Fase 4 (fluxo após aprovação) | Substitui o segundo uso da planilha: acompanhar a chegada dos pedidos. A solicitação no Soul MV continua manual, a partir das quantidades aprovadas. Até haver histórico, o prazo da etapa continua cadastrado |
+| **P6. Importador `R_CONS_ESTOQUE`** | Histórico mensal desde 01/2024 para sazonalidade (comparação ano a ano). A média do relatório é descartada e recalculada com zeros | — | Baixa prioridade. A diferença para o diário vem da consolidação de estoque. Não substitui o diário na previsão |
+| **P7. OCs e prazo real** | Próximo passo da Fase 4: OC, fornecedor e previsão por item e conciliação das entregas com o `R_RESUMO_ENTRADA`. O prazo (L) é **informado no pedido**, a partir dos prazos que o setor de compras envia por e-mail dias antes do planejamento (resposta de 14/12). O Fiora compara o prazo informado com o realizado por fornecedor; o desvio passa a alimentar o σ_L do SS | Fase 4 (fluxo após aprovação) | Substitui o segundo uso da planilha: acompanhar a chegada dos pedidos. A solicitação no Soul MV continua manual, a partir das quantidades aprovadas. A tela de parâmetros da etapa (Fase 4) já aceita o prazo |
 | **P8. Painel de acurácia** | WAPE e viés por padrão e por ABC, nível de serviço realizado, cobertura, giro e perda por validade. Comparação contínua com o método da planilha | P5, S11 | Aba em Análise de estoque, no padrão `PageTabList` |
 | **P9. Posição mensal (`R_POS_EST`)** | Importar a posição consolidada que a gestora gera no início do mês. Ela serve para conferir o espelho do mesmo dia (diferença por produto e estoque) e para a hierarquia espécie → classe → subclasse, que sugere a etapa do pedido e reduz a aba **Sem etapa**. Os mínimos e máximos do 999 entram só como referência comparativa | — | Pode ser feito em paralelo |
 
@@ -304,12 +309,19 @@ A planilha se chama **CMM** (consumo médio mensal) e usa o `R_CONS_ESTOQUE`. Is
 | Setores com pedido próprio | Somente Nutrição (1137), CME (1055) e Hemodiálise (2390) | Produtos desses setores saem da sugestão. Sai a etapa CME (P0) |
 | Estoques considerados no pedido | 996, 997, 998, 999, 1059, 1103, 1765 e 1458 | O saldo vem só desses estoques. O código atual soma todos os locais e precisa do filtro (P2, P3) |
 
+## Respostas de 14/12/2026 (quarta rodada)
+
+| Pergunta | Resposta | Consequência |
+| --- | --- | --- |
+| Produtos compartilhados | Não ficou claro quais eram | Lista e critério por destino das saídas em [Escopo do pedido](#escopo-do-pedido). Restam 5 produtos a decidir |
+| Tabela de nível de serviço | Não foi encontrada | Ela fica em [Segmentação](#segmentação-três-eixos-já-disponíveis). A pergunta continua aberta |
+| Prazo (L) | Definido no momento do pedido, pelos prazos que o setor de compras envia por e-mail dias antes | L informado na etapa do pedido (já existe). P7 compara com o realizado |
+| Diferença entre o diário e o mensal | Provavelmente a consolidação de estoque: inventários frequentes para corrigir saldo, lote e validade. O diário abrange todo o consumo | O diário segue como base. P6 perde prioridade |
+
 ## Dúvidas para a equipe
 
-1. **Produtos compartilhados:** a regra proposta em [Escopo do pedido](#escopo-do-pedido) serve para decidir quem pede?
-2. **Nível de serviço:** com a explicação nova, a tabela proposta serve como ponto de partida? Uma forma de responder é por exemplo: "para um antídoto, aceito faltar uma vez a cada quantos anos?"
-3. **Prazo (L):** quantos dias, em média, passam entre a solicitação no Soul MV e o produto disponível para uso? Até haver medição (P7), esse valor fica cadastrado na etapa.
-4. **Diferença entre o diário e o mensal:** a causa da divergência de 4% a 7% (averiguação em andamento). Vale conferir se o `R_CONS_ESTOQUE` é gerado com seleção de estoques (ver [Rotina atual](#rotina-atual-anotações-de-14122026)).
+1. **Cinco produtos sem dono claro:** soro fisiológico 1.000 mL, solução de bicarbonato para hemodiálise, capa para videocirurgia e os dois equipos de nutrição enteral. Quem pede: o setor (hemodiálise ou nutrição) ou o almoxarifado e a farmácia?
+2. **Nível de serviço:** a tabela proposta em [Segmentação](#segmentação-três-eixos-já-disponíveis) serve como ponto de partida?
 
 ## Limites desta análise
 
