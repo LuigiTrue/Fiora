@@ -9,7 +9,8 @@ using Fiora.Services.Interfaces;
 
 namespace Fiora.Services.Tracking;
 
-public sealed record CardFolder([property:Required] string CardId, [property:Required] string Key,
+// Key nula indica ficha criada pelo cartão que aguarda o XML na pasta.
+public sealed record CardFolder([property:Required] string CardId, string? Key,
     [property:Required] string Supplier,[property:Required] string Number,
     [property:Required] TrelloAttachment[] Attachments, [property:Required] bool CanReadSigned);
 
@@ -78,18 +79,26 @@ public sealed class InvoiceDocuments(IDbContextFactory<AppDbContext> factory, IT
         var available = cards.Where(c=>!c.Closed && c.ListId==source).ToDictionary(c=>c.Id);
         if (available.Count == 0) return [];
         var ids = available.Keys.ToArray();
-        var notes = await db.Danfes.AsNoTracking().Where(n=>n.AccessKey!=null && n.TrelloId!=null && ids.Contains(n.TrelloId))
+        var notes = await db.Danfes.AsNoTracking().Where(n=>(n.AccessKey!=null || n.Origin==CardAdoption.Origin) &&
+                n.TrelloId!=null && ids.Contains(n.TrelloId))
             .Select(n=>new {n.TrelloId,n.DanfeNumber,n.AccessKey,n.SigningId,n.SigningSandbox,n.LocalPdf,n.Supplier.Name}).ToListAsync(ct);
         var result = new List<CardFolder>();
         foreach (var note in notes)
         {
             var card = available[note.TrelloId!];
-            var supplier = FolderSupplier(card,note.DanfeNumber);
+            // Cartões sem a descrição do Fiora usam o fornecedor do título, como na criação da ficha.
+            var supplier = FolderSupplier(card,note.DanfeNumber) ??
+                (CardAdoption.Read(card) is { } data && data.Number == note.DanfeNumber ? data.Supplier : null);
             if (string.IsNullOrWhiteSpace(supplier)) continue;
             // Uma edição da descrição do cartão não pode redirecionar a leitura para outra pasta.
-            if (InvoiceRules.Normalize(note.Name) != InvoiceRules.Normalize(supplier)
+            if (!CardAdoption.SameSupplier(note.Name, supplier)
                 && !string.Equals(note.LocalPdf, supplier+" "+note.DanfeNumber+".pdf",StringComparison.OrdinalIgnoreCase))
                 continue;
+            if (note.AccessKey == null)
+            {
+                result.Add(new(card.Id,null,supplier,note.DanfeNumber,card.Attachments,false));
+                continue;
+            }
             var signed = false;
             if (note.SigningSandbox is bool sandbox && sandbox == config.GetValue("Autentique:Sandbox",true))
             {

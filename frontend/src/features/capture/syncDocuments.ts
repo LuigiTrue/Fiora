@@ -1,4 +1,4 @@
-import { attach, folders, signedVersion, type CardFolder } from '@/api/documents'
+import { attach, completeFromXml, folders, signedVersion, type CardFolder } from '@/api/documents'
 import { ApiError } from '@/api/client'
 import { sync } from '@/api/tracking'
 import { canChoose, destination, permitted } from './destination'
@@ -11,7 +11,25 @@ const normalize = (s: string) => s.normalize('NFC').toUpperCase()
 const folderName = (card: CardFolder) => supplierName(card.supplier) + ' ' + card.number
 const configure = 'Autorize a pasta padrão em Configurações → Integrações documentais.'
 
-async function verifyXml(directory: FileSystemDirectoryHandle, card: CardFolder, requireXml: boolean) {
+type Keyed = CardFolder & { key: string }
+
+// Procura na pasta o XML com o número da NF do cartão. Outros XMLs da pasta são ignorados.
+async function cardXml(directory: FileSystemDirectoryHandle, card: CardFolder) {
+  const found: File[] = []
+  for await (const entry of entries(directory)) {
+    if (entry.kind !== 'file' || /^[.~]/.test(entry.name) || !/\.xml$/i.test(entry.name)) continue
+    const file = await (entry as FileSystemFileHandle).getFile()
+    if (file.size > 8388608) throw new Error('Confira o tamanho do XML.')
+    const doc = new DOMParser().parseFromString(await file.text(), 'application/xml')
+    const number = doc.getElementsByTagNameNS('*', 'nNF')[0]?.textContent?.trim()
+    if (doc.getElementsByTagNameNS('*', 'infNFe').length === 1 && number && Number(number) === Number(card.number))
+      found.push(file)
+  }
+  if (found.length > 1) throw new Error('Há mais de um XML desta NF na pasta. Deixe apenas o da nota.')
+  return found[0]
+}
+
+async function verifyXml(directory: FileSystemDirectoryHandle, card: Keyed, requireXml: boolean) {
   let verified = false
   const docs: FileSystemFileHandle[] = []
   for await (const entry of entries(directory)) {
@@ -33,7 +51,7 @@ async function verifyXml(directory: FileSystemDirectoryHandle, card: CardFolder,
   return docs
 }
 
-async function version(directory: FileSystemDirectoryHandle | undefined, card: CardFolder, signal: AbortSignal) {
+async function version(directory: FileSystemDirectoryHandle | undefined, card: Keyed, signal: AbortSignal) {
   const pdf = await signedVersion(card.key, signal)
   if (!pdf) return
   // Uma versão parcial pode adquirir novas assinaturas. Nunca substituir uma cópia já conferida.
@@ -56,23 +74,44 @@ export async function syncDocuments(root: FileSystemDirectoryHandle | undefined,
   if (!cards.length) return target.cardId ? 'Confira o vínculo, a lista e a descrição do cartão antes de sincronizar.' : ''
   const counts = new Map<string, number>()
   for (const card of cards) counts.set(folderName(card), (counts.get(folderName(card)) ?? 0) + 1)
-  let uploaded = 0, failed = 0, missing = 0, waiting = 0
+  let uploaded = 0, failed = 0, missing = 0, waiting = 0, created = 0, completed = 0, pending = 0
   let reason = ''
   function fail(error: unknown, fallback: string) {
     signal.throwIfAborted()
     failed++
     reason ||= error instanceof Error && !(error instanceof DOMException || error instanceof TypeError) ? error.message : fallback
   }
-  for (const card of cards) {
+  for (const listed of cards) {
     signal.throwIfAborted()
-    const name = folderName(card)
-    if (counts.get(name) !== 1 || (capture && card.key !== capture.key)) {
+    const name = folderName(listed)
+    if (counts.get(name) !== 1 || (capture && listed.key !== capture.key)) {
       fail(null, 'Há um vínculo ambíguo. Confira a nota e o cartão.')
       continue
     }
     try {
-      const selected = username ? await rememberedFolder(username, card.key).catch(() => undefined) : undefined
-      const dir = capture ? root : await root?.getDirectoryHandle(selected ?? name)
+      const selected = username && listed.key ? await rememberedFolder(username, listed.key).catch(() => undefined) : undefined
+      let dir = capture ? root : undefined
+      if (!capture && root) {
+        try { dir = await root.getDirectoryHandle(selected ?? name) }
+        catch (error) {
+          // A pasta escolhida na captura precisa existir. A pasta padrão do cartão é criada quando falta.
+          if (selected || !(error instanceof DOMException && error.name === 'NotFoundError')) throw error
+          dir = await root.getDirectoryHandle(name, { create: true })
+          created++
+        }
+      }
+      let card: Keyed
+      if (listed.key) card = { ...listed, key: listed.key }
+      else {
+        // Ficha criada pelo cartão: o XML da pasta traz chave, CNPJ, valor, parcelas e dizeres.
+        const xml = dir && await cardXml(dir, listed)
+        if (!xml) { pending++; continue }
+        await completeFromXml(listed.cardId, xml, signal)
+        const fresh = (await folders({ cardId: listed.cardId }, signal))[0]
+        if (!fresh?.key) throw new Error('Confira o vínculo do cartão depois de importar o XML.')
+        card = { ...fresh, key: fresh.key }
+        completed++
+      }
       const docs: (FileSystemFileHandle | File)[] = dir ? await verifyXml(dir, card, !!selected || normalize(dir.name) !== name)
         : capture?.downloads ? invoiceFiles(capture.name, capture.files, capture.processed?.pdf) : []
       if (!dir && !docs.length) throw new Error(configure)
@@ -98,7 +137,10 @@ export async function syncDocuments(root: FileSystemDirectoryHandle | undefined,
       else fail(error, 'Confira a permissão da pasta padrão.')
     }
   }
-  return [uploaded ? uploaded + ' anexo(s) enviado(s).' : failed || missing ? '' : 'Anexos em dia.',
+  return [created ? created + ' pasta(s) criada(s).' : '',
+    completed ? completed + ' nota(s) completada(s) pelo XML da pasta.' : '',
+    pending ? pending + ' pasta(s) aguardando o XML da NF.' : '',
+    uploaded ? uploaded + ' anexo(s) enviado(s).' : failed || missing || pending ? '' : 'Anexos em dia.',
     waiting ? 'Sem assinaturas disponíveis em ' + waiting + ' nota(s).' : '',
     missing ? missing + ' pasta(s) não localizada(s).' : '', failed ? failed + ' falha(s). ' + reason : ''].filter(Boolean).join(' ')
 }

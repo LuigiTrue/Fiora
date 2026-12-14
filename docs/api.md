@@ -115,7 +115,7 @@ Prefixo `/api/acompanhamento`. Todos os recursos exigem HTTPS, Identity e polít
 | --- | --- |
 | POST `/painel` | `TrackingFilter` com filtros, métrica, período, ordenação e página. Retorna `TrackingResult` com 25 itens por página, indicadores e gráficos. `text=true` inclui o texto de todas as pendências filtradas. `total` é nulo nas fichas criadas por cartão do Trello sem valor conhecido. |
 | GET `/{id}` | `InvoiceDetail` com evidências, dados complementares, vínculos, parcelas e histórico. `total` segue a mesma regra do painel. |
-| POST `/xml` | Multipart com um campo `xml` de até 8 MiB. Retorna `Registration` com `id` e `existing`. |
+| POST `/xml` | Multipart com um campo `xml` de até 8 MiB e `cardId` opcional. Com `cardId`, o XML só completa a ficha criada por esse cartão e retorna 409 se a NF não corresponder. Retorna `Registration` com `id` e `existing`. |
 | POST `/manual` | `ManualInvoice` com fornecedor, CNPJ, número, série, emissão e total. Retorna `Registration`. |
 | POST `/referencia` | Chave e nome do PDF local, sem caminho. HTTP 204. |
 | POST `/{id}/revisar` | `ReviewInvoice` com revisão atual, ação, justificativa e dados específicos da operação. HTTP 204. Ações manuais de pagamento, pagamento de parcela, devolução e encaminhamento retornam 400. |
@@ -131,6 +131,6 @@ Os três POSTs exigem HTTPS, usuário de operações e antifalsificação. As re
 
 | Endpoint | Operação |
 | --- | --- |
-| `/api/acompanhamento/pastas` | Com corpo vazio em JSON ou filtro por id da nota ou cardId, lista os vínculos ativos e os metadados dos anexos. |
+| `/api/acompanhamento/pastas` | Com corpo vazio em JSON ou filtro por id da nota ou cardId, lista os vínculos ativos e os metadados dos anexos. `key` é nulo nas fichas criadas pelo cartão que aguardam o XML. |
 | `/api/acompanhamento/anexo` | Multipart com CardId, Key e File. Confere vínculo, lista, formato e duplicidade antes do envio. Retorna verdadeiro para um novo anexo. |
 | `/api/autentique/versao` | Recebe chave. Recupera o PDF com assinaturas disponíveis para a conta autora ou retorna 204 se ainda não há assinatura. |

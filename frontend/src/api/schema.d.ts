@@ -2275,6 +2275,7 @@ export interface paths {
                     "multipart/form-data": {
                         /** Format: binary */
                         Xml: string;
+                        CardId?: string;
                     };
                 };
             };
@@ -4778,7 +4779,7 @@ export interface components {
         };
         CardFolder: {
             cardId: string;
-            key: string;
+            key?: string | null;
             supplier: string;
             number: string;
             attachments: components["schemas"]["TrelloAttachment"][];

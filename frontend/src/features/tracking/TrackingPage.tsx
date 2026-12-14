@@ -19,7 +19,56 @@ const columns=[['number','Nota fiscal'],['supplier','Fornecedor'],['','Cotação
   ['issues','Pendências'],['status','Situação'],['forward','Encaminhamento'],['','Sincronização']]
 const initial:Filter={page:1,dateField:'Emissão',sort:'due',period:'Dia'}
 
+const EASE=(t:number)=>1-Math.pow(1-t,4)
+const still=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// No celular, as linhas viram um carrossel com encaixe. O arraste é nativo; os botões fazem uma transição curta.
+function useCarousel(page:number) {
+  const track=useRef<HTMLTableSectionElement>(null)
+  const frame=useRef(0)
+  const [index,setIndex]=useState(0)
+  useEffect(()=>{
+    track.current?.scrollTo({left:0})
+    setIndex(0)
+  },[page])
+  useEffect(()=>()=>cancelAnimationFrame(frame.current),[])
+  const cards=()=>Array.from(track.current?.children ?? []) as HTMLElement[]
+  const offset=(card:HTMLElement)=>card.offsetLeft-(track.current!.clientWidth-card.offsetWidth)/2
+  function onScroll() {
+    const el=track.current
+    if (!el) return
+    const center=el.scrollLeft+el.clientWidth/2
+    const list=cards()
+    let best=0
+    list.forEach((c,i)=>{
+      if (Math.abs(c.offsetLeft+c.offsetWidth/2-center)<Math.abs(list[best].offsetLeft+list[best].offsetWidth/2-center)) best=i
+    })
+    setIndex(best)
+  }
+  function go(step:number) {
+    const el=track.current
+    const card=cards()[index+step]
+    if (!el || !card) return
+    cancelAnimationFrame(frame.current)
+    const from=el.scrollLeft, to=Math.max(0,offset(card))
+    if (still()) { el.scrollLeft=to; return }
+    // O encaixe obrigatório desfaria cada quadro da animação. Fica suspenso só durante os 200 ms.
+    el.style.scrollSnapType='none'
+    const start=performance.now()
+    const tick=(now:number)=>{
+      const t=Math.min(1,(now-start)/200)
+      el.scrollLeft=from+(to-from)*EASE(t)
+      if (t<1) frame.current=requestAnimationFrame(tick)
+      else el.style.scrollSnapType=''
+    }
+    frame.current=requestAnimationFrame(tick)
+  }
+  return {track,index,onScroll,go}
+}
+
 function Queue({data,filter,change,open}:{data:Panel;filter:Filter;change:(f:Filter)=>void;open:(id:number)=>void}) {
+  const carousel=useCarousel(data.page)
+  const total=data.rows.length
   return <Card className="gap-0 py-0">
     <div className="overflow-auto">
       <div className="flex items-center gap-2 border-b border-border bg-muted px-4 py-2 md:hidden">
@@ -36,7 +85,7 @@ function Queue({data,filter,change,open}:{data:Panel;filter:Filter;change:(f:Fil
           {key?<button type="button" onClick={()=>change({sort:key,descending:filter.sort===key && !filter.descending})}>
             {label}{filter.sort===key && (filter.descending?<ArrowDown size={14}/>:<ArrowUp size={14}/>)}</button>:label}
         </th>)}</tr></thead>
-        <tbody>{data.rows.map(n=><tr key={n.id} onClick={()=>open(n.id)}>
+        <tbody ref={carousel.track} onScroll={carousel.onScroll}>{data.rows.map(n=><tr key={n.id} onClick={()=>open(n.id)}>
           <td><button className="font-semibold text-(--action-ink)" onClick={e=>{e.stopPropagation();open(n.id)}}>NF {n.number}</button></td>
           <td className="max-w-55 min-w-36 font-medium wrap-anywhere">{n.supplier}</td>
           <td>{n.quote || '—'}</td><td className="whitespace-nowrap">{money(n.total)}</td>
@@ -47,6 +96,11 @@ function Queue({data,filter,change,open}:{data:Panel;filter:Filter;change:(f:Fil
         </tr>)}</tbody>
       </table>
     </div>
+    {total>1 && <div className="track-carousel-nav md:hidden">
+      <Button variant="outline" size="icon" aria-label="Nota anterior" disabled={carousel.index<=0} onClick={()=>carousel.go(-1)}><ChevronLeft/></Button>
+      <span aria-live="polite">Nota {carousel.index+1} de {total}</span>
+      <Button variant="outline" size="icon" aria-label="Próxima nota" disabled={carousel.index>=total-1} onClick={()=>carousel.go(1)}><ChevronRight/></Button>
+    </div>}
     {!data.count && <div className="p-8 text-center text-muted-foreground">Nenhuma nota nesta seleção. Confira os filtros e sincronize a lista do Trello.</div>}
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2">
       <span>{data.count} {data.count===1?'nota':'notas'}</span>

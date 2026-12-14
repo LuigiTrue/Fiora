@@ -384,6 +384,30 @@ public sealed class InvoiceTrackingTests : IDisposable
     }
 
     [Fact]
+    public async Task FolderXmlCompletesOnlyTheCardOwnRecord()
+    {
+        await sync.Run(null,default);
+        var pending=Assert.Single(await documents.Folders("operator",null,null,default));
+        Assert.Null(pending.Key);
+        Assert.Equal("TESTE",pending.Supplier);
+        Assert.Equal("2849",pending.Number);
+        var data=new byte[2024];
+        await Assert.ThrowsAsync<TrelloException>(()=>documents.Upload("operator",Id,"x","Nota.pdf",data,default));
+
+        var other=await Assert.ThrowsAsync<TrackingException>(()=>register.Import(Input() with {Number="2850"},"operator","Pasta da nota",default,Id));
+        Assert.Equal(409,other.Status);
+        await Assert.ThrowsAsync<TrackingException>(()=>register.Import(Input(),"operator","Pasta da nota",default,"100000000000000000000009"));
+
+        var row=Assert.Single((await Query()).Rows);
+        Assert.Equal(row.Id,(await register.Import(Input(),"operator","Pasta da nota",default,Id)).Id);
+        var folder=Assert.Single(await documents.Folders("operator",null,null,default));
+        Assert.Equal(Input().Key,folder.Key);
+        var detail=await register.Detail(row.Id,default);
+        Assert.Equal(100,detail.Total);
+        Assert.NotNull(detail.Facts);
+    }
+
+    [Fact]
     public async Task CardsOfDifferentSuppliersShareTheSameQuotation()
     {
         await using (var context=db.CreateDbContext())
