@@ -87,7 +87,7 @@ public static class CardAdoption
         var ids = cards.Select(c => c.Id).ToArray();
         var linked = (await db.Danfes.Where(n => n.TrelloId != null && ids.Contains(n.TrelloId))
             .Select(n => n.TrelloId!).ToListAsync(ct)).ToHashSet();
-        var pending = cards.Where(c => !c.Closed && !linked.Contains(c.Id)).ToArray();
+        var pending = cards.Where(c => !c.Closed && !linked.Contains(c.Id)).DistinctBy(c => c.Id).ToArray();
         if (pending.Length == 0) return 0;
 
         var parsed = pending.Select(c => (Card: c, Data: Read(c))).ToArray();
@@ -98,6 +98,10 @@ public static class CardAdoption
         var known = await db.Danfes.Include(n => n.Supplier)
             .Where(n => numbers.Contains(n.DanfeNumber) || n.AccessKey != null && keys.Contains(n.AccessKey)).ToListAsync(ct);
         var suppliers = await db.Suppliers.ToListAsync(ct);
+        // Várias notas podem compartilhar a cotação, cujo número é único no banco.
+        var quoteNumbers = valid.Select(p => p.Data!.Quote).OfType<string>().Distinct().ToArray();
+        var quotes = await db.Quotations.Where(q => quoteNumbers.Contains(q.QuotationNumber))
+            .ToDictionaryAsync(q => q.QuotationNumber, ct);
         var repeated = valid.GroupBy(p => p.Data!.Number).Where(g => g.Count() > 1)
             .SelectMany(g => g.Where(p => g.Any(o => o != p && SameSupplier(o.Data!.Supplier, p.Data!.Supplier))))
             .Select(p => p.Card.Id).ToHashSet();
@@ -117,22 +121,36 @@ public static class CardAdoption
             var supplier = cnpj != null ? suppliers.FirstOrDefault(s => s.Cnpj == cnpj) : null;
             supplier ??= suppliers.Where(s => cnpj == null || s.Cnpj == null)
                 .FirstOrDefault(s => InvoiceRules.Normalize(s.Name).Trim() == InvoiceRules.Normalize(data.Supplier).Trim());
-            if (supplier == null)
-            {
-                supplier = new() { Name = data.Supplier, Cnpj = cnpj };
-                suppliers.Add(supplier);
-            }
+            var newSupplier = supplier == null;
+            supplier ??= new() { Name = data.Supplier, Cnpj = cnpj };
+            Quotation? quote = null;
+            var newQuote = data.Quote != null && !quotes.TryGetValue(data.Quote, out quote);
+            if (newQuote) quote = new() { QuotationNumber = data.Quote! };
             var n = new Danfe { Supplier = supplier, DanfeNumber = data.Number, Series = data.Series, AccessKey = data.Key,
-                Issued = data.Issued, Value = data.Total ?? 0, Origin = Origin, TrelloId = card.Id, TrelloUrl = card.Url, Revision = 1 };
-            if (data.Quote != null)
-                n.Quotation = await db.Quotations.FirstOrDefaultAsync(q => q.QuotationNumber == data.Quote, ct)
-                    ?? new() { QuotationNumber = data.Quote };
+                Issued = data.Issued, Value = data.Total ?? 0, Origin = Origin, TrelloId = card.Id, TrelloUrl = card.Url,
+                Quotation = quote, Revision = 1 };
             clock.Log(n, "Cadastro", "Ficha criada a partir do cartão do Trello. Importe o XML para completar os dados fiscais.",
                 "Fiora", "Trello");
             db.Danfes.Add(n);
+            try
+            {
+                // Grava um cartão por vez: um conflito isolado não impede os demais nem a sincronização.
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // Descarta só o que este cartão acrescentou e mantém as demais alterações do lote.
+                db.Entry(n).State = EntityState.Detached;
+                foreach (var e in n.Events) db.Entry(e).State = EntityState.Detached;
+                if (newSupplier) db.Entry(supplier).State = EntityState.Detached;
+                if (newQuote) db.Entry(quote!).State = EntityState.Detached;
+                skipped++;
+                continue;
+            }
+            if (newSupplier) suppliers.Add(supplier);
+            if (newQuote) quotes[quote!.QuotationNumber] = quote;
             known.Add(n);
         }
-        await db.SaveChangesAsync(ct);
         return skipped;
     }
 

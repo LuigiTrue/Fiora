@@ -383,6 +383,28 @@ public sealed class InvoiceTrackingTests : IDisposable
         if (description.Contains("Total")) Assert.Equal(1234.50m,data.Total);
     }
 
+    [Fact]
+    public async Task CardsOfDifferentSuppliersShareTheSameQuotation()
+    {
+        await using (var context=db.CreateDbContext())
+        {
+            context.Quotations.Add(new() { QuotationNumber="7654321" });
+            await context.SaveChangesAsync();
+        }
+        TrackingCard Card(string id,string title)=>new(id,title,"",Source,"",false,[]);
+        await using (var context=db.CreateDbContext())
+            Assert.Equal(0,await CardAdoption.Adopt(context,[
+                Card("200000000000000000000001","NF 10 - ALFA LTDA - 1234567 - VENCIMENTO 10/01/2027"),
+                Card("200000000000000000000002","NF 11 - BETA SA - 1234567 - VENCIMENTO 10/01/2027"),
+                Card("200000000000000000000003","NF 12 - GAMA ME - 7654321"),
+                Card("200000000000000000000003","NF 12 - GAMA ME - 7654321")],clock,default));
+        await using var check=db.CreateDbContext();
+        Assert.Equal(3,await check.Danfes.CountAsync());
+        Assert.Single(await check.Quotations.Where(q=>q.QuotationNumber=="1234567").ToListAsync());
+        Assert.Single(await check.Quotations.Where(q=>q.QuotationNumber=="7654321").ToListAsync());
+        Assert.Equal(2,await check.Danfes.CountAsync(n=>n.Quotation!.QuotationNumber=="1234567"));
+    }
+
     [Theory]
     [InlineData("Reunião de fechamento","")]
     [InlineData("NF 12 e NF 13 - ACME","")]
