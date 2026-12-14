@@ -20,7 +20,7 @@ export async function request(path: ApiPath, options?: RequestInit) {
       window.dispatchEvent(new Event(sessionRecheck))
     }
     const problem = await response.json().catch(() => null)
-    const fallback = response.status === 403 ? 'Seu perfil não tem permissão para esta operação.' : response.status === 401 ? 'Sua sessão expirou.' : 'Não foi possível concluir a solicitação.'
+    const fallback = response.status === 403 ? 'Seu perfil não tem permissão para esta operação.' : response.status === 401 ? 'Sua sessão expirou.' : 'O servidor não concluiu essa operação. Confere a conexão e tenta de novo em alguns segundos.'
     const fields = problem?.errors && Object.values(problem.errors).flat().join(' ')
     throw new ApiError(response.status, fields || problem?.detail || problem?.title || fallback, problem?.issues ?? [])
   }

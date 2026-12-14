@@ -92,7 +92,7 @@ function Position({ data = itemsDemo }: { data?: StockItemsData }) {
           return <tr key={p.code}><th scope="row"><ItemName {...p} /></th><td data-label="Saldo total">{qty(p.totalStock,p.unit)}</td><td data-label="Valor">{line ? brl(line.value) : 'Sem avaliação'}</td>
             <td><span className="stk-tag" data-alert={line?.status === 'Reposição' || line?.status === 'Ruptura'}>{line?.status ?? 'Sem avaliação'}</span></td><td><ItemSheet data={data} product={p} /></td></tr>
         })}</tbody></table></div>
-      {!rows.length && <p className="stk-empty">Nenhum produto encontrado. <button onClick={() => { setQuery(''); setLocation('') }}>Limpar filtros</button></p>}
+      {!rows.length && <p className="stk-empty">Procuramos em todas as prateleiras e nada. <button onClick={() => { setQuery(''); setLocation('') }}>Limpar filtros</button></p>}
     </section>
     <StockReference reference={reference} />
   </div>

@@ -93,8 +93,8 @@ export default function CapturePage({ username }: { username: string }) {
         if (!controller.signal.aborted) setWarning('Seleção cancelada. Escolha uma pasta para salvar a nota.')
         return
       }
-      setError(e instanceof ApiError ? e.message : e instanceof TypeError ? 'Falha na consulta. Verifique a conexão e tente novamente.' :
-        e instanceof DOMException ? permissionError : e instanceof Error ? e.message : 'Não foi possível concluir a operação.')
+      setError(e instanceof ApiError ? e.message : e instanceof TypeError ? 'A consulta da nota não chegou ao servidor. Confere a conexão e consulta de novo.' :
+        e instanceof DOMException ? permissionError : e instanceof Error ? e.message : 'A consulta da nota não foi concluída. Confere a chave e consulta de novo.')
     } finally {
       clearTimeout(timer)
       task.current = null

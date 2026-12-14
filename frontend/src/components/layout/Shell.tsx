@@ -46,7 +46,7 @@ function AuthenticatedShell({ user }: { user: Session }) {
       await refresh()
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) await refresh()
-      else notify('Não foi possível sair. Tente novamente.')
+      else notify('A sessão continua aberta. Tenta sair de novo.')
     } finally {
       setBusy(false)
     }

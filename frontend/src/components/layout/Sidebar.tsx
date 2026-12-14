@@ -271,7 +271,7 @@ export function ModuleSearch({
               <ArrowUpRight size={16} />
             </Link>
           ))}
-          {matches.length === 0 && <p>Nenhum módulo encontrado. Tente outro termo.</p>}
+          {matches.length === 0 && <p>Nenhum módulo com esse nome. Tenta “estoque”, “compras” ou “notas”.</p>}
         </div>
       </DialogContent>
     </Dialog>

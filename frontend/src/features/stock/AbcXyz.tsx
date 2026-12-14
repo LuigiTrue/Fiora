@@ -45,7 +45,7 @@ function usePage<T>(rows: T[], reset: unknown) {
 }
 
 function Pager({ count, noun, pager }: { count: number; noun: [string, string]; pager: ReturnType<typeof usePage> }) {
-  if (count === 0) return <p role="status" className="stk-empty">Nenhum produto encontrado para estes filtros.</p>
+  if (count === 0) return <p role="status" className="stk-empty">Nenhum produto com esses filtros. Tenta tirar algum.</p>
   return <div className="stk-tools"><span>{qty(count)} {count === 1 ? noun[0] : noun[1]} · Página {pager.page} de {pager.pages}</span>
     <Button variant="outline" disabled={pager.page <= 1} onClick={() => pager.go(pager.page - 1)}>Anterior</Button>
     <Button variant="outline" disabled={pager.page >= pager.pages} onClick={() => pager.go(pager.page + 1)}>Próxima</Button>
@@ -196,7 +196,7 @@ function CriticalityDialog({ item, canEdit, onSaved, reload }: { item: AbcXyzIte
       onSaved({ version: saved.version, criticality: saved.criticality })
       setOpen(false)
     } catch (error) {
-      setState({ saving: false, error: error instanceof Error ? error.message : 'Não foi possível salvar.', conflict: error instanceof ApiError && error.status === 409 })
+      setState({ saving: false, error: error instanceof Error ? error.message : 'A classificação não foi salva. Tenta de novo em alguns segundos.', conflict: error instanceof ApiError && error.status === 409 })
     }
   }
   return <Dialog open={open} onOpenChange={change}>

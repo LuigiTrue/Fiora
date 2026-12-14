@@ -39,6 +39,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   if (state === 'loading') return <main className="fv-session fv-loading"><Brand /><p role="status">Verificando sessão…</p></main>
-  if (state === 'error') return <main className="fv-session"><Brand /><p role="alert">Não foi possível consultar a sessão.</p><button onClick={refresh}>Tentar novamente</button></main>
+  if (state === 'error') return <main className="fv-session"><Brand /><p role="alert">Não deu pra confirmar sua sessão. Confere a conexão e tenta de novo.</p><button onClick={refresh}>Tentar novamente</button></main>
   return <SessionContext.Provider value={{ user, refresh }}>{children}</SessionContext.Provider>
 }

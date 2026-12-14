@@ -24,7 +24,7 @@ export function CountForm({ site, row, saved }: { site: SupplySite; row: SupplyR
     try {
       await saveCount(site, { id: ticket.current, itemId: row.id, expected: row.balance, counted: Number(value), unit: row.unit })
       saved()
-    } catch (e) { setError(e instanceof Error ? e.message : 'Falha ao registrar contagem.') }
+    } catch (e) { setError(e instanceof Error ? e.message : 'A contagem não foi registrada. Confere a conexão e registra de novo.') }
     finally { setBusy(false) }
   }
   return <form onSubmit={submit} className="op-form"><div className="op-fields">

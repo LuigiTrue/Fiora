@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 export const money = (n: number) => n.toLocaleString('pt-BR',{ style: 'currency', currency: 'BRL' })
 export const date = (s?: string | null) => s ? s.slice(0,10).split('-').reverse().join('/') : '—'
 export const stamp = (s?: string | null) => s ? new Date(s).toLocaleString('pt-BR',{dateStyle:'short', timeStyle:'short'}) : 'Ainda não realizada'
-export const problem = (e: unknown) => e instanceof ApiError ? e.message : 'Falha na comunicação. Confira a conexão e tente novamente.'
+export const problem = (e: unknown) => e instanceof ApiError ? e.message : 'O servidor não respondeu. Confere a conexão e tenta de novo.'
 export const priorities = ['Vencida','Crítica','Alta','Moderada','Normal','Indeterminada']
 export const kinds = ['NF assinada','Contrato','Número da cotação','Cotação','Pagamento','Boleto','Cartão','Identificação','Situação fiscal']
 

@@ -26,7 +26,7 @@ export function History({ kind, records, receipts, today, loading, error, refres
         {latest ? 'Atualizar arquivo' : 'Anexar espelho'}</Button>}</div>
       <p className="stk-caption">Comprovantes desta sessão. Cada exportação atualiza a posição de estoque vigente.</p>
       <Table title="Espelhos de estoque importados" columns={['Arquivo', 'Registrado em', 'Produtos', 'Situação']}>
-        {receipts.length === 0 && <tr><td colSpan={4}>Nenhum comprovante de importação nesta sessão.</td></tr>}
+        {receipts.length === 0 && <tr><td colSpan={4}>Sem novidade: nenhuma importação nesta sessão.</td></tr>}
         {receipts.map((row, i) => <tr key={i}><th scope="row">{row.name}</th><td data-label="Registrado em">{new Date(row.at).toLocaleString('pt-BR')}</td>
           <td data-label="Produtos">{row.items}</td><td data-label="Situação">Importado</td></tr>)}</Table></section>
   }

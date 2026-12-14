@@ -62,7 +62,7 @@ function Checks({ checks }: { checks: QualityCheck[] }) {
   const open = checks.filter(c => c.count > 0).length
   return <section className="stk-panel" aria-labelledby="imp-health-checks">
     <div className="stk-panel-title"><h2 id="imp-health-checks">Verificações de qualidade</h2>
-      <span className="stk-caption">{open === 0 ? 'Nenhuma pendência' : count(open, 'verificação com ocorrências', 'verificações com ocorrências')}</span></div>
+      <span className="stk-caption">{open === 0 ? 'Sem novidade' : count(open, 'verificação com ocorrências', 'verificações com ocorrências')}</span></div>
     <ul className="imp-checks">{ordered.map(check => <Check key={check.key} check={check} />)}</ul>
   </section>
 }
@@ -71,7 +71,7 @@ export function DataHealthPanel() {
   const { data, loading, error, retry } = useServiceRead(dataHealth)
   if (loading) return <DataHealthSkeleton />
   if (error || !data) return <section className="stk-panel"><h2>Situação dos dados</h2>
-    <p role="alert">{error || 'Não foi possível consultar a situação dos dados.'}</p>
+    <p role="alert">{error || 'A situação dos dados não carregou. Tenta de novo em alguns segundos.'}</p>
     <Button variant="outline" onClick={retry}>Tentar novamente</Button></section>
   return <div className="imp-health">
     <div className="imp-tools imp-health-bar"><span className="stk-caption">Situação em {date(data.asOf)}</span>

@@ -68,7 +68,7 @@ export function CatalogSettings({ kind }: { kind: 'products' | 'stores' }) {
   const { data, loading, error, retry } = useServiceRead(loadProductSettings)
   const [fresh, setFresh] = useState<Catalog>()
   if (loading && !fresh) return <SettingsLoading kind="catalog" />
-  if (error) return <section className="stk-panel"><p role="alert">Falha ao carregar o catálogo. {error}</p><Button variant="outline" onClick={retry}>Tentar novamente</Button></section>
+  if (error) return <section className="stk-panel"><p role="alert">O catálogo não carregou. {error}</p><Button variant="outline" onClick={retry}>Tentar novamente</Button></section>
   const catalog = fresh ?? data
   if (!catalog) return <SettingsLoading kind="catalog" />
   async function reload() {
