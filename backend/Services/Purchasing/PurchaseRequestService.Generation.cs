@@ -15,6 +15,7 @@ public sealed partial class PurchaseRequestService
 
     private async Task Generate(AppDbContext db, PurchaseRequest request, PurchaseStage stage, Coverage policy, int? onlyItem)
     {
+        var scope = await ScopeAsync(db);
         policy = policy with { Days = Coverage.PurchaseDays, Manual = true, ThirtyDayProjection = true };
         policy.Validate();
         var reference = request.Reference;
@@ -73,7 +74,7 @@ public sealed partial class PurchaseRequestService
                     .Select(a => new Observation(a.Key, 0, a.Value.Date, a.Value.Source!.Id)))
                 .OrderBy(d => d.Date).ToList();
             var lots = stock[item].Select(s => new Lot(s.Code, s.BatchNumber, DateOnly.FromDateTime(s.Validity), s.Quantity,
-                LocalDate(s.UpdatedAt), Eligible: PurchaseLocations.Counts(s.Code))).ToList();
+                LocalDate(s.UpdatedAt), Eligible: scope.Counts(s.Code))).ToList();
             var evidence = Read<BuyerEvidence>(line.Evidence);
             var consumptionSignature = Fingerprint(new { line.Unit, Days = recorded.Where(d => d.Available <= reference).Select(d => new { d.Date, d.Quantity }) });
             var stockSignature = Fingerprint(new { line.Unit, Lots = lots });

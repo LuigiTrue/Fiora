@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { loadProductSettings, type Catalog, type Product } from '@/api/productSettings'
+import { loadProductSettings, purchaseRoles, savePurchaseRole, type Catalog, type Product, type PurchaseRole } from '@/api/productSettings'
 import { Button } from '@/components/ui/button'
 import { useNotifications } from '@/components/layout/Notifications'
 import { StockSelect } from '@/features/stock/StockSelect'
@@ -50,17 +50,39 @@ function Products({ catalog, reload }: { catalog: Catalog; reload: () => Promise
   </section>
 }
 
-function Stores({ catalog }: { catalog: Catalog }) {
+const roleLabel = (role: PurchaseRole | null) => purchaseRoles.find(r => r.value === role)?.label ?? 'Pendente'
+
+function Stores({ catalog, reload }: { catalog: Catalog; reload: () => Promise<void> }) {
   const [query, setQuery] = useState('')
-  const records = catalog.locations.filter(s => matches(query, s.name, s.code))
+  const [filter, setFilter] = useState('all')
+  const [busy, setBusy] = useState<number>()
+  const { notify } = useNotifications()
+  const pending = catalog.locations.filter(s => s.purchaseRole == null)
+  const records = catalog.locations.filter(s => matches(query, s.name, s.code) && (filter === 'all' || s.purchaseRole == null))
+  async function change(id: number, value: string) {
+    setBusy(id)
+    try {
+      await savePurchaseRole(id, value === 'default' ? null : Number(value) as PurchaseRole)
+      notify('Papel do estoque salvo. Recalcule os pedidos em revisão para usar a nova regra.')
+      await reload()
+    } catch (error) { notify(error instanceof Error ? error.message : 'O papel do estoque não foi salvo. Tente de novo.') }
+    finally { setBusy(undefined) }
+  }
   return <section className="cfg-panel cfg-stores"><header className="cfg-table-head"><div><h2>Cadastro de estoques</h2>
-    <p className="cfg-meta" role="status">{records.length} {records.length === 1 ? 'estoque' : 'estoques'}</p></div>
-    <SearchField label="Buscar estoque por nome ou código" value={query} change={setQuery} /></header>
-    <p className="cfg-meta">A edição dos produtos vinculados a cada estoque ainda está indisponível.</p>
-    <div className="cfg-columns" aria-hidden="true"><span>Estoque</span><span>Produtos vinculados</span><span /></div>
-    <ul className="cfg-list">{records.map(s => <li key={s.id}><div className="cfg-entry cfg-static"><span className="cfg-name"><strong>{s.name}</strong><small>{s.code}</small></span>
-      <span>Indisponível</span><span /></div></li>)}</ul>
-    {!records.length && <p className="cfg-empty">{catalog.locations.length ? <>Nenhum resultado para esta busca. <button onClick={() => setQuery('')}>Limpar busca</button></> : 'Nenhum estoque cadastrado.'}</p>}
+    <p className="cfg-meta" role="status">{records.length} {records.length === 1 ? 'estoque' : 'estoques'} · {pending.length} {pending.length === 1 ? 'pendente' : 'pendentes'}</p>
+    <p className="cfg-meta">O papel define como o saldo entra no pedido de compras. Só os estoques que contam no pedido entram no saldo; os de setor indicam quem pede o produto. Estoque novo no espelho fica pendente, fora do saldo, até ser classificado.</p></div>
+    <div className="cfg-filters"><SearchField label="Buscar estoque por nome ou código" value={query} change={setQuery} />
+      <StockSelect label="Mostrar estoques" value={filter} onChange={setFilter}
+        options={[{ value: 'all', label: 'Todos os estoques' }, { value: 'pending', label: 'Pendentes' }]} /></div></header>
+    <div className="cfg-columns" aria-hidden="true"><span>Estoque</span><span>Papel no pedido</span><span /></div>
+    <ul className="cfg-list">{records.map(s => <li key={s.id}><div className="cfg-entry cfg-static"><span className="cfg-name"><strong>{s.name}</strong>
+      <small>{s.code} · {s.products} {s.products === 1 ? 'produto com saldo' : 'produtos com saldo'}{!s.roleSaved && s.purchaseRole != null && ' · padrão'}</small></span>
+      {catalog.editable ? <span aria-busy={busy === s.id}><StockSelect label={'Papel do estoque ' + s.name} value={s.roleSaved ? String(s.purchaseRole) : 'default'}
+        onChange={value => { if (s.roleSaved || value !== 'default') void change(s.id, value) }}
+        options={[{ value: 'default', label: s.roleSaved ? 'Voltar ao padrão' : s.purchaseRole == null ? 'Pendente' : roleLabel(s.purchaseRole) + ' (padrão)' },
+          ...purchaseRoles.map(r => ({ value: String(r.value), label: r.label }))]} /></span>
+        : <span>{roleLabel(s.purchaseRole)}</span>}<span /></div></li>)}</ul>
+    {!records.length && <p className="cfg-empty">{catalog.locations.length ? <>Nenhum resultado para esta busca. <button onClick={() => { setQuery(''); setFilter('all') }}>Limpar busca</button></> : 'Nenhum estoque cadastrado.'}</p>}
   </section>
 }
 
@@ -75,5 +97,5 @@ export function CatalogSettings({ kind }: { kind: 'products' | 'stores' }) {
     try { setFresh(await loadProductSettings()) }
     catch { retry() }
   }
-  return kind === 'products' ? <Products catalog={catalog} reload={reload} /> : <Stores catalog={catalog} />
+  return kind === 'products' ? <Products catalog={catalog} reload={reload} /> : <Stores catalog={catalog} reload={reload} />
 }

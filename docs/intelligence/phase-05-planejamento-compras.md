@@ -274,6 +274,7 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | 15/12/2026 | P0. Escopo do pedido | Feito: quatro etapas, pedidos dos setores fora da sugestão, sugestão pelo tipo do item e pelo estoque do setor (com confirmação), mover entre etapa e setor. Falta enviar aos setores os 6 produtos compartilhados que são deles, na aba **Quem pede**. Detalhes na [Fase 4](phase-04-pedido-de-compras.md#quem-pede-cada-produto-15122026) |
 | 15/12/2026 | P1. Espelho completo | Feito: o importador aceita o CSV do R_CONF_LOTE e grava os produtos sem controle de lote. Ver [P1 em andamento](#p1-espelho-completo-15122026) |
 | 15/12/2026 | P1b. Conferência de transferências | Feito: hora da conferência obrigatória ao criar o pedido, com responsável, e aviso quando o espelho é anterior. O registro de exceção por item usa a **Decisão** justificada que já existe |
+| 15/12/2026 | P2. Estoques do pedido | Feito: cada estoque tem um papel no pedido, editável em Configurações → Estoques. Estoque sem papel fica pendente e fora do saldo, e o pedido avisa. Ver [P2](#p2-estoques-do-pedido-15122026) |
 | 15/12/2026 | P3. Saldo utilizável | Feito: saldo só dos 8 estoques; a aba Lotes mostra por que cada lote entra ou não. A perda por validade já era somada à necessidade (ver [P3](#p3-saldo-utilizável-15122026)) |
 
 ### P1. Espelho completo (15/12/2026)
@@ -286,6 +287,22 @@ O R_CONF_LOTE recebido (927 produtos, 57 estoques, 3.641 linhas de lote) foi lid
 O PDF localiza cada linha pela coluna de lote, por isso não consegue ler linhas sem lote. O importador passou a aceitar o **CSV** do mesmo relatório, que agora é o formato recomendado. O leitor confere o cabeçalho, junta a descrição quebrada entre páginas e recusa o arquivo se o estoque atual de algum produto não bater com a soma dos lotes (no arquivo real, os 927 batem). O mesmo lote em duas linhas, com validades diferentes (3 casos), passa a somar as quantidades e a ficar com a validade mais próxima, tanto no CSV quanto no PDF.
 
 Fica para depois: as datas implausíveis (S9) e a fotografia diária para medir ruptura (S11).
+
+### P2. Estoques do pedido (15/12/2026)
+
+Cada estoque (`locations`) ganhou o campo opcional `PurchaseRole`, criado pela migration `ClassifyStocksForPurchasing`. A coluna é anulável e nenhum dado é preenchido: vazio quer dizer "use o padrão". O padrão fica no código (`PurchaseScope`):
+
+| Papel | Efeito no pedido | Padrão |
+| --- | --- | --- |
+| Conta no pedido | O saldo entra no pedido | 996, 997, 998, 999, 1059, 1103, 1765 e 1458 |
+| Setor: Nutrição, CME ou Hemodiálise | Fica fora do saldo. Produto com saldo só ali é sugerido para aquele setor | 1137, 1055 e 2390 |
+| Carrinho, maleta ou kit | Fica fora do saldo. A composição e a troca por validade ficam para P3b | Nenhum |
+| Outro estoque de setor | Fica fora do saldo, sem sugerir setor | Nenhum |
+| Pendente | Fica fora do saldo até alguém classificar | Todos os demais |
+
+- **Onde se edita.** Em Configurações → Estoques, quem edita operações escolhe o papel de cada estoque, com a quantidade de produtos com saldo e o filtro **Pendentes**. **Voltar ao padrão** apaga a escolha gravada.
+- **Aviso no pedido.** Quando algum estoque pendente tem saldo, a revisão do pedido lista esses estoques (`OrderDto.pendingStocks`) e leva a Configurações → Estoques. O pedido não muda sozinho: depois de classificar, é preciso recalcular.
+- **Ficou de fora.** O Fiora ainda não sugere quais estoques são carrinhos ou maletas pelo agrupamento de produtos. Isso fica para P3b.
 
 ### P3. Saldo utilizável (15/12/2026)
 

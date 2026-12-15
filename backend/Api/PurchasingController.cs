@@ -28,7 +28,10 @@ public sealed record SectorDto(int Section, string Name);
 public sealed record OrderDto(Guid Id, string Description, string Owner, string Notes, DateOnly Reference, DateTimeOffset Created,
     bool Complete, int Version, bool CurrentProjection, bool CanEdit, DateOnly[] HistoryMonths, StageDto[] Stages,
     OrderLineDto[] Lines, PendingItemDto[] Unclassified, int WithoutNeed, SectorDto[] Sectors, SectorItemDto[] SectorItems,
-    DateTimeOffset? TransfersCheckedAt, string? TransfersCheckedBy, DateTimeOffset? MirrorImportedAt, bool MirrorBeforeTransfers);
+    DateTimeOffset? TransfersCheckedAt, string? TransfersCheckedBy, DateTimeOffset? MirrorImportedAt, bool MirrorBeforeTransfers,
+    PendingStockDto[] PendingStocks);
+/// <summary>Estoque com saldo e sem papel no pedido: fica fora do saldo até ser classificado nas configurações.</summary>
+public sealed record PendingStockDto(string Code, string Name);
 
 /// <summary><c>TransfersCheckedAt</c>: quando as transferências em aberto foram conferidas no Soul MV, antes de gerar o espelho.</summary>
 public sealed record CreateOrderInput(Guid Id, string Description, DateOnly Reference, string? Notes, DateTimeOffset? TransfersCheckedAt);
@@ -171,6 +174,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
         return new(header.Id, header.Description, header.Owner, header.Notes, header.Reference, header.Created, header.Complete,
             header.Version, view.CurrentProjection, canEdit, view.HistoryMonths, stages, lines, unclassified,
             view.Lines.Count(l => l.Section >= 0) - shown.Count(l => l.Section >= 0), sectors, sectorItems,
-            header.TransfersCheckedAt, header.TransfersCheckedBy, view.MirrorImportedAt, view.MirrorBeforeTransfers);
+            header.TransfersCheckedAt, header.TransfersCheckedBy, view.MirrorImportedAt, view.MirrorBeforeTransfers,
+            view.PendingStocks.Select(s => new PendingStockDto(s.Code, s.Name)).ToArray());
     }
 }

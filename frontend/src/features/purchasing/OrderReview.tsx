@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
 import { ArrowLeft, Search } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { classify, finishStage, openOrder, recalculate, recalculateStage, saveReview, type Order, type OrderLine, type Stage } from '@/api/purchasing'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -241,6 +242,11 @@ export function OrderReview({ id, initial, back }: { id: string; initial?: Order
     {order.mirrorBeforeTransfers && !order.complete && <p role="status" className="po-notice">O espelho em uso foi importado
       {order.mirrorImportedAt && ' em ' + moment(order.mirrorImportedAt)}, antes da conferência das transferências. O saldo pode não incluir o que foi recebido.
       Gere e importe um espelho novo e recalcule o pedido.</p>}
+    {order.pendingStocks.length > 0 && !order.complete && <p role="status" className="po-notice"><span>
+      {order.pendingStocks.length === 1 ? 'O estoque ' : 'Os estoques '}{order.pendingStocks.map(s => s.code + ' ' + s.name).join(', ')}
+      {order.pendingStocks.length === 1 ? ' tem saldo no espelho e ainda não foi classificado. O saldo dele' : ' têm saldo no espelho e ainda não foram classificados. O saldo deles'} fica
+      fora do pedido. Classifique os estoques e recalcule o pedido.</span>
+      <Link to="/Configuracoes?aba=stores">Classificar estoques</Link></p>}
     {!order.currentProjection && !order.complete && <p role="status" className="po-notice">Este pedido foi calculado com regras anteriores. Recalcule o pedido antes de revisar.</p>}
     {state.error && <div role="alert" className="po-notice" data-tone="error"><span>{state.error}</span><Button variant="outline" size="sm" onClick={reload}>Recarregar pedido</Button></div>}
     <p role="status" className="po-caption">{state.busy ? 'Salvando e recalculando…' : state.notice}</p>

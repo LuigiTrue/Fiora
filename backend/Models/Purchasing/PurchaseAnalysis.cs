@@ -25,7 +25,7 @@ public static class Sections
     /// <summary>Seção usada ao criar um pedido: a escolha gravada do produto ou, sem ela, a do tipo.</summary>
     /// <summary>
     /// Vale a escolha manual gravada no produto; sem ela, o tipo do item. Quando o saldo indica outro setor
-    /// (<see cref="PurchaseLocations.SectorOf"/>), o produto fica sem etapa até alguém confirmar: um produto nosso
+    /// (<see cref="PurchaseScope.SectorOf"/>), o produto fica sem etapa até alguém confirmar: um produto nosso
     /// sem saldo nos estoques do pedido não pode sair da sugestão sozinho.
     /// </summary>
     public static int Resolve(int? saved, ItemType type, int? stockSector = null) => saved switch
@@ -53,16 +53,36 @@ public static class Sections
     };
 }
 
-/// <summary>Estoques cujo saldo conta no pedido (decisão de 14/12/2026). Carrinhos, maletas, kits e setores ficam fora.</summary>
-public static class PurchaseLocations
+/// <summary>
+/// Papel de cada estoque no pedido. Vale o papel salvo nas configurações; sem ele, o padrão decidido em 14/12/2026:
+/// os 8 estoques do pedido e os 3 dos setores com pedido próprio. Os demais ficam pendentes e fora do saldo.
+/// </summary>
+public sealed class PurchaseScope
 {
-    public static readonly string[] Codes = ["996", "997", "998", "999", "1059", "1103", "1765", "1458"];
-    public static bool Counts(string code) => Codes.Contains(code.Trim());
+    public static readonly string[] PurchaseCodes = ["996", "997", "998", "999", "1059", "1103", "1765", "1458"];
+    public static readonly IReadOnlyDictionary<string, PurchaseStockRole> Defaults =
+        PurchaseCodes.ToDictionary(c => c, _ => PurchaseStockRole.Purchase)
+            .Concat(new Dictionary<string, PurchaseStockRole>
+            {
+                ["1137"] = PurchaseStockRole.Nutrition, ["1055"] = PurchaseStockRole.Sterilization, ["2390"] = PurchaseStockRole.Hemodialysis,
+            }).ToDictionary(p => p.Key, p => p.Value);
+    public static readonly PurchaseScope Default = new(new Dictionary<string, PurchaseStockRole?>());
 
-    /// <summary>Estoques dos setores com pedido próprio: Nutrição (1137), CME (1055) e Hemodiálise (2390).</summary>
-    public static readonly Dictionary<string, int> SectorStocks = new()
+    private readonly IReadOnlyDictionary<string, PurchaseStockRole?> saved;
+    public PurchaseScope(IReadOnlyDictionary<string, PurchaseStockRole?> saved) =>
+        this.saved = saved.ToDictionary(p => p.Key.Trim(), p => p.Value);
+
+    public PurchaseStockRole? Role(string code) =>
+        saved.GetValueOrDefault(code.Trim()) ?? (Defaults.TryGetValue(code.Trim(), out var role) ? role : null);
+    public bool Pending(string code) => Role(code) is null;
+    public bool Counts(string code) => Role(code) == PurchaseStockRole.Purchase;
+
+    public static int? SectionOf(PurchaseStockRole? role) => role switch
     {
-        ["1137"] = Sections.Nutrition, ["1055"] = Sections.Sterilization, ["2390"] = Sections.Hemodialysis,
+        PurchaseStockRole.Nutrition => Sections.Nutrition,
+        PurchaseStockRole.Sterilization => Sections.Sterilization,
+        PurchaseStockRole.Hemodialysis => Sections.Hemodialysis,
+        _ => null,
     };
 
     /// <summary>
@@ -70,11 +90,11 @@ public static class PurchaseLocations
     /// Em mais de um setor, vale o de maior quantidade. Produto também presente nos estoques do pedido é compartilhado
     /// e segue a regra do tipo.
     /// </summary>
-    public static int? SectorOf(IEnumerable<(string Location, decimal Quantity)> balances)
+    public int? SectorOf(IEnumerable<(string Location, decimal Quantity)> balances)
     {
-        var positive = balances.Where(b => b.Quantity > 0).Select(b => (Location: b.Location.Trim(), b.Quantity)).ToList();
-        if (positive.Count == 0 || positive.Any(b => Counts(b.Location))) return null;
-        return positive.Where(b => SectorStocks.ContainsKey(b.Location)).GroupBy(b => SectorStocks[b.Location])
+        var positive = balances.Where(b => b.Quantity > 0).Select(b => (Section: SectionOf(Role(b.Location)), Counts: Counts(b.Location), b.Quantity)).ToList();
+        if (positive.Count == 0 || positive.Any(b => b.Counts)) return null;
+        return positive.Where(b => b.Section.HasValue).GroupBy(b => b.Section!.Value)
             .OrderByDescending(g => g.Sum(b => b.Quantity)).ThenByDescending(g => g.Key).Select(g => (int?)g.Key).FirstOrDefault();
     }
 }

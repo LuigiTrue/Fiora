@@ -31,23 +31,42 @@ public class PurchaseSectorScopeTests(ConsumptionDatabase database) : IClassFixt
         Assert.Equal(Sections.Hemodialysis, Sections.Resolve(Sections.Hemodialysis, ItemType.Material));
         Assert.Equal(1, Sections.Resolve(null, ItemType.Material));
         Assert.Equal(1, Sections.Resolve(99, ItemType.Material));
-        Assert.True(PurchaseLocations.Counts(" 1458 "));
-        Assert.False(PurchaseLocations.Counts("1137"));
+        Assert.True(PurchaseScope.Default.Counts(" 1458 "));
+        Assert.False(PurchaseScope.Default.Counts("1137"));
     }
 
     [Fact]
     public void StockSuggestsASectorOnlyForProductsOutsideThePurchaseStocks()
     {
-        Assert.Equal(Sections.Sterilization, PurchaseLocations.SectorOf([("1055", 4), ("1121", 9)]));
-        Assert.Null(PurchaseLocations.SectorOf([("1055", 4), ("996", 1)]));
-        Assert.Null(PurchaseLocations.SectorOf([("1121", 9)]));
-        Assert.Null(PurchaseLocations.SectorOf([("1055", 0)]));
-        Assert.Equal(Sections.Nutrition, PurchaseLocations.SectorOf([("1055", 2), ("1137", 5)]));
+        Assert.Equal(Sections.Sterilization, PurchaseScope.Default.SectorOf([("1055", 4), ("1121", 9)]));
+        Assert.Null(PurchaseScope.Default.SectorOf([("1055", 4), ("996", 1)]));
+        Assert.Null(PurchaseScope.Default.SectorOf([("1121", 9)]));
+        Assert.Null(PurchaseScope.Default.SectorOf([("1055", 0)]));
+        Assert.Equal(Sections.Nutrition, PurchaseScope.Default.SectorOf([("1055", 2), ("1137", 5)]));
         // Saldo contrário ao tipo pede confirmação; a favor do tipo, vai direto; escolha manual prevalece.
         Assert.Equal(Sections.Unclassified, Sections.Resolve(null, ItemType.Material, Sections.Sterilization));
         Assert.Equal(Sections.Sterilization, Sections.Resolve(null, ItemType.SterilizationAndProcessControl, Sections.Sterilization));
         Assert.Equal(1, Sections.Resolve(1, ItemType.Material, Sections.Sterilization));
         Assert.Equal(1, Sections.Resolve(null, ItemType.Material, null));
+    }
+
+    [Fact]
+    public void SavedRolesOverrideTheDefaultsAndUnknownStocksStayPending()
+    {
+        var scope = new PurchaseScope(new Dictionary<string, PurchaseStockRole?>
+        {
+            ["1234"] = PurchaseStockRole.Purchase, ["997"] = PurchaseStockRole.Other, ["1121"] = PurchaseStockRole.Sterilization, ["996"] = null,
+        });
+        Assert.True(scope.Counts("1234"));
+        Assert.False(scope.Counts("997"));
+        Assert.True(scope.Counts("996"));
+        Assert.True(scope.Pending("4321"));
+        Assert.False(scope.Counts("4321"));
+        Assert.Equal(PurchaseStockRole.Hemodialysis, scope.Role("2390"));
+        Assert.Equal(Sections.Sterilization, scope.SectorOf([("1121", 3)]));
+        // Saldo num estoque pendente não indica setor nem conta no pedido.
+        Assert.Null(scope.SectorOf([("4321", 3)]));
+        Assert.Null(scope.SectorOf([("1121", 3), ("1234", 1)]));
     }
 
     [PostgresFact]

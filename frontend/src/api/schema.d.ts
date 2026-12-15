@@ -5276,6 +5276,7 @@ export interface components {
             /** Format: date-time */
             mirrorImportedAt?: string | null;
             mirrorBeforeTransfers?: boolean;
+            pendingStocks?: components["schemas"]["PendingStockDto"][];
         };
         OrderLineDto: {
             /** Format: int32 */
@@ -5520,6 +5521,18 @@ export interface components {
             /** Format: double */
             amount?: number | null;
         };
+        PendingStockDto: {
+            code?: string;
+            name?: string;
+        };
+        /**
+         * Format: int32
+         * @enum {integer}
+         */
+        PurchaseStockRole: 0 | 1 | 2 | 3 | 4 | 5;
+        PurchaseRoleInput: {
+            role?: components["schemas"]["PurchaseStockRole"] | null;
+        };
         SectorDto: {
             /** Format: int32 */
             section?: number;
@@ -5657,6 +5670,10 @@ export interface components {
             id?: number;
             name?: string;
             code?: string;
+            purchaseRole?: components["schemas"]["PurchaseStockRole"] | null;
+            roleSaved?: boolean;
+            /** Format: int32 */
+            products?: number;
         };
         SupplyItem: {
             /** Format: int32 */

@@ -4,7 +4,7 @@ export type Session = components['schemas']['SessionResponse']
 export type LoginInput = components['schemas']['LoginRequest']
 export type CsvKind = 'Consumo' | 'Financeiro' | 'Entradas'
 export type SupplySite = '997' | '998' | '1059'
-type ApiPath = keyof paths | `/api/acompanhamento/${number}` | `/api/acompanhamento/${number}/revisar` | `/api/estoque/indicadores?${string}` | `/api/reposicao/${SupplySite}` | `/api/reposicao/${SupplySite}/contagens` | `/api/estoque/configuracoes/${number}` | `/api/estoque/consumo?${string}` | `/api/importacoes/${CsvKind}/${'previa' | 'confirmacao' | 'descarte'}` | `/api/importacoes/historico?pagina=${number}` | `/api/compras/pedidos${string}` | `/api/inteligencia/abc-xyz?${string}` | `/api/inteligencia/criticidade/${number}` | `/api/inteligencia/criticidade/${number}/historico`
+type ApiPath = keyof paths | `/api/acompanhamento/${number}` | `/api/acompanhamento/${number}/revisar` | `/api/estoque/indicadores?${string}` | `/api/reposicao/${SupplySite}` | `/api/reposicao/${SupplySite}/contagens` | `/api/estoque/configuracoes/${number}` | `/api/estoque/configuracoes/estoques/${number}/pedido` | `/api/estoque/consumo?${string}` | `/api/importacoes/${CsvKind}/${'previa' | 'confirmacao' | 'descarte'}` | `/api/importacoes/historico?pagina=${number}` | `/api/compras/pedidos${string}` | `/api/inteligencia/abc-xyz?${string}` | `/api/inteligencia/criticidade/${number}` | `/api/inteligencia/criticidade/${number}/historico`
 type Csrf = components['schemas']['CsrfResponse']
 
 export const sessionRecheck = 'fv-session-recheck'
@@ -28,7 +28,7 @@ export async function request(path: ApiPath, options?: RequestInit) {
 }
 
 type TrackingInput = components['schemas']['TrackingFilter' | 'ReviewInvoice' | 'TrackingOptions' | 'ManualInvoice' | 'FolderQuery' | 'SyncTarget' | 'InvoiceReference']
-export async function post(path: ApiPath, data?: TrackingInput | components['schemas']['InvoiceCardRequest'] | components['schemas']['SigningDefaults'] | components['schemas']['SigningLookup'] | components['schemas']['PhysicalCheck'] | components['schemas']['ExportSettings'] | LoginInput | FormData | { ticket: string } | components['schemas']['InvoiceCaptureRequest'] | components['schemas']['UpdateItemCriticalityDto'] | components['schemas']['CreateOrderInput' | 'VersionInput' | 'StageInput' | 'ReviewInput' | 'AdjustInput' | 'ClassifyInput' | 'VerifyInput'], signal?: AbortSignal) {
+export async function post(path: ApiPath, data?: TrackingInput | components['schemas']['InvoiceCardRequest'] | components['schemas']['SigningDefaults'] | components['schemas']['SigningLookup'] | components['schemas']['PhysicalCheck'] | components['schemas']['ExportSettings'] | LoginInput | FormData | { ticket: string } | components['schemas']['InvoiceCaptureRequest'] | components['schemas']['UpdateItemCriticalityDto'] | components['schemas']['PurchaseRoleInput'] | components['schemas']['CreateOrderInput' | 'VersionInput' | 'StageInput' | 'ReviewInput' | 'AdjustInput' | 'ClassifyInput' | 'VerifyInput'], signal?: AbortSignal) {
   const csrf: Csrf = await (await request('/api/auth/csrf', { signal })).json()
   const multipart = data instanceof FormData
   return request(path, {

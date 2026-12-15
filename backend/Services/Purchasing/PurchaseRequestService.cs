@@ -62,10 +62,15 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         // Hora da última importação do espelho: comparada com a conferência das transferências.
         var mirror = await db.StockBalances.MaxAsync(b => (DateTime?)b.UpdatedAt);
         var pending = lines.Where(l => l.Section == Sections.Unclassified).Select(l => l.ItemId).ToArray();
-        var stockSectors = (await SectorBalances(db, pending)).Where(g => PurchaseLocations.SectorOf(g) is not null)
-            .ToDictionary(g => g.Key, g => PurchaseLocations.SectorOf(g)!.Value);
+        var scope = await ScopeAsync(db);
+        var stockSectors = (await SectorBalances(db, pending)).Where(g => scope.SectorOf(g) is not null)
+            .ToDictionary(g => g.Key, g => scope.SectorOf(g)!.Value);
+        // Estoques do espelho com saldo e sem papel definido: ficam fora do saldo até a classificação.
+        var pendingStocks = (await db.Locations.AsNoTracking().Where(l => l.StockBalances.Any(b => b.Quantity > 0))
+                .Select(l => new { l.Code, l.Name, l.PurchaseRole }).ToListAsync())
+            .Where(l => scope.Pending(l.Code)).OrderBy(l => l.Code, StringComparer.Ordinal).Select(l => new PendingStock(l.Code, l.Name)).ToList();
         await tx.CommitAsync();
-        return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month))) { StockSectors = stockSectors,
+        return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month))) { StockSectors = stockSectors, PendingStocks = pendingStocks,
             MirrorImportedAt = mirror is DateTime at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null };
     }
 
@@ -92,9 +97,10 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
                         from c in configs.DefaultIfEmpty()
                         select new { i.Id, i.Code, i.Name, i.Unit, i.ItemType, c.Section, c.Pack, Minimum = (decimal?)c.Minimum }).ToListAsync();
         var balances = await SectorBalances(db, null);
+        var scope = await ScopeAsync(db);
         foreach (var i in products)
             db.Add(new PurchaseLine { RequestId = entity.Id, ItemId = i.Id, Code = i.Code, Name = i.Name, Unit = i.Unit,
-                Section = Sections.Resolve(i.Section, i.ItemType, PurchaseLocations.SectorOf(balances[i.Id])),
+                Section = Sections.Resolve(i.Section, i.ItemType, scope.SectorOf(balances[i.Id])),
                 Evidence = JsonSerializer.Serialize(new BuyerEvidence { Pack = i.Pack, Minimum = i.Minimum ?? 0 }) });
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -145,6 +151,10 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
             await Generate(db, r, stage, Read<Coverage>(stage.Policy), item);
         }
     });
+
+    /// <summary>Papéis dos estoques no pedido, com os padrões para os que não foram configurados.</summary>
+    internal static async Task<PurchaseScope> ScopeAsync(AppDbContext db) =>
+        new(await db.Locations.AsNoTracking().ToDictionaryAsync(l => l.Code, l => l.PurchaseRole));
 
     /// <summary>Saldos positivos por produto e estoque, para sugerir o setor pelo estoque.</summary>
     private static async Task<ILookup<int, (string Location, decimal Quantity)>> SectorBalances(AppDbContext db, int[]? items)

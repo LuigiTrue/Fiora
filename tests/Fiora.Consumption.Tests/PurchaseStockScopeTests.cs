@@ -62,7 +62,7 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
             Balance(pharmacy, valid, 20, before),
             Balance(new() { Code = "1059", Name = "Fracionamento" }, valid, 19, after),
             Balance(new() { Code = "999", Name = "CAF" }, valid, 4, before),
-            Balance(new() { Code = "1234", Name = "Outro estoque", IsActive = false }, valid, 1, after),
+            Balance(new() { Code = "1234", Name = "Outro estoque" }, valid, 1, after),
             Balance(pharmacy, expired, 50, before)
         };
         db.AddRange(balances);
@@ -85,6 +85,26 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
         // Um estoque fora dos oito do pedido aparece no detalhe, mas não entra no saldo.
         Assert.False(Assert.Single(snapshot.Lots, lot => lot.Location == "1234").Eligible);
         Assert.Contains(snapshot.Lots, lot => lot.Location == "1059" && lot.Updated > reference);
+
+        // Os papéis salvos nas configurações substituem a lista padrão: 1234 passa a contar e 997 sai do saldo.
+        var reloaded = await service.OpenAsync(header.Id);
+        Assert.Equal(["1234"], reloaded.PendingStocks.Select(p => p.Code));
+        var settings = new Fiora.Services.Implementatios.StockProductSettings(database, TimeProvider.System);
+        var other = balances.Single(b => b.Location.Code == "1234").Location;
+        Assert.True(await settings.SavePurchaseRoleAsync(other.Id, PurchaseStockRole.Purchase, CancellationToken.None));
+        Assert.True(await settings.SavePurchaseRoleAsync(pharmacy.Id, PurchaseStockRole.Other, CancellationToken.None));
+        Assert.False(await settings.SavePurchaseRoleAsync(-1, PurchaseStockRole.Other, CancellationToken.None));
+        await service.GenerateAsync(header.Id, reloaded.Header.Version, section, policies[section]);
+        var configured = await service.OpenAsync(header.Id);
+        Assert.Empty(configured.PendingStocks);
+        Assert.Equal(8 + 19 + 4 + 1, Assert.Single(configured.Lines).Stock);
+        var sites = (await settings.ReadAsync(true, CancellationToken.None)).Locations;
+        Assert.Contains(sites, s => s.Code == "1234" && s.PurchaseRole == PurchaseStockRole.Purchase && s.RoleSaved);
+        Assert.Contains(sites, s => s.Code == "996" && s.PurchaseRole == PurchaseStockRole.Purchase && !s.RoleSaved && s.Products == 1);
+        // Voltar ao padrão.
+        Assert.True(await settings.SavePurchaseRoleAsync(other.Id, null, CancellationToken.None));
+        Assert.True(await settings.SavePurchaseRoleAsync(pharmacy.Id, null, CancellationToken.None));
+        view = await service.OpenAsync(header.Id);
 
         var fractionation = balances.Single(b => b.Location.Code == "1059");
         fractionation.Quantity += 9;

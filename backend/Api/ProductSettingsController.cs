@@ -1,8 +1,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Fiora.Domain.Entities;
 using Fiora.Services.Implementatios;
 
 namespace Fiora.Api;
+
+public sealed record PurchaseRoleInput(PurchaseStockRole? Role);
 
 [ApiController, Authorize(Policy = Access.ReadModules), Route("api/estoque/configuracoes")]
 public sealed class ProductSettingsController(StockProductSettings settings, IAuthorizationService authorization) : ControllerBase
@@ -10,6 +13,14 @@ public sealed class ProductSettingsController(StockProductSettings settings, IAu
     [HttpGet]
     public async Task<StockSettingsCatalog> Read(CancellationToken token) =>
         await settings.ReadAsync((await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token);
+
+    /// <summary>Papel do estoque no pedido de compras (0 pedido, 1 Nutrição, 2 CME, 3 Hemodiálise, 4 carrinho/maleta/kit, 5 outro); vazio volta ao padrão.</summary>
+    [HttpPost("estoques/{id:int}/pedido"), Authorize(Policy = Access.EditOperations)]
+    public async Task<IActionResult> SavePurchaseRole(int id, PurchaseRoleInput input, CancellationToken token)
+    {
+        if (input.Role is PurchaseStockRole role && !Enum.IsDefined(role)) return Problem(statusCode: 400, title: "Papel de estoque inválido.");
+        return await settings.SavePurchaseRoleAsync(id, input.Role, token) ? NoContent() : NotFound();
+    }
 
     [HttpPost("{id:int}"), Authorize(Policy = Access.EditOperations)]
     public async Task<IActionResult> Save(int id, ExportSettings input, CancellationToken token)
