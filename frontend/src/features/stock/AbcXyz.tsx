@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
-import { abcXyz, criticalityHistory, setCriticality, type AbcClass, type AbcXyzItem, type Criticality, type Regularity } from '@/api/intelligence'
+import { abcXyz, criticalityHistory, patternLabel, setCriticality, type AbcClass, type AbcXyzItem, type Criticality, type Regularity } from '@/api/intelligence'
 import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -100,14 +100,14 @@ export function AbcPanel({ analysis }: { analysis: Analysis }) {
         <p className="stk-caption">Valor conhecido de {brl(data.total)}. A classe A reúne os produtos que somam 80% do valor; a B, os 15% seguintes; a C, o restante.
           {unpriced > 0 && ` ${qty(unpriced)} ${unpriced === 1 ? 'produto tem' : 'produtos têm'} competências sem preço, que ficam fora do valor.`}
           {data.emptyMonths.length > 0 && ` Sem consumo importado em ${data.emptyMonths.map(period).join(', ')}.`}</p>
-        <div className="stk-abc"><Table title="Produtos por valor consumido" columns={['#', 'Produto', 'Classe', 'Valor consumido', 'Participação', 'Regularidade', 'Criticidade']}>
+        <div className="stk-abc"><Table title="Produtos por valor consumido" columns={['#', 'Produto', 'Classe', 'Valor consumido', 'Participação', 'Regularidade e padrão', 'Criticidade']}>
           {pager.rows.map(item => <tr key={item.code}>
             <td data-label="Posição">{item.rank ?? '—'}</td>
             <th scope="row"><ItemName name={item.name} code={item.code} /></th>
             <td data-label="Classe"><span className="stk-tag" data-class={item.class ?? undefined}>{item.class ?? 'Sem valor'}</span></td>
             <td data-label="Valor consumido">{brl(item.value)}</td>
             <td data-label="Participação">{percent(item.share)}{item.cumulative != null && <small className="stk-code">Acumulado {percent(item.cumulative)}</small>}</td>
-            <td data-label="Regularidade">{regularityNames[item.regularity]}</td>
+            <td data-label="Regularidade e padrão">{regularityNames[item.regularity]}<small className="stk-code">Padrão {patternLabel(item.pattern).toLocaleLowerCase('pt-BR')}</small></td>
             <td data-label="Criticidade">{level(item.criticality)}</td>
           </tr>)}
         </Table></div>
@@ -160,12 +160,12 @@ export function CriticalityPanel({ analysis }: { analysis: Analysis }) {
         <div className="stk-panel-title"><h2 ref={queue} tabIndex={-1}>Fila de classificação</h2><span>Ordenada pela curva ABC</span></div>
         <p role="status" className="stk-caption">{notice}</p>
         {!data.canEditCriticality && <p className="stk-caption">A criticidade é definida pela Farmácia ou pela Administração. Seu perfil pode consultar o histórico.</p>}
-        <Table title="Produtos para classificar" columns={['Produto', 'Classe ABC', 'Valor consumido', 'Regularidade', 'Criticidade', 'Ação']}>
+        <Table title="Produtos para classificar" columns={['Produto', 'Classe ABC', 'Valor consumido', 'Regularidade e padrão', 'Criticidade', 'Ação']}>
           {pager.rows.map(item => <tr key={item.code}>
             <th scope="row"><ItemName name={item.name} code={item.code} /></th>
             <td data-label="Classe ABC"><span className="stk-tag" data-class={item.class ?? undefined}>{item.class ?? 'Sem valor'}</span></td>
             <td data-label="Valor consumido">{brl(item.value)}</td>
-            <td data-label="Regularidade">{regularityNames[item.regularity]}</td>
+            <td data-label="Regularidade e padrão">{regularityNames[item.regularity]}<small className="stk-code">Padrão {patternLabel(item.pattern).toLocaleLowerCase('pt-BR')}</small></td>
             <td data-label="Criticidade">{level(item.criticality)}</td>
             <td data-label="Ação"><CriticalityDialog item={item} canEdit={data.canEditCriticality && item.active} onSaved={d => saved(item, d)} reload={analysis.retry} /></td>
           </tr>)}

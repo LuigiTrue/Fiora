@@ -275,6 +275,8 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | 15/12/2026 | P1. Espelho completo | Feito: o importador aceita o CSV do R_CONF_LOTE e grava os produtos sem controle de lote. Ver [P1 em andamento](#p1-espelho-completo-15122026) |
 | 15/12/2026 | P1b. Conferência de transferências | Feito: hora da conferência obrigatória ao criar o pedido, com responsável, e aviso quando o espelho é anterior. O registro de exceção por item usa a **Decisão** justificada que já existe |
 | 15/12/2026 | P2. Estoques do pedido | Feito: cada estoque tem um papel no pedido, editável em Configurações → Estoques. Estoque sem papel fica pendente e fora do saldo, e o pedido avisa. Ver [P2](#p2-estoques-do-pedido-15122026) |
+| 15/12/2026 | P4. Padrão de demanda | Feito: classificação semanal de Syntetos, Boylan e Croston, em Análise de estoque (Curva ABC e fila de criticidade) e na memória do pedido. Ver [P4 e P5](#p4-e-p5-padrão-de-demanda-e-nível-de-serviço-15122026) |
+| 15/12/2026 | P5. Nível de serviço | Feito como opção da etapa, não como padrão: a simulação local não mostrou ganho com o mesmo estoque. Ver [P4 e P5](#p4-e-p5-padrão-de-demanda-e-nível-de-serviço-15122026) |
 | 15/12/2026 | P3b. Carrinhos, maletas e kits | Feito: sugestão do papel pelo agrupamento de produtos, composição padrão sugerida pelo núcleo e confirmada, troca programada dos lotes que vencem em 90 dias e efeito no pedido. Ver [P3b](#p3b-carrinhos-maletas-e-kits-15122026) |
 | 15/12/2026 | P3. Saldo utilizável | Feito: saldo só dos 8 estoques; a aba Lotes mostra por que cada lote entra ou não. A perda por validade já era somada à necessidade (ver [P3](#p3-saldo-utilizável-15122026)) |
 
@@ -304,6 +306,46 @@ Cada estoque (`locations`) ganhou o campo opcional `PurchaseRole`, criado pela m
 - **Onde se edita.** Em Configurações → Estoques, quem edita operações escolhe o papel de cada estoque, com a quantidade de produtos com saldo e o filtro **Pendentes**. **Voltar ao padrão** apaga a escolha gravada.
 - **Aviso no pedido.** Quando algum estoque pendente tem saldo, a revisão do pedido lista esses estoques (`OrderDto.pendingStocks`) e leva a Configurações → Estoques. O pedido não muda sozinho: depois de classificar, é preciso recalcular.
 - **Sugestão de carrinho, maleta ou kit.** Feita na P3b (abaixo).
+
+### P4 e P5. Padrão de demanda e nível de serviço (15/12/2026)
+
+**P4.** `DemandPattern` soma o diário em semanas completas e usa as últimas 52. Dia coberto por importação sem registro do item vale zero; semana com algum dia sem importação fica de fora. Cortes de Syntetos, Boylan e Croston: ADI 1,32 e CV² 0,49 (desvio populacional das semanas com saída). Menos de 2 semanas com saída é **esporádico**; menos de 8 semanas completas fica **sem base**. O padrão aparece:
+
+- em Análise de estoque, na coluna **Regularidade e padrão** da Curva ABC e da fila de criticidade (`AbcXyzItem.pattern`, até o fim do período escolhido);
+- na memória de cada produto do pedido, com ADI, CV² e semanas com saída.
+
+**P5.** `ServiceLevel` calcula a proteção de cada produto, sempre, e a memória a mostra:
+
+| Padrão | Método |
+| --- | --- |
+| Suave e errático | SS = z × erro quadrático médio dos ensaios retrospectivos da janela escolhida (pelo menos 4). Sem ensaios suficientes, usa o quantil |
+| Intermitente e irregular | Quantil empírico das somas de todos os blocos de 30 dias do último ano (pelo menos 30 blocos), menos a demanda prevista |
+| Esporádico | Sem previsão. Para item crítico, vale o mínimo operacional |
+| Sem base | Usa a segurança manual da etapa, com aviso |
+
+O nível vem da matriz aceita em 14/12 (Z 99%; Y 97% ou 95% na classe C; sem criticidade e X: A 95%, B 93%, C 90%). O z sai da inversa da normal. O mínimo operacional e a recomposição de carrinhos continuam valendo como piso.
+
+Em **Parâmetros da etapa**, a opção **Proteção** escolhe entre **Segurança manual** (o padrão de sempre) e **Nível de serviço do item**. Com o nível de serviço, a segurança manual vale só para o produto sem histórico. A grade marca o **maior mês** dos 3 anteriores, para comparar com o hábito da planilha.
+
+**Simulação (condição de adoção).** O saldo foi simulado dia a dia, localmente, sobre o diário real de 06/2025 a 10/2026: 1.145 produtos com preço, revisão a cada 15 dias de 05/01 a 31/10/2026, horizonte de 30 dias, chegada após o prazo e estoque inicial igual ao alvo de cada regra. Os dados não foram gravados nem publicados. A criticidade não estava nos arquivos, então todos ficaram na coluna "sem criticidade" (90% a 95%).
+
+| Regra (prazo de 7 dias) | Ciclos sem falta | Valor atendido | Estoque médio |
+| --- | --- | --- | --- |
+| Maior mês dos últimos 3 (planilha) | 83,7% | 87,0% | base |
+| Fiora sem segurança | 72,6% | 83,5% | −22% |
+| Nível de serviço da matriz | 88,9% | 90,4% | +25% |
+| Nível de serviço com 10 pontos a menos | 85,0% | 88,2% | +4% |
+| Nível de serviço com 20 pontos a menos | 81,7% | 86,8% | −7% |
+
+Com prazo de 15 dias, o resultado se repete: 84,2% contra 88,8% dos ciclos sem falta, com 18% a mais de estoque.
+
+Leituras:
+
+- A regra nova falta menos em todos os padrões, mas compra a proteção com estoque. **Com o mesmo estoque, as duas atendem quase igual.** A vantagem dela está em decidir **onde** proteger (ABC, criticidade e padrão), e não em proteger mais barato.
+- Os esporádicos (403 produtos) faltam em mais da metade dos ciclos com qualquer regra. Previsão não resolve: só o mínimo fixo dos críticos.
+- O ganho real depende da criticidade Z, que a simulação não tinha. Com os itens Z a 99%, a proteção se concentra onde faltar é grave.
+
+**Decisão:** o padrão continua sendo a segurança manual. O nível de serviço fica disponível por etapa, e a memória mostra as duas proteções lado a lado. Adotar como padrão depende de duas coisas: a Farmácia classificar a criticidade dos itens A e B, e a equipe aceitar a troca entre estoque e faltas mostrada acima. Mudar o padrão é trocar `ServiceLevel` para verdadeiro na criação do pedido (`PurchaseWorkflow`).
 
 ### P3b. Carrinhos, maletas e kits (15/12/2026)
 

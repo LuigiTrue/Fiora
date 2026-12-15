@@ -4696,6 +4696,7 @@ export interface components {
             criticalityVersion?: number;
             /** Format: int32 */
             monthsWithIssues?: number;
+            pattern?: components["schemas"]["DemandProfile"] | null;
         };
         AbcXyzReport: {
             /** Format: date */
@@ -5442,6 +5443,7 @@ export interface components {
             /** Format: double */
             expired?: number | null;
             kits?: components["schemas"]["KitNeed"] | null;
+            protection?: components["schemas"]["Protection"] | null;
             projection?: components["schemas"]["ProjectedDay"][];
             /** Format: date */
             readonly shortage?: string | null;
@@ -5616,6 +5618,7 @@ export interface components {
             lag?: number;
             /** Format: int32 */
             pending?: number;
+            serviceLevel?: boolean;
         };
         StageInput: {
             /** Format: int32 */
@@ -5627,6 +5630,7 @@ export interface components {
             percent?: boolean;
             /** Format: int32 */
             lag?: number;
+            serviceLevel?: boolean;
         };
         StockImportResult: {
             fileName?: string;
@@ -5745,6 +5749,30 @@ export interface components {
             name?: string | null;
             stocks?: number[] | null;
             components?: components["schemas"]["KitPartInput"][] | null;
+        };
+        /** @enum {string} */
+        DemandKind: "Suave" | "Erratico" | "Intermitente" | "Irregular" | "Esporadico";
+        DemandProfile: {
+            kind?: components["schemas"]["DemandKind"] | null;
+            /** Format: int32 */
+            weeks?: number;
+            /** Format: int32 */
+            weeksWithDemand?: number;
+            /** Format: double */
+            adi?: number | null;
+            /** Format: double */
+            cv2?: number | null;
+        };
+        Protection: {
+            pattern?: components["schemas"]["DemandProfile"];
+            /** Format: double */
+            level?: number;
+            method?: string;
+            /** Format: double */
+            reserve?: number | null;
+            reason?: string;
+            /** Format: int32 */
+            samples?: number;
         };
         KitNeed: {
             /** Format: double */

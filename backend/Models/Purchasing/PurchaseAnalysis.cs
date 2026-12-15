@@ -110,6 +110,11 @@ public sealed record Coverage
     public int Lag { get; set; } = 1;
     public bool Percent { get; set; }
     public decimal Safety { get; set; }
+    /// <summary>
+    /// P5: a reserva vem do nível de serviço do item (padrão de demanda, ABC e criticidade). Falso, o padrão: segurança
+    /// manual em dias ou percentual. A simulação de 15/12/2026 não justificou trocar o padrão (Fase 5, P5).
+    /// </summary>
+    public bool ServiceLevel { get; set; }
     public int Horizon => Manual ? Days : Review + Lead.GetValueOrDefault();
 
     public string? ValidationError()
@@ -205,7 +210,11 @@ public sealed record KitNeed(decimal Exchange, decimal Recomposition, List<strin
 public sealed record PeriodTotal(DateOnly Start, DateOnly End, decimal? Total);
 public sealed record Variation(List<PeriodTotal> Periods, int Valid, int Positive, decimal? Mean, decimal? Deviation, decimal? Cv);
 public sealed record WindowScore(int Days, int Trials, decimal? Mae, int Under, decimal? MeanUnder, decimal? CurrentRate);
-public sealed record Forecast(decimal? Rate, int? Window, string Reason, bool Limited, List<WindowScore> Scores, decimal? SampleTotal, int SampleDays);
+public sealed record Forecast(decimal? Rate, int? Window, string Reason, bool Limited, List<WindowScore> Scores, decimal? SampleTotal, int SampleDays)
+{
+    /// <summary>Erros dos ensaios retrospectivos da janela escolhida, para a proteção estatística (P5).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public List<decimal> Errors { get; init; } = [];
+}
 public sealed record ProjectedDay(DateOnly Date, decimal Incoming, decimal Loss, decimal Balance, decimal Unmet,
     decimal? Simulated, decimal? SimulatedUnmet);
 public sealed class PurchaseCalculation
@@ -236,6 +245,8 @@ public sealed class PurchaseCalculation
     public decimal? Suggested { get; set; }
     public decimal? Expired { get; set; }
     public KitNeed? Kits { get; set; }
+    /// <summary>Padrão de demanda e proteção estatística, calculados sempre; usados no alvo quando a etapa adota o nível de serviço.</summary>
+    public Protection? Protection { get; set; }
     public List<ProjectedDay> Projection { get; set; } = [];
     public DateOnly? Shortage => Projection.FirstOrDefault(p => p.Unmet > 0)?.Date;
     public bool IncompleteData { get; set; }

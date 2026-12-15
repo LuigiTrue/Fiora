@@ -1,6 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
 import { Plus, Trash2 } from 'lucide-react'
+import { patternLabel } from '@/api/intelligence'
 import { adjust, classify, orderItem, verify, type Calculation, type Order, type OrderLine, type Receipt } from '@/api/purchasing'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -18,7 +19,14 @@ function Facts({ calc, unit }: { calc: Calculation; unit: string }) {
     ['Consumo diário estimado', calc.forecast.rate == null ? 'Sem base' : u(calc.forecast.rate) + ' por dia',
       (calc.forecast.window ? `Janela de ${calc.forecast.window} dias. ` : '') + calc.forecast.reason],
     [`Necessidade em ${calc.policy.horizon} dias`, u(calc.demand)],
-    ['Reserva de segurança', u(calc.reserve), calc.evidence.minimum > 0 ? 'Mínimo operacional de ' + u(calc.evidence.minimum) : undefined],
+    ['Reserva de segurança', u(calc.reserve), [calc.policy.serviceLevel && calc.protection?.reserve != null ? 'Pelo nível de serviço.' : 'Segurança manual da etapa.',
+      calc.evidence.minimum > 0 ? 'Mínimo operacional de ' + u(calc.evidence.minimum) + '.' : ''].join(' ').trim()],
+    ...(calc.protection ? [
+      ['Padrão de demanda', patternLabel(calc.protection.pattern), calc.protection.pattern.kind
+        ? `${calc.protection.pattern.weeksWithDemand} de ${calc.protection.pattern.weeks} semanas com saída` + (calc.protection.pattern.adi != null ? ` · ADI ${qty(calc.protection.pattern.adi)} · CV² ${qty(calc.protection.pattern.cv2)}` : '')
+        : `${calc.protection.pattern.weeks} semanas completas no histórico`],
+      ['Proteção pelo nível de serviço', calc.protection.reserve == null ? 'Sem base' : u(calc.protection.reserve),
+        `${qty(calc.protection.level * 100)}% · ${calc.protection.method}. ${calc.protection.reason}`]] as [string, string, string][] : []),
     ['Saldo utilizável', calc.stock == null ? 'Sem espelho' : u(calc.stock), calc.evidence.stockChecked ? 'Saldo conferido' : 'Saldo do espelho, sem conferência'],
     ['Em trânsito', calc.incoming == null ? 'OCs não conferidas' : u(calc.incoming)],
     ...(calc.kits ? [['Carrinhos, maletas e kits', `Troca de ${u(calc.kits.exchange)} · recomposição de ${u(calc.kits.recomposition)}`,

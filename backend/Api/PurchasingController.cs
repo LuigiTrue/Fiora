@@ -15,7 +15,7 @@ namespace Fiora.Api;
 public sealed record OrderSummaryDto(Guid Id, string Description, DateTimeOffset Created, string Owner, bool Complete,
     int FinishedStages, decimal? Cost, bool Partial, int Stages);
 public sealed record StageDto(int Section, string Name, DateTimeOffset? Generated, bool Complete, int? Lead, decimal Safety,
-    bool Percent, int Lag, int Pending);
+    bool Percent, int Lag, int Pending, bool ServiceLevel);
 public sealed record MonthTotalDto(DateOnly Month, decimal Total, int Days, bool Partial);
 public sealed record OrderLineDto(int ItemId, int Section, string Code, string Name, string Unit, decimal? Demand, decimal? Stock,
     decimal? Incoming, decimal? Suggested, decimal? Approved, decimal? Price, DateOnly? Shortage, bool Critical, bool Limited,
@@ -36,7 +36,7 @@ public sealed record PendingStockDto(string Code, string Name);
 /// <summary><c>TransfersCheckedAt</c>: quando as transferências em aberto foram conferidas no Soul MV, antes de gerar o espelho.</summary>
 public sealed record CreateOrderInput(Guid Id, string Description, DateOnly Reference, string? Notes, DateTimeOffset? TransfersCheckedAt);
 public sealed record VersionInput(int Version);
-public sealed record StageInput(int Version, int? Lead, decimal Safety, bool Percent, int Lag);
+public sealed record StageInput(int Version, int? Lead, decimal Safety, bool Percent, int Lag, bool ServiceLevel = false);
 public sealed record ReviewInput(int Version, Dictionary<int, decimal> Quantities, bool Approve);
 public sealed record AdjustInput(int Version, decimal Approved, string Reason);
 public sealed record ClassifyInput(int Version, int Section);
@@ -89,6 +89,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
         policy.Safety = input.Safety;
         policy.Percent = input.Percent;
         policy.Lag = input.Lag;
+        policy.ServiceLevel = input.ServiceLevel;
         await requests.GenerateAsync(id, input.Version, section, policy);
     });
 
@@ -158,7 +159,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
             var pending = view.Lines.Count(l => l.Section == s.Section && (l.Recheck ||
                 (l.Reason == null && (l.Limited || l.Shortage.HasValue || (s.Generated.HasValue && l.Suggested == null)))));
             return new StageDto(s.Section, Sections.Names[s.Section], s.Generated, s.Complete, policy.Lead, policy.Safety,
-                policy.Percent, policy.Lag, pending);
+                policy.Percent, policy.Lag, pending, policy.ServiceLevel);
         }).ToArray();
         var lines = shown.Select(l => new OrderLineDto(l.ItemId, l.Section, l.Code, l.Name, l.Unit, l.Demand, l.Stock, l.Incoming,
             l.Suggested, l.Approved, l.Price, l.Shortage, l.Critical, l.Limited, l.Recheck, l.Reason, l.BeforeAdjustment,

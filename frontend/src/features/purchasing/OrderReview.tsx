@@ -44,27 +44,34 @@ function matches(line: OrderLine, filter: string, search: string, quantity: numb
 }
 
 function Months({ line, months }: { line: OrderLine; months: string[] }) {
+  // O maior mês recente fica marcado para comparar com o hábito da planilha (Fase 5, P5).
+  const top = Math.max(...line.history.map(m => m?.total ?? -Infinity))
   return <ol className="po-months" aria-label="Consumo dos últimos 3 meses">{months.map((month, i) => {
     const m = line.history[i]
-    return <li key={month} data-partial={m?.partial || undefined}><small>{monthLabel(month)}</small>
-      {m ? qty(m.total) : '—'}{m?.partial && <span className="sr-only"> (parcial, {m.days} dias)</span>}</li>
+    const largest = m != null && m.total > 0 && m.total === top
+    return <li key={month} data-partial={m?.partial || undefined} data-largest={largest || undefined}><small>{monthLabel(month)}</small>
+      {m ? qty(m.total) : '—'}{m?.partial && <span className="sr-only"> (parcial, {m.days} dias)</span>}{largest && <span className="sr-only"> (maior mês)</span>}</li>
   })}</ol>
 }
 
 function Parameters({ stage, order, run }: { stage: Stage; order: Order; run: Run }) {
-  const [form, setForm] = useState({ lead: stage.lead?.toString() ?? '', safety: String(stage.safety), percent: stage.percent, lag: String(stage.lag) })
+  const [form, setForm] = useState({ lead: stage.lead?.toString() ?? '', safety: String(stage.safety), percent: stage.percent, lag: String(stage.lag), serviceLevel: stage.serviceLevel })
   function submit(event: FormEvent) {
     event.preventDefault()
     void run(() => recalculateStage(order.id, stage.section, { version: order.version, lead: form.lead === '' ? null : Number(form.lead),
-      safety: Number(form.safety), percent: form.percent, lag: Number(form.lag) }))
+      safety: Number(form.safety), percent: form.percent, lag: Number(form.lag), serviceLevel: form.serviceLevel }))
   }
   return <details className="po-params"><summary>Parâmetros da etapa</summary>
     <form onSubmit={submit}>
-      <p className="po-caption">A necessidade cobre 30 dias após a referência. O prazo de reposição estima quando o novo pedido chega.</p>
+      <p className="po-caption">A necessidade cobre 30 dias após a referência. O prazo de reposição estima quando o novo pedido chega.
+        {form.serviceLevel ? ' A reserva de cada produto vem do nível de serviço da matriz ABC × criticidade e do padrão de demanda; a segurança manual vale só para o produto sem histórico suficiente.'
+          : ' A segurança manual vale igual para todos os produtos da etapa. A memória de cada produto mostra também a proteção pelo nível de serviço, para comparar.'}</p>
       <div className="po-param-grid">
+        <span className="cfg-field">Proteção<StockSelect label="Proteção" value={form.serviceLevel ? 's' : 'm'} onChange={v => setForm({ ...form, serviceLevel: v === 's' })}
+          options={[{ value: 'm', label: 'Segurança manual' }, { value: 's', label: 'Nível de serviço do item' }]} /></span>
         <label className="cfg-field">Prazo de reposição (dias)<Input type="number" min={0} max={365} value={form.lead} placeholder="Não informado"
           onChange={e => setForm({ ...form, lead: e.target.value })} /></label>
-        <label className="cfg-field">Segurança<Input type="number" min={0} step="any" required value={form.safety}
+        <label className="cfg-field">{form.serviceLevel ? 'Segurança sem base estatística' : 'Segurança'}<Input type="number" min={0} step="any" required value={form.safety}
           onChange={e => setForm({ ...form, safety: e.target.value })} /></label>
         <span className="cfg-field">Unidade da segurança<StockSelect label="Unidade da segurança" value={form.percent ? 'p' : 'd'}
           onChange={v => setForm({ ...form, percent: v === 'p' })} options={[{ value: 'd', label: 'Dias de consumo' }, { value: 'p', label: '% da necessidade' }]} /></span>

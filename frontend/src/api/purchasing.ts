@@ -20,8 +20,9 @@ export type Calculation = {
   price: number | null; priceMonth: string | null; demand: number | null; reserve: number | null; target: number | null
   stock: number | null; incoming: number | null; net: number | null; packs: number | null; suggested: number | null; expired: number | null
   kits: { exchange: number; recomposition: number; types: string[]; lots: { location: string; batch: string }[] } | null
+  protection: (Omit<Required<Schema['Protection']>, 'pattern' | 'reserve'> & { pattern: Required<Schema['DemandProfile']>; reserve: number | null }) | null
   shortage: string | null; incompleteData: boolean; alerts: string[]
-  policy: { horizon: number; lead: number | null; safety: number; percent: boolean; lag: number }
+  policy: { horizon: number; lead: number | null; safety: number; percent: boolean; lag: number; serviceLevel: boolean }
   forecast: { rate: number | null; window: number | null; reason: string; limited: boolean }
   evidence: { pack: number | null; minimum: number; ordersChecked: boolean; stockChecked: boolean; replaceStock: boolean; by: string | null; at: string | null; receipts: Receipt[] }
   history: { date: string; quantity: number }[]
@@ -39,7 +40,7 @@ export const orderItem = async (id: string, itemId: number, version: number, sig
 
 export const createOrder = async (input: { id: string; description: string; reference: string; notes: string; transfersCheckedAt: string }) => json<Order>(await post(base, input))
 export const recalculate = async (id: string, version: number) => json<Order>(await post(`${base}/${id}/recalcular`, { version }))
-export const recalculateStage = async (id: string, section: number, input: { version: number; lead: number | null; safety: number; percent: boolean; lag: number }) =>
+export const recalculateStage = async (id: string, section: number, input: { version: number; lead: number | null; safety: number; percent: boolean; lag: number; serviceLevel: boolean }) =>
   json<Order>(await post(`${base}/${id}/etapas/${section}`, input))
 export const finishStage = async (id: string, section: number, version: number) => json<Order>(await post(`${base}/${id}/etapas/${section}/conclusao`, { version }))
 export const saveReview = async (id: string, version: number, quantities: Record<number, number>, approve: boolean) =>
