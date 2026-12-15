@@ -10,6 +10,8 @@ import { period } from '@/features/stock/presentation'
 import { ImportIssues, ImportTrace, type Phase } from './ImportTrace'
 import { fileProblem, instructions, tabs, type Receipt } from './model'
 
+const quantity = (value?: number) => value?.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) ?? '—'
+
 export function ImportPanel({ kind, allowed, today, records, receipts, loading, historyError, refresh, onReceipt }: {
   kind: Kind; allowed: boolean; today: string; records: Registration[]; receipts: Receipt[]; loading: boolean; historyError: string
   refresh: () => void; onReceipt: (receipt: Receipt) => void
@@ -101,7 +103,17 @@ function ImportDialog({ kind, target, saving, refresh, onReceipt, restoreFocus }
         if (typeof result.items !== 'number') throw new Error('Resposta sem quantidade confirmada.')
         const name = result.fileName || file.name
         onReceipt({ name, items: result.items, at: new Date().toISOString() })
-        if (mounted.current) { setPhase('done'); setMessage(name + ' importado. Produtos registrados: ' + result.items + '.') }
+        // Produtos em que o Soul MV informou estoque atual um pouco acima da soma dos lotes: gravada a soma dos lotes.
+        const differences = (result.differences ?? []).map((d): Issue => ({
+          itemCode: d.code, severity: 1, code: 'ESTOQUE_ATUAL_DIFERENTE',
+          message: `${d.name}: estoque atual ${quantity(d.informed)}, soma dos lotes ${quantity(d.batches)}. Gravada a soma dos lotes.`,
+        }))
+        if (mounted.current) {
+          setResultIssues(differences)
+          setPhase('done')
+          setMessage(name + ' importado. Produtos registrados: ' + result.items + '.' +
+            (differences.length ? ' Confira os avisos de estoque atual diferente da soma dos lotes.' : ''))
+        }
       } else if (validating) {
         discard()
         setPreview(null)

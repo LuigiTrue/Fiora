@@ -2,11 +2,14 @@ using Fiora.Infrastructure.Json;
 
 namespace Fiora.Services.Import;
 
+/// <summary>Itens gravados e produtos aceitos com diferença entre o estoque atual e a soma dos lotes.</summary>
+public sealed record StockMirrorOutcome(int Items, IReadOnlyList<StockMirrorDifference> Differences);
+
 public sealed class StockMirrorImport(PdfParserService parser, PdfStorageService storage)
 {
     public const int MaximumBytes = 10 * 1024 * 1024;
 
-    public async Task<int> ImportAsync(Stream content, string fileName, CancellationToken token = default)
+    public async Task<StockMirrorOutcome> ImportAsync(Stream content, string fileName, CancellationToken token = default)
     {
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
         if (extension == ".csv") return await ImportCsvAsync(content, token);
@@ -30,13 +33,13 @@ public sealed class StockMirrorImport(PdfParserService parser, PdfStorageService
             var products = parser.ParseProducts(path);
             token.ThrowIfCancellationRequested();
             await storage.SaveAsync(products);
-            return products.Count;
+            return new(products.Count, []);
         }
         finally { File.Delete(path); }
     }
 
     /// <summary>O CSV traz os produtos sem controle de lote, que o PDF omite; é o formato recomendado.</summary>
-    private async Task<int> ImportCsvAsync(Stream content, CancellationToken token)
+    private async Task<StockMirrorOutcome> ImportCsvAsync(Stream content, CancellationToken token)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[81920];
@@ -48,13 +51,14 @@ public sealed class StockMirrorImport(PdfParserService parser, PdfStorageService
         }
         buffer.Position = 0;
         List<ProductStock> products;
-        try { products = await StockMirrorCsvReader.ReadAsync(buffer, token); }
+        var differences = new List<StockMirrorDifference>();
+        try { products = await StockMirrorCsvReader.ReadAsync(buffer, token, differences); }
         catch (Exception error) when (error is not (InvalidDataException or OperationCanceledException))
         {
             throw new InvalidDataException("O arquivo não pôde ser lido como o CSV do espelho de estoque (R_CONF_LOTE).");
         }
         token.ThrowIfCancellationRequested();
         await storage.SaveAsync(products);
-        return products.Count;
+        return new(products.Count, differences);
     }
 }

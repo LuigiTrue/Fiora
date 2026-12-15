@@ -6,14 +6,23 @@ namespace Fiora.Services.Import;
 /// Lê o espelho de estoque (Soul MV, R_CONF_LOTE) exportado em CSV. Diferente do PDF, o CSV traz também as linhas
 /// de produtos sem controle de lote e os lotes sem dígito, que o parser do PDF não consegue separar do ruído.
 /// </summary>
+/// <summary>Produto cujo estoque atual ficou um pouco acima da soma dos lotes, dentro da tolerância.</summary>
+public sealed record StockMirrorDifference(string Code, string Name, decimal Informed, decimal Batches);
+
 public static class StockMirrorCsvReader
 {
+    /// <summary>
+    /// O Soul MV às vezes informa um estoque atual 1 ou 2 unidades acima da soma dos lotes listados. Essa folga é aceita
+    /// com aviso; uma leitura desalinhada produz diferenças maiores ou lotes acima do estoque, que continuam recusadas.
+    /// </summary>
+    public const decimal ToleranceUnits = 2m, ToleranceShare = 0.01m;
+
     private static readonly string[] Header =
         ["PRODUTO", "", "UNIDADE", "ESTOQUEATUAL", "", "LOTE", "", "VALIDADE", "", "EST", "", "QTKIT", "", "ENDERECO", "", "QUANTIDADE", "", "QTDIG", "FABRICANTE"];
     // Os valores ficam uma coluna à direita dos títulos, exceto código, descrição e unidade.
     private const int Code = 0, Name = 1, Unit = 2, Total = 4, Batch = 6, Validity = 8, Location = 10, Quantity = 16;
 
-    public static async Task<List<ProductStock>> ReadAsync(Stream stream, CancellationToken token)
+    public static async Task<List<ProductStock>> ReadAsync(Stream stream, CancellationToken token, ICollection<StockMirrorDifference>? differences = null)
     {
         using var csv = CsvReportFormat.CreateReader(stream);
         var products = new List<ProductStock>();
@@ -84,11 +93,22 @@ public static class StockMirrorCsvReader
             totals[current] += quantity;
         }
         if (products.Count == 0) throw new InvalidDataException("O espelho de estoque não possui itens válidos para importação.");
-        // O estoque atual do produto é a soma dos lotes em todos os estoques: a diferença indica leitura incompleta.
-        if (products.FirstOrDefault(p => p.TotalStock != totals[p]) is { } wrong)
-            throw new InvalidDataException($"Produto {wrong.Code}: o estoque atual não confere com a soma dos lotes.");
+        // O estoque atual do produto é a soma dos lotes em todos os estoques: a diferença indica leitura incompleta,
+        // salvo a pequena folga do próprio Soul MV (ver ToleranceUnits), que vale a soma dos lotes e gera aviso.
+        foreach (var product in products)
+        {
+            var gap = product.TotalStock - totals[product];
+            if (gap == 0) continue;
+            if (gap < 0 || gap > Math.Max(ToleranceUnits, product.TotalStock * ToleranceShare))
+                throw new InvalidDataException(
+                    $"Produto {product.Code}: o estoque atual ({Number(product.TotalStock)}) não confere com a soma dos lotes ({Number(totals[product])}).");
+            differences?.Add(new StockMirrorDifference(product.Code, product.Name, product.TotalStock, totals[product]));
+            product.TotalStock = totals[product];
+        }
         return products;
     }
+
+    private static string Number(decimal value) => value.ToString("#,0.###", CsvReportFormat.Culture);
 
     /// <summary>
     /// Casa o cabeçalho de uma página com o canônico. Numa página em que uma coluna sem título ficou vazia

@@ -5641,6 +5641,15 @@ export interface components {
             fileName?: string;
             /** Format: int32 */
             items?: number;
+            differences?: components["schemas"]["StockMirrorDifference"][];
+        };
+        StockMirrorDifference: {
+            code?: string;
+            name?: string;
+            /** Format: double */
+            informed?: number;
+            /** Format: double */
+            batches?: number;
         };
         StockIndicators: {
             /** Format: date */

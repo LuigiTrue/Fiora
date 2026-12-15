@@ -35,7 +35,7 @@ public class StockPdfFlowTests : IClassFixture<ConsumptionDatabase>
             Assert.True(validation.IsValid, validation.Message);
             await using var stream = File.OpenRead(path);
             var count = await new StockMirrorImport(parser, new(_database)).ImportAsync(stream, "Relatorio_Original.PDF");
-            Assert.Equal(1, count);
+            Assert.Equal(1, count.Items);
             await using var check = _database.CreateDbContext();
             Assert.Equal(10.5m, (await check.StockBalances.SingleAsync()).Quantity);
             Assert.Equal("138", (await check.Items.SingleAsync()).Code);

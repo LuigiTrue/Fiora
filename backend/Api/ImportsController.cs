@@ -11,7 +11,7 @@ namespace Fiora.Api;
 
 public sealed record ReportPreview(string? Ticket, MonthlyImportPreviewDto Report);
 public sealed record PreviewTicket([Required] string Ticket);
-public sealed record StockImportResult(string FileName, int Items);
+public sealed record StockImportResult(string FileName, int Items, IReadOnlyList<StockMirrorDifference> Differences);
 
 [ApiController, Authorize(Policy = Access.ReadModules), Route("api/importacoes")]
 public sealed class ImportsController(MonthlyReports reports, TimeProvider clock, IDataProtectionProvider protection) : ControllerBase
@@ -75,8 +75,8 @@ public sealed class ImportsController(MonthlyReports reports, TimeProvider clock
         await using var stream = arquivo.OpenReadStream();
         try
         {
-            var count = await importer.ImportAsync(stream, arquivo.FileName, token);
-            return new StockImportResult(Path.GetFileName(arquivo.FileName), count);
+            var outcome = await importer.ImportAsync(stream, arquivo.FileName, token);
+            return new StockImportResult(Path.GetFileName(arquivo.FileName), outcome.Items, outcome.Differences);
         }
         catch (InvalidDataException ex) { return Problem(statusCode: 422, title: ex.Message); }
     }

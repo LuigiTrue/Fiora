@@ -68,8 +68,23 @@ public class StockMirrorCsvTests(ConsumptionDatabase database) : IClassFixture<C
         Assert.Equal(2m, Assert.Single(products[1].Batches).Locations.Single().Quantity);
     }
 
+    // O Soul MV pode informar um estoque atual até 2 unidades (ou 1%) acima da soma dos lotes: vale a soma, com aviso.
+    [Fact]
+    public async Task ReaderAcceptsSmallGapBetweenCurrentStockAndBatchesWithWarning()
+    {
+        using var stream = Csv(Header,
+            Row("10", "CEFAZOLINA SINTETICA", "FRASCO", "\"590,000\"", "L1", "29/02/2028", "997", "\"588,000\""),
+            Row("11", "DIPIRONA SINTETICA", "AMPOLA", "\"10.892,000\"", "L2", "31/12/2027", "999", "\"10.890,000\""),
+            Row("12", "LUVA SINTETICA", "CAIXA", "\"4,000\"", "", "", "996", "\"4,000\""));
+        var differences = new List<StockMirrorDifference>();
+        var products = await StockMirrorCsvReader.ReadAsync(stream, CancellationToken.None, differences);
+        Assert.Equal([588m, 10890m, 4m], products.Select(p => p.TotalStock));
+        Assert.Equal([("10", 590m, 588m), ("11", 10892m, 10890m)], differences.Select(d => (d.Code, d.Informed, d.Batches)));
+    }
+
     [Theory]
     [InlineData("estoque atual diferente da soma")]
+    [InlineData("lotes acima do estoque atual")]
     [InlineData("cabeçalho sem coluna com título")]
     [InlineData("sem cabeçalho")]
     [InlineData("cabeçalho errado")]
@@ -78,7 +93,8 @@ public class StockMirrorCsvTests(ConsumptionDatabase database) : IClassFixture<C
     {
         string[] lines = scenario switch
         {
-            "estoque atual diferente da soma" => [Header, Row("1", "A", "UN", "\"2,000\"", "L", "01/01/2028", "996", "\"1,000\"")],
+            "estoque atual diferente da soma" => [Header, Row("1", "A", "UN", "\"5,000\"", "L", "01/01/2028", "996", "\"1,000\"")],
+            "lotes acima do estoque atual" => [Header, Row("1", "A", "UN", "\"1,000\"", "L", "01/01/2028", "996", "\"2,000\"")],
             "sem cabeçalho" => [Row("1", "A", "UN", "\"1,000\"", "L", "01/01/2028", "996", "\"1,000\"")],
             "cabeçalho errado" => ["Produto,Descrição,Quantidade", "1,A,2"],
             "cabeçalho sem coluna com título" => [Header.Replace("Unidade,", ""), "1,A,,\"1,000\",,L,,01/01/2028,,996,,\"0,000\",,,,\"1,000\",,"],
@@ -104,7 +120,7 @@ public class StockMirrorCsvTests(ConsumptionDatabase database) : IClassFixture<C
         await database.ClearAsync();
         using var stream = Csv(Mirror);
         var count = await new StockMirrorImport(new(), new PdfStorageService(database)).ImportAsync(stream, "R_CONF_LOTE.CSV");
-        Assert.Equal(3, count);
+        Assert.Equal(3, count.Items);
         await using var db = database.CreateDbContext();
         var balances = await db.StockBalances.AsNoTracking().Include(b => b.Item).Include(b => b.Batch).Include(b => b.Location).ToListAsync();
         var untracked = Assert.Single(balances, b => b.Item.Code == "00777");
