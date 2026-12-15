@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Input } from '@/components/ui/input'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { StockSelect } from '@/features/stock/StockSelect'
-import { brl, date, period, qty, Table } from '@/features/stock/presentation'
+import { brl, date, expiry, period, qty, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 
 type Run = (action: () => Promise<Order>) => Promise<boolean>
@@ -21,7 +21,7 @@ function Facts({ calc, unit }: { calc: Calculation; unit: string }) {
     ['Reserva de segurança', u(calc.reserve), calc.evidence.minimum > 0 ? 'Mínimo operacional de ' + u(calc.evidence.minimum) : undefined],
     ['Saldo utilizável', calc.stock == null ? 'Sem espelho' : u(calc.stock), calc.evidence.stockChecked ? 'Saldo conferido' : 'Saldo do espelho, sem conferência'],
     ['Em trânsito', calc.incoming == null ? 'OCs não conferidas' : u(calc.incoming)],
-    ['Perda por validade no horizonte', u(calc.expired)],
+    ['Perda por validade no horizonte', u(calc.expired), (calc.expired ?? 0) > 0 ? 'Saldo que vence antes do uso. Somada à necessidade líquida.' : undefined],
     ['Necessidade líquida', u(calc.net)],
     ['Embalagem', calc.evidence.pack ? `${qty(calc.packs)} de ${u(calc.evidence.pack)}` : 'Sem fator de embalagem'],
     ['Quantidade sugerida', calc.suggested == null ? 'Sem sugestão' : u(calc.suggested)],
@@ -46,12 +46,23 @@ function Projection({ calc }: { calc: Calculation }) {
   </Table>
 }
 
+// Por que cada lote entra ou não no saldo utilizável do pedido.
+const lotUse = (l: Calculation['lots'][number], reference: string) =>
+  !l.eligible ? 'Fora do pedido: estoque não considerado' : l.expiry.slice(0, 10) < reference.slice(0, 10) ? 'Fora do saldo: vencido' : 'No saldo'
+
 function Lots({ calc }: { calc: Calculation }) {
   if (calc.lots.length === 0) return <p className="stk-caption">Nenhum lote no último espelho.</p>
-  return <Table title="Lotes no último espelho" columns={['Estoque', 'Lote', 'Validade', 'Quantidade']}>
-    {calc.lots.map(l => <tr key={l.location + l.batch}><th scope="row">{l.location}</th><td data-label="Lote">{l.batch}</td>
-      <td data-label="Validade">{date(l.expiry)}</td><td data-label="Quantidade">{qty(l.quantity)}</td></tr>)}
-  </Table>
+  const outside = calc.lots.filter(l => lotUse(l, calc.reference) !== 'No saldo')
+  return <>
+    <p className="stk-caption">Contam no saldo só os lotes dentro da validade nos estoques 996, 997, 998, 999, 1059, 1103, 1765 e 1458.
+      {outside.length > 0 && ` ${outside.length} ${outside.length === 1 ? 'lote ficou' : 'lotes ficaram'} fora (${qty(outside.reduce((s, l) => s + l.quantity, 0))}).`}
+      {(calc.expired ?? 0) > 0 && ` Dos lotes no saldo, ${qty(calc.expired)} vencem antes do uso e entram de novo na necessidade.`}</p>
+    <Table title="Lotes no último espelho" columns={['Estoque', 'Lote', 'Validade', 'Quantidade', 'Uso no pedido']}>
+      {calc.lots.map(l => <tr key={l.location + l.batch}><th scope="row">{l.location}</th><td data-label="Lote">{l.batch}</td>
+        <td data-label="Validade">{expiry(l.expiry)}</td><td data-label="Quantidade">{qty(l.quantity)}</td>
+        <td data-label="Uso no pedido">{lotUse(l, calc.reference)}</td></tr>)}
+    </Table>
+  </>
 }
 
 function Check({ calc, order, line, run }: { calc: Calculation; order: Order; line: OrderLine; run: Run }) {

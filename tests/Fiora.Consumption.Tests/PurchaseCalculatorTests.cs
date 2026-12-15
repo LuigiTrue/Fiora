@@ -73,6 +73,23 @@ public class PurchaseCalculatorTests
     }
 
     [Fact]
+    public void UntrackedLotNeverExpiresWhileExpiringLotsReturnToTheNeed()
+    {
+        var policy = new Coverage { Days = 30, Lead = 0, Safety = 0 };
+        var evidence = new BuyerEvidence { FinalUse = true, OrdersChecked = true, StockChecked = true };
+        var noExpiry = DateOnly.FromDateTime(Fiora.Domain.Entities.Batch.NoExpiry);
+        var untracked = PurchaseCalculator.Calculate(Reference, policy, evidence, History(240, 2),
+            [new("996", Fiora.Domain.Entities.Batch.Untracked, noExpiry, 40, Reference, true)], null, null, null, null);
+        Assert.Equal(0, untracked.Expired);
+        Assert.Equal(20, untracked.Net);
+        // O mesmo saldo com validade no 5º dia: 32 vencem antes do uso e voltam para a necessidade.
+        var dated = PurchaseCalculator.Calculate(Reference, policy, evidence, History(240, 2),
+            [new("996", "L1", Reference.AddDays(4), 40, Reference, true)], null, null, null, null);
+        Assert.Equal(32, dated.Expired);
+        Assert.Equal(52, dated.Net);
+    }
+
+    [Fact]
     public void UsesComparableWindowsFefoRemainingReceiptsAndOneSafetyAllowance()
     {
         var policy = new Coverage { Days = 45, Review = 15, Lead = 7, Percent = true, Safety = 20 };

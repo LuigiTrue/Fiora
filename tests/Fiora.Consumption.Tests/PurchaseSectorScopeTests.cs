@@ -35,9 +35,56 @@ public class PurchaseSectorScopeTests(ConsumptionDatabase database) : IClassFixt
         Assert.False(PurchaseLocations.Counts("1137"));
     }
 
+    [Fact]
+    public void StockSuggestsASectorOnlyForProductsOutsideThePurchaseStocks()
+    {
+        Assert.Equal(Sections.Sterilization, PurchaseLocations.SectorOf([("1055", 4), ("1121", 9)]));
+        Assert.Null(PurchaseLocations.SectorOf([("1055", 4), ("996", 1)]));
+        Assert.Null(PurchaseLocations.SectorOf([("1121", 9)]));
+        Assert.Null(PurchaseLocations.SectorOf([("1055", 0)]));
+        Assert.Equal(Sections.Nutrition, PurchaseLocations.SectorOf([("1055", 2), ("1137", 5)]));
+        // Saldo contrário ao tipo pede confirmação; a favor do tipo, vai direto; escolha manual prevalece.
+        Assert.Equal(Sections.Unclassified, Sections.Resolve(null, ItemType.Material, Sections.Sterilization));
+        Assert.Equal(Sections.Sterilization, Sections.Resolve(null, ItemType.SterilizationAndProcessControl, Sections.Sterilization));
+        Assert.Equal(1, Sections.Resolve(1, ItemType.Material, Sections.Sterilization));
+        Assert.Equal(1, Sections.Resolve(null, ItemType.Material, null));
+    }
+
+    [PostgresFact]
+    public async Task ProductsOnlyInASectorStockWaitForConfirmationWithTheSuggestion()
+    {
+        await database.ClearAsync();
+        var reference = new DateOnly(2026, 11, 1);
+        var created = DateTime.UtcNow;
+        await using var db = database.CreateDbContext();
+        // A limpeza da base não remove os estoques: reaproveita os que já existirem.
+        var cme = await db.Locations.SingleOrDefaultAsync(l => l.Code == "1055") ?? new Location { Code = "1055", Name = "CME" };
+        var warehouse = await db.Locations.SingleOrDefaultAsync(l => l.Code == "996") ?? new Location { Code = "996", Name = "Almoxarifado" };
+        Item New(string code) => new() { Code = code, Name = code, Unit = "UN", ItemType = ItemType.Material, CreatedAt = created };
+        var onlyCme = New("EST-CME");
+        var shared = New("EST-COMP");
+        StockBalance Balance(Item item, Location location) => new() { Item = item, Location = location, Quantity = 3, UpdatedAt = created,
+            Batch = new Batch { Item = item, BatchNumber = Batch.Untracked + location.Code, Validity = Batch.NoExpiry, CreatedAt = created } };
+        db.AddRange(Balance(onlyCme, cme), Balance(shared, cme), Balance(shared, warehouse));
+        await db.SaveChangesAsync();
+
+        var service = new PurchaseRequestService(database, TimeProvider.System);
+        var request = new PurchaseRequest { Id = Guid.NewGuid(), Owner = "Compras", Description = "Estoques", Reference = reference };
+        await service.CreateAsync(request, Sections.Current.Select(_ => new Coverage()).ToArray());
+        var view = await service.OpenAsync(request.Id);
+        Assert.Equal(Sections.Unclassified, view.Lines.Single(l => l.ItemId == onlyCme.Id).Section);
+        Assert.Equal(1, view.Lines.Single(l => l.ItemId == shared.Id).Section);
+        Assert.Equal(Sections.Sterilization, view.StockSectors[onlyCme.Id]);
+        Assert.False(view.StockSectors.ContainsKey(shared.Id));
+
+        await service.ClassifyAsync(request.Id, 0, onlyCme.Id, Sections.Sterilization);
+        Assert.Empty((await service.OpenAsync(request.Id)).StockSectors);
+    }
+
     [PostgresFact]
     public async Task SectorProductsStayOutOfTheSuggestionAndCanMoveBetweenStageAndSector()
     {
+        await database.ClearAsync();
         var reference = new DateOnly(2026, 11, 1);
         var created = DateTime.UtcNow;
         await using var db = database.CreateDbContext();
@@ -51,7 +98,7 @@ public class PurchaseSectorScopeTests(ConsumptionDatabase database) : IClassFixt
         db.AddRange(items);
         await db.SaveChangesAsync();
         db.Add(new PurchaseProduct { ItemId = legacy.Id, Section = 4 });
-        db.Add(new StockBalance { Item = glove, Location = new Location { Code = "996", Name = "Almoxarifado" },
+        db.Add(new StockBalance { Item = glove, Location = await db.Locations.SingleOrDefaultAsync(l => l.Code == "996") ?? new Location { Code = "996", Name = "Almoxarifado" },
             Batch = new Batch { Item = glove, BatchNumber = "L1", Validity = created.AddYears(1), CreatedAt = created },
             Quantity = 5, UpdatedAt = created });
         db.AddRange(items.Select(i => new DailyConsumption { ItemId = i.Id, Date = reference.AddDays(-1), Quantity = 2 }));

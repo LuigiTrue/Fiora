@@ -27,6 +27,9 @@ public class PdfStorageService(
         var now = DateTime.UtcNow;
         var importedItemCodes = new HashSet<string>();
         var importedBalanceKeys = new HashSet<StockBalanceKey>();
+        // O mesmo lote pode vir em mais de uma linha (validades diferentes no Soul MV): soma as quantidades.
+        var importedBalances = new Dictionary<StockBalanceKey, StockBalance>();
+        var importedBatches = new HashSet<Batch>();
 
         await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)");
         var itemsByCode = await context.Items.Include(i => i.CatalogSettings).ToDictionaryAsync(item => item.Code);
@@ -82,10 +85,17 @@ public class PdfStorageService(
             foreach (var lote in produto.Batches)
             {
                 var batchNumber = lote.Batch.Trim();
-                if (string.IsNullOrWhiteSpace(batchNumber) || lote.Validity is null)
+                DateTime validity;
+                if (batchNumber.Length == 0)
+                {
+                    // Produto sem controle de lote: o saldo entra num lote próprio, sem validade.
+                    batchNumber = Batch.Untracked;
+                    validity = Batch.NoExpiry;
+                }
+                else if (lote.Validity is null)
                     continue;
-
-                var validity = ToUtc(lote.Validity.Value);
+                else
+                    validity = ToUtc(lote.Validity.Value);
                 var batch = await context.Batches
                     .FirstOrDefaultAsync(existingBatch =>
                         existingBatch.ItemId == item.Id &&
@@ -106,9 +116,11 @@ public class PdfStorageService(
                 }
                 else
                 {
-                    batch.Validity = validity;
+                    // Com duas validades para o mesmo lote, vale a mais próxima.
+                    batch.Validity = importedBatches.Contains(batch) && batch.Validity < validity ? batch.Validity : validity;
                     batch.UpdatedAt = now;
                 }
+                importedBatches.Add(batch);
 
                 foreach (var local in lote.Locations)
                 {
@@ -135,7 +147,14 @@ public class PdfStorageService(
                         location.IsActive = true;
                     }
 
-                    importedBalanceKeys.Add(new StockBalanceKey(item.Id, batch.Id, location.Id));
+                    var key = new StockBalanceKey(item.Id, batch.Id, location.Id);
+                    importedBalanceKeys.Add(key);
+                    var quantity = rule?.ConvertQuantity(local.Quantity, code) ?? local.Quantity;
+                    if (importedBalances.TryGetValue(key, out var repeated))
+                    {
+                        repeated.Quantity += quantity;
+                        continue;
+                    }
 
                     var stockBalance = await context.StockBalances
                         .FirstOrDefaultAsync(balance =>
@@ -143,7 +162,6 @@ public class PdfStorageService(
                             balance.BatchId == batch.Id &&
                             balance.LocationId == location.Id);
 
-                    var quantity = rule?.ConvertQuantity(local.Quantity, code) ?? local.Quantity;
                     if (stockBalance is null)
                     {
                         stockBalance = new StockBalance
@@ -162,6 +180,7 @@ public class PdfStorageService(
                         stockBalance.Quantity = quantity;
                         stockBalance.UpdatedAt = now;
                     }
+                    importedBalances[key] = stockBalance;
                 }
             }
             progress?.Invoke(++processed, produtos.Count);

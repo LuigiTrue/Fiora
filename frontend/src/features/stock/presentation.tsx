@@ -36,6 +36,9 @@ const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 })
 export const brl = (n: number | null | undefined) => n == null ? 'Sem preço' : money.format(n)
 export const qty = (n: number | null | undefined, unit = '') => n == null ? 'Sem registro' : (number.format(n) + ' ' + unit).trim()
 export const date = (iso: string) => new Date(iso.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+// Produtos sem controle de lote ficam no lote SEM LOTE, com validade 31/12/9999 (Batch.NoExpiry no backend).
+export const noExpiry = (iso: string | null | undefined) => !!iso && iso.startsWith('9999-12-31')
+export const expiry = (iso: string) => noExpiry(iso) ? 'Sem validade' : date(iso)
 export const level = (value: Criticality) => value == null ? 'Sem classe' : ['X', 'Y', 'Z'][value]
 
 export const period = (iso: string) => new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso.slice(0,10) + 'T00:00:00Z'))

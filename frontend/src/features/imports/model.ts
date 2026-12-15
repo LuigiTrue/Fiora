@@ -11,13 +11,13 @@ export const instructions: Record<Kind, string> = {
   Consumo: 'Anexe o R_CONS_DIARIO em CSV para atualizar o consumo diário da competência.',
   Financeiro: 'Anexe o R_SAI_SETOR_ESP_CONSO em CSV. O serviço consolida os preços mensais por produto a partir das saídas por setor.',
   Entradas: 'Anexe o R_RESUMO_ENTRADA em CSV para registrar os movimentos da competência.',
-  PDF: 'Anexe o espelho de estoque do Soul MV em PDF.',
+  PDF: 'Anexe o espelho de estoque do Soul MV (R_CONF_LOTE) em CSV ou PDF. Prefira o CSV: o PDF omite os produtos sem controle de lote.',
 }
 export const rules: Record<Kind, string> = {
   Consumo: 'Códigos de produto, quantidades, dias duplicados, cobertura e média de consumo.',
   Financeiro: 'Cabeçalho, códigos de produto e valores unitários para o cálculo dos preços mensais.',
   Entradas: 'Cabeçalhos, códigos, datas da competência e total geral quando informado.',
-  PDF: 'Assinatura do arquivo PDF. A validação dos produtos e lotes ocorre ao exportar.',
+  PDF: 'Formato do arquivo. A validação dos produtos e lotes ocorre ao exportar.',
 }
 
 export function brasiliaDay(now = new Date()) {
@@ -27,8 +27,9 @@ export function brasiliaDay(now = new Date()) {
 }
 
 export function fileProblem(kind: Kind, file: Pick<File, 'name' | 'size'>) {
-  const extension = kind === 'PDF' ? '.pdf' : '.csv'
-  if (!file.name.toLowerCase().endsWith(extension)) return 'Selecione um arquivo ' + extension.toUpperCase() + '.'
+  const name = file.name.toLowerCase()
+  if (kind === 'PDF' ? !name.endsWith('.pdf') && !name.endsWith('.csv') : !name.endsWith('.csv'))
+    return kind === 'PDF' ? 'Selecione o espelho em CSV ou PDF.' : 'Selecione um arquivo .CSV.'
   if (!file.size || file.size > 10 * 1024 * 1024) return 'O arquivo deve ter conteúdo e até 10 MiB.'
   if (kind !== 'PDF' && file.name.length > 255) return 'O nome do CSV deve ter até 255 caracteres.'
   return ''

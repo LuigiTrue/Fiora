@@ -5,7 +5,7 @@ import { type Session, type SupplySite } from '@/api/client'
 import { readSupply, saveCount, type SupplyRow } from '@/api/replenishment'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { date, ItemName, qty, Table } from '@/features/stock/presentation'
+import { date, expiry, ItemName, qty, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { Skeleton } from '@/components/ui/skeleton'
 import './operations.css'
@@ -57,9 +57,9 @@ function SupplyRows({ rows, site, editable, saved }: { rows: SupplyRow[]; site: 
         <td data-label="Necessidade">{qty(r.need, r.unit)}</td>
         <td data-label="Sugestão">{r.suggested == null ? '—' : qty(r.suggested, r.unit)}<small className="stk-code">{r.status}</small></td>
         <td data-label="Separação e conferência">
-          {r.transferLots.map(l => <div key={l.batch}><strong>{l.batch}</strong> · {qty(l.quantity, r.unit)}<small className="stk-code">Validade {date(l.expiry)}</small></div>)}
+          {r.transferLots.map(l => <div key={l.batch}><strong>{l.batch}</strong> · {qty(l.quantity, r.unit)}<small className="stk-code">Validade {expiry(l.expiry)}</small></div>)}
           <details><summary>{r.warnings.length ? r.warnings.length + (r.warnings.length === 1 ? ' aviso' : ' avisos') : 'Conferir produto'}</summary>
-            <p>Primeiro lote para dispensação no {site}: {r.dispenseFirst ? r.dispenseFirst.batch + ' · ' + date(r.dispenseFirst.expiry) : 'indisponível'}.</p>
+            <p>Primeiro lote para dispensação no {site}: {r.dispenseFirst ? r.dispenseFirst.batch + ' · ' + expiry(r.dispenseFirst.expiry) : 'indisponível'}.</p>
             <p>Acurácia: {r.accuracy == null ? 'sem contagens' : qty(r.accuracy) + '% (' + r.checks + (r.checks === 1 ? ' contagem)' : ' contagens)')}.</p>
             {r.warnings.map((w, i) => <p key={i}><strong>{w.kind} · {w.stock}</strong><br />{w.message}</p>)}
             {editable && <CountForm site={site} row={r} saved={saved} />}

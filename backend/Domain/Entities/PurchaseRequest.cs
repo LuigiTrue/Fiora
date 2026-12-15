@@ -10,6 +10,12 @@ public class PurchaseRequest
     public DateTimeOffset Created { get; set; }
     public bool Complete { get; set; }
     public int Version { get; set; }
+    /// <summary>
+    /// Quando a equipe conferiu as transferências em aberto no Soul MV, antes de gerar o espelho (Fase 5, P1b).
+    /// Vazio nos pedidos anteriores a essa etapa.
+    /// </summary>
+    public DateTimeOffset? TransfersCheckedAt { get; set; }
+    public string? TransfersCheckedBy { get; set; }
     public List<PurchaseStage> Stages { get; set; } = [];
 }
 

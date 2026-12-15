@@ -23,10 +23,16 @@ public static class Sections
     public static string? SectorName(int section) => IsSector(section) ? Sectors[-2 - section] : null;
 
     /// <summary>Seção usada ao criar um pedido: a escolha gravada do produto ou, sem ela, a do tipo.</summary>
-    public static int Resolve(int? saved, ItemType type) => saved switch
+    /// <summary>
+    /// Vale a escolha manual gravada no produto; sem ela, o tipo do item. Quando o saldo indica outro setor
+    /// (<see cref="PurchaseLocations.SectorOf"/>), o produto fica sem etapa até alguém confirmar: um produto nosso
+    /// sem saldo nos estoques do pedido não pode sair da sugestão sozinho.
+    /// </summary>
+    public static int Resolve(int? saved, ItemType type, int? stockSector = null) => saved switch
     {
         LegacyCme => Sterilization,
         int s when Current.Contains(s) || IsSector(s) => s,
+        _ when stockSector is int sector && sector != FromType(type) => Unclassified,
         _ => FromType(type)
     };
 
@@ -52,6 +58,25 @@ public static class PurchaseLocations
 {
     public static readonly string[] Codes = ["996", "997", "998", "999", "1059", "1103", "1765", "1458"];
     public static bool Counts(string code) => Codes.Contains(code.Trim());
+
+    /// <summary>Estoques dos setores com pedido próprio: Nutrição (1137), CME (1055) e Hemodiálise (2390).</summary>
+    public static readonly Dictionary<string, int> SectorStocks = new()
+    {
+        ["1137"] = Sections.Nutrition, ["1055"] = Sections.Sterilization, ["2390"] = Sections.Hemodialysis,
+    };
+
+    /// <summary>
+    /// Setor sugerido pelo saldo: o produto está só em estoques de setor, sem saldo nos estoques do pedido.
+    /// Em mais de um setor, vale o de maior quantidade. Produto também presente nos estoques do pedido é compartilhado
+    /// e segue a regra do tipo.
+    /// </summary>
+    public static int? SectorOf(IEnumerable<(string Location, decimal Quantity)> balances)
+    {
+        var positive = balances.Where(b => b.Quantity > 0).Select(b => (Location: b.Location.Trim(), b.Quantity)).ToList();
+        if (positive.Count == 0 || positive.Any(b => Counts(b.Location))) return null;
+        return positive.Where(b => SectorStocks.ContainsKey(b.Location)).GroupBy(b => SectorStocks[b.Location])
+            .OrderByDescending(g => g.Sum(b => b.Quantity)).ThenByDescending(g => g.Key).Select(g => (int?)g.Key).FirstOrDefault();
+    }
 }
 
 public sealed record Coverage

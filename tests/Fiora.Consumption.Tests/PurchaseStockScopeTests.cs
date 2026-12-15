@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Fiora.Domain.Entities;
 using Fiora.Models.Purchasing;
 using Fiora.Services.Purchasing;
@@ -7,6 +8,43 @@ namespace Fiora.Consumption.Tests;
 
 public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixture<ConsumptionDatabase>
 {
+    [PostgresFact]
+    public async Task OrderRecordsTheTransferCheckAndWarnsWhenTheMirrorIsOlder()
+    {
+        var imported = new DateTime(2026, 12, 10, 13, 0, 0, DateTimeKind.Utc);
+        await using var db = database.CreateDbContext();
+        var item = new Item { Code = "TRF", Name = "Produto", Unit = "UN", ItemType = ItemType.Material, CreatedAt = imported };
+        db.Add(new StockBalance { Item = item, Quantity = 1, UpdatedAt = imported,
+            Location = await db.Locations.SingleOrDefaultAsync(l => l.Code == "998") ?? new Location { Code = "998", Name = "Farmácia" },
+            Batch = new Batch { Item = item, BatchNumber = "T", Validity = imported.AddYears(1), CreatedAt = imported } });
+        await db.SaveChangesAsync();
+        var latest = await db.StockBalances.MaxAsync(b => b.UpdatedAt);
+        var service = new PurchaseRequestService(database, TimeProvider.System);
+        var policies = Sections.Current.Select(_ => new Coverage()).ToArray();
+        PurchaseRequest Draft(DateTimeOffset? checkedAt) => new() { Id = Guid.NewGuid(), Owner = "Compras", Description = "Transferências",
+            Reference = new DateOnly(2026, 12, 10), TransfersCheckedAt = checkedAt, TransfersCheckedBy = " Compras " };
+
+        // Conferiu as transferências e depois gerou o espelho: sem aviso.
+        var before = Draft(new DateTimeOffset(latest, TimeSpan.Zero).AddMinutes(-30));
+        await service.CreateAsync(before, policies);
+        var ok = await service.OpenAsync(before.Id);
+        Assert.Equal("Compras", ok.Header.TransfersCheckedBy);
+        Assert.Equal(before.TransfersCheckedAt, ok.Header.TransfersCheckedAt);
+        Assert.Equal(new DateTimeOffset(latest, TimeSpan.Zero), ok.MirrorImportedAt);
+        Assert.False(ok.MirrorBeforeTransfers);
+
+        // Espelho importado antes da conferência: o saldo pode não ter as transferências recebidas.
+        var after = Draft(new DateTimeOffset(latest, TimeSpan.Zero).AddMinutes(30));
+        await service.CreateAsync(after, policies);
+        Assert.True((await service.OpenAsync(after.Id)).MirrorBeforeTransfers);
+
+        // Pedidos antigos, sem conferência, não mostram aviso; conferência no futuro é recusada.
+        var legacy = Draft(null);
+        await service.CreateAsync(legacy, policies);
+        Assert.False((await service.OpenAsync(legacy.Id)).MirrorBeforeTransfers);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(Draft(DateTimeOffset.UtcNow.AddHours(1)), policies));
+    }
+
     [PostgresFact]
     public async Task GenerationAndRecalculationCountOnlyTheEightPurchaseLocationsRegardlessOfUpdateDate()
     {

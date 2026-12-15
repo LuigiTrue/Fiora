@@ -13,6 +13,12 @@ public record PurchaseMonthConsumption(int ItemId, DateOnly Month, int Days, dec
 public record RequestView(PurchaseRequest Header, List<PurchaseLine> Lines, DateOnly[] HistoryMonths,
     IReadOnlyDictionary<(int ItemId, DateOnly Month), PurchaseMonthConsumption> Consumption)
 {
+    /// <summary>Setor sugerido pelo saldo para os produtos sem etapa.</summary>
+    public IReadOnlyDictionary<int, int> StockSectors { get; init; } = new Dictionary<int, int>();
+    /// <summary>Última importação do espelho de estoque.</summary>
+    public DateTimeOffset? MirrorImportedAt { get; init; }
+    /// <summary>O espelho foi importado antes da conferência das transferências: o saldo pode não incluir as recebidas.</summary>
+    public bool MirrorBeforeTransfers => Header.TransfersCheckedAt is DateTimeOffset checkedAt && MirrorImportedAt < checkedAt;
     public bool CurrentProjection { get; } = Header.Stages.All(s => s.Generated.HasValue &&
         System.Text.Json.JsonSerializer.Deserialize<Coverage>(s.Policy)!.ThirtyDayProjection);
 }

@@ -203,7 +203,8 @@ public sealed class DataHealthService(IDbContextFactory<AppDbContext> factory, T
         var rows = lots.Select(l => new { l.Code, l.Name, l.Location, l.BatchNumber, Validity = DateOnly.FromDateTime(l.Validity), l.Quantity })
             .OrderBy(l => l.Code, StringComparer.Ordinal).ThenBy(l => l.Location, StringComparer.Ordinal).ToList();
         var limit = today.AddYears(PlausibleValidityYears);
-        var implausible = rows.Where(l => l.Validity.Year < 2000 || l.Validity > limit).ToList();
+        // O lote SEM LOTE guarda o saldo de produtos sem controle de lote: a validade-sentinela não é erro.
+        var implausible = rows.Where(l => l.BatchNumber != Batch.Untracked && (l.Validity.Year < 2000 || l.Validity > limit)).ToList();
         var expired = rows.Where(l => l.Quantity > 0 && l.Validity < today && l.Validity.Year >= 2000).ToList();
         var negative = rows.Where(l => l.Quantity < 0).ToList();
         return

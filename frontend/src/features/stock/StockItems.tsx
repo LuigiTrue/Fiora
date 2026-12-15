@@ -10,7 +10,7 @@ import { StockLoading } from './StockLoading'
 import { StockSelect } from './StockSelect'
 import { useNotifications } from '@/components/layout/Notifications'
 import { itemsDemo } from './demo'
-import { brl, categoryNames, date, ItemName, Metric, period, qty, StockReference } from './presentation'
+import { brl, categoryNames, date, ItemName, Metric, noExpiry, period, qty, StockReference } from './presentation'
 import type { ProductStock, StockItemsData } from './contracts'
 
 function ItemSheet({ product, data }: { product: ProductStock; data: StockItemsData }) {
@@ -43,7 +43,7 @@ function ItemDetails({ product, data }: { product: ProductStock; data: StockItem
       <h3>Lotes e vencimentos</h3>
       {product.batches.length ? product.batches.map(b => <section key={b.batch + b.validity} className="stk-lot">
         <header><strong>{b.batch}</strong><strong>{qty(b.locations.reduce((n, l) => n + l.quantity, 0), product.unit)}</strong></header>
-        <p>{b.validity ? 'Validade em ' + date(b.validity) : 'Validade não informada'}</p>
+        <p>{noExpiry(b.validity) ? 'Sem validade' : b.validity ? 'Validade em ' + date(b.validity) : 'Validade não informada'}</p>
         <dl>{b.locations.map(l => <div key={l.locationId}><dt>{locations[l.locationId] ?? l.locationId}</dt><dd>{qty(l.quantity, product.unit)}</dd></div>)}</dl>
       </section>) : <p>Nenhum lote registrado para este item.</p>}
     </>}

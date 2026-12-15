@@ -4947,6 +4947,8 @@ export interface components {
             /** Format: date */
             reference?: string;
             notes?: string | null;
+            /** Format: date-time */
+            transfersCheckedAt?: string | null;
         };
         CriticalityHistoryEntry: {
             /** Format: int32 */
@@ -5268,6 +5270,12 @@ export interface components {
             withoutNeed?: number;
             sectors?: components["schemas"]["SectorDto"][];
             sectorItems?: components["schemas"]["SectorItemDto"][];
+            /** Format: date-time */
+            transfersCheckedAt?: string | null;
+            transfersCheckedBy?: string | null;
+            /** Format: date-time */
+            mirrorImportedAt?: string | null;
+            mirrorBeforeTransfers?: boolean;
         };
         OrderLineDto: {
             /** Format: int32 */
@@ -5340,6 +5348,9 @@ export interface components {
             code?: string;
             name?: string;
             unit?: string;
+            /** Format: int32 */
+            suggestedSection?: number | null;
+            suggestion?: string | null;
         };
         PeriodTotal: {
             /** Format: date */

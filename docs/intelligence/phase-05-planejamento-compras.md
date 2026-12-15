@@ -256,7 +256,7 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | **P0. Escopo do pedido** | Campo **quem pede** por produto: almoxarifado e farmácia, ou o setor (Nutrição, CME, Hemodiálise). Sugestão inicial pelo estoque do setor em que o produto aparece (1137, 1055, 2390) e pelo tipo do item, com confirmação. Produtos dos setores saem da sugestão. Sai a etapa CME, e o mapeamento de `Sections.FromType` é revisto | Respostas da equipe | Muda o contrato do pedido: atualizar a Fase 4 e os testes. Os produtos compartilhados precisam de decisão um a um |
 | **P1b. Conferência de transferências** | Passo obrigatório "Transferências em aberto conferidas" (responsável, data e hora) ao criar o pedido. Aviso quando o espelho do pedido é anterior à conferência. Registro de exceção por item | P1 | Ver [seção 3b](#3b-transferências-em-aberto-somem-do-saldo). Não depende de relatório novo |
 | **P2. Estoques do pedido** | Lista configurável dos estoques cujo saldo conta no pedido, começando por 996, 997, 998, 999, 1059, 1103, 1765 e 1458. Os demais estoques do espelho ficam registrados, mas fora do saldo. Para P3b, o Fiora sugere quais dos demais são carrinhos, maletas e kits pelo agrupamento de produtos, e o usuário confirma. Um estoque novo no espelho fica pendente até a classificação. Reaproveitar `stock_export_rules`/locais se couber | P1 | Sem migration, se a estrutura existente comportar |
-| **P3. Saldo utilizável no pedido** | A geração passa a marcar como elegíveis só os lotes dos estoques do pedido (hoje marca todos). `PurchaseCalculator` passa a descontar a parte que vence antes do uso, além dos lotes vencidos. A memória do cálculo mostra cada desconto | P1, P2 | A projeção FEFO atual já calcula a perda. Falta abatê-la do saldo |
+| **P3. Saldo utilizável no pedido** | A geração passa a marcar como elegíveis só os lotes dos estoques do pedido (hoje marca todos). `PurchaseCalculator` passa a descontar a parte que vence antes do uso, além dos lotes vencidos. A memória do cálculo mostra cada desconto | P1, P2 | A projeção FEFO já soma a perda à necessidade (revisão de 15/12) |
 | **P3b. Carrinhos, maletas e kits** | Composição padrão de cada tipo, sugerida pelo núcleo do grupo e confirmada pela Farmácia. Lista de lotes que vencem nos próximos 90 dias, por carrinho ou maleta, para troca programada (parte de S12; hoje 79 lotes). No pedido, o mínimo do estoque central cobre a troca desses lotes e uma recomposição | P2 | 25 produtos só existem nesses estoques. Sem esta etapa, eles não aparecem no pedido até a reposição virar emergência |
 | **P4. Padrão de demanda** | Classificação de Syntetos, Boylan e Croston no `AbcXyzService` (ou serviço vizinho), exibida em Análise de estoque e no pedido | — | Reutiliza a cobertura de importações do diário (dia importado sem registro = 0) |
 | **P5. Nível de serviço e segurança estatística** | Matriz ABC × criticidade com níveis aprovados. SS por erro de previsão (suaves e erráticos), quantil empírico (intermitentes e irregulares) ou mínimo fixo (esporádicos). Segurança manual fica como substituição justificada, e o maior mês recente aparece na grade para comparação. Testes com séries sintéticas de cada padrão | P4 | **Condição para adotar:** simular o saldo dia a dia sobre o histórico real, num ambiente local, comparando a nova regra com a regra do maior mês: rupturas, estoque médio e valor comprado. O ensaio mês a mês desta fase não mede o efeito da sobra que passa de um mês para o outro. Mudança de regra: documentar o antes e o depois, como na Fase 4 |
@@ -271,8 +271,33 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 
 | Data | Etapa | Situação |
 | --- | --- | --- |
-| 15/12/2026 | P0. Escopo do pedido | Feito: quatro etapas, pedidos dos setores fora da sugestão, sugestão inicial pelo tipo do item, mover entre etapa e setor. Falta a sugestão pelo estoque do setor (1137, 1055, 2390) e enviar os 6 produtos compartilhados aos setores. Detalhes na [Fase 4](phase-04-pedido-de-compras.md#quem-pede-cada-produto-15122026) |
-| 15/12/2026 | P3. Saldo utilizável | Parte feita: saldo só dos 8 estoques. Falta descontar a parte que vence antes do uso |
+| 15/12/2026 | P0. Escopo do pedido | Feito: quatro etapas, pedidos dos setores fora da sugestão, sugestão pelo tipo do item e pelo estoque do setor (com confirmação), mover entre etapa e setor. Falta enviar aos setores os 6 produtos compartilhados que são deles, na aba **Quem pede**. Detalhes na [Fase 4](phase-04-pedido-de-compras.md#quem-pede-cada-produto-15122026) |
+| 15/12/2026 | P1. Espelho completo | Feito: o importador aceita o CSV do R_CONF_LOTE e grava os produtos sem controle de lote. Ver [P1 em andamento](#p1-espelho-completo-15122026) |
+| 15/12/2026 | P1b. Conferência de transferências | Feito: hora da conferência obrigatória ao criar o pedido, com responsável, e aviso quando o espelho é anterior. O registro de exceção por item usa a **Decisão** justificada que já existe |
+| 15/12/2026 | P3. Saldo utilizável | Feito: saldo só dos 8 estoques; a aba Lotes mostra por que cada lote entra ou não. A perda por validade já era somada à necessidade (ver [P3](#p3-saldo-utilizável-15122026)) |
+
+### P1. Espelho completo (15/12/2026)
+
+O R_CONF_LOTE recebido (927 produtos, 57 estoques, 3.641 linhas de lote) foi lido localmente, sem gravar em banco. Duas perdas apareceram no caminho do PDF:
+
+- **Produtos sem controle de lote.** 318 linhas não têm lote nem validade. Nos 8 estoques do pedido, são 206 dos 814 produtos com saldo (25%). O importador descartava essas linhas e o pedido via esses produtos com saldo zero, o que levaria a comprar mais. Agora o saldo entra num lote próprio, `SEM LOTE`, com validade-sentinela 31/12/9999 (`Batch.Untracked` e `Batch.NoExpiry`), sem migration. As telas mostram "Sem validade", e a Situação dos dados não marca esse lote como validade implausível.
+- **Lotes sem dígito.** 136 lotes (89 produtos) não têm dígito no número, e o parser do PDF os descarta para não confundir com texto da página.
+
+O PDF localiza cada linha pela coluna de lote, por isso não consegue ler linhas sem lote. O importador passou a aceitar o **CSV** do mesmo relatório, que agora é o formato recomendado. O leitor confere o cabeçalho, junta a descrição quebrada entre páginas e recusa o arquivo se o estoque atual de algum produto não bater com a soma dos lotes (no arquivo real, os 927 batem). O mesmo lote em duas linhas, com validades diferentes (3 casos), passa a somar as quantidades e a ficar com a validade mais próxima, tanto no CSV quanto no PDF.
+
+Fica para depois: as datas implausíveis (S9) e a fotografia diária para medir ruptura (S11).
+
+### P3. Saldo utilizável (15/12/2026)
+
+A revisão do código corrigiu a premissa desta etapa: `PurchaseCalculator` já somava à necessidade líquida a quantidade que vence antes do uso (projeção FEFO), além de excluir os lotes vencidos. O teste `UsesComparableWindowsFefoRemainingReceiptsAndOneSafetyAllowance` cobre o caso (108 − 14 − 8 + 10 = 96). Faltava a memória mostrar os descontos: a aba Lotes mostra, por lote, se ele está no saldo, se está vencido ou se fica de fora por estar em outro estoque. A aba Cálculo explica a perda por validade.
+
+### Sugestão pelo estoque do setor (15/12/2026)
+
+No espelho recebido, 48 produtos têm saldo só em estoques de setor e nenhum nos 8 estoques do pedido: 23 da CME, 13 da Hemodiálise e 12 da Nutrição. Desses, 30 aparecem no consumo diário, que não informa o estoque. Por isso não dá para separar o que é nosso do que é do setor. Tirar esses produtos da sugestão sem confirmação faria um produto nosso, zerado nos 8 estoques, sumir do pedido justamente na falta. Por isso:
+
+- se o tipo do item já indica o mesmo setor, o produto vai direto para o setor;
+- caso contrário, ele fica em **Sem etapa** com a sugestão ("Saldo só no estoque do setor CME"), e o setor sugerido aparece primeiro na lista. A escolha fica gravada no produto;
+- produto com saldo nos 8 estoques segue a regra do tipo, mesmo que também esteja num estoque de setor.
 
 ## Respostas de 14/12/2026
 

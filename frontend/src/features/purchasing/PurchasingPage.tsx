@@ -45,13 +45,18 @@ function Sources() {
   </section>
 }
 
+// Data e hora locais no formato do campo datetime-local (aaaa-mm-ddThh:mm).
+const localNow = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) }
+
 function CreateOrder({ back, created }: { back: () => void; created: (order: Order) => void }) {
-  const [form, setForm] = useState({ id: crypto.randomUUID(), description: '', reference: brasiliaDay(), notes: '' })
+  const [form, setForm] = useState({ id: crypto.randomUUID(), description: '', reference: brasiliaDay(), notes: '', transfers: '' })
   const [state, setState] = useState<{ saving: boolean; error?: string }>({ saving: false })
   async function submit(event: FormEvent) {
     event.preventDefault()
     setState({ saving: true })
-    try { created(await createOrder({ ...form, description: form.description.trim(), notes: form.notes.trim() })) }
+    // O campo datetime-local vem na hora do navegador; a API recebe o instante com fuso.
+    try { created(await createOrder({ id: form.id, reference: form.reference, description: form.description.trim(), notes: form.notes.trim(),
+      transfersCheckedAt: new Date(form.transfers).toISOString() })) }
     catch (error) { setState({ saving: false, error: error instanceof Error ? error.message : 'O pedido não foi criado. Confere a conexão e tenta de novo.' }) }
   }
   return <>
@@ -64,6 +69,9 @@ function CreateOrder({ back, created }: { back: () => void; created: (order: Ord
           onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Ex.: Pedido mensal de janeiro" /></label>
         <label className="cfg-field">Data de referência<Input name="reference" type="date" required max={brasiliaDay()} value={form.reference}
           onChange={e => setForm({ ...form, reference: e.target.value })} /></label>
+        <label className="cfg-field">Transferências em aberto conferidas em<Input name="transfers" type="datetime-local" required
+          max={localNow()} value={form.transfers} aria-describedby="po-transfers-help" onChange={e => setForm({ ...form, transfers: e.target.value })} />
+          <small id="po-transfers-help" className="po-caption">No Soul MV, receba ou confira as transferências em aberto (M_RECEB_TRANSFERENCIA) antes de gerar o espelho. Informe quando terminou.</small></label>
         <label className="cfg-field">Observações (opcional)<textarea className="po-notes" name="notes" rows={3} maxLength={1000} value={form.notes}
           onChange={e => setForm({ ...form, notes: e.target.value })} /></label>
         {state.error && <p role="alert" className="stk-error">{state.error}</p>}

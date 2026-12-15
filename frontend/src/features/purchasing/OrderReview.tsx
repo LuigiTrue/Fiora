@@ -23,6 +23,7 @@ export const destinations = (order: Order, except?: number) => [
   ...order.stages.map(s => ({ value: String(s.section), label: s.name })),
   ...order.sectors.map(s => ({ value: String(s.section), label: 'Pedido de ' + s.name }))].filter(o => o.value !== String(except))
 export const isPending = (l: OrderLine) => l.recheck || (l.reason == null && (l.limited || l.shortage != null || l.suggested == null))
+const moment = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 const short = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' })
 const monthLabel = (iso: string) => short.format(new Date(iso.slice(0, 10) + 'T00:00:00Z')).replace('.', '')
 type Run = (action: () => Promise<Order>) => Promise<boolean>
@@ -136,13 +137,19 @@ function Unclassified({ order, run }: { order: Order; run: Run }) {
     <div className="stk-tools"><label className="stk-search"><Search size={16} aria-hidden="true" /><Input type="search" value={search} maxLength={255}
       aria-label="Nome ou código do produto" placeholder="Nome ou código do produto" onChange={e => setSearch(e.target.value)} /></label></div>
     <Table title="Produtos sem etapa" columns={['Produto', 'Destino']}>
-      {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code + ' · ' + item.unit} /></th>
+      {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code + ' · ' + item.unit} />
+        {item.suggestion && <small className="stk-caption">{item.suggestion}</small>}</th>
         <td data-label="Destino">{order.canEdit ? <StockSelect label={'Destino de ' + item.name} value="" onChange={v => void run(() => classify(order.id, item.itemId, order.version, Number(v)))}
-          options={[{ value: '', label: 'Escolher destino' }, ...destinations(order)]} /> : 'Sem etapa'}</td></tr>)}
+          options={[{ value: '', label: 'Escolher destino' }, ...suggestedFirst(destinations(order), item.suggestedSection)]} /> : 'Sem etapa'}</td></tr>)}
     </Table>
     {rows.length > 50 && <p className="stk-caption">Mostrando 50 de {qty(rows.length)}. Use a busca para encontrar os demais.</p>}
   </>
 }
+
+// O setor indicado pelo saldo aparece primeiro, marcado como sugestão.
+const suggestedFirst = (options: { value: string; label: string }[], section: number | null) => section == null ? options : [
+  ...options.filter(o => o.value === String(section)).map(o => ({ ...o, label: o.label + ' (sugerido)' })),
+  ...options.filter(o => o.value !== String(section))]
 
 function SectorItems({ order, run }: { order: Order; run: Run }) {
   const [search, setSearch] = useState('')
@@ -226,10 +233,14 @@ export function OrderReview({ id, initial, back }: { id: string; initial?: Order
     <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
     <header className="po-order-head"><div><h2 className="po-order-title">{order.description}</h2>
       <small>Referência {date(order.reference)} · {order.owner} · criado em {date(order.created)}{order.complete && ' · Aprovado'}</small>
+      {order.transfersCheckedAt && <small>Transferências conferidas{order.transfersCheckedBy && ' por ' + order.transfersCheckedBy} em {moment(order.transfersCheckedAt)}</small>}
       {order.notes && <p className="po-caption">{order.notes}</p>}</div>
       {order.canEdit && <Button variant="outline" disabled={state.busy} onClick={() => void run(() => recalculate(order.id, order.version))}>Recalcular pedido</Button>}
     </header>
     <Summary order={order} edits={edits} />
+    {order.mirrorBeforeTransfers && !order.complete && <p role="status" className="po-notice">O espelho em uso foi importado
+      {order.mirrorImportedAt && ' em ' + moment(order.mirrorImportedAt)}, antes da conferência das transferências. O saldo pode não incluir o que foi recebido.
+      Gere e importe um espelho novo e recalcule o pedido.</p>}
     {!order.currentProjection && !order.complete && <p role="status" className="po-notice">Este pedido foi calculado com regras anteriores. Recalcule o pedido antes de revisar.</p>}
     {state.error && <div role="alert" className="po-notice" data-tone="error"><span>{state.error}</span><Button variant="outline" size="sm" onClick={reload}>Recarregar pedido</Button></div>}
     <p role="status" className="po-caption">{state.busy ? 'Salvando e recalculando…' : state.notice}</p>

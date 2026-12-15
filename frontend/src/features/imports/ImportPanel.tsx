@@ -88,11 +88,14 @@ function ImportDialog({ kind, target, saving, refresh, onReceipt, restoreFocus }
     setPhase(validating ? 'validating' : 'saving')
     try {
       if (kind === 'PDF' && validating) {
-        const signature = await file.slice(0, 5).text()
+        const pdf = file.name.toLowerCase().endsWith('.pdf')
+        const signature = await file.slice(0, pdf ? 5 : 7).text()
         if (!mounted.current) return
-        const valid = signature === '%PDF-'
+        // O CSV do espelho começa pelo título da coluna Produto; o PDF, pela assinatura %PDF-.
+        const valid = pdf ? signature === '%PDF-' : signature.replace(/^\uFEFF/, '').startsWith('Produto')
         setPhase(valid ? 'review' : 'invalid')
-        setMessage(valid ? 'PDF conferido. O servidor validará o conteúdo ao exportar.' : 'Assinatura PDF inválida. Selecione o espelho original.')
+        setMessage(valid ? 'Arquivo conferido. O servidor validará os produtos e lotes ao exportar.'
+          : pdf ? 'Assinatura PDF inválida. Selecione o espelho original.' : 'O CSV não começa pelo cabeçalho do R_CONF_LOTE. Selecione o espelho original.')
       } else if (kind === 'PDF') {
         const result = await importMirror(file)
         if (typeof result.items !== 'number') throw new Error('Resposta sem quantidade confirmada.')
@@ -132,7 +135,7 @@ function ImportDialog({ kind, target, saving, refresh, onReceipt, restoreFocus }
       setPhase(validating ? 'invalid' : uncertain ? 'unknown' : 'failed')
       setResultIssues(error instanceof ApiError ? error.issues : [])
       setMessage(uncertain ? 'Não foi possível verificar a gravação. Confira os registros antes de reenviar.' :
-        error instanceof ApiError ? error.message : kind === 'PDF' ? 'Não foi possível ler o PDF. Selecione o arquivo novamente.' : 'Não foi possível obter a prévia. Confira a conexão e tente novamente.')
+        error instanceof ApiError ? error.message : kind === 'PDF' ? 'Não foi possível ler o espelho. Selecione o arquivo novamente.' : 'Não foi possível obter a prévia. Confira a conexão e tente novamente.')
       if (csv && !validating) refresh()
     } finally { lock.current = false; saving.current = false }
   }
@@ -149,7 +152,7 @@ function ImportDialog({ kind, target, saving, refresh, onReceipt, restoreFocus }
     {(previousFile || !csv) && <Alert className="imp-warning"><TriangleAlert aria-hidden="true" />
       <AlertTitle>Substituição de dados</AlertTitle><AlertDescription>
         {previousFile && <p>Arquivo anterior: <strong>{previousFile}</strong></p>}{warning}</AlertDescription></Alert>}
-    <div className="imp-fields"><label>Arquivo {csv ? 'CSV' : 'PDF'}<input type="file" accept={csv ? '.csv' : '.pdf'}
+    <div className="imp-fields"><label>Arquivo {csv ? 'CSV' : 'CSV ou PDF'}<input type="file" accept={csv ? '.csv' : '.csv,.pdf'}
       disabled={busy || phase === 'done' || phase === 'unknown'} onChange={event => select(event.currentTarget.files?.[0] ?? null)} />
       <small>Até 10 MiB por arquivo</small></label></div>
       {kind === 'Entradas' && preview?.report?.entryCount != null && <p>{preview.report.entryCount} {preview.report.entryCount === 1 ? 'movimento' : 'movimentos'} na prévia.</p>}

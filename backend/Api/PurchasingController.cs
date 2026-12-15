@@ -20,15 +20,18 @@ public sealed record MonthTotalDto(DateOnly Month, decimal Total, int Days, bool
 public sealed record OrderLineDto(int ItemId, int Section, string Code, string Name, string Unit, decimal? Demand, decimal? Stock,
     decimal? Incoming, decimal? Suggested, decimal? Approved, decimal? Price, DateOnly? Shortage, bool Critical, bool Limited,
     bool Recheck, string? Reason, decimal? BeforeAdjustment, string Status, MonthTotalDto?[] History);
-public sealed record PendingItemDto(int ItemId, string Code, string Name, string Unit);
+/// <summary>Produto sem etapa. <c>SuggestedSection</c> é o setor indicado pelo saldo, quando houver, para confirmação.</summary>
+public sealed record PendingItemDto(int ItemId, string Code, string Name, string Unit, int? SuggestedSection, string? Suggestion);
 /// <summary>Produto pedido por um setor (Nutrição, CME ou Hemodiálise). Fica fora da sugestão.</summary>
 public sealed record SectorItemDto(int ItemId, string Code, string Name, string Unit, int Section, string Sector);
 public sealed record SectorDto(int Section, string Name);
 public sealed record OrderDto(Guid Id, string Description, string Owner, string Notes, DateOnly Reference, DateTimeOffset Created,
     bool Complete, int Version, bool CurrentProjection, bool CanEdit, DateOnly[] HistoryMonths, StageDto[] Stages,
-    OrderLineDto[] Lines, PendingItemDto[] Unclassified, int WithoutNeed, SectorDto[] Sectors, SectorItemDto[] SectorItems);
+    OrderLineDto[] Lines, PendingItemDto[] Unclassified, int WithoutNeed, SectorDto[] Sectors, SectorItemDto[] SectorItems,
+    DateTimeOffset? TransfersCheckedAt, string? TransfersCheckedBy, DateTimeOffset? MirrorImportedAt, bool MirrorBeforeTransfers);
 
-public sealed record CreateOrderInput(Guid Id, string Description, DateOnly Reference, string? Notes);
+/// <summary><c>TransfersCheckedAt</c>: quando as transferências em aberto foram conferidas no Soul MV, antes de gerar o espelho.</summary>
+public sealed record CreateOrderInput(Guid Id, string Description, DateOnly Reference, string? Notes, DateTimeOffset? TransfersCheckedAt);
 public sealed record VersionInput(int Version);
 public sealed record StageInput(int Version, int? Lead, decimal Safety, bool Percent, int Lag);
 public sealed record ReviewInput(int Version, Dictionary<int, decimal> Quantities, bool Approve);
@@ -55,8 +58,10 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
     {
         var user = await users.GetUserAsync(User);
         var owner = string.IsNullOrWhiteSpace(user?.Name) ? user?.UserName ?? "" : user.Name;
+        if (input.TransfersCheckedAt is null)
+            return Problem(statusCode: 400, title: "Informe quando as transferências em aberto foram conferidas no Soul MV.");
         var draft = new PurchaseRequest { Id = input.Id, Description = input.Description ?? "", Reference = input.Reference,
-            Notes = input.Notes ?? "", Owner = owner };
+            Notes = input.Notes ?? "", Owner = owner, TransfersCheckedAt = input.TransfersCheckedAt, TransfersCheckedBy = owner };
         try { await workflow.CreateAndGenerateAsync(draft); }
         catch (InvalidOperationException ex) { return Problem(statusCode: 400, title: ex.Message); }
         return await View(input.Id);
@@ -157,12 +162,15 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
             PurchaseWorkflow.Status(l), view.HistoryMonths.Select(m => view.Consumption.TryGetValue((l.ItemId, m), out var c)
                 ? new MonthTotalDto(m, c.Total, c.Days, c.Partial) : null).ToArray())).ToArray();
         var unclassified = view.Lines.Where(l => l.Section == Sections.Unclassified)
-            .Select(l => new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit)).ToArray();
+            .Select(l => view.StockSectors.TryGetValue(l.ItemId, out var sector)
+                ? new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit, sector, $"Saldo só no estoque do setor {Sections.SectorName(sector)}. Confirme se o pedido é do setor.")
+                : new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit, null, null)).ToArray();
         var sectorItems = view.Lines.Where(l => Sections.IsSector(l.Section))
             .Select(l => new SectorItemDto(l.ItemId, l.Code, l.Name, l.Unit, l.Section, Sections.SectorName(l.Section)!)).ToArray();
         var sectors = Sections.Sectors.Select((name, i) => new SectorDto(Sections.Sector(i), name)).ToArray();
         return new(header.Id, header.Description, header.Owner, header.Notes, header.Reference, header.Created, header.Complete,
             header.Version, view.CurrentProjection, canEdit, view.HistoryMonths, stages, lines, unclassified,
-            view.Lines.Count(l => l.Section >= 0) - shown.Count(l => l.Section >= 0), sectors, sectorItems);
+            view.Lines.Count(l => l.Section >= 0) - shown.Count(l => l.Section >= 0), sectors, sectorItems,
+            header.TransfersCheckedAt, header.TransfersCheckedBy, view.MirrorImportedAt, view.MirrorBeforeTransfers);
     }
 }

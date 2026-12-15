@@ -35,6 +35,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         {
             e.ToTable("purchase_requests");
             e.Property(r => r.Version).IsConcurrencyToken();
+            e.Property(r => r.TransfersCheckedBy).HasMaxLength(256);
             e.HasMany(r => r.Stages).WithOne().HasForeignKey(s => s.RequestId);
         });
         modelBuilder.Entity<PurchaseStage>(e =>

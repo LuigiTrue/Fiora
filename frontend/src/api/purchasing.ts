@@ -24,7 +24,7 @@ export type Calculation = {
   forecast: { rate: number | null; window: number | null; reason: string; limited: boolean }
   evidence: { pack: number | null; minimum: number; ordersChecked: boolean; stockChecked: boolean; replaceStock: boolean; by: string | null; at: string | null; receipts: Receipt[] }
   history: { date: string; quantity: number }[]
-  lots: { location: string; batch: string; expiry: string; quantity: number }[]
+  lots: { location: string; batch: string; expiry: string; quantity: number; eligible: boolean }[]
   projection: ProjectedDay[]
 }
 
@@ -36,7 +36,7 @@ export const openOrder = async (id: string, signal: AbortSignal) => json<Order>(
 export const orderItem = async (id: string, itemId: number, version: number, signal: AbortSignal) =>
   json<Calculation>(await request(`${base}/${id}/itens/${itemId}?versao=${version}`, { signal }))
 
-export const createOrder = async (input: { id: string; description: string; reference: string; notes: string }) => json<Order>(await post(base, input))
+export const createOrder = async (input: { id: string; description: string; reference: string; notes: string; transfersCheckedAt: string }) => json<Order>(await post(base, input))
 export const recalculate = async (id: string, version: number) => json<Order>(await post(`${base}/${id}/recalcular`, { version }))
 export const recalculateStage = async (id: string, section: number, input: { version: number; lead: number | null; safety: number; percent: boolean; lag: number }) =>
   json<Order>(await post(`${base}/${id}/etapas/${section}`, input))

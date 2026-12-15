@@ -59,8 +59,14 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
             SELECT r."ItemId", r."Month", r."Days", r."Total" FROM recorded AS r
             WHERE NOT EXISTS (SELECT 1 FROM covered AS c WHERE c."Month" = r."Month")
             """).ToListAsync();
+        // Hora da última importação do espelho: comparada com a conferência das transferências.
+        var mirror = await db.StockBalances.MaxAsync(b => (DateTime?)b.UpdatedAt);
+        var pending = lines.Where(l => l.Section == Sections.Unclassified).Select(l => l.ItemId).ToArray();
+        var stockSectors = (await SectorBalances(db, pending)).Where(g => PurchaseLocations.SectorOf(g) is not null)
+            .ToDictionary(g => g.Key, g => PurchaseLocations.SectorOf(g)!.Value);
         await tx.CommitAsync();
-        return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month)));
+        return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month))) { StockSectors = stockSectors,
+            MirrorImportedAt = mirror is DateTime at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null };
     }
 
     public async Task CreateAsync(PurchaseRequest request, Coverage[] policies)
@@ -69,6 +75,8 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
             request.Reference.Year is < 1900 or > 9900 || policies.Length != Sections.Current.Length)
             throw new InvalidOperationException("Informe descrição, responsável, referência válida e cobertura das quatro etapas.");
         foreach (var p in policies) p.Validate();
+        if (request.TransfersCheckedAt > clock.GetUtcNow().AddMinutes(5))
+            throw new InvalidOperationException("A conferência das transferências não pode estar no futuro.");
         await using var db = await factory.CreateDbContextAsync();
         await using var tx = await db.Database.BeginTransactionAsync();
         // Same form token serializes retries, including simultaneous submissions.
@@ -76,15 +84,17 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         if (await db.Set<PurchaseRequest>().AnyAsync(r => r.Id == request.Id)) return;
         var entity = new PurchaseRequest { Id = request.Id, Description = request.Description.Trim(), Owner = request.Owner.Trim(),
             Reference = request.Reference, Notes = request.Notes.Trim(), Created = clock.GetUtcNow(),
+            TransfersCheckedAt = request.TransfersCheckedAt, TransfersCheckedBy = request.TransfersCheckedBy?.Trim(),
             Stages = policies.Select((p,i) => new PurchaseStage { Section = Sections.Current[i], Policy = JsonSerializer.Serialize(p) }).ToList() };
         db.Add(entity);
         var products = await (from i in db.Items.AsNoTracking() where i.IsActive
                         join c in db.Set<PurchaseProduct>() on i.Id equals c.ItemId into configs
                         from c in configs.DefaultIfEmpty()
                         select new { i.Id, i.Code, i.Name, i.Unit, i.ItemType, c.Section, c.Pack, Minimum = (decimal?)c.Minimum }).ToListAsync();
+        var balances = await SectorBalances(db, null);
         foreach (var i in products)
             db.Add(new PurchaseLine { RequestId = entity.Id, ItemId = i.Id, Code = i.Code, Name = i.Name, Unit = i.Unit,
-                Section = Sections.Resolve(i.Section, i.ItemType),
+                Section = Sections.Resolve(i.Section, i.ItemType, PurchaseLocations.SectorOf(balances[i.Id])),
                 Evidence = JsonSerializer.Serialize(new BuyerEvidence { Pack = i.Pack, Minimum = i.Minimum ?? 0 }) });
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -135,6 +145,16 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
             await Generate(db, r, stage, Read<Coverage>(stage.Policy), item);
         }
     });
+
+    /// <summary>Saldos positivos por produto e estoque, para sugerir o setor pelo estoque.</summary>
+    private static async Task<ILookup<int, (string Location, decimal Quantity)>> SectorBalances(AppDbContext db, int[]? items)
+    {
+        if (items is { Length: 0 }) return Array.Empty<(int, string, decimal)>().ToLookup(b => b.Item1, b => (b.Item2, b.Item3));
+        var query = db.StockBalances.AsNoTracking().Where(b => b.Quantity > 0);
+        if (items != null) query = query.Where(b => items.Contains(b.ItemId));
+        return (await query.Select(b => new { b.ItemId, Location = b.Location.Code, b.Quantity }).ToListAsync())
+            .ToLookup(b => b.ItemId, b => (b.Location, b.Quantity));
+    }
 
     private static PurchaseStage StageOf(PurchaseRequest request, PurchaseLine line) =>
         request.Stages.SingleOrDefault(s => s.Section == line.Section)

@@ -71,7 +71,7 @@ public sealed class ImportsController(MonthlyReports reports, TimeProvider clock
     [HttpPost("estoque/pdf"), Consumes("multipart/form-data"), RequestSizeLimit(RequestLimit)]
     public async Task<ActionResult<StockImportResult>> Stock(IFormFile arquivo, [FromServices] StockMirrorImport importer, CancellationToken token)
     {
-        if (!SingleFile(arquivo)) return Problem(statusCode: 400, title: "Selecione um PDF não vazio de até 10 MB.");
+        if (!SingleFile(arquivo)) return Problem(statusCode: 400, title: "Selecione um arquivo CSV ou PDF não vazio de até 10 MB.");
         await using var stream = arquivo.OpenReadStream();
         try
         {

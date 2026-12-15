@@ -1028,6 +1028,13 @@ namespace Fiora.Migrations
                     b.Property<DateOnly>("Reference")
                         .HasColumnType("date");
 
+                    b.Property<DateTimeOffset?>("TransfersCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TransfersCheckedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");
