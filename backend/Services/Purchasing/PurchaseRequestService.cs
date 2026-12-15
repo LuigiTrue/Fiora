@@ -2,6 +2,7 @@ using System.Data;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
+using Fiora.Services.Import;
 using Fiora.Domain.Entities;
 using Fiora.Models.Purchasing;
 using Fiora.Services.Interfaces;
@@ -65,12 +66,15 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         var scope = await ScopeAsync(db);
         var stockSectors = (await SectorBalances(db, pending)).Where(g => scope.SectorOf(g) is not null)
             .ToDictionary(g => g.Key, g => scope.SectorOf(g)!.Value);
+        // Sem setor pelo saldo, a espécie da posição mensal (R_POS_EST) sugere a etapa.
+        var families = (await StockPositionService.FamiliesAsync(db, pending.Where(i => !stockSectors.ContainsKey(i)).ToArray()))
+            .Where(f => f.Value.Section != null).ToDictionary(f => f.Key, f => f.Value);
         // Estoques do espelho com saldo e sem papel definido: ficam fora do saldo até a classificação.
         var pendingStocks = (await db.Locations.AsNoTracking().Where(l => l.StockBalances.Any(b => b.Quantity > 0))
                 .Select(l => new { l.Code, l.Name, l.PurchaseRole }).ToListAsync())
             .Where(l => scope.Pending(l.Code)).OrderBy(l => l.Code, StringComparer.Ordinal).Select(l => new PendingStock(l.Code, l.Name)).ToList();
         await tx.CommitAsync();
-        return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month))) { StockSectors = stockSectors, PendingStocks = pendingStocks,
+        return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month))) { StockSectors = stockSectors, Families = families, PendingStocks = pendingStocks,
             MirrorImportedAt = mirror is DateTime at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null };
     }
 
@@ -198,7 +202,11 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
                               where r.Id == id && r.Version == expectedVersion && m.ItemId == item
                               select m.Snapshot).SingleOrDefaultAsync();
         if (snapshot == null) throw new InvalidOperationException("A geração mudou. Volte à lista e reabra o pedido.");
-        return Read<PurchaseCalculation>(snapshot);
+        var calculation = Read<PurchaseCalculation>(snapshot);
+        var family = (await StockPositionService.FamiliesAsync(db, [item])).GetValueOrDefault(item);
+        var reference = await StockPositionService.ReferenceAsync(db, item);
+        calculation.Position = family == null && reference == null ? null : new(family, reference);
+        return calculation;
     }
 
     public Task VerifyAsync(Guid id, int version, int item, BuyerEvidence evidence, string actor) => Change(id, version, async (db, r) =>

@@ -8,7 +8,7 @@ public static class PurchaseCalculator
 
     public static PurchaseCalculation Calculate(DateOnly reference, Coverage policy, BuyerEvidence evidence,
         List<Observation> history, List<Lot> lots, decimal? price, DateOnly? priceMonth, string? abc, string? xyz,
-        bool stockKnown = false, KitNeed? kits = null)
+        bool stockKnown = false, KitNeed? kits = null, decimal? leadDeviation = null)
     {
         policy.Validate();
         evidence.Validate(reference);
@@ -57,7 +57,7 @@ public static class PurchaseCalculator
         var dailyNumerator = Math.Max(0m, forecast.SampleTotal.GetValueOrDefault());
         var demandNumerator = dailyNumerator * horizon;
         m.Protection = ServiceLevel.Compute(DemandPattern.Classify(DemandPattern.Weeks(days.ToDictionary(d => d.Key, d => d.Value.Quantity), cutoff)),
-            abc, xyz, forecast.Errors, Blocks(days, cutoff, horizon), scale > 0 ? demandNumerator / scale : null);
+            abc, xyz, forecast.Errors, Blocks(days, cutoff, horizon), scale > 0 ? demandNumerator / scale : null, leadDeviation, forecast.Rate);
         var reserveNumerator = policy.Percent ? demandNumerator * policy.Safety / 100 : dailyNumerator * policy.Safety;
         if (policy.ServiceLevel)
         {

@@ -93,5 +93,5 @@ Testes: `PurchaseSectorScopeTests` (códigos, tipos, escolha antiga de CME, seto
 ## Próximos passos
 
 1. **Medir a geração no banco local:** criar um pedido de teste pela tela e acompanhar o tempo. Se passar de alguns segundos, mover a geração para segundo plano.
-2. **Depois da aprovação:** número da OC do MV por produto ou grupo, fornecedor, previsão, entregas parciais conciliadas com o R_RESUMO_ENTRADA, e pedido emergencial com motivo (lista fechada, incluindo "fechamento contábil" e "precaução logística"). As OCs registradas passam a alimentar o trânsito do próximo pedido, no lugar da digitação na conferência.
+2. **Depois da aprovação:** feito na Fase 5, P7 (15/12/2026): OC por produto, fornecedor, promessa, entregas parciais conciliadas com o R_RESUMO_ENTRADA, compra emergencial com motivo e trânsito automático no pedido seguinte. Ver [P7](phase-05-planejamento-compras.md#p7-ocs-e-prazo-real-15122026).
 3. **Gravar a curva ABC:** registrar a classificação ABC por período, para que o pedido use uma curva estável em vez da calculada a cada geração.

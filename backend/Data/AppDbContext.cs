@@ -60,6 +60,51 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasOne<PurchaseLine>().WithOne().HasForeignKey<PurchaseMemory>(m => new { m.RequestId, m.ItemId });
             e.Property(m => m.Snapshot).HasColumnType("jsonb");
         });
+        modelBuilder.Entity<PurchaseOrder>(e =>
+        {
+            e.ToTable("purchase_orders", t =>
+            {
+                t.HasCheckConstraint("CK_purchase_orders_quantity", "\"Quantity\" > 0");
+                t.HasCheckConstraint("CK_purchase_orders_promise", "\"PromisedOn\" >= \"IssuedOn\"");
+                t.HasCheckConstraint("CK_purchase_orders_emergency", "NOT \"Emergency\" OR \"EmergencyReason\" IS NOT NULL");
+            });
+            e.Property(o => o.Number).HasMaxLength(50).IsRequired();
+            e.Property(o => o.Supplier).HasMaxLength(255).IsRequired();
+            e.Property(o => o.Quantity).HasPrecision(18, 3);
+            e.Property(o => o.EmergencyReason).HasMaxLength(60);
+            e.Property(o => o.Note).HasMaxLength(500);
+            e.Property(o => o.CreatedBy).HasMaxLength(256).IsRequired();
+            e.HasIndex(o => new { o.Number, o.ItemId }).IsUnique();
+            e.HasIndex(o => o.ItemId);
+            e.HasOne<Item>().WithMany().HasForeignKey(o => o.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<PurchaseRequest>().WithMany().HasForeignKey(o => o.RequestId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<StockPositionImport>(e =>
+        {
+            e.ToTable("stock_position_imports");
+            e.Property(i => i.SourceFileName).HasMaxLength(255).IsRequired();
+            e.Property(i => i.ImportedBy).HasMaxLength(256).IsRequired();
+            e.Property(i => i.Total).HasPrecision(18, 2);
+            e.HasIndex(i => i.PositionDate).IsUnique();
+            e.HasMany(i => i.Lines).WithOne().HasForeignKey(l => l.ImportId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<StockPositionLine>(e =>
+        {
+            e.ToTable("stock_position_lines");
+            e.Property(l => l.Code).HasMaxLength(50).IsRequired();
+            e.Property(l => l.Name).HasMaxLength(500).IsRequired();
+            e.Property(l => l.StockCode).HasMaxLength(50).IsRequired();
+            e.Property(l => l.Unit).HasMaxLength(100);
+            e.Property(l => l.Species).HasMaxLength(200);
+            e.Property(l => l.Class).HasMaxLength(200);
+            e.Property(l => l.Subclass).HasMaxLength(200);
+            foreach (var p in new[] { nameof(StockPositionLine.Minimum), nameof(StockPositionLine.Maximum), nameof(StockPositionLine.ReorderPoint),
+                nameof(StockPositionLine.Quantity), nameof(StockPositionLine.AverageCost), nameof(StockPositionLine.Value) })
+                e.Property(p).HasPrecision(18, 4);
+            e.HasIndex(l => new { l.ImportId, l.Code, l.StockCode }).IsUnique();
+            e.HasIndex(l => l.ItemId);
+            e.HasOne<Item>().WithMany().HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.SetNull);
+        });
         modelBuilder.Entity<KitType>(e =>
         {
             e.ToTable("kit_types");

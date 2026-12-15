@@ -29,6 +29,10 @@ function Facts({ calc, unit }: { calc: Calculation; unit: string }) {
         `${qty(calc.protection.level * 100)}% · ${calc.protection.method}. ${calc.protection.reason}`]] as [string, string, string][] : []),
     ['Saldo utilizável', calc.stock == null ? 'Sem espelho' : u(calc.stock), calc.evidence.stockChecked ? 'Saldo conferido' : 'Saldo do espelho, sem conferência'],
     ['Em trânsito', calc.incoming == null ? 'OCs não conferidas' : u(calc.incoming)],
+    ...(calc.position?.family ? [['Espécie no Soul MV', calc.position.family.species.replace(/^\d+ /, ''),
+      `${calc.position.family.class.replace(/^\d+ /, '')} · ${calc.position.family.subclass.replace(/^\d+ /, '')}. Posição de ${date(calc.position.family.positionDate)}.`]] as [string, string, string][] : []),
+    ...(calc.position?.reference ? [['Mínimo e máximo do CAF', `${u(calc.position.reference.minimum)} a ${u(calc.position.reference.maximum)}`,
+      `Ponto de pedido ${u(calc.position.reference.reorderPoint)}. Cadastro do Soul MV no estoque 999, só como referência: não entra no cálculo.`]] as [string, string, string][] : []),
     ...(calc.kits ? [['Carrinhos, maletas e kits', `Troca de ${u(calc.kits.exchange)} · recomposição de ${u(calc.kits.recomposition)}`,
       'A troca dos lotes que vencem nesses estoques soma à necessidade. A recomposição' + (calc.kits.types.length ? ` (${calc.kits.types.join(', ')})` : '') +
       ' é o mínimo do estoque central.'] as [string, string, string]] : []),

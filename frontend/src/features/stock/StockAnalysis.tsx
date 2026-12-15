@@ -10,6 +10,7 @@ import { useServiceRead } from '@/lib/useServiceRead'
 import { AbcPanel, CriticalityPanel, useAbcXyz } from './AbcXyz'
 import { ConsumptionPanel } from './ConsumptionPanel'
 import { KitsPanel } from './KitsPanel'
+import { AccuracyPanel } from './AccuracyPanel'
 import { brl, date, Metric, qty } from './presentation'
 import { StockLoading } from './StockLoading'
 
@@ -19,6 +20,7 @@ const tabs = [
   { id: 'xyz', label: 'Criticidade XYZ' },
   { id: 'validade', label: 'Vencimentos' },
   { id: 'carrinhos', label: 'Carrinhos e maletas' },
+  { id: 'acuracia', label: 'Acurácia' },
   { id: 'transferencias', label: 'Transferências' },
 ] as const
 
@@ -45,6 +47,7 @@ function Analysis({ startingTab }: { startingTab: string }) {
       <Tabs.Content value="xyz"><CriticalityPanel analysis={abc} /></Tabs.Content>
       <Tabs.Content value="validade"><Expiry /></Tabs.Content>
       <Tabs.Content value="carrinhos"><KitsPanel /></Tabs.Content>
+      <Tabs.Content value="acuracia"><AccuracyPanel /></Tabs.Content>
       <Tabs.Content value="transferencias"><Unavailable title="Saldos elegíveis para transferência">A consulta de lotes por origem e destino indicado ainda está indisponível.</Unavailable></Tabs.Content>
     </Tabs.Root>
 }

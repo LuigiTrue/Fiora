@@ -81,6 +81,23 @@ public sealed class ImportsController(MonthlyReports reports, TimeProvider clock
         catch (InvalidDataException ex) { return Problem(statusCode: 422, title: ex.Message); }
     }
 
+    [HttpGet("posicao")]
+    public async Task<PositionOverview> Position([FromServices] StockPositionService positions, [FromServices] IAuthorizationService authorization,
+        CancellationToken token) => await positions.ReadAsync((await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token);
+
+    /// <summary>Posição mensal (R_POS_EST) em CSV. O relatório não traz a data: ela vem do formulário.</summary>
+    [HttpPost("posicao"), Authorize(Policy = Access.EditOperations), Consumes("multipart/form-data"), RequestSizeLimit(RequestLimit)]
+    public async Task<ActionResult<PositionSummary>> Position(IFormFile arquivo, [FromForm] DateOnly data, [FromServices] StockPositionService positions,
+        CancellationToken token)
+    {
+        if (!SingleFile(arquivo) || !arquivo.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+            return Problem(statusCode: 400, title: "Selecione um arquivo CSV não vazio de até 10 MB.");
+        if (data == default) return Problem(statusCode: 400, title: "Informe a data da posição.");
+        await using var stream = arquivo.OpenReadStream();
+        try { return await positions.ImportAsync(stream, arquivo.FileName, data, User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "", token); }
+        catch (InvalidDataException ex) { return Problem(statusCode: 422, title: ex.Message); }
+    }
+
     private bool SingleFile(IFormFile file) => Request.Form.Files.Count == 1 && file.Length is > 0 and <= StockMirrorImport.MaximumBytes;
 
     private bool TryReadTicket(ReportKind kind, string ticket, out Guid id)

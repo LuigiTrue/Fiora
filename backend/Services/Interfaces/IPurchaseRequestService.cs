@@ -16,6 +16,8 @@ public record RequestView(PurchaseRequest Header, List<PurchaseLine> Lines, Date
 {
     /// <summary>Setor sugerido pelo saldo para os produtos sem etapa.</summary>
     public IReadOnlyDictionary<int, int> StockSectors { get; init; } = new Dictionary<int, int>();
+    /// <summary>Espécie da posição mensal com etapa correspondente, para os produtos sem etapa e sem setor pelo saldo.</summary>
+    public IReadOnlyDictionary<int, Fiora.Services.Import.ItemFamily> Families { get; init; } = new Dictionary<int, Fiora.Services.Import.ItemFamily>();
     /// <summary>Estoques com saldo e sem papel no pedido: o saldo deles fica fora até a classificação.</summary>
     public IReadOnlyList<PendingStock> PendingStocks { get; init; } = [];
     /// <summary>Última importação do espelho de estoque.</summary>

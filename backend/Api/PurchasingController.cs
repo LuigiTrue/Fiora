@@ -9,6 +9,7 @@ using Fiora.Domain.Entities;
 using Fiora.Models.Purchasing;
 using Fiora.Services.Interfaces;
 using Fiora.Services.Purchasing;
+using Fiora.Services.Import;
 
 namespace Fiora.Api;
 
@@ -168,6 +169,8 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
         var unclassified = view.Lines.Where(l => l.Section == Sections.Unclassified)
             .Select(l => view.StockSectors.TryGetValue(l.ItemId, out var sector)
                 ? new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit, sector, $"Saldo só no estoque do setor {Sections.SectorName(sector)}. Confirme se o pedido é do setor.")
+                : view.Families.TryGetValue(l.ItemId, out var family)
+                ? new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit, family.Section, $"Espécie {StockPositionCsvReader.NameOf(family.Species)} na posição de {family.PositionDate:dd/MM/yyyy}. Confirme a etapa.")
                 : new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit, null, null)).ToArray();
         var sectorItems = view.Lines.Where(l => Sections.IsSector(l.Section))
             .Select(l => new SectorItemDto(l.ItemId, l.Code, l.Name, l.Unit, l.Section, Sections.SectorName(l.Section)!)).ToArray();
