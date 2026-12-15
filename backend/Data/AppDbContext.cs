@@ -21,6 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<AbcClassificationResult> AbcClassificationResults => Set<AbcClassificationResult>();
 
     public DbSet<MonthlyItemPrice> MonthlyItemPrices => Set<MonthlyItemPrice>();
+    public DbSet<ManualItemPrice> ManualItemPrices => Set<ManualItemPrice>();
     public DbSet<FinancialImportRecord> FinancialImports => Set<FinancialImportRecord>();
 
     public DbSet<StockEntry> StockEntries => Set<StockEntry>();
@@ -151,6 +152,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             entity.Property(p => p.ReferenceMonth).HasColumnType("date");
             entity.Property(p => p.UnitPurchasePrice).HasPrecision(18, 6);
             entity.HasIndex(p => new { p.ProductCode, p.ReferenceMonth }).IsUnique();
+        });
+        modelBuilder.Entity<ManualItemPrice>(entity =>
+        {
+            entity.ToTable("manual_item_prices", table =>
+            {
+                table.HasCheckConstraint("CK_manual_item_prices_price", "\"UnitPrice\" > 0");
+                table.HasCheckConstraint("CK_manual_item_prices_month", "EXTRACT(DAY FROM \"Month\") = 1");
+            });
+            entity.HasKey(p => new { p.ItemId, p.Month });
+            entity.Property(p => p.Month).HasColumnType("date");
+            entity.Property(p => p.UnitPrice).HasPrecision(18, 6);
+            entity.Property(p => p.UpdatedBy).HasMaxLength(256).IsRequired();
+            entity.HasOne(p => p.Item).WithMany().HasForeignKey(p => p.ItemId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<FinancialImportRecord>(entity =>
         {

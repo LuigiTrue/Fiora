@@ -21,7 +21,6 @@ public sealed partial class PurchaseRequestService
         var reference = request.Reference;
         var first = reference.AddDays(-policy.Lag - 364);
         var month = new DateOnly(reference.Year, reference.Month, 1);
-        var previousMonth = month.AddMonths(-1);
         var lines = await db.Set<PurchaseLine>().Where(l => l.RequestId == request.Id && l.Section == stage.Section &&
             (!onlyItem.HasValue || l.ItemId == onlyItem)).ToListAsync();
         var ids = lines.Select(l => l.ItemId).ToArray();
@@ -44,12 +43,8 @@ public sealed partial class PurchaseRequestService
         var stock = (await db.StockBalances.Where(s => ids.Contains(s.ItemId)).OrderBy(s => s.Id)
             .Select(s => new { s.ItemId, s.Location.Code, s.Batch.BatchNumber, s.Batch.Validity, s.Quantity, s.UpdatedAt })
             .ToListAsync()).ToLookup(s => s.ItemId);
-        var prices = (await db.MonthlyItemPrices.AsNoTracking()
-            .Where(p => codes.Contains(p.ProductCode) && p.UnitPurchasePrice > 0 &&
-                (p.ReferenceMonth == month || p.ReferenceMonth == previousMonth))
-            .OrderByDescending(p => p.ReferenceMonth)
-            .Select(p => new { p.ProductCode, p.UnitPurchasePrice, p.ReferenceMonth }).ToListAsync())
-            .ToLookup(p => p.ProductCode);
+        // Hierarquia única de valor unitário: manual, financeiro, entradas ponderadas e herança do mês anterior.
+        var prices = await Fiora.Services.Implementatios.UnitPriceBook.ReadAsync(db, ids, month, default);
         var abc = (await db.AbcClassificationResults.Where(a => ids.Contains(a.ItemId) && a.EndDate <= reference)
             .OrderByDescending(a => a.EndDate).ThenByDescending(a => a.Id)
             .Select(a => new { a.ItemId, a.Classification, a.AnalysisId, a.StartDate, a.EndDate }).ToListAsync()).ToLookup(a => a.ItemId);
@@ -93,7 +88,7 @@ public sealed partial class PurchaseRequestService
             evidence.StockSignature = stockSignature;
             evidence.DailySignature = consumptionSignature;
             line.Evidence = JsonSerializer.Serialize(evidence);
-            var price = prices[line.Code].FirstOrDefault();
+            var price = prices.Resolve(line.ItemId, month);
             var persisted = abc[item].FirstOrDefault();
             var abcClass = persisted?.Classification.ToString()
                 ?? (computedAbc is { } curve && curve.Classes.TryGetValue(line.Code, out var computed) ? computed : null);
@@ -112,8 +107,8 @@ public sealed partial class PurchaseRequestService
                     .Concat(open.Select(o => new ConfirmedReceipt { Number = o.Number, Ordered = o.Quantity, Received = o.Received, Due = o.PromisedOn }))
                     .ToList();
             }
-            var calc = PurchaseCalculator.Calculate(reference, policy, used, observations, lots, price?.UnitPurchasePrice,
-                price?.ReferenceMonth, abcClass, xyz[item].FirstOrDefault()?.Criticality?.ToString(), stockKnown, kits,
+            var calc = PurchaseCalculator.Calculate(reference, policy, used, observations, lots, price?.Price,
+                price?.Origin, abcClass, xyz[item].FirstOrDefault()?.Criticality?.ToString(), stockKnown, kits,
                 lastSupplier.TryGetValue(item, out var supplier) ? leadDeviation(supplier) : null);
             if (open.Count > 0)
                 calc.Alerts.Add($"Trânsito pelas OCs registradas no Fiora: {string.Join(", ", open.Select(o => o.Number))}.");

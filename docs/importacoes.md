@@ -17,4 +17,15 @@ A API aceita um CSV não vazio, com até 10 MiB e nome de até 255 caracteres. O
 
 No diário, blocos com o mesmo código e dia não são somados. O leitor distingue repetição idêntica de quantidades conflitantes e verifica a cobertura antes da persistência. Os relatórios financeiros e de entradas mantêm suas próprias regras de agrupamento.
 
+## Valor unitário por competência
+
+`UnitPriceBook` (`backend/Services/Implementations/UnitPriceBook.cs`) é a única regra de valor unitário. Ela vale para Consumo, Curva ABC e ABC/XYZ, valor do estoque e risco de validade, ficha de produto, pedido de compras e acurácia. Para cada produto e competência, a ordem é:
+
+1. **Valor manual** informado em **Configurações → Produtos** (`manual_item_prices`). Ele sobrevive a reimportações.
+2. **R_SAI_SETOR_ESP_CONSO** da competência, quando o preço é positivo e a data do relatório não aponta outro mês.
+3. **R_RESUMO_ENTRADA** da competência: entradas tipo 1 com nota, quantidade e preço positivos. O saldo que já estava em estoque mantém o valor do mês anterior: `(abertura × valor anterior + Σ quantidade × preço) / (abertura + Σ quantidade)`, com seis casas (AwayFromZero). A abertura é a soma, em todos os estoques, da última fotografia diária do espelho (`stock_snapshots`) tirada no mês anterior. Se houver fotografia e o produto não constar nela, a abertura é zero. Sem fotografia no mês anterior, ou sem valor anterior, o valor é a média ponderada das notas.
+4. **Mês anterior**, resolvido pela mesma ordem, até o primeiro mês com alguma fonte. O valor herdado informa a competência de origem.
+
+Os valores são por embalagem, na base do relatório financeiro. Para produtos com mL por embalagem, as telas dividem pelo volume, e a abertura em mL é convertida para embalagens. As unidades das notas não são convertidas, mantendo a convenção anterior da Curva ABC. Antes da primeira fonte, o produto continua sem preço.
+
 A lógica de consumo/preço e os casos de dados faltantes, substituição e concorrência têm descrição complementar em [importações independentes](historico/importacao-mensal-conjunta.md). As seções de aplicação de migrations nesse documento são registros históricos.

@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Input } from '@/components/ui/input'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { brl, ItemName, Metric, period, qty, Table } from './presentation'
+import { priceOrigin } from './priceSource'
 import { StockLoading } from './StockLoading'
 import { StockSelect } from './StockSelect'
 
@@ -39,7 +40,7 @@ function ItemDetails({ item, month }: { item: ConsumptionRow; month: string }) {
       <dl className="stk-facts">{[
         ['Quantidade consumida', qty(item.quantity, item.unit)], ['Média diária', qty(item.average, item.unit)],
         ['Dias registrados', qty(item.days)], ['Cobertura', item.complete ? 'Completa' : 'Parcial'],
-        ['Preço unitário', brl(item.price)], ['Valor consumido', brl(item.value)],
+        ['Preço unitário', brl(item.price)], ['Fonte do preço', priceOrigin(item.priceSource, item.priceMonth, month)], ['Valor consumido', brl(item.value)],
         ['Quantidade do mês anterior', qty(item.previousQuantity, item.unit)], ['Variação mensal', percent(item.variation)],
       ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </DialogContent></Dialog>

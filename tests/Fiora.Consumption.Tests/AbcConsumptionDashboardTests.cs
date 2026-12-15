@@ -37,19 +37,23 @@ public class AbcConsumptionDashboardTests(ConsumptionDatabase database) : IClass
         var next = August.AddMonths(1);
         var result = AbcConsumptionDashboard.Calculate([Source("1",10,2),Source("1",5,4) with { Month=next, PriceMonth=next },
             Source("2",7,null),Source("3",0), Source("4",5),
-            Source("5",3) with {PriceMonth=next},Source("6",-2)],August,next);
+            Source("5",3) with {PriceMonth=August.AddMonths(-1)},Source("6",-2)],August,next);
         Assert.True(result.Partial);
         var valued=result.Products.Single(p=>p.Code=="1");
         Assert.Equal(40m,valued.Value);
         Assert.Equal(new decimal?[]{20,20},valued.Months.Select(m=>m.Value));
-        Assert.Equal(45m,result.Total);
+        Assert.Equal(48m,result.Total);
         Assert.Null(result.Products.Single(p=>p.Code=="2").Rank);
         var zero=result.Products.Single(p=>p.Code=="3");
         Assert.Equal(0m,zero.Months[0].Value);
         Assert.Null(zero.Months[1].Quantity);
         Assert.Contains("Sem registro",zero.Months[1].Issue);
         Assert.Equal(5m,result.Products.Single(p=>p.Code=="4").Value);
-        Assert.Contains("09/2026",result.Products.Single(p=>p.Code=="5").Months[0].Issue);
+        // Valor herdado do mês anterior: valoriza o consumo e informa a competência de origem.
+        var inherited=result.Products.Single(p=>p.Code=="5").Months[0];
+        Assert.Equal(3m,inherited.Value);
+        Assert.Equal(August.AddMonths(-1),inherited.PriceMonth);
+        Assert.Null(inherited.Issue);
         Assert.Null(result.Products.Single(p=>p.Code=="6").Rank);
         var noValue=AbcConsumptionDashboard.Calculate([Source("3",0)],August,next);
         Assert.Equal(next,Assert.Single(noValue.EmptyMonths));
@@ -61,7 +65,7 @@ public class AbcConsumptionDashboardTests(ConsumptionDatabase database) : IClass
     {
         var next = August.AddMonths(1);
         var package = Source("ML", 750, 20) with { ItemUnit = "mL", MillilitersPerPackage = 500 };
-        var receipts = package with { Month = next, Price = null, Receipts =
+        var receipts = package with { Month = next, Price = 24, PriceMonth = next, Source = AbcPriceSource.StockEntries, Receipts =
             [new(next, "001", "Fornecedor", "FR", 1, 18), new(next, "002", "Fornecedor", "FR", 3, 26)] };
         var direct = Source("DIRETO", 750, .04m) with { ItemUnit = "mL" };
         var result = AbcConsumptionDashboard.Calculate([package, receipts, direct], August, next);
@@ -136,20 +140,24 @@ public class AbcConsumptionDashboardTests(ConsumptionDatabase database) : IClass
         var service = new AbcConsumptionDashboard(database);
         var months = await service.GetMonthsAsync(default);
         Assert.True(months.Single(m => m.Month == september).HasAvailablePrice);
-        Assert.False(months.Single(m => m.Month == october).HasAvailablePrice);
+        Assert.True(months.Single(m => m.Month == october).HasAvailablePrice);
         var result = await service.AnalyzeAsync(August,october,null,default);
         var rows = result.Products.Single(p => p.Code == item.Code).Months;
         Assert.Equal(AbcPriceSource.Financial,rows[0].PriceSource);
         Assert.Equal(3m,rows[0].Price);
         Assert.Empty(rows[0].Receipts);
         Assert.Equal(AbcPriceSource.StockEntries,rows[1].PriceSource);
-        Assert.Equal(2460m / 1400m,rows[1].Price);
+        Assert.Equal(decimal.Round(2460m / 1400m,6),rows[1].Price);
         Assert.Equal(1381m,rows[1].Quantity);
         Assert.Equal(2426.61m,decimal.Round(rows[1].Value!.Value,2));
         Assert.Equal("AMPOLA",rows[1].Unit);
         Assert.Equal(new[]{"001","002"}, rows[1].Receipts.Select(e=>e.Invoice).Order());
         Assert.Null(rows[1].Issue);
-        Assert.Null(rows[2].Value);
+        // Outubro não tem relatório nem entradas: herda o valor de setembro.
+        Assert.Equal(AbcPriceSource.StockEntries,rows[2].PriceSource);
+        Assert.Equal(september,rows[2].PriceMonth);
+        Assert.Equal(decimal.Round(2460m / 1400m,6),rows[2].Price);
+        Assert.DoesNotContain(rows[2].Receipts, r => r.Date.Month == october.Month);
         Assert.Null(result.Products.Single(p => p.Code == other.Code).Value);
 
         // Um produto sem linha financeira também deve usar as entradas da própria competência.

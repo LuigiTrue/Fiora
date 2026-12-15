@@ -46,6 +46,25 @@ public sealed class ProductSettingsController(StockProductSettings settings, IAu
         catch (InvalidOperationException ex) { return Problem(statusCode: 400, title: ex.Message); }
     }
 
+    /// <summary>
+    /// Valor unitário do produto nos 12 meses até <paramref name="competencia"/> (padrão: mês atual): valor vigente pela
+    /// hierarquia (manual, relatório financeiro, entradas ponderadas, mês anterior), fonte, competência de origem e valor manual.
+    /// </summary>
+    [HttpGet("{id:int}/precos")]
+    public async Task<ActionResult<ProductPrices>> Prices([FromServices] ManualUnitPrices prices, int id, DateOnly? competencia, CancellationToken token) =>
+        await prices.ReadAsync(id, competencia, token) is { } result ? result : NotFound();
+
+    /// <summary>Grava o valor unitário manual da competência (por embalagem); <c>unitPrice</c> nulo remove e volta à hierarquia.</summary>
+    [HttpPost("{id:int}/precos"), Authorize(Policy = Access.EditOperations)]
+    public async Task<IActionResult> SavePrice([FromServices] ManualUnitPrices prices, int id, ManualPriceInput input, CancellationToken token)
+    {
+        if (prices.Validate(input) is string error) return Problem(statusCode: 400, title: error);
+        var by = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "";
+        try { return await prices.SaveAsync(id, input, by, token) ? NoContent() : NotFound(); }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException)
+        { return Problem(statusCode: 409, title: "O valor foi alterado em outra sessão. Recarregue os dados."); }
+    }
+
     [HttpPost("{id:int}"), Authorize(Policy = Access.EditOperations)]
     public async Task<IActionResult> Save(int id, ExportSettings input, CancellationToken token)
     {

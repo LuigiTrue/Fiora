@@ -5,6 +5,7 @@ import { useNotifications } from '@/components/layout/Notifications'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { brl, qty } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { PriceForm } from './ProductPriceForm'
 import { RuleForm } from './ProductRuleForm'
 import { SettingsLoading } from './SettingsLoading'
 import { Entry, matches, SearchField } from './SettingsParts'
@@ -16,6 +17,7 @@ function ProductEditor({ product, catalog, saved }: { product: Product; catalog:
     {product.issues.length > 0 && <ul className="cfg-issues" aria-label="Inconsistências do produto">
       {product.issues.map(issue => <li className="export-reason" key={issue}>{issue}</li>)}</ul>}
     <RuleForm key={product.settings.version} product={product} catalog={catalog} saved={saved} busy={busy} setBusy={setBusy} />
+    <PriceForm product={product} editable={catalog.editable} />
     <fieldset className="cfg-form" disabled><legend>Classificação e vínculos</legend>
       <p className="cfg-meta">Criticidade XYZ, meta de acurácia, tipo de produto, inclusão no pedido de compras e produto pai ainda estão indisponíveis: o serviço de configurações não guarda essas regras.</p>
     </fieldset>

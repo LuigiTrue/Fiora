@@ -20,18 +20,14 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
         var months = await db.MonthlyConsumptions.GroupBy(m => new { m.Year, m.Month })
             .Select(g => new { g.Key.Year, g.Key.Month, Complete = g.All(m => m.IsComplete) })
             .OrderByDescending(m => m.Year).ThenByDescending(m => m.Month).ToListAsync(token);
-        var financialMonths = from m in db.MonthlyConsumptions
-                              join p in db.MonthlyItemPrices on new { m.Item.Code, m.Year, m.Month }
-                                  equals new { Code = p.ProductCode, p.ReferenceMonth.Year, p.ReferenceMonth.Month }
-                              where p.ReportMonth == p.ReferenceMonth && p.UnitPurchasePrice > 0
-                              select new { m.Year, m.Month };
-        var receiptMonths = from m in db.MonthlyConsumptions
-                            join e in EligibleReceipts(db) on new { m.ItemId, m.Year, m.Month }
-                                equals new { e.ItemId, e.EntryDate.Year, e.EntryDate.Month }
-                            select new { m.Year, m.Month };
-        var available = (await financialMonths.Union(receiptMonths).ToListAsync(token)).ToHashSet();
+        // Com a herança do mês anterior, toda competência a partir do primeiro valor conhecido tem preço disponível.
+        var financial = await db.MonthlyItemPrices.Where(p => p.UnitPurchasePrice > 0 && (p.ReportMonth == null || p.ReportMonth == p.ReferenceMonth))
+            .MinAsync(p => (DateOnly?)p.ReferenceMonth, token);
+        var receipt = await EligibleReceipts(db).MinAsync(e => (DateOnly?)e.EntryDate, token);
+        var manual = await db.ManualItemPrices.MinAsync(p => (DateOnly?)p.Month, token);
+        var first = new[] { financial, receipt, manual }.OfType<DateOnly>().Select(d => (DateOnly?)new DateOnly(d.Year, d.Month, 1)).Min();
         return months.Select(m => new AbcMonthOption(new(m.Year, m.Month, 1), m.Complete,
-            available.Contains(new { m.Year, m.Month }))).ToArray();
+            first.HasValue && new DateOnly(m.Year, m.Month, 1) >= first)).ToArray();
     }
 
     public async Task<AbcDashboardResult> AnalyzeAsync(DateOnly from, DateOnly to, ItemType? category, CancellationToken token)
@@ -48,22 +44,48 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
             (m.Year > from.Year || m.Year == from.Year && m.Month >= from.Month) &&
             (m.Year < to.Year || m.Year == to.Year && m.Month <= to.Month));
         if (category.HasValue) consumption = consumption.Where(m => m.Item.ItemType == category);
-        var receipts = EligibleReceipts(db).Where(e => e.EntryDate >= from && e.EntryDate < to.AddMonths(1));
-        var query = from m in consumption
-                    join p in db.MonthlyItemPrices on new { m.Item.Code, m.Year, m.Month }
-                        equals new { Code = p.ProductCode, p.ReferenceMonth.Year, p.ReferenceMonth.Month } into prices
-                    from p in prices.DefaultIfEmpty()
-                    select new AbcMonthSource(m.Item.Code, m.Item.Name, m.Item.ItemType, new DateOnly(m.Year, m.Month, 1),
-                        m.TotalQuantity, m.IsComplete, m.Item.Unit, p.UnitPurchasePrice, p.ReportMonth)
-                    {
-                        Criticality = m.Item.CriticalityChanges.OrderByDescending(h => h.Version).Select(h => h.Criticality).FirstOrDefault(),
-                        MillilitersPerPackage = m.Item.CatalogSettings!.MillilitersPerPackage,
-                        Receipts = receipts.Where(e => e.ItemId == m.ItemId && e.EntryDate.Year == m.Year && e.EntryDate.Month == m.Month
-                                && (p.UnitPurchasePrice == null || p.UnitPurchasePrice <= 0 || p.ReportMonth == null || p.ReportMonth != p.ReferenceMonth))
-                            .OrderBy(e => e.EntryDate).ThenBy(e => e.Id)
-                            .Select(e => new AbcPriceReceipt(e.EntryDate, e.InvoiceNumber!, e.Supplier, e.Unit, e.Quantity, e.UnitPrice)).ToList()
-                    };
-        return Calculate(await query.ToArrayAsync(token), from, to);
+        var rows = await consumption.Select(m => new
+        {
+            m.ItemId, m.Item.Code, m.Item.Name, m.Item.ItemType, m.Year, m.Month, m.TotalQuantity, m.IsComplete, m.Item.Unit,
+            Criticality = m.Item.CriticalityChanges.OrderByDescending(h => h.Version).Select(h => h.Criticality).FirstOrDefault(),
+            Volume = m.Item.CatalogSettings!.MillilitersPerPackage
+        }).ToListAsync(token);
+        var ids = rows.Select(r => r.ItemId).Distinct().ToArray();
+        var book = await UnitPriceBook.ReadAsync(db, ids, to, token);
+        var resolved = rows.Select(r => (Row: r, Price: book.Resolve(r.ItemId, new DateOnly(r.Year, r.Month, 1)))).ToList();
+        // As notas mostradas como evidência são as da competência em que o valor das entradas foi definido.
+        var origins = resolved.Where(r => r.Price?.Source == UnitPriceSource.StockEntries)
+            .Select(r => (r.Row.ItemId, r.Price!.Origin)).Distinct().ToList();
+        var receipts = new Dictionary<(int, DateOnly), List<AbcPriceReceipt>>();
+        if (origins.Count > 0)
+        {
+            var first = origins.Min(o => o.Origin);
+            var items = origins.Select(o => o.ItemId).Distinct().ToArray();
+            var wanted = origins.ToHashSet();
+            foreach (var e in await EligibleReceipts(db).AsNoTracking().Where(e => items.Contains(e.ItemId) && e.EntryDate >= first && e.EntryDate < to.AddMonths(1))
+                         .OrderBy(e => e.EntryDate).ThenBy(e => e.Id).ToListAsync(token))
+            {
+                var key = (e.ItemId, new DateOnly(e.EntryDate.Year, e.EntryDate.Month, 1));
+                if (!wanted.Contains(key)) continue;
+                if (!receipts.TryGetValue(key, out var list)) receipts[key] = list = [];
+                list.Add(new(e.EntryDate, e.InvoiceNumber!, e.Supplier, e.Unit, e.Quantity, e.UnitPrice));
+            }
+        }
+        var source = resolved.Select(r => new AbcMonthSource(r.Row.Code, r.Row.Name, r.Row.ItemType, new DateOnly(r.Row.Year, r.Row.Month, 1),
+            r.Row.TotalQuantity, r.Row.IsComplete, r.Row.Unit, r.Price?.Price, r.Price?.Origin)
+        {
+            Source = r.Price?.Source switch
+            {
+                UnitPriceSource.Manual => AbcPriceSource.Manual,
+                UnitPriceSource.StockEntries => AbcPriceSource.StockEntries,
+                UnitPriceSource.Financial => AbcPriceSource.Financial,
+                _ => AbcPriceSource.Unavailable
+            },
+            Criticality = r.Row.Criticality,
+            MillilitersPerPackage = r.Row.Volume,
+            Receipts = r.Price is { Source: UnitPriceSource.StockEntries } p ? receipts.GetValueOrDefault((r.Row.ItemId, p.Origin)) ?? [] : []
+        }).ToArray();
+        return Calculate(source, from, to);
     }
 
     public static AbcDashboardResult Calculate(IReadOnlyList<AbcMonthSource> source, DateOnly from, DateOnly to)
@@ -110,29 +132,13 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
 
     private static AbcMonthDetail Detail(AbcMonthSource row)
     {
-        var source = AbcPriceSource.Unavailable;
-        decimal? price = null;
-        string? issue = null;
-        if (row.Price > 0 && row.PriceMonth == row.Month)
-        {
-            source = AbcPriceSource.Financial;
-            price = row.Price;
-        }
-        else if (row.Receipts.Count > 0)
-        {
-            source = AbcPriceSource.StockEntries;
-            price = row.Receipts.Sum(e => e.Quantity * e.UnitPrice) / row.Receipts.Sum(e => e.Quantity);
-        }
-        else
-        {
-            issue = row.Price is null or <= 0 ? "Preço indisponível"
-                : row.PriceMonth == null ? "Competência do preço financeiro não comprovada"
-                : $"Preço financeiro de {row.PriceMonth:MM/yyyy}";
-            issue += " · sem entrada elegível no mês";
-        }
+        var priced = row.Price > 0 && row.Source != AbcPriceSource.Unavailable;
+        decimal? price = priced ? row.Price : null;
+        var source = priced ? row.Source : AbcPriceSource.Unavailable;
+        string? issue = priced ? null : "Preço indisponível";
         if (!row.Complete) issue = issue == null ? "Consumo com cobertura parcial" : issue + " · cobertura parcial";
         var unitPrice = row.MillilitersPerPackage is decimal volume ? price / volume : price;
-        return new(row.Month, row.Quantity, row.ItemUnit, unitPrice, price.HasValue ? row.Month : null, row.Quantity * unitPrice, issue, source)
+        return new(row.Month, row.Quantity, row.ItemUnit, unitPrice, priced ? row.PriceMonth ?? row.Month : null, row.Quantity * unitPrice, issue, source)
         {
             SourcePrice = price,
             MillilitersPerPackage = row.MillilitersPerPackage,

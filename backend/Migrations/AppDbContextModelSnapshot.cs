@@ -858,6 +858,36 @@ namespace Fiora.Migrations
                     b.ToTable("location_stock_checks", (string)null);
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.ManualItemPrice", b =>
+                {
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("ItemId", "Month");
+
+                    b.ToTable("manual_item_prices", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_manual_item_prices_month", "EXTRACT(DAY FROM \"Month\") = 1");
+
+                            t.HasCheckConstraint("CK_manual_item_prices_price", "\"UnitPrice\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.MonthlyConsumption", b =>
                 {
                     b.Property<long>("Id")
@@ -1857,6 +1887,17 @@ namespace Fiora.Migrations
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ManualItemPrice", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
                 });
 
             modelBuilder.Entity("Fiora.Domain.Entities.MonthlyConsumption", b =>

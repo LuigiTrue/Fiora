@@ -104,4 +104,23 @@ public class StockConsumptionQueryTests(ConsumptionDatabase database) : IClassFi
         var found = await _service.GetOverviewAsync(August, "PRODUTO 31", ConsumptionRowFilter.All, 1);
         Assert.Equal("31", Assert.Single(found.Rows.Items).Code);
     }
+
+    [PostgresFact]
+    public async Task MonthWithoutFinancialPriceInheritsThePreviousValueAndShowsItsOrigin()
+    {
+        await database.ClearAsync();
+        await using var db = database.CreateDbContext();
+        var item = NewItem("0099");
+        db.MonthlyConsumptions.AddRange(Monthly(item, 7, 4m, 31), Monthly(item, 8, 10m, 31));
+        db.MonthlyItemPrices.Add(new() { ProductCode = item.Code, ReferenceMonth = August.AddMonths(-1), ReportMonth = August.AddMonths(-1), UnitPurchasePrice = 1.5m });
+        await db.SaveChangesAsync();
+        var result = await _service.GetOverviewAsync(August, "", ConsumptionRowFilter.All, 1);
+        var row = Assert.Single(result.Rows.Items);
+        Assert.Equal((1.5m, UnitPriceSource.Financial, August.AddMonths(-1), 15m),
+            (row.Price!.Value, row.PriceSource!.Value, row.PriceMonth!.Value, row.Value!.Value));
+        Assert.DoesNotContain("Preço indisponível", row.Signals());
+        Assert.Equal(new ConsumptionMonth(August, 1, 1, 0, 15m), result.History.Last());
+        Assert.Empty((await _service.GetOverviewAsync(August, "", ConsumptionRowFilter.MissingPrice, 1)).Rows.Items);
+        Assert.Equal(1.5m, (await _service.GetItemAsync(August.AddDays(5), item.Id))!.Months.Last().UnitPurchasePrice);
+    }
 }

@@ -33,7 +33,7 @@ public static class PurchaseCalculator
         if (evidence.Receipts.Any(r => r.Remaining > 0 && (!r.Due.HasValue || r.Due <= reference)))
             m.Alerts.Add("OC pendente sem previsão futura elegível.");
         if (evidence.Pack == null) m.Alerts.Add("Conversão para embalagem pendente. Sugestão expressa na unidade de consumo.");
-        if (!price.HasValue) m.Alerts.Add("Preço indisponível no mês de referência e no mês anterior.");
+        if (!price.HasValue) m.Alerts.Add("Preço indisponível: nenhuma fonte de valor unitário até o mês de referência.");
         if (!policy.Lead.HasValue) m.Alerts.Add("Prazo até disponibilidade para uso não cadastrado.");
 
         var usable = lots.Where(l => l.Eligible && l.Expiry >= reference && l.Quantity > 0).ToList();

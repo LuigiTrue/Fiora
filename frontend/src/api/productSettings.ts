@@ -19,3 +19,14 @@ export const savePurchaseRole = (id: number, role: PurchaseRole | null) =>
   post(`/api/estoque/configuracoes/estoques/${id}/pedido`, { role })
 export const saveProductSettings = (id: number, settings: ExportSettings) =>
   post(`/api/estoque/configuracoes/${id}`, settings)
+
+export type PriceSource = Schema['UnitPriceSource']
+export type PriceMonth = Required<Schema['ProductPriceMonth']>
+export type ProductPrices = Required<Omit<Schema['ProductPrices'], 'months'>> & { months: PriceMonth[] }
+// Valor unitário por competência: vigente pela hierarquia (manual, financeiro, entradas, mês anterior) e o manual, se houver.
+export async function loadProductPrices(id: number, signal?: AbortSignal): Promise<ProductPrices> {
+  return (await request(`/api/estoque/configuracoes/${id}/precos`, { signal })).json()
+}
+// Valor nulo remove o valor manual e devolve a competência à hierarquia.
+export const saveProductPrice = (id: number, month: string, unitPrice: number | null) =>
+  post(`/api/estoque/configuracoes/${id}/precos`, { month, unitPrice })

@@ -3,11 +3,15 @@ using Fiora.Domain.Entities;
 namespace Fiora.Models.Analytics;
 
 public sealed record AbcMonthOption(DateOnly Month, bool Complete, bool HasAvailablePrice);
-public enum AbcPriceSource { Unavailable, Financial, StockEntries }
+public enum AbcPriceSource { Unavailable, Financial, StockEntries, Manual }
 public sealed record AbcPriceReceipt(DateOnly Date, string Invoice, string Supplier, string Unit, decimal Quantity, decimal UnitPrice);
+/// <summary>Consumo de um produto na competência com o valor por embalagem já resolvido pela hierarquia de preços.</summary>
+/// <param name="Price">Valor por embalagem; nulo quando nenhuma fonte até a competência traz valor.</param>
+/// <param name="PriceMonth">Competência em que o valor foi definido; anterior a <paramref name="Month"/> quando herdado.</param>
 public sealed record AbcMonthSource(string Code, string Name, ItemType Category, DateOnly Month,
     decimal Quantity, bool Complete, string ItemUnit, decimal? Price, DateOnly? PriceMonth)
 {
+    public AbcPriceSource Source { get; init; } = AbcPriceSource.Financial;
     public XyzCriticality? Criticality { get; init; }
     public decimal? MillilitersPerPackage { get; init; }
     public IReadOnlyList<AbcPriceReceipt> Receipts { get; init; } = [];

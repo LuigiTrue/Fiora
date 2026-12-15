@@ -29,12 +29,12 @@ function consumption(p: ProductStock, itemId: number, fields: Omit<ConsumptionRo
   return { code: p.code, name: p.name, unit: p.unit, itemId, ...fields }
 }
 const consumptionRows = [
-  consumption(drape, 106, { quantity: 54, average: 3, days: 18, complete: false, price: null, previousQuantity: null, variation: null, value: null }),
-  consumption(gauze, 102, { quantity: 600, average: 20, days: 30, complete: true, price: 2, previousQuantity: 500, variation: 20, value: 1200 }),
-  consumption(cleaner, 103, { quantity: 200, average: 6.667, days: 30, complete: true, price: 5.5, previousQuantity: 250, variation: -20, value: 1100 }),
-  consumption(indicator, 105, { quantity: 10, average: .333, days: 30, complete: true, price: 10, previousQuantity: 10, variation: 0, value: 100 }),
-  consumption(mask, 104, { quantity: 100, average: 3.333, days: 30, complete: true, price: 4, previousQuantity: 125, variation: -20, value: 400 }),
-  consumption(saline, 101, { quantity: 1200, average: 40, days: 30, complete: true, price: 6, previousQuantity: 1000, variation: 20, value: 7200 }),
+  consumption(drape, 106, { quantity: 54, average: 3, days: 18, complete: false, price: null, priceSource: null, priceMonth: null, previousQuantity: null, variation: null, value: null }),
+  consumption(gauze, 102, { quantity: 600, average: 20, days: 30, complete: true, price: 2, priceSource: 'Financial', priceMonth: '2026-11-01', previousQuantity: 500, variation: 20, value: 1200 }),
+  consumption(cleaner, 103, { quantity: 200, average: 6.667, days: 30, complete: true, price: 5.5, priceSource: 'Financial', priceMonth: '2026-11-01', previousQuantity: 250, variation: -20, value: 1100 }),
+  consumption(indicator, 105, { quantity: 10, average: .333, days: 30, complete: true, price: 10, priceSource: 'Financial', priceMonth: '2026-11-01', previousQuantity: 10, variation: 0, value: 100 }),
+  consumption(mask, 104, { quantity: 100, average: 3.333, days: 30, complete: true, price: 4, priceSource: 'Financial', priceMonth: '2026-11-01', previousQuantity: 125, variation: -20, value: 400 }),
+  consumption(saline, 101, { quantity: 1200, average: 40, days: 30, complete: true, price: 6, priceSource: 'Financial', priceMonth: '2026-11-01', previousQuantity: 1000, variation: 20, value: 7200 }),
 ]
 export const overview = {
   month: '2026-11-01', rows: { items: consumptionRows, pageNumber: 1, pageSize: 25, totalCount: 6 },

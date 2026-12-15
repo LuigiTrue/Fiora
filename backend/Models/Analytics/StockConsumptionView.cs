@@ -12,7 +12,11 @@ public sealed class ConsumptionItemRow
     public decimal? Average { get; init; }
     public int Days { get; init; }
     public bool Complete { get; init; }
+    /// <summary>Valor por unidade de consumo, resolvido pela hierarquia de preços.</summary>
     public decimal? Price { get; init; }
+    public UnitPriceSource? PriceSource { get; init; }
+    /// <summary>Competência em que o valor foi definido; anterior ao mês consultado quando herdado.</summary>
+    public DateOnly? PriceMonth { get; init; }
     public decimal? PreviousQuantity { get; init; }
     public decimal? Value => Quantity * Price;
     public IEnumerable<string> Signals()

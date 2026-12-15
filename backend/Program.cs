@@ -140,6 +140,7 @@ builder.Services.AddScoped<IStockExpiryRiskService, StockExpiryRiskService>();
 builder.Services.AddScoped<IStockTransferQueryService, StockTransferQueryService>();
 builder.Services.AddScoped<IConsumptionAnalysisService, ConsumptionAnalysisService>();
 builder.Services.AddScoped<StockProductSettings>();
+builder.Services.AddScoped<ManualUnitPrices>();
 builder.Services.AddScoped<Fiora.Services.Purchasing.KitService>();
 builder.Services.AddScoped<Fiora.Services.Purchasing.PurchaseOrderService>();
 builder.Services.AddScoped<Fiora.Services.Import.StockPositionService>();

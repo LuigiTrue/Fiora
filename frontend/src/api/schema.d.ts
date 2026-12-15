@@ -3001,6 +3001,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/estoque/configuracoes/{id}/precos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    competencia?: string;
+                };
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProductPrices"];
+                        "application/json": components["schemas"]["ProductPrices"];
+                        "text/json": components["schemas"]["ProductPrices"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ManualPriceInput"];
+                    "text/json": components["schemas"]["ManualPriceInput"];
+                    "application/*+json": components["schemas"]["ManualPriceInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/compras/pedidos": {
         parameters: {
             query?: never;
@@ -4878,6 +4982,9 @@ export interface components {
             complete?: boolean;
             /** Format: double */
             price?: number | null;
+            priceSource?: components["schemas"]["UnitPriceSource"] | null;
+            /** Format: date */
+            priceMonth?: string | null;
             /** Format: double */
             previousQuantity?: number | null;
             /** Format: double */
@@ -5190,6 +5297,12 @@ export interface components {
             /** Format: double */
             total?: number;
         };
+        ManualPriceInput: {
+            /** Format: date */
+            month?: string;
+            /** Format: double */
+            unitPrice?: number | null;
+        };
         Metric: {
             id: string;
             label: string;
@@ -5390,6 +5503,37 @@ export interface components {
             instance?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        ProductPriceMonth: {
+            /** Format: date */
+            month?: string;
+            /** Format: double */
+            price?: number | null;
+            source?: components["schemas"]["UnitPriceSource"] | null;
+            /** Format: date */
+            origin?: string | null;
+            /** Format: double */
+            opening?: number | null;
+            /** Format: double */
+            received?: number | null;
+            /** Format: double */
+            previousPrice?: number | null;
+            /** Format: double */
+            manual?: number | null;
+            manualBy?: string | null;
+            /** Format: date-time */
+            manualAt?: string | null;
+        };
+        ProductPrices: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            unit?: string;
+            /** Format: double */
+            millilitersPerPackage?: number | null;
+            /** Format: date */
+            today?: string;
+            months?: components["schemas"]["ProductPriceMonth"][];
         };
         ProjectedDay: {
             /** Format: date */
@@ -6281,6 +6425,7 @@ export interface components {
             members: components["schemas"]["TrelloMember"][];
             customFields: components["schemas"]["TrelloCustomField"][];
         };
+        UnitPriceSource: "Financial" | "StockEntries" | "Manual";
         UpdateItemCriticalityDto: {
             /** Format: int32 */
             expectedVersion?: number | null;

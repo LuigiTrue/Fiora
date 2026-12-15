@@ -26,15 +26,13 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
     {
         await using var db = await factory.CreateDbContextAsync(token);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Brasilia).DateTime);
-        var prices = (await db.MonthlyItemPrices.AsNoTracking().Where(p => p.UnitPurchasePrice > 0)
-                .Select(p => new { p.ProductCode, p.ReferenceMonth, p.UnitPurchasePrice }).ToListAsync(token))
-            .GroupBy(p => p.ProductCode).ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.ReferenceMonth).First().UnitPurchasePrice!.Value);
+        var prices = await Fiora.Services.Implementatios.UnitPriceBook.ReadAsync(db, null, today, token);
         var items = await (from i in db.Items.AsNoTracking()
                            join c in db.Set<PurchaseProduct>() on i.Id equals c.ItemId into configs
                            from c in configs.DefaultIfEmpty()
                            select new { i.Id, i.Code, i.ItemType, Saved = (int?)c.Section }).ToDictionaryAsync(i => i.Id, token);
         string Stage(int id) => items.TryGetValue(id, out var i) ? StageName(Sections.Resolve(i.Saved, i.ItemType)) : "Sem etapa";
-        decimal? Price(int id) => items.TryGetValue(id, out var i) && prices.TryGetValue(i.Code, out var p) ? p : null;
+        decimal? Price(int id) => prices.Resolve(id, today)?.Price;
 
         // Calendário coberto pelas importações do diário, desde o piso da análise (perfil de consumo novo em 2026).
         var imports = await db.ConsumptionImports.AsNoTracking().Where(i => i.RecordedThrough >= AbcXyzService.Floor)
