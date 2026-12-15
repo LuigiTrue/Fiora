@@ -34,7 +34,11 @@ public sealed record TrackingRow([property: Required] int Id,
     [property: Required] string Operation,
     [property: Required] string[] Issues,
     [property: Required] string Document, DateOnly? Forwarded,
-    DateTimeOffset? Synced, string? Error);
+    DateTimeOffset? Synced, string? Error,
+    [property: Required] Problem[] Problems, string? CardUrl);
+/// <summary>O que falta na nota, em poucas palavras. Unverified indica que o Fiora não conseguiu conferir.</summary>
+public sealed record Problem([property: Required] string Label,
+    [property: Required] bool Unverified);
 public sealed record Metric([property: Required] string Id,
     [property: Required] string Label,
     [property: Required] decimal Value,
@@ -68,11 +72,14 @@ public sealed class TrackingCache
 
 public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, TrackingClock clock, IMemoryCache memory, TrackingCache cache)
 {
-    private sealed record Flag(string Kind, string State, string Description);
+    private sealed record Flag(string Kind, string State, string Description, string Evidence)
+    {
+        public string Label => InvoiceRules.Label(Kind, Description, State, Evidence);
+    }
     private sealed record Point(DateOnly Day, string Kind);
     private sealed record Summary(int Id, string Number, string Supplier, string? Quote, decimal? Total,
         DateOnly? Issued, DateTime? Entry, DateTime? LegacyDue, string? Operation, DateOnly? LastForward,
-        DateTimeOffset? Synced, string? Error, DateOnly? Paid, Flag[] Flags, DateOnly?[] Dues, Point[] Events);
+        DateTimeOffset? Synced, string? Error, DateOnly? Paid, string? CardUrl, Flag[] Flags, DateOnly?[] Dues, Point[] Events);
     private sealed record Item(TrackingRow Row, Summary Data);
 
     public async Task<TrackingResult> Query(TrackingFilter f, CancellationToken ct)
@@ -91,8 +98,8 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
                     n.Events.Any(e => e.ExternalId == prefix + n.TrelloId)).Select(n => new Summary(n.Id,n.DanfeNumber,
                 n.Supplier.Name, n.Quotation == null ? null : n.Quotation.QuotationNumber,
                 n.Origin == CardAdoption.Origin && n.AccessKey == null && n.Value == 0 ? null : n.Value,n.Issued,n.ReceivedAt,
-                n.PaymentDueAt,n.Operation,n.LastForward,n.SyncedAt,n.SyncError,n.Paid,
-                n.Issues.Where(i => i.State != InvoiceRules.Closed).Select(i => new Flag(i.Kind,i.State,i.Description)).ToArray(),
+                n.PaymentDueAt,n.Operation,n.LastForward,n.SyncedAt,n.SyncError,n.Paid,n.TrelloUrl,
+                n.Issues.Where(i => i.State != InvoiceRules.Closed).Select(i => new Flag(i.Kind,i.State,i.Description,i.Evidence)).ToArray(),
                 n.Parts.Where(p => p.Paid == null).Select(p => p.Due).ToArray(),
                 n.Events.Where(h => h.Kind == "Encaminhamento" || h.Kind == "Abertura" || h.Kind == "Resolução")
                     .Select(h => new Point(h.Day,h.Kind)).ToArray())).ToListAsync(ct);
@@ -129,7 +136,8 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
                 _ => Within(n.Issued)
             })) continue;
             filtered.Add(new(new(n.Id,n.Number,n.Supplier,n.Quote,n.Total,due,days,priority,operation,
-                issues.Select(i => i.Kind).ToArray(),document,n.LastForward,n.Synced,n.Error),n with {Flags=issues}));
+                issues.Select(i => i.Kind).ToArray(),document,n.LastForward,n.Synced,n.Error,
+                issues.OrderBy(i => i.State == InvoiceRules.Unknown).Select(i => new Problem(i.Label,i.State == InvoiceRules.Unknown)).ToArray(),n.CardUrl),n with {Flags=issues}));
         }
 
         bool Has(Item x, string kind) => x.Row.Issues.Contains(kind);
@@ -143,20 +151,21 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
             metrics.Add(new(id,label,money ? items.Sum(x => x.Row.Total ?? 0) : items.Count,money));
             if (f.Metric == id) selection = items;
         }
-        Count("all","Notas registradas", _ => true);
-        Count("open","Com pendências",Pending);
+        Count("all","Na lista", _ => true);
+        Count("open","Faltando algo",Pending);
         Count("late","Vencidas",x => x.Row.Priority == "Vencida");
-        Count("urgent","Vencimento crítico",x => x.Row.Priority == "Crítica");
+        Count("urgent","Vencendo",x => x.Row.Priority == "Crítica");
         Count("sent","Encaminhadas",Sent);
         Count("sentValue","Valor encaminhado",Sent,true);
         Count("openValue","Valor com pendências",Pending,true);
-        Count("review","Conferência manual",x => x.Data.Operation == null || x.Data.Flags.Any(i => i.State != InvoiceRules.Open));
-        Count("payment","Sem dados de pagamento",x => Has(x,"Pagamento"));
-        Count("slip","Boletos pendentes",x => Has(x,"Boleto"));
-        Count("quote","Cotações pendentes",x => Has(x,"Cotação"));
-        Count("number","Sem nº de cotação",x => x.Data.Flags.Any(i => i.Kind == "Número da cotação" && i.State == InvoiceRules.Open));
+        Count("review","A conferir",x => x.Data.Operation == null || x.Data.Flags.Any(i => i.State != InvoiceRules.Open));
+        Count("signed","NF assinada",x => Has(x,"NF assinada"));
+        Count("slip","Boleto",x => Has(x,"Boleto"));
+        Count("quote","Cotação",x => Has(x,"Cotação"));
+        Count("number","Nº da cotação",x => x.Data.Flags.Any(i => i.Kind == "Número da cotação" && i.State == InvoiceRules.Open));
         Count("contract","Sem contrato",x => x.Data.Flags.Any(i => i.Kind == "Contrato" && i.Description == "Contrato ausente"));
-        Count("divergent","Contrato divergente",x => x.Data.Flags.Any(i => i.Description == "Contrato divergente"));
+        Count("divergent","Contrato errado",x => x.Data.Flags.Any(i => i.Description == "Contrato divergente"));
+        Count("payment","Pagamento",x => Has(x,"Pagamento"));
 
         var end = f.Until ?? today;
         DateOnly Bucket(DateOnly day) => f.Period switch {
@@ -178,7 +187,7 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
         var ordered = (f.Descending ? selection.OrderByDescending(order) : selection.OrderBy(order)).ThenBy(x => x.Row.Id);
         var text = !f.Text ? null : string.Join("\n",ordered.Where(Pending).Select(x =>
             $"NF {x.Row.Number} · {x.Row.Supplier} · venc. {x.Row.Due?.ToString("dd/MM/yyyy") ?? "a conferir"} — " +
-            string.Join(" / ",x.Data.Flags.Select(i => i.Description + " (" + i.State + ")"))));
+            string.Join(" / ",x.Row.Problems.Select(p => p.Label))));
         return new(ordered.Skip((page-1)*25).Take(25).Select(x => x.Row).ToArray(),selection.Count,page,pageCount,metrics.ToArray(),
             selection.SelectMany(x => x.Row.Issues).GroupBy(k => k).Select(g => new ChartValue(g.Key,g.Count())).OrderByDescending(x => x.Count).ToArray(),
             selection.GroupBy(x => x.Row.Priority).Select(g => new ChartValue(g.Key,g.Count())).ToArray(),

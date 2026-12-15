@@ -19,7 +19,7 @@ type Props = {
 }
 
 const operations = {
-  prepare: 'Consultando o modelo do Trello…',
+  prepare: 'Copiando o cartão modelo do Trello…',
   create: 'Criando o cartão no Trello…',
   checklist: 'Conferindo o checklist do cartão…',
 }
@@ -97,7 +97,7 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
       if (controller.signal.aborted) return
       const uncertain = action === 'create' && (!(e instanceof ApiError) || ![400, 401, 403, 422, 429].includes(e.status))
       const message = uncertain ? 'Confira se o cartão foi criado antes de continuar.' :
-        e instanceof ApiError ? e.message : 'Não foi possível consultar o Trello. Tente novamente.'
+        e instanceof ApiError ? e.message : 'O Trello não respondeu. Tenta de novo em alguns segundos.'
       setError(message)
       setCheck(uncertain || action === 'prepare' || (e instanceof ApiError && e.status === 400))
       update('error', draft, undefined, message)

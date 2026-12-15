@@ -24,7 +24,7 @@ export function ImportTrace({ kind }: { kind: Kind }) {
   return <div className="imp-trace">
     <Marker><MarkerIcon><FileCheck2 /></MarkerIcon><MarkerContent>Extensão e tamanho conferidos</MarkerContent></Marker>
     <Marker role="status"><MarkerIcon><Spinner /></MarkerIcon>
-      <MarkerContent className="imp-shimmer">{kind === 'PDF' ? 'Verificando o formato do espelho…' : 'Processando o relatório…'}</MarkerContent>
+      <MarkerContent className="imp-shimmer">{kind === 'PDF' ? 'Verificando o formato do espelho…' : 'Lendo o relatório linha por linha. Sem pular nenhuma, ao contrário de certas contagens…'}</MarkerContent>
     </Marker>
     <Marker variant="separator"><MarkerContent>Verificações do arquivo</MarkerContent></Marker>
     <Marker><MarkerIcon><Search /></MarkerIcon><MarkerContent>{rules[kind]}</MarkerContent></Marker>

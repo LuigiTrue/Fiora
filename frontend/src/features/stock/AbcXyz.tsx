@@ -217,9 +217,9 @@ function CriticalityDialog({ item, canEdit, onSaved, reload }: { item: AbcXyzIte
         <footer>{state.conflict && <Button type="button" variant="outline" onClick={() => { setOpen(false); reload() }}>Recarregar dados</Button>}<Button type="submit" disabled={state.saving || choice === item.criticality}>{state.saving ? 'Salvando…' : 'Salvar criticidade'}</Button></footer>
       </form>}
       <h3 className="stk-subtitle">Histórico</h3>
-      {history.loading ? <p role="status" className="stk-caption">Carregando histórico…</p>
+      {history.loading ? <p role="status" className="stk-caption">Puxando o histórico…</p>
         : history.error ? <p role="alert">{history.error}</p>
-        : history.data!.length === 0 ? <p className="stk-caption">Nenhuma alteração registrada.</p>
+        : history.data!.length === 0 ? <p className="stk-caption">Sem novidade: ninguém mexeu nessa classificação.</p>
         : <ol className="stk-changes">{history.data!.map(h => <li key={h.version}>
           <strong>{level(h.previous)} → {level(h.current)}</strong>
           <small>{new Date(h.changedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · {h.changedBy}</small>

@@ -14,7 +14,7 @@ function lag(source: SourceHealth) {
 }
 
 export function DataHealthSkeleton() {
-  return <div className="imp-health" role="status"><span className="sr-only">Carregando a situação dos dados…</span>
+  return <div className="imp-health" role="status"><span className="sr-only">Vendo quem esqueceu de importar…</span>
     {[4, 3].map(rows => <section key={rows} className="stk-panel"><Skeleton className="stk-sk-title" />
       <div className="stk-sk-table">{Array.from({ length: rows }, (_, n) => <div key={n}><Skeleton /><Skeleton /><Skeleton /></div>)}</div></section>)}
   </div>
@@ -42,7 +42,7 @@ function Sources({ sources }: { sources: SourceHealth[] }) {
 function Check({ check }: { check: QualityCheck }) {
   const label = <><span className="imp-check-title">{check.count > 0 && <ChevronRight className="imp-chevron" size={16} aria-hidden="true" />}{check.title}</span>
     <span className="imp-status" data-status={check.count === 0 ? 'EmDia' : check.severity === 'Alta' ? 'Atrasado' : 'Atencao'}>
-      {check.count === 0 ? 'Nenhuma ocorrência' : count(check.count, 'ocorrência', 'ocorrências')}</span></>
+      {check.count === 0 ? 'Sem novidade' : count(check.count, 'ocorrência', 'ocorrências')}</span></>
   if (check.count === 0) return <li className="imp-check"><div className="imp-check-head">{label}</div></li>
   const hidden = check.count - check.examples.length
   return <li className="imp-check"><details>

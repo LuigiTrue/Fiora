@@ -87,16 +87,14 @@ test('Navegação entre módulos, perfil e permissões', async ({ page }) => {
 
 test('Indicadores e filtros no acompanhamento', async ({ page }) => {
   await page.goto('/NotasFiscais/Acompanhamento')
-  await expect(page.getByText(/Nenhuma nota nesta seleção/)).toBeVisible()
-  const rows = page.locator('.track-stats')
-  const first = await rows.first().boundingBox()
-  const next = await rows.last().boundingBox()
-  expect(next.y).toBeGreaterThanOrEqual(first.y + first.height - 1)
+  await expect(page.getByText(/Sem novidade: nenhum cartão na lista/)).toBeVisible()
+  await expect(page.locator('.track-metric')).toHaveCount(4)
   await page.getByRole('button', { name: 'Filtros', exact: true }).click()
   await expect(page.getByLabel('Período por')).toBeVisible()
+  await expect(page.getByLabel('O que falta')).toBeVisible()
+  await page.getByRole('tab', { name: 'Análises' }).click()
+  await expect(page.locator('.track-stat')).toHaveCount(4)
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(rows.first()).toBeHidden()
-  await page.getByRole('button', { name: 'Ver indicadores financeiros e documentais' }).click()
-  await expect(rows.first()).toBeVisible()
-  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390)
+  // O menu lateral recolhe logo após o redimensionamento; mede depois que o layout assenta.
+  await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
 })

@@ -221,7 +221,7 @@ Os filtros de local, status e busca atuam na grade. Excel e PDF incluem todas as
 
 Abra **Operações → Acompanhamento de Notas Fiscais** em `/NotasFiscais/Acompanhamento`. A fila inicial mostra primeiro o vencimento pendente mais próximo, incluindo vencidos. Clique em um indicador para filtrar as notas ou em **Análises** para ver o histórico.
 
-Use **Registrar nota** para importar um XML ou cadastrar sem chave. Abra uma nota para consultar **Dados da nota** ou tratar as ocorrências em **Pendências**. O andamento vem do Trello. O cartão que sai da lista entra em análise e, se ficar inacessível depois, tem baixa presumida. A volta à lista reabre a nota. O botão **Relação de pendências** prepara o texto filtrado para revisão e cópia. Veja [regras, implantação e permissões](acompanhamento.md).
+Use **Registrar nota** para importar um XML ou cadastrar sem chave. A fila mostra o que falta em cada nota e leva direto ao cartão; a correção é feita no Trello. Abra uma nota para ver **O que falta** e **Dados do XML**. O andamento vem do Trello. O cartão que sai da lista entra em análise e, se ficar inacessível depois, tem baixa presumida. A volta à lista reabre a nota. O botão **Lista do que falta** prepara o texto filtrado para revisão e cópia. Veja [regras, implantação e permissões](acompanhamento.md).
 
 ### Captura de Notas Fiscais
 

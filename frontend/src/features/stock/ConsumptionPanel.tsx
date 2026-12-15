@@ -69,7 +69,7 @@ export function ConsumptionPanel({ view }: { view: 'dashboard' | 'analysis' | 'p
             <td data-label="Valor consumido">{brl(item.value)}</td><td data-label="Variação">{percent(item.variation)}</td>
             <td data-label="Ficha"><ItemDetails item={item} month={data.month} /></td></tr>)}
         </Table>
-        {data.count === 0 && <p role="status">Nenhum consumo nessa consulta. Tenta outro período ou tira algum filtro.</p>}
+        {data.count === 0 && <p role="status">Nenhum consumo nessa consulta. Ou ninguém usou, ou dispensaram sem prescrição e sem lançar. Tenta outro período ou tira algum filtro.</p>}
         {data.count > 0 && <div className="stk-tools"><span>{qty(data.count)} {data.count === 1 ? 'produto' : 'produtos'} · Página {data.page} de {data.pages}</span>
           <Button variant="outline" disabled={data.page <= 1} onClick={() => setQuery({ ...query, page: data.page - 1 })}>Anterior</Button>
           <Button variant="outline" disabled={data.page >= data.pages} onClick={() => setQuery({ ...query, page: data.page + 1 })}>Próxima</Button>

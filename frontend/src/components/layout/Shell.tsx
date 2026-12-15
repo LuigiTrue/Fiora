@@ -116,8 +116,8 @@ function AuthenticatedShell({ user }: { user: Session }) {
           <Outlet />
         </main>
         <footer className="app-footer">
-          <span>Fiora. Cuidado em cada etapa.</span>
-          <span>Gestão de suprimentos hospitalares</span>
+          <span>Fiora. Se não tá no sistema, não saiu do almoxarifado.</span>
+          <span>Feito por quem já contou seringa de madrugada</span>
         </footer>
       </div>
       <ModuleSearch items={items} searchOpen={search} setSearchOpen={find} />

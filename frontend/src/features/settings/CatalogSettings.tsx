@@ -45,7 +45,7 @@ function Products({ catalog, reload }: { catalog: Catalog; reload: () => Promise
         await reload()
       }} />}
     </Entry>)}</ul>
-    {!records.length && <p className="cfg-empty">{catalog.products.length ? <>Nenhum resultado para esta busca. <button onClick={() => { setQuery(''); setFilter('all') }}>Limpar busca</button></> :
+    {!records.length && <p className="cfg-empty">{catalog.products.length ? <>Nada com esse nome. Confere o código, que zero à esquerda conta. <button onClick={() => { setQuery(''); setFilter('all') }}>Limpar busca</button></> :
       'O catálogo está vazio. Exporte o espelho de estoque para carregar os produtos.'}</p>}
   </section>
 }
@@ -84,7 +84,7 @@ function Stores({ catalog, reload }: { catalog: Catalog; reload: () => Promise<v
         options={[{ value: 'default', label: s.roleSaved ? 'Voltar ao padrão' : s.purchaseRole == null ? 'Pendente' : roleLabel(s.purchaseRole) + ' (padrão)' },
           ...purchaseRoles.map(r => ({ value: String(r.value), label: r.label }))]} /></span>
         : <span>{roleLabel(s.purchaseRole)}</span>}<span /></div></li>)}</ul>
-    {!records.length && <p className="cfg-empty">{catalog.locations.length ? <>Nenhum resultado para esta busca. <button onClick={() => { setQuery(''); setFilter('all') }}>Limpar busca</button></> : 'Nenhum estoque cadastrado.'}</p>}
+    {!records.length && <p className="cfg-empty">{catalog.locations.length ? <>Nada com esse nome. Confere o código, que zero à esquerda conta. <button onClick={() => { setQuery(''); setFilter('all') }}>Limpar busca</button></> : 'Nenhum estoque cadastrado.'}</p>}
   </section>
 }
 

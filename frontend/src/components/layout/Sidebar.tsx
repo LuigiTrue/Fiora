@@ -24,7 +24,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 export function navigation(user: Pick<Session, 'canReadModules' | 'roles'>) {
   return [
-    { to: '/Home', name: 'Visão geral', icon: LayoutDashboard, detail: 'Indicadores e fluxo de suprimentos' },
+    { to: '/Home', name: 'Visão geral', icon: LayoutDashboard, detail: 'Estoque, consumo e o que está acabando' },
     ...modules
       .filter(
         (m) =>
@@ -99,8 +99,8 @@ export function Sidebar({
             <Boxes size={18} />
           </span>
           <div>
-            <strong>Gestão de suprimentos</strong>
-            <small>Ambiente hospitalar</small>
+            <strong>Almoxarifado</strong>
+            <small>Menos labuta, menos sanhaço</small>
           </div>
         </div>
         <div className="sidebar-section-label">PRINCIPAL</div>
@@ -193,9 +193,9 @@ export function Sidebar({
           </button>
           <div className="sidebar-note">
             <div className="note-heading">
-              <Database size={15} /> Seu sistema, conectado.
+              <Database size={15} /> Planilha solta, aqui não.
             </div>
-            <p>Uma visão integrada de toda a cadeia de suprimentos.</p>
+            <p>Estoque, compras e notas num lugar só. A mágica agora é do Fiora.</p>
             <Link to="/Configuracoes" onClick={close}>
               Configurações <ArrowUpRight size={14} />
             </Link>
@@ -208,7 +208,7 @@ export function Sidebar({
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
             <span>Recolher menu</span>
           </button>
-          <div className="sidebar-signature">Fiora · Gestão hospitalar</div>
+          <div className="sidebar-signature">Fiora · Almoxarifado</div>
         </div>
       </aside>
     </>

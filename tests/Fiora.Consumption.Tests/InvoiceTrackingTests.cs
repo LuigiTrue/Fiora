@@ -128,6 +128,44 @@ public sealed class InvoiceTrackingTests : IDisposable
         Assert.Equal("45/2022",Assert.Single(facts.Contracts));
         Assert.Equal(quote,Assert.Single(facts.Quotes));
     }
+    [Theory]
+    [InlineData("CONTRATO DE GESTAO 45/2022")]
+    [InlineData("Contrato de gestão nº 45 2022")]
+    [InlineData("Contrato de Gestao N. 452022")]
+    [InlineData("CONTRATODEGESTAO452022")]
+    [InlineData("Contrato de gestão 0452022 cotação 1234567")]
+    [InlineData("contrato 45 de 2022")]
+    [InlineData("CG 45/22")]
+    [InlineData("CG45-2022")]
+    [InlineData("C.G. Nº 4522")]
+    [InlineData("Cont. Gestão 045/2022")]
+    [InlineData("Ref. 45/2022 - Hospital")]
+    public void ReadsContractWrittenInAnyWay(string text)
+    {
+        var facts=InvoiceRules.Extract(text,[],null,false);
+        Assert.Equal(InvoiceRules.ExpectedContract,Assert.Single(facts.Contracts));
+        Assert.All(facts.Quotes,q=>Assert.Equal("1234567",q));
+    }
+    [Theory]
+    [InlineData("Contrato de gestão 44/2022","44/2022")]
+    [InlineData("CONTRATO 442023","44/2023")]
+    [InlineData("Contrato 46 2022","46/2022")]
+    public void ReadsOtherContractsAsDivergent(string text,string expected) =>
+        Assert.Equal(expected,Assert.Single(InvoiceRules.Extract(text,[],null,false).Contracts));
+    [Theory]
+    [InlineData("Conta corrente 12345-1 agência 0001")]
+    [InlineData("Contrato vigente em 2022")]
+    [InlineData("Valor R$ 45,22 em 10/01/2022")]
+    public void IgnoresNumbersThatAreNotTheContract(string text) =>
+        Assert.Empty(InvoiceRules.Extract(text,[],null,false).Contracts);
+    [Theory]
+    [InlineData("Contrato","Contrato ausente","Confirmada","45/2022 não identificado em infCpl","Sem contrato 45/2022")]
+    [InlineData("Contrato","Contrato divergente","Confirmada","Identificado 44/2022","Contrato 44/2022, não 45/2022")]
+    [InlineData("Boleto","Verificar boleto","Possível","Item Boleto desmarcado","Falta o boleto")]
+    [InlineData("Boleto","Verificar boleto","Não verificada","Anexos não verificados","Boleto não conferido")]
+    [InlineData("Identificação","Conferir chave e possíveis duplicidades","Possível","Ficha criada pelo cartão do Trello. Importe o XML","Falta o XML")]
+    public void SaysWhatIsMissingInFewWords(string kind,string description,string state,string evidence,string label) =>
+        Assert.Equal(label,InvoiceRules.Label(kind,description,state,evidence));
     [Fact]
     public void RejectsUnrelatedNumbersAndFlagsConflicts()
     {

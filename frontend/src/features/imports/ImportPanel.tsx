@@ -135,7 +135,7 @@ function ImportDialog({ kind, target, saving, refresh, onReceipt, restoreFocus }
       setPhase(validating ? 'invalid' : uncertain ? 'unknown' : 'failed')
       setResultIssues(error instanceof ApiError ? error.issues : [])
       setMessage(uncertain ? 'Não foi possível verificar a gravação. Confira os registros antes de reenviar.' :
-        error instanceof ApiError ? error.message : kind === 'PDF' ? 'Não foi possível ler o espelho. Selecione o arquivo novamente.' : 'Não foi possível obter a prévia. Confira a conexão e tente novamente.')
+        error instanceof ApiError ? error.message : kind === 'PDF' ? 'Não foi possível ler o espelho. Selecione o arquivo novamente.' : 'Aiiiim luiginho… a prévia não veio. Confere a conexão e tenta de novo.')
       if (csv && !validating) refresh()
     } finally { lock.current = false; saving.current = false }
   }
@@ -170,7 +170,7 @@ function ImportDialog({ kind, target, saving, refresh, onReceipt, restoreFocus }
       {phase === 'done' || phase === 'unknown' ? 'Fechar' : 'Cancelar'}</Button></DialogClose>
       {phase !== 'done' && phase !== 'unknown' && <>
         {phase !== 'review' && phase !== 'saving' && <Button variant="secondary" disabled={!file || phase === 'badFile' || busy}
-          onClick={() => void run(false)}>{phase === 'validating' ? 'Processando…' : 'Processar arquivo'}</Button>}
+          onClick={() => void run(false)}>{phase === 'validating' ? 'Fazendo a mágica…' : 'Processar arquivo'}</Button>}
         <Button disabled={phase !== 'review'} onClick={() => void run(true)}>{phase === 'saving' ? 'Exportando…' : 'Exportar'}</Button>
       </>}</div>
   </DialogContent>

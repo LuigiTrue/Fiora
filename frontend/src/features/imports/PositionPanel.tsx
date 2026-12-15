@@ -103,7 +103,7 @@ function Summary({ summary }: { summary: PositionSummary }) {
 }
 
 function Loading() {
-  return <div role="status" aria-busy="true"><span className="sr-only">Carregando a posição mensal…</span>
+  return <div role="status" aria-busy="true"><span className="sr-only">Abrindo a posição do mês…</span>
     <Skeleton className="pos-sk-head" />
     <div className="stk-metrics">{[1, 2, 3].map(i => <Skeleton key={i} className="pos-sk-metric" />)}</div>
     <div className="stk-panel">{[1, 2, 3, 4].map(i => <Skeleton key={i} className="pos-sk-row" />)}</div>

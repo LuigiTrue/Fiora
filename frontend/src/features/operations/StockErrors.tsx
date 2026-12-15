@@ -36,7 +36,7 @@ export function StockErrors({ user }: { user: Session }) {
         {selected && <CountForm key={selected.id} site={site} row={selected}
           saved={() => { setEditing(false); setItemId(''); setNotice('Contagem registrada. Acurácia recalculada.'); retry() }} />}
       </div>}
-      {loading ? <div role="status"><span className="sr-only">Carregando contagens…</span><div className="stk-sk-table" aria-hidden="true">
+      {loading ? <div role="status"><span className="sr-only">Recontando as contagens…</span><div className="stk-sk-table" aria-hidden="true">
         {[0, 1, 2, 3].map(i => <div key={i}><Skeleton /><Skeleton /><Skeleton /></div>)}</div></div> : error ? <><p role="alert">Falha ao consultar as contagens. {error}</p>
         <Button onClick={retry}>Tentar novamente</Button></> : counted.length ?
         <Table title="Acurácia por produto" columns={['Produto', 'Contagens', 'Com erro', 'Acurácia']}>{counted.map(row =>

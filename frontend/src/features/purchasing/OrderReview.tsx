@@ -125,7 +125,7 @@ function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage
         </tr>
       })}
     </Table>
-    {rows.length === 0 ? <p role="status" className="stk-empty">{lines.length === 0 ? 'Nenhum produto desta etapa precisa de revisão.' : 'Nenhum produto com esses filtros. Tenta tirar algum.'}</p>
+    {rows.length === 0 ? <p role="status" className="stk-empty">{lines.length === 0 ? 'Sem novidade: nada desta etapa precisa de revisão.' : 'Nenhum produto com esses filtros. Tenta tirar algum.'}</p>
       : <div className="stk-tools"><span>{qty(rows.length)} {rows.length === 1 ? 'produto' : 'produtos'} · Página {current} de {pages}</span>
         <Button variant="outline" disabled={current <= 1} onClick={() => setPage({ n: current - 1, key })}>Anterior</Button>
         <Button variant="outline" disabled={current >= pages} onClick={() => setPage({ n: current + 1, key })}>Próxima</Button></div>}
@@ -231,7 +231,7 @@ export function OrderReview({ id, initial, back }: { id: string; initial?: Order
   if (!order) return <>
     <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
     {fetched.error ? <section className="stk-panel"><p role="alert">Falha ao abrir o pedido. {fetched.error}</p><Button onClick={fetched.retry}>Tentar novamente</Button></section>
-      : <div role="status" className="po-loading"><span className="sr-only">Carregando pedido…</span><Skeleton className="po-sk-title" /><Skeleton className="po-sk-summary" /><Skeleton className="po-sk-table" /></div>}
+      : <div role="status" className="po-loading"><span className="sr-only">Abrindo o pedido…</span><Skeleton className="po-sk-title" /><Skeleton className="po-sk-summary" /><Skeleton className="po-sk-table" /></div>}
   </>
 
   // Quando a lista da aba esvazia (último produto classificado ou movido), volta para a primeira etapa.

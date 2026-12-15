@@ -146,7 +146,7 @@ export function PageView({ pdf, page, size, zoom, fields, selected, issues, sele
   return <div className="nf-stage">
     <div className="nf-paper" ref={paper} style={{ width: 'min(' + zoom * 100 + '%, ' + zoom * 840 + 'px)', aspectRatio: size.width / size.height }}>
       <PdfCanvas pdf={pdf} page={page} scale={scale} attempt={attempt} ready={ready} setState={setState} />
-      {state === 'loading' && <div className="nf-render" role="status"><Skeleton className="h-10 w-full" />Carregando página…</div>}
+      {state === 'loading' && <div className="nf-render" role="status"><Skeleton className="h-10 w-full" />Abrindo o DANFE…</div>}
       {state === 'error' && <div className="nf-render" role="alert">Falha ao exibir a página.
         <button type="button" onClick={() => retry(attempt + 1)}>Tentar novamente</button></div>}
       {state === 'done' && fields.filter(f => f.page === page).map(f => {

@@ -61,7 +61,7 @@ function Accuracy({ data }: { data: Indicators }) {
   return <><h2>Acuracidade mensal</h2><p className="inv-caption">Conferências em que a contagem física coincidiu com o saldo registrado.</p>
     {points.length ? <ol>{points.map(p => <li key={p.month}><span>{period(p.month)}</span><strong>
       {p.percent === lowest && points.length > 1 && <CircleAlert size={14} aria-label="Menor acuracidade" />}{decimal.format(p.percent!)}%</strong></li>)}</ol> :
-      <p className="inv-empty" role="status">Sem conferências registradas.</p>}
+      <p className="inv-empty" role="status">Nenhuma contagem registrada. Ou ninguém contou, ou contou e não lançou.</p>}
     <p className="inv-caption">A acuracidade por estoque ainda está indisponível.</p></>
 }
 
@@ -91,10 +91,10 @@ function Directory({ open }: { open?: boolean }) {
 }
 
 function Header({ children }: { children?: ReactNode }) {
-  return <PageHeader eyebrow="SEU CENTRO DE CONTROLE" title="Visão geral" description="Cada suprimento no lugar certo. Cada decisão com clareza.">
+  return <PageHeader eyebrow="ALMOXARIFADO" title="Visão geral" description="O que gastou, o que bateu na contagem e o que está acabando antes da enfermagem ligar.">
     {children}
     <Dialog><DialogTrigger asChild><Button variant="outline" size="sm"><CircleHelp />Sobre os dados</Button></DialogTrigger>
-      <DialogContent><DialogHeader><DialogTitle>Seus dados, no Fiora</DialogTitle><DialogDescription>Como interpretar a visão geral</DialogDescription></DialogHeader>
+      <DialogContent><DialogHeader><DialogTitle>De onde vêm esses números</DialogTitle><DialogDescription>Pra ninguém discutir com o painel</DialogDescription></DialogHeader>
         <div className="connection-details"><Database size={30} />
           <p>A competência selecionada se aplica à acuracidade e à tabela de estoque. A cobertura usa o espelho atual do estoque e o consumo valorizado considera os preços conhecidos.</p>
           <p>Confira a data de atualização abaixo dos indicadores. Valores indisponíveis não representam zero.</p>
@@ -113,7 +113,7 @@ function Dashboard() {
     <Header><label className="ind-month">Competência<Input type="month" min="1900-01" max={stock.data?.today.slice(0, 7)}
       value={month || stock.data?.month.slice(0, 7) || ''} onChange={e => { if (e.target.validity.valid) setMonth(e.target.value) }} /></label></Header>
     <div className="inv-home">
-      <span className="sr-only" role="status">{stock.loading || spending.loading ? 'Carregando visão geral…' : 'Visão geral carregada.'}</span>
+      <span className="sr-only" role="status">{stock.loading || spending.loading ? 'Juntando as planilhas soltas…' : 'Visão geral carregada.'}</span>
       <div className="inv-grid">
         <Tile name="balance" read={spending}>{data => <Spending data={data} />}</Tile>
         <Tile name="history" read={spending}>{data => <><h2>Histórico de consumo valorizado</h2>
@@ -124,7 +124,7 @@ function Dashboard() {
         <Tile name="critical" read={stock}>{data => <Critical data={data} />}</Tile>
       </div>
       <footer className="inv-date"><span>Espelho de estoque</span><time dateTime={stock.data?.updated ?? undefined}>
-        <CalendarDays size={15} aria-hidden="true" />{stamp ? stamp + ' (Brasília)' : stock.loading ? 'Consultando…' : 'Indisponível'}</time></footer>
+        <CalendarDays size={15} aria-hidden="true" />{stamp ? stamp + ' (Brasília)' : stock.loading ? 'Conferindo o espelho…' : 'Indisponível'}</time></footer>
       {stock.data && <div className="stk-page"><IndicatorGrid data={stock.data} /></div>}
       <Directory />
     </div>
