@@ -7,7 +7,7 @@ namespace Fiora.Models.Purchasing;
 /// </summary>
 /// <param name="Level">Nível de serviço da matriz ABC × criticidade, de 0 a 1.</param>
 /// <param name="Reserve">Estoque de segurança calculado; vazio quando falta histórico para o método.</param>
-public sealed record Protection(DemandProfile Pattern, decimal Level, string Method, decimal? Reserve, string Reason, int Samples);
+public sealed record Protection(DemandProfile Pattern, decimal Level, string Method, decimal? Reserve, string Reason, int Samples, decimal? LeadDeviation = null);
 
 public static class ServiceLevel
 {
@@ -56,17 +56,22 @@ public static class ServiceLevel
     /// <param name="errors">Erros dos ensaios retrospectivos da janela escolhida (previsto − observado no horizonte).</param>
     /// <param name="blocks">Somas de todos os blocos de dias do horizonte no último ano.</param>
     /// <param name="demand">Demanda prevista no horizonte.</param>
+    /// <param name="leadDeviation">Desvio do prazo realizado do fornecedor, em dias (P7). Soma d² × σ_L² à variância do erro.</param>
+    /// <param name="rate">Consumo diário previsto, para o termo do prazo.</param>
     public static Protection Compute(DemandProfile pattern, string? abc, string? xyz, IReadOnlyList<decimal> errors,
-        IReadOnlyList<decimal> blocks, decimal? demand)
+        IReadOnlyList<decimal> blocks, decimal? demand, decimal? leadDeviation = null, decimal? rate = null)
     {
         var level = For(abc, xyz);
         var pct = $"{level * 100:0}%";
         Protection ByError()
         {
             var rmse = (decimal)Math.Sqrt((double)(errors.Sum(e => e * e) / errors.Count));
-            var reserve = Math.Round((decimal)Z((double)level) * rmse, 6);
+            var lead = leadDeviation is decimal sl && rate is decimal d ? d * sl : 0;
+            var sigma = (decimal)Math.Sqrt((double)(rmse * rmse + lead * lead));
+            var reserve = Math.Round((decimal)Z((double)level) * sigma, 6);
             return new(pattern, level, "Erro de previsão", reserve,
-                $"z de {pct} × erro quadrático médio de {rmse:0.###} em {errors.Count} ensaios retrospectivos.", errors.Count);
+                $"z de {pct} × erro quadrático médio de {rmse:0.###} em {errors.Count} ensaios retrospectivos" +
+                (lead > 0 ? $", somado ao desvio de {leadDeviation:0.#} dias no prazo do fornecedor." : "."), errors.Count, lead > 0 ? leadDeviation : null);
         }
         Protection ByQuantile()
         {

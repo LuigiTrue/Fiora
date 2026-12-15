@@ -64,6 +64,9 @@ public sealed partial class PurchaseRequestService
         var kitParts = (await db.Set<KitComponent>().AsNoTracking().Where(c => ids.Contains(c.ItemId))
             .Join(db.Set<KitType>(), c => c.KitTypeId, k => k.Id, (c, k) => new { c.ItemId, c.KitTypeId, c.Quantity, k.Name }).ToListAsync())
             .Where(c => kitStocks.Contains(c.KitTypeId)).ToLookup(c => c.ItemId);
+        // OCs registradas (P7): as abertas entram como trânsito; o desvio do prazo do fornecedor entra na proteção.
+        var (openOrders, leadDeviation) = await PurchaseOrderService.TransitAsync(db, ids, reference);
+        var lastSupplier = await PurchaseOrderService.LastSupplierAsync(db, ids);
         var saved = (await db.Set<PurchaseMemory>().Where(m => m.RequestId == request.Id && ids.Contains(m.ItemId))
             .Select(m => m.ItemId).ToListAsync()).ToHashSet();
         var catalog = await db.Items.Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.Unit, i.Name }).ToDictionaryAsync(i => i.Id);
@@ -98,8 +101,22 @@ public sealed partial class PurchaseRequestService
                 l.Quantity > 0 && l.Expiry <= reference.AddDays(policy.Horizon)).ToList();
             var kits = new KitNeed(exchange.Sum(l => l.Quantity), kitParts[item].Sum(c => c.Quantity),
                 kitParts[item].Select(c => c.Name).OrderBy(n => n).ToList(), exchange);
-            var calc = PurchaseCalculator.Calculate(reference, policy, evidence, observations, lots, price?.UnitPurchasePrice,
-                price?.ReferenceMonth, abcClass, xyz[item].FirstOrDefault()?.Criticality?.ToString(), stockKnown, kits);
+            var used = evidence;
+            var open = openOrders[item].ToList();
+            if (open.Count > 0)
+            {
+                // Cópia só para o cálculo: a conferência digitada continua como estava.
+                used = Read<BuyerEvidence>(JsonSerializer.Serialize(evidence));
+                used.OrdersChecked = true;
+                used.Receipts = evidence.Receipts.Where(r => !open.Any(o => o.Number == r.Number.Trim()))
+                    .Concat(open.Select(o => new ConfirmedReceipt { Number = o.Number, Ordered = o.Quantity, Received = o.Received, Due = o.PromisedOn }))
+                    .ToList();
+            }
+            var calc = PurchaseCalculator.Calculate(reference, policy, used, observations, lots, price?.UnitPurchasePrice,
+                price?.ReferenceMonth, abcClass, xyz[item].FirstOrDefault()?.Criticality?.ToString(), stockKnown, kits,
+                lastSupplier.TryGetValue(item, out var supplier) ? leadDeviation(supplier) : null);
+            if (open.Count > 0)
+                calc.Alerts.Add($"Trânsito pelas OCs registradas no Fiora: {string.Join(", ", open.Select(o => o.Number))}.");
             calc.Generated = clock.GetUtcNow();
             calc.Sources = calc.History.Select(d => availability[d.Date].Source).OfType<DiarySource>().DistinctBy(s => s.Id).ToList();
             // A memória guarda só os dias registrados; os zeros implícitos são reconstruídos pela cobertura das fontes.

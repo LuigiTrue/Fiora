@@ -5750,6 +5750,108 @@ export interface components {
             stocks?: number[] | null;
             components?: components["schemas"]["KitPartInput"][] | null;
         };
+        OrderDelivery: {
+            /** Format: int64 */
+            entryId: number;
+            /** Format: date */
+            date: string;
+            /** Format: double */
+            quantity: number;
+            invoice: string | null;
+        };
+        /** @enum {string} */
+        PurchaseOrderStatus: "Aberta" | "Parcial" | "Atrasada" | "Entregue" | "Cancelada";
+        PurchaseOrderView: {
+            /** Format: int32 */
+            id: number;
+            number: string;
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            supplier: string;
+            /** Format: double */
+            quantity: number;
+            /** Format: double */
+            received: number;
+            /** Format: date */
+            issuedOn: string;
+            /** Format: date */
+            promisedOn: string;
+            /** Format: date */
+            completedOn: string | null;
+            status: components["schemas"]["PurchaseOrderStatus"];
+            /** Format: int32 */
+            leadDays: number | null;
+            onTime: boolean | null;
+            /** Format: int32 */
+            daysLate: number;
+            emergency: boolean;
+            emergencyReason: string | null;
+            note: string | null;
+            /** Format: uuid */
+            requestId: string | null;
+            request: string | null;
+            cancelled: boolean;
+            deliveries: components["schemas"]["OrderDelivery"][];
+        };
+        SupplierLead: {
+            supplier: string;
+            /** Format: int32 */
+            orders: number;
+            /** Format: double */
+            meanLead: number;
+            /** Format: double */
+            deviation: number | null;
+            /** Format: double */
+            onTime: number;
+            /** Format: double */
+            meanPromised: number;
+            /** Format: int32 */
+            open: number;
+            /** Format: int32 */
+            late: number;
+        };
+        ApprovedWithoutOrder: {
+            /** Format: uuid */
+            requestId: string;
+            request: string;
+            /** Format: date */
+            reference: string;
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            /** Format: double */
+            approved: number;
+        };
+        OrdersOverview: {
+            /** Format: date */
+            today: string;
+            orders: components["schemas"]["PurchaseOrderView"][];
+            suppliers: components["schemas"]["SupplierLead"][];
+            pending: components["schemas"]["ApprovedWithoutOrder"][];
+            reasons: string[];
+            editable: boolean;
+        };
+        PurchaseOrderInput: {
+            number: string;
+            code: string;
+            /** Format: uuid */
+            requestId: string | null;
+            supplier: string;
+            /** Format: double */
+            quantity: number;
+            /** Format: date */
+            issuedOn: string;
+            /** Format: date */
+            promisedOn: string;
+            emergency: boolean;
+            emergencyReason: string | null;
+            note: string | null;
+        };
         /** @enum {string} */
         DemandKind: "Suave" | "Erratico" | "Intermitente" | "Irregular" | "Esporadico";
         DemandProfile: {

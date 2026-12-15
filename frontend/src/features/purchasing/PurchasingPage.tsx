@@ -12,7 +12,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { brasiliaDay, monthStatus } from '@/features/imports/model'
 import { brl, date } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
+import '@/features/stock/kits.css'
 import { OrderReview } from './OrderReview'
+import { PurchaseOrders } from './PurchaseOrders'
 import './purchasing.css'
 
 function Sources() {
@@ -84,31 +86,40 @@ function CreateOrder({ back, created }: { back: () => void; created: (order: Ord
 
 const money = (n: number | null | undefined) => n == null ? 'Indisponível' : brl(n)
 
-function Orders({ start, open }: { start: () => void; open: (id: string) => void }) {
-  const [done, setDone] = useState(false)
+type Situation = 'open' | 'done' | 'ocs'
+
+function Requests({ done, open }: { done: boolean; open: (id: string) => void }) {
   const read = useCallback((signal: AbortSignal) => listOrders(done, signal), [done])
   const { data, loading, error, retry } = useServiceRead(read)
+  return loading ? <div className="po-orders" role="status"><span className="sr-only">Carregando pedidos…</span>{[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
+    : error ? <><p role="alert">Falha ao consultar os pedidos. {error}</p><Button onClick={retry}>Tentar novamente</Button></>
+    : data!.length === 0 ? <p className="po-caption po-empty" role="status">{done ? 'Nenhum pedido aprovado.' : 'Nenhum pedido em revisão. Sem novidade, por enquanto. Crie um pedido pra gerar as sugestões.'}</p>
+    : <ul className="po-orders">{data!.map(order => <li key={order.id}><button type="button" onClick={() => open(order.id)}>
+      <div><strong>{order.description}</strong><small>{order.owner} · criado em {date(order.created)}</small></div>
+      <span>{order.complete ? 'Aprovado' : `${order.finishedStages} de ${order.stages} etapas concluídas`}</span>
+      <span>{money(order.cost)}{order.partial && <small>parcial: há itens sem preço</small>}</span>
+      <ArrowRight size={16} aria-hidden="true" />
+    </button></li>)}</ul>
+}
+
+function Orders({ start, open, tab, setTab }: { start: () => void; open: (id: string) => void; tab: Situation; setTab: (tab: Situation) => void }) {
   return <section className="stk-panel"><header className="po-panel-head"><h2>Pedidos de compras</h2>
     <Button variant="outline" onClick={start}><Plus size={16} />Novo pedido</Button></header>
-    <Tabs.Root value={done ? 'done' : 'open'} onValueChange={v => setDone(v === 'done')}>
-      <PageTabList label="Situação dos pedidos" tabs={[{ id: 'open', label: 'Em revisão' }, { id: 'done', label: 'Aprovados' }]} />
+    <Tabs.Root value={tab} onValueChange={v => setTab(v as Situation)}>
+      <PageTabList label="Situação dos pedidos" tabs={[{ id: 'open', label: 'Em revisão' }, { id: 'done', label: 'Aprovados' }, { id: 'ocs', label: 'Ordens de compra' }]} />
+      <Tabs.Content value="open"><Requests done={false} open={open} /></Tabs.Content>
+      <Tabs.Content value="done"><Requests done open={open} /></Tabs.Content>
+      <Tabs.Content value="ocs"><PurchaseOrders /></Tabs.Content>
     </Tabs.Root>
-    {loading ? <div className="po-orders" role="status"><span className="sr-only">Carregando pedidos…</span>{[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
-      : error ? <><p role="alert">Falha ao consultar os pedidos. {error}</p><Button onClick={retry}>Tentar novamente</Button></>
-      : data!.length === 0 ? <p className="po-caption po-empty" role="status">{done ? 'Nenhum pedido aprovado.' : 'Nenhum pedido em revisão. Sem novidade, por enquanto. Crie um pedido pra gerar as sugestões.'}</p>
-      : <ul className="po-orders">{data!.map(order => <li key={order.id}><button type="button" onClick={() => open(order.id)}>
-        <div><strong>{order.description}</strong><small>{order.owner} · criado em {date(order.created)}</small></div>
-        <span>{order.complete ? 'Aprovado' : `${order.finishedStages} de ${order.stages} etapas concluídas`}</span>
-        <span>{money(order.cost)}{order.partial && <small>parcial: há itens sem preço</small>}</span>
-        <ArrowRight size={16} aria-hidden="true" />
-      </button></li>)}</ul>}
   </section>
 }
 
 export default function PurchasingPage() {
   const [view, setView] = useState<{ kind: 'list' } | { kind: 'create' } | { kind: 'order'; id: string; order?: Order }>({ kind: 'list' })
+  // ?aba=ocs abre direto as ordens de compra; a aba fica guardada ao abrir e voltar de um pedido.
+  const [tab, setTab] = useState<Situation>(() => new URLSearchParams(window.location.search).get('aba') === 'ocs' ? 'ocs' : 'open')
   return <div className="stk-page po-page">
-    {view.kind === 'list' && <Orders start={() => setView({ kind: 'create' })} open={id => setView({ kind: 'order', id })} />}
+    {view.kind === 'list' && <Orders tab={tab} setTab={setTab} start={() => setView({ kind: 'create' })} open={id => setView({ kind: 'order', id })} />}
     {view.kind === 'create' && <CreateOrder back={() => setView({ kind: 'list' })} created={order => setView({ kind: 'order', id: order.id, order })} />}
     {view.kind === 'order' && <OrderReview id={view.id} initial={view.order} back={() => setView({ kind: 'list' })} />}
   </div>

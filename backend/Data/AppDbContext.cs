@@ -60,6 +60,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasOne<PurchaseLine>().WithOne().HasForeignKey<PurchaseMemory>(m => new { m.RequestId, m.ItemId });
             e.Property(m => m.Snapshot).HasColumnType("jsonb");
         });
+        modelBuilder.Entity<PurchaseOrder>(e =>
+        {
+            e.ToTable("purchase_orders", t =>
+            {
+                t.HasCheckConstraint("CK_purchase_orders_quantity", "\"Quantity\" > 0");
+                t.HasCheckConstraint("CK_purchase_orders_promise", "\"PromisedOn\" >= \"IssuedOn\"");
+                t.HasCheckConstraint("CK_purchase_orders_emergency", "NOT \"Emergency\" OR \"EmergencyReason\" IS NOT NULL");
+            });
+            e.Property(o => o.Number).HasMaxLength(50).IsRequired();
+            e.Property(o => o.Supplier).HasMaxLength(255).IsRequired();
+            e.Property(o => o.Quantity).HasPrecision(18, 3);
+            e.Property(o => o.EmergencyReason).HasMaxLength(60);
+            e.Property(o => o.Note).HasMaxLength(500);
+            e.Property(o => o.CreatedBy).HasMaxLength(256).IsRequired();
+            e.HasIndex(o => new { o.Number, o.ItemId }).IsUnique();
+            e.HasIndex(o => o.ItemId);
+            e.HasOne<Item>().WithMany().HasForeignKey(o => o.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<PurchaseRequest>().WithMany().HasForeignKey(o => o.RequestId).OnDelete(DeleteBehavior.SetNull);
+        });
         modelBuilder.Entity<KitType>(e =>
         {
             e.ToTable("kit_types");

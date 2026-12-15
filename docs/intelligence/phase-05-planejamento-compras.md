@@ -260,12 +260,12 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | **P3b. Carrinhos, maletas e kits** | Composição padrão de cada tipo, sugerida pelo núcleo do grupo e confirmada pela Farmácia. Lista de lotes que vencem nos próximos 90 dias, por carrinho ou maleta, para troca programada (parte de S12; hoje 79 lotes). No pedido, o mínimo do estoque central cobre a troca desses lotes e uma recomposição | P2 | 25 produtos só existem nesses estoques. Sem esta etapa, eles não aparecem no pedido até a reposição virar emergência |
 | **P4. Padrão de demanda** | Classificação de Syntetos, Boylan e Croston no `AbcXyzService` (ou serviço vizinho), exibida em Análise de estoque e no pedido | — | Reutiliza a cobertura de importações do diário (dia importado sem registro = 0) |
 | **P5. Nível de serviço e segurança estatística** | Matriz ABC × criticidade com níveis aprovados. SS por erro de previsão (suaves e erráticos), quantil empírico (intermitentes e irregulares) ou mínimo fixo (esporádicos). Segurança manual fica como substituição justificada, e o maior mês recente aparece na grade para comparação. Testes com séries sintéticas de cada padrão | P4 | **Condição para adotar:** simular o saldo dia a dia sobre o histórico real, num ambiente local, comparando a nova regra com a regra do maior mês: rupturas, estoque médio e valor comprado. O ensaio mês a mês desta fase não mede o efeito da sobra que passa de um mês para o outro. Mudança de regra: documentar o antes e o depois, como na Fase 4 |
-| **P6. Importador `R_CONS_ESTOQUE`** | Histórico mensal desde 01/2024 para sazonalidade (comparação ano a ano). A média do relatório é descartada e recalculada com zeros | — | Baixa prioridade. A diferença para o diário vem da consolidação de estoque. Não substitui o diário na previsão |
-| **P7. OCs e prazo real** | Próximo passo da Fase 4: OC, fornecedor e previsão por item e conciliação das entregas com o `R_RESUMO_ENTRADA`. O prazo (L) é **informado no pedido**, a partir dos prazos que o setor de compras envia por e-mail dias antes do planejamento (resposta de 14/12). O Fiora compara o prazo informado com o realizado por fornecedor; o desvio passa a alimentar o σ_L do SS | Fase 4 (fluxo após aprovação) | Substitui o segundo uso da planilha: acompanhar a chegada dos pedidos. A solicitação no Soul MV continua manual, a partir das quantidades aprovadas. A tela de parâmetros da etapa (Fase 4) já aceita o prazo |
+| **P6. Importador `R_CONS_ESTOQUE`** | ~~Histórico mensal desde 01/2024 para sazonalidade (comparação ano a ano).~~ **Adiada (15/12/2026):** o perfil de consumo da unidade mudou no início de 2026, e o histórico anterior não serve para sazonalidade. A sazonalidade será analisada quando o Fiora tiver histórico próprio suficiente, a partir de 2026 | — | Sem desenvolvimento por ora. A diferença para o diário vem da consolidação de estoque. Não substitui o diário na previsão |
+| **P7. OCs e prazo real** (feito em 15/12/2026) | Próximo passo da Fase 4: OC, fornecedor e previsão por item e conciliação das entregas com o `R_RESUMO_ENTRADA`. O prazo (L) é **informado no pedido**, a partir dos prazos que o setor de compras envia por e-mail dias antes do planejamento (resposta de 14/12). O Fiora compara o prazo informado com o realizado por fornecedor; o desvio passa a alimentar o σ_L do SS | Fase 4 (fluxo após aprovação) | Substitui o segundo uso da planilha: acompanhar a chegada dos pedidos. A solicitação no Soul MV continua manual, a partir das quantidades aprovadas. A tela de parâmetros da etapa (Fase 4) já aceita o prazo |
 | **P8. Painel de acurácia** | WAPE e viés por padrão e por ABC, nível de serviço realizado, cobertura, giro e perda por validade. Comparação contínua com o método da planilha | P5, S11 | Aba em Análise de estoque, no padrão `PageTabList` |
 | **P9. Posição mensal (`R_POS_EST`)** | Importar a posição consolidada que a gestora gera no início do mês. Ela serve para conferir o espelho do mesmo dia (diferença por produto e estoque) e para a hierarquia espécie → classe → subclasse, que sugere a etapa do pedido e reduz a aba **Sem etapa**. Os mínimos e máximos do 999 entram só como referência comparativa | — | Pode ser feito em paralelo |
 
-**Ordem recomendada:** P0 primeiro, porque define o que entra no pedido. Depois, P1 → P1b → P2 → P3 → P3b dá o ganho mais imediato: deixar de comprar o que vai vencer e de contar como disponível o saldo dos carrinhos. P4 → P5 substitui a regra do maior mês por uma proteção diferenciada por item. P7 depende do fluxo pós-aprovação. P6, P8 e P9 podem correr em paralelo.
+**Ordem recomendada:** P0 primeiro, porque define o que entra no pedido. Depois, P1 → P1b → P2 → P3 → P3b dá o ganho mais imediato: deixar de comprar o que vai vencer e de contar como disponível o saldo dos carrinhos. P4 → P5 substitui a regra do maior mês por uma proteção diferenciada por item. P7 depende do fluxo pós-aprovação. P8 e P9 podem correr em paralelo. P6 está adiada.
 
 ## Andamento
 
@@ -279,6 +279,7 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | 15/12/2026 | P5. Nível de serviço | Feito como opção da etapa, não como padrão: a simulação local não mostrou ganho com o mesmo estoque. Ver [P4 e P5](#p4-e-p5-padrão-de-demanda-e-nível-de-serviço-15122026) |
 | 15/12/2026 | P3b. Carrinhos, maletas e kits | Feito: sugestão do papel pelo agrupamento de produtos, composição padrão sugerida pelo núcleo e confirmada, troca programada dos lotes que vencem em 90 dias e efeito no pedido. Ver [P3b](#p3b-carrinhos-maletas-e-kits-15122026) |
 | 15/12/2026 | P3. Saldo utilizável | Feito: saldo só dos 8 estoques; a aba Lotes mostra por que cada lote entra ou não. A perda por validade já era somada à necessidade (ver [P3](#p3-saldo-utilizável-15122026)) |
+| 15/12/2026 | P7. OCs e prazo real | Feito: registro da OC por item aprovado ou como compra emergencial com motivo, conciliação com as entradas de compra, situação de cada OC, prazo real por fornecedor e trânsito automático no pedido seguinte. Ver [P7](#p7-ocs-e-prazo-real-15122026) |
 
 ### P1. Espelho completo (15/12/2026)
 
@@ -306,6 +307,16 @@ Cada estoque (`locations`) ganhou o campo opcional `PurchaseRole`, criado pela m
 - **Onde se edita.** Em Configurações → Estoques, quem edita operações escolhe o papel de cada estoque, com a quantidade de produtos com saldo e o filtro **Pendentes**. **Voltar ao padrão** apaga a escolha gravada.
 - **Aviso no pedido.** Quando algum estoque pendente tem saldo, a revisão do pedido lista esses estoques (`OrderDto.pendingStocks`) e leva a Configurações → Estoques. O pedido não muda sozinho: depois de classificar, é preciso recalcular.
 - **Sugestão de carrinho, maleta ou kit.** Feita na P3b (abaixo).
+
+### P7. OCs e prazo real (15/12/2026)
+
+A aba **Ordens de compra** fica em Pedidos de compras, ao lado de Em revisão e Aprovados (link direto: `/PedidoCompras?aba=ocs`).
+
+- **Registro.** Cada OC emitida no Soul MV é informada por produto: número, fornecedor, quantidade, emissão e entrega prometida. Ela vem de um item aprovado nos últimos 60 dias (lista **Aprovados sem OC**) ou é uma **compra emergencial**, com motivo da lista fechada: ruptura ou risco imediato, consumo acima do previsto, atraso de fornecedor, fechamento contábil, precaução logística, item novo ou não padronizado e outro motivo (este exige observação). O produto é localizado pelo código exato, com os zeros à esquerda. O mesmo número não se repete no mesmo produto. A OC pode ser cancelada e continua visível como cancelada.
+- **Conciliação.** As entradas de compra importadas (tipo de documento 1 do R_RESUMO_ENTRADA) baixam a OC mais antiga do mesmo produto e fornecedor emitida até a data da entrada, em ordem de data. Entregas parciais se somam, e a sobra de uma nota passa para a OC seguinte. O fornecedor é comparado sem acentos, pontuação e termos societários (LTDA, ME, EPP, EIRELI, S.A., "comércio de"…), e um nome que começa pelo outro também conta como o mesmo. Situações: aberta, entrega parcial, atrasada (passou da promessa sem completar) e entregue.
+- **Prazo real.** Para cada fornecedor: OCs entregues, prazo médio (emissão até a entrada que completou), prazo prometido médio, desvio, percentual no prazo e OCs em aberto ou atrasadas, nos últimos 12 meses.
+- **Efeito no pedido.** Na geração, as OCs abertas do produto entram como trânsito na conferência (substituindo a digitação com o mesmo número), e a memória do cálculo avisa quais OCs foram usadas. OC atrasada fica fora do trânsito, porque a promessa venceu, e gera o alerta de OC pendente sem previsão futura. Com três OCs entregues ou mais do último fornecedor do produto, o desvio do prazo entra na proteção pelo nível de serviço: σ = √(erro² + (consumo diário × σ_L)²).
+- **Limites.** A emissão no Soul MV continua manual, e o Fiora não lê as OCs do MV: o número é digitado. Entradas sem OC registrada não alteram nada. A medida de nível de serviço realizado (S11) segue dependendo do P8.
 
 ### P4 e P5. Padrão de demanda e nível de serviço (15/12/2026)
 
@@ -430,6 +441,12 @@ A planilha se chama **CMM** (consumo médio mensal) e usa o `R_CONS_ESTOQUE`. Is
 | --- | --- | --- |
 | Cinco produtos sem dono claro | Capa para videocirurgia e equipos de nutrição enteral entram no pedido. Soro 1.000 mL e bicarbonato para hemodiálise ficam com a hemodiálise | 12 produtos no pedido, 6 com os setores ([Escopo do pedido](#escopo-do-pedido)) |
 | Tabela de nível de serviço | Pode ser considerada | Matriz aceita como ponto de partida para P5 |
+
+## Resposta de 15/12/2026
+
+| Pergunta | Resposta | Consequência |
+| --- | --- | --- |
+| Sazonalidade pelo histórico mensal desde 2024 | Não se aplica: o perfil de consumo da unidade mudou no início de 2026. A sazonalidade será analisada quando o sistema estiver operando há mais tempo | P6 adiada. A previsão continua sem componente sazonal, com as janelas de 30, 60 e 90 dias do diário |
 
 ## Dúvidas para a equipe
 
