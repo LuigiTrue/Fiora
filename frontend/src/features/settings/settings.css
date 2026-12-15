@@ -90,3 +90,6 @@
 @media (max-width: 40rem) { .cfg-filters { width: 100%; } }
 .export-fields > * { min-width: 0; }
 .export-fields select { width: 100%; min-width: 0; }
+
+/* Sugestão de papel do estoque (P3b): texto de apoio com ação em linha. */
+.cfg-suggestion .cfg-text-button { padding: 0; font: inherit; }

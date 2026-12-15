@@ -275,6 +275,7 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | 15/12/2026 | P1. Espelho completo | Feito: o importador aceita o CSV do R_CONF_LOTE e grava os produtos sem controle de lote. Ver [P1 em andamento](#p1-espelho-completo-15122026) |
 | 15/12/2026 | P1b. Conferência de transferências | Feito: hora da conferência obrigatória ao criar o pedido, com responsável, e aviso quando o espelho é anterior. O registro de exceção por item usa a **Decisão** justificada que já existe |
 | 15/12/2026 | P2. Estoques do pedido | Feito: cada estoque tem um papel no pedido, editável em Configurações → Estoques. Estoque sem papel fica pendente e fora do saldo, e o pedido avisa. Ver [P2](#p2-estoques-do-pedido-15122026) |
+| 15/12/2026 | P3b. Carrinhos, maletas e kits | Feito: sugestão do papel pelo agrupamento de produtos, composição padrão sugerida pelo núcleo e confirmada, troca programada dos lotes que vencem em 90 dias e efeito no pedido. Ver [P3b](#p3b-carrinhos-maletas-e-kits-15122026) |
 | 15/12/2026 | P3. Saldo utilizável | Feito: saldo só dos 8 estoques; a aba Lotes mostra por que cada lote entra ou não. A perda por validade já era somada à necessidade (ver [P3](#p3-saldo-utilizável-15122026)) |
 
 ### P1. Espelho completo (15/12/2026)
@@ -302,7 +303,19 @@ Cada estoque (`locations`) ganhou o campo opcional `PurchaseRole`, criado pela m
 
 - **Onde se edita.** Em Configurações → Estoques, quem edita operações escolhe o papel de cada estoque, com a quantidade de produtos com saldo e o filtro **Pendentes**. **Voltar ao padrão** apaga a escolha gravada.
 - **Aviso no pedido.** Quando algum estoque pendente tem saldo, a revisão do pedido lista esses estoques (`OrderDto.pendingStocks`) e leva a Configurações → Estoques. O pedido não muda sozinho: depois de classificar, é preciso recalcular.
-- **Ficou de fora.** O Fiora ainda não sugere quais estoques são carrinhos ou maletas pelo agrupamento de produtos. Isso fica para P3b.
+- **Sugestão de carrinho, maleta ou kit.** Feita na P3b (abaixo).
+
+### P3b. Carrinhos, maletas e kits (15/12/2026)
+
+- **Sugestão do papel.** Em Configurações → Estoques, um estoque pendente que guarda quase os mesmos produtos que outro pendente ou já classificado como carrinho (Jaccard ≥ 0,6, `KitGrouping`) recebe a sugestão "carrinho, maleta ou kit", com os estoques parecidos e o botão **Aceitar sugestão**. Estoques do pedido e de setor ficam fora da comparação. Nada muda sem a confirmação.
+- **Composição padrão.** Em Análise de estoque → **Carrinhos e maletas**, os estoques classificados como carrinho e ainda sem tipo formam grupos pelo mesmo critério. Cada grupo traz o núcleo: os produtos presentes em todos os estoques, com a quantidade mais frequente (no empate, a maior). Quem edita operações confirma o tipo com nome, estoques e quantidades, e pode desmarcar produtos. A migration `ConfirmKitCompositions` cria `kit_types` e `kit_components` e a coluna anulável `KitTypeId` em `locations`, sem preencher dados.
+- **Troca programada.** A mesma aba lista os lotes desses estoques que vencem nos próximos 90 dias, inclusive os já vencidos, por estoque. O lote `SEM LOTE` fica de fora.
+- **Efeito no pedido.** Para cada produto, a geração soma:
+  - a **troca**: lotes dos estoques de carrinho com validade até o fim do horizonte do pedido. Ela soma à necessidade, porque sai do estoque central no período;
+  - a **recomposição**: a quantidade do produto em cada tipo confirmado com algum estoque ativo. Ela é o mínimo do estoque central e vale o maior entre ela, a reserva de segurança e o mínimo operacional.
+
+  Alvo = demanda + troca + máx(reserva, mínimo operacional, recomposição). A memória do item mostra os dois valores e os tipos, e a aba Lotes marca os lotes em troca. Os 25 produtos que só existem nesses estoques passam a aparecer no pedido quando o saldo central não cobre a troca e a recomposição.
+- **Incerteza.** "Uma recomposição" foi lida como um carrinho completo de cada tipo, não um de cada estoque. Se a Farmácia preferir outra regra (por exemplo, dois carrinhos de parada), basta mudar a soma em `PurchaseRequestService.Generation`.
 
 ### P3. Saldo utilizável (15/12/2026)
 

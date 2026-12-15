@@ -76,7 +76,9 @@ function Stores({ catalog, reload }: { catalog: Catalog; reload: () => Promise<v
         options={[{ value: 'all', label: 'Todos os estoques' }, { value: 'pending', label: 'Pendentes' }]} /></div></header>
     <div className="cfg-columns" aria-hidden="true"><span>Estoque</span><span>Papel no pedido</span><span /></div>
     <ul className="cfg-list">{records.map(s => <li key={s.id}><div className="cfg-entry cfg-static"><span className="cfg-name"><strong>{s.name}</strong>
-      <small>{s.code} · {s.products} {s.products === 1 ? 'produto com saldo' : 'produtos com saldo'}{!s.roleSaved && s.purchaseRole != null && ' · padrão'}</small></span>
+      <small>{s.code} · {s.products} {s.products === 1 ? 'produto com saldo' : 'produtos com saldo'}{!s.roleSaved && s.purchaseRole != null && ' · padrão'}</small>
+      {s.suggestedRole != null && <small className="cfg-suggestion">Sugestão: {roleLabel(s.suggestedRole).toLowerCase()}, porque guarda quase os mesmos produtos que {s.similar?.join(', ')}.
+        {catalog.editable && <> <button type="button" className="cfg-text-button" disabled={busy === s.id} onClick={() => void change(s.id, String(s.suggestedRole))}>Aceitar sugestão</button></>}</small>}</span>
       {catalog.editable ? <span aria-busy={busy === s.id}><StockSelect label={'Papel do estoque ' + s.name} value={s.roleSaved ? String(s.purchaseRole) : 'default'}
         onChange={value => { if (s.roleSaved || value !== 'default') void change(s.id, value) }}
         options={[{ value: 'default', label: s.roleSaved ? 'Voltar ao padrão' : s.purchaseRole == null ? 'Pendente' : roleLabel(s.purchaseRole) + ' (padrão)' },

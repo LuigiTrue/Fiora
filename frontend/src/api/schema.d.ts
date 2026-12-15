@@ -5441,6 +5441,7 @@ export interface components {
             suggested?: number | null;
             /** Format: double */
             expired?: number | null;
+            kits?: components["schemas"]["KitNeed"] | null;
             projection?: components["schemas"]["ProjectedDay"][];
             /** Format: date */
             readonly shortage?: string | null;
@@ -5674,6 +5675,84 @@ export interface components {
             roleSaved?: boolean;
             /** Format: int32 */
             products?: number;
+            suggestedRole?: components["schemas"]["PurchaseStockRole"] | null;
+            similar?: string[] | null;
+        };
+        KitStock: {
+            /** Format: int32 */
+            id?: number;
+            code?: string;
+            name?: string;
+            /** Format: int32 */
+            products?: number;
+        };
+        KitPart: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            /** Format: double */
+            quantity?: number;
+        };
+        KitTypeView: {
+            /** Format: int32 */
+            id?: number;
+            name?: string;
+            /** Format: date-time */
+            confirmedAt?: string;
+            confirmedBy?: string;
+            stocks?: components["schemas"]["KitStock"][];
+            components?: components["schemas"]["KitPart"][];
+        };
+        KitSuggestion: {
+            stocks?: components["schemas"]["KitStock"][];
+            components?: components["schemas"]["KitPart"][];
+        };
+        ExpiringLot: {
+            stockCode?: string;
+            stockName?: string;
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            batch?: string;
+            /** Format: date */
+            expiry?: string;
+            /** Format: double */
+            quantity?: number;
+            /** Format: int32 */
+            days?: number;
+        };
+        KitOverview: {
+            /** Format: date */
+            today?: string;
+            /** Format: int32 */
+            window?: number;
+            types?: components["schemas"]["KitTypeView"][];
+            suggestions?: components["schemas"]["KitSuggestion"][];
+            expiring?: components["schemas"]["ExpiringLot"][];
+            editable?: boolean;
+        };
+        KitPartInput: {
+            /** Format: int32 */
+            itemId?: number;
+            /** Format: double */
+            quantity?: number;
+        };
+        KitTypeInput: {
+            name?: string | null;
+            stocks?: number[] | null;
+            components?: components["schemas"]["KitPartInput"][] | null;
+        };
+        KitNeed: {
+            /** Format: double */
+            exchange?: number;
+            /** Format: double */
+            recomposition?: number;
+            types?: string[];
+            lots?: components["schemas"]["Lot"][];
         };
         SupplyItem: {
             /** Format: int32 */

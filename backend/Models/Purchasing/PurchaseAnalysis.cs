@@ -197,6 +197,11 @@ public sealed class BuyerEvidence
 public sealed record Observation(DateOnly Date, decimal Quantity, DateOnly Available, Guid? ImportId = null);
 public sealed record DiarySource(Guid Id, string File, DateOnly Month, DateOnly Through, DateTimeOffset Imported);
 public sealed record Lot(string Location, string Batch, DateOnly Expiry, decimal Quantity, DateOnly Updated, bool Eligible);
+/// <summary>
+/// Carrinhos, maletas e kits (P3b): lotes que vencem nesses estoques dentro do horizonte, que o estoque central troca,
+/// e uma recomposição de cada tipo confirmado que leva o produto.
+/// </summary>
+public sealed record KitNeed(decimal Exchange, decimal Recomposition, List<string> Types, List<Lot> Lots);
 public sealed record PeriodTotal(DateOnly Start, DateOnly End, decimal? Total);
 public sealed record Variation(List<PeriodTotal> Periods, int Valid, int Positive, decimal? Mean, decimal? Deviation, decimal? Cv);
 public sealed record WindowScore(int Days, int Trials, decimal? Mae, int Under, decimal? MeanUnder, decimal? CurrentRate);
@@ -230,6 +235,7 @@ public sealed class PurchaseCalculation
     public decimal? Packs { get; set; }
     public decimal? Suggested { get; set; }
     public decimal? Expired { get; set; }
+    public KitNeed? Kits { get; set; }
     public List<ProjectedDay> Projection { get; set; } = [];
     public DateOnly? Shortage => Projection.FirstOrDefault(p => p.Unmet > 0)?.Date;
     public bool IncompleteData { get; set; }

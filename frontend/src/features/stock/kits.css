@@ -1,0 +1,22 @@
+/* Carrinhos, maletas e kits (P3b). Só tokens semânticos; reaproveita painel, tabela e métricas do estoque. */
+.kit-group { margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid var(--border); }
+.kit-group > header { display: flex; justify-content: space-between; align-items: flex-start; gap: .9rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.kit-group h3 { margin: 0; font-size: 1rem; }
+.kit-group[data-pending] h3::after { content: 'para confirmar'; margin-left: .5rem; padding: .05rem .45rem; border: 1px solid var(--status-warning);
+  border-radius: var(--radius); background: var(--status-warning-background); font-size: .72rem; font-weight: 500; vertical-align: middle; }
+.kit-actions { display: flex; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; }
+.kit-dialog { max-height: min(90dvh, 52rem); overflow-y: auto; }
+.kit-form { display: grid; gap: 1rem; margin-top: .6rem; }
+.kit-form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .4rem; }
+.kit-form legend { font-weight: 600; font-size: .9rem; margin-bottom: .35rem; }
+.kit-field { display: grid; gap: .35rem; font-size: .88rem; }
+.kit-check { display: flex; align-items: flex-start; gap: .55rem; font-size: .88rem; cursor: pointer; }
+.kit-check input { margin-top: .2rem; accent-color: var(--primary); }
+.kit-check span { display: grid; }
+.kit-parts { list-style: none; padding: 0; margin: 0; display: grid; gap: .25rem; }
+.kit-parts li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .35rem 0; border-bottom: 1px solid var(--border); }
+.kit-qty { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--muted-foreground); }
+.kit-qty input { width: 6.5rem; }
+.kit-error { color: var(--destructive); font-size: .88rem; margin: 0; }
+@media (max-width: 40rem) { .kit-parts li { flex-wrap: wrap; } .kit-qty { margin-left: 1.6rem; } }
+.stk-table tr[data-unmet] td[data-label="Prazo"] { color: var(--destructive); font-weight: 600; }

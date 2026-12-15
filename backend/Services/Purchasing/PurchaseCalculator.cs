@@ -8,7 +8,7 @@ public static class PurchaseCalculator
 
     public static PurchaseCalculation Calculate(DateOnly reference, Coverage policy, BuyerEvidence evidence,
         List<Observation> history, List<Lot> lots, decimal? price, DateOnly? priceMonth, string? abc, string? xyz,
-        bool stockKnown = false)
+        bool stockKnown = false, KitNeed? kits = null)
     {
         policy.Validate();
         evidence.Validate(reference);
@@ -22,7 +22,8 @@ public static class PurchaseCalculator
             Reference = reference, Policy = policy, Evidence = evidence, History = known, Lots = lots,
             Forecast = forecast, Fortnights = Variability(days, cutoff, 15),
             CoverageVariation = horizon == 15 ? null : Variability(days, cutoff, horizon),
-            Price = price, PriceMonth = priceMonth, Abc = abc, Xyz = xyz
+            Price = price, PriceMonth = priceMonth, Abc = abc, Xyz = xyz,
+            Kits = kits is { Exchange: > 0 } or { Recomposition: > 0 } ? kits : null
         };
         // O R_CONS_DIARIO não inclui transferências (resposta de 13/12/2026); unidades divergentes aparecem na Situação dos dados.
         if (forecast.Limited) m.Alerts.Add(forecast.Reason);
@@ -56,7 +57,15 @@ public static class PurchaseCalculator
         var dailyNumerator = Math.Max(0m, forecast.SampleTotal.GetValueOrDefault());
         var demandNumerator = dailyNumerator * horizon;
         var reserveNumerator = policy.Percent ? demandNumerator * policy.Safety / 100 : dailyNumerator * policy.Safety;
-        var targetNumerator = demandNumerator + Math.Max(reserveNumerator, evidence.Minimum * scale);
+        // A troca dos lotes que vencem nos carrinhos sai do estoque central no horizonte e soma à demanda. A recomposição
+        // é uma proteção: o mínimo do estoque central cobre ao menos uma (P3b).
+        var exchangeNumerator = (m.Kits?.Exchange ?? 0) * scale;
+        var floor = Math.Max(evidence.Minimum, m.Kits?.Recomposition ?? 0);
+        var targetNumerator = demandNumerator + exchangeNumerator + Math.Max(reserveNumerator, floor * scale);
+        if (m.Kits != null)
+            m.Alerts.Add("Inclui carrinhos, maletas e kits: " + string.Join(" e ", new[] {
+                m.Kits.Exchange > 0 ? $"troca de {m.Kits.Exchange:0.###} que vence nesses estoques" : null,
+                m.Kits.Recomposition > 0 ? $"mínimo de uma recomposição ({m.Kits.Recomposition:0.###})" : null }.OfType<string>()) + ".");
         if (scale > 0)
         {
             m.Demand = demandNumerator / scale;

@@ -60,6 +60,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasOne<PurchaseLine>().WithOne().HasForeignKey<PurchaseMemory>(m => new { m.RequestId, m.ItemId });
             e.Property(m => m.Snapshot).HasColumnType("jsonb");
         });
+        modelBuilder.Entity<KitType>(e =>
+        {
+            e.ToTable("kit_types");
+            e.Property(k => k.Name).HasMaxLength(120).IsRequired();
+            e.Property(k => k.ConfirmedBy).HasMaxLength(256).IsRequired();
+            e.HasIndex(k => k.Name).IsUnique();
+            e.HasMany(k => k.Components).WithOne().HasForeignKey(c => c.KitTypeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(k => k.Locations).WithOne().HasForeignKey(l => l.KitTypeId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<KitComponent>(e =>
+        {
+            e.ToTable("kit_components", t => t.HasCheckConstraint("CK_kit_components_quantity", "\"Quantity\" > 0"));
+            e.HasKey(c => new { c.KitTypeId, c.ItemId });
+            e.Property(c => c.Quantity).HasPrecision(18, 3);
+            e.HasOne<Item>().WithMany().HasForeignKey(c => c.ItemId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<PurchaseProduct>(e =>
         {
             e.ToTable("purchase_products");

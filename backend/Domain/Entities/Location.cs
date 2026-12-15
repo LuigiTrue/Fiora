@@ -11,6 +11,8 @@ public class Location
     public bool IsActive { get; set; } = true;
     /// <summary>Papel no pedido de compras escolhido nas configurações. Vazio: vale o padrão de <c>PurchaseScope</c>.</summary>
     public PurchaseStockRole? PurchaseRole { get; set; }
+    /// <summary>Tipo de carrinho, maleta ou kit com composição confirmada, quando o estoque é um deles.</summary>
+    public int? KitTypeId { get; set; }
 
     public ICollection<StockBalance> StockBalances { get; set; } = new List<StockBalance>();
 }

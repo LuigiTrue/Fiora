@@ -9,6 +9,7 @@ import { PageTabList } from '@/components/ui/PageTabList'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { AbcPanel, CriticalityPanel, useAbcXyz } from './AbcXyz'
 import { ConsumptionPanel } from './ConsumptionPanel'
+import { KitsPanel } from './KitsPanel'
 import { brl, date, Metric, qty } from './presentation'
 import { StockLoading } from './StockLoading'
 
@@ -17,6 +18,7 @@ const tabs = [
   { id: 'abc', label: 'Curva ABC' },
   { id: 'xyz', label: 'Criticidade XYZ' },
   { id: 'validade', label: 'Vencimentos' },
+  { id: 'carrinhos', label: 'Carrinhos e maletas' },
   { id: 'transferencias', label: 'Transferências' },
 ] as const
 
@@ -42,12 +44,15 @@ function Analysis({ startingTab }: { startingTab: string }) {
       <Tabs.Content value="abc"><AbcPanel analysis={abc} /></Tabs.Content>
       <Tabs.Content value="xyz"><CriticalityPanel analysis={abc} /></Tabs.Content>
       <Tabs.Content value="validade"><Expiry /></Tabs.Content>
+      <Tabs.Content value="carrinhos"><KitsPanel /></Tabs.Content>
       <Tabs.Content value="transferencias"><Unavailable title="Saldos elegíveis para transferência">A consulta de lotes por origem e destino indicado ainda está indisponível.</Unavailable></Tabs.Content>
     </Tabs.Root>
 }
 
 export default function StockAnalysis() {
-  const { pathname } = useLocation()
-  const startingTab = pathname.toLowerCase().replace(/\/$/, '').endsWith('/curvaabc') ? 'abc' : 'consumo'
+  const { pathname, search } = useLocation()
+  // ?aba=carrinhos abre direto a aba pedida.
+  const asked = new URLSearchParams(search).get('aba')
+  const startingTab = tabs.some(t => t.id === asked) ? asked! : pathname.toLowerCase().replace(/\/$/, '').endsWith('/curvaabc') ? 'abc' : 'consumo'
   return <div className="stk-page"><Analysis key={pathname} startingTab={startingTab} /></div>
 }

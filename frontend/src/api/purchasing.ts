@@ -19,6 +19,7 @@ export type Calculation = {
   reference: string; abc: string | null; abcAnalysis: string | null; xyz: string | null
   price: number | null; priceMonth: string | null; demand: number | null; reserve: number | null; target: number | null
   stock: number | null; incoming: number | null; net: number | null; packs: number | null; suggested: number | null; expired: number | null
+  kits: { exchange: number; recomposition: number; types: string[]; lots: { location: string; batch: string }[] } | null
   shortage: string | null; incompleteData: boolean; alerts: string[]
   policy: { horizon: number; lead: number | null; safety: number; percent: boolean; lag: number }
   forecast: { rate: number | null; window: number | null; reason: string; limited: boolean }
