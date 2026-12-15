@@ -2,21 +2,56 @@ using Fiora.Domain.Entities;
 
 namespace Fiora.Models.Purchasing;
 
+/// <summary>
+/// Etapas do pedido do almoxarifado e da farmácia e setores com pedido próprio (decisão de 14/12/2026,
+/// docs/intelligence/phase-05-planejamento-compras.md). A seção de cada linha é um inteiro:
+/// 0 a 3 são etapas; 4 é a etapa CME, mantida só para exibir pedidos antigos; −1 é "sem etapa";
+/// −2, −3 e −4 são os setores Nutrição, CME e Hemodiálise, que ficam fora da sugestão.
+/// </summary>
 public static class Sections
 {
     public static readonly string[] Names = ["Medicamentos", "Materiais", "Higienização", "Escritório", "CME"];
+    /// <summary>Etapas criadas nos pedidos novos. A CME passou a fazer o próprio pedido.</summary>
+    public static readonly int[] Current = [0, 1, 2, 3];
+    public const int Unclassified = -1;
+    public static readonly string[] Sectors = ["Nutrição", "CME", "Hemodiálise"];
+    public static readonly int Nutrition = Sector(0), Sterilization = Sector(1), Hemodialysis = Sector(2);
+    private const int LegacyCme = 4;
+
+    public static int Sector(int index) => -2 - index;
+    public static bool IsSector(int section) => section <= -2 && section >= -1 - Sectors.Length;
+    public static string? SectorName(int section) => IsSector(section) ? Sectors[-2 - section] : null;
+
+    /// <summary>Seção usada ao criar um pedido: a escolha gravada do produto ou, sem ela, a do tipo.</summary>
+    public static int Resolve(int? saved, ItemType type) => saved switch
+    {
+        LegacyCme => Sterilization,
+        int s when Current.Contains(s) || IsSector(s) => s,
+        _ => FromType(type)
+    };
+
     public static int FromType(ItemType type) => type switch
     {
         ItemType.Antibiotic or ItemType.HighAlertMedication or ItemType.Controlled or
             ItemType.MedicationsAndPharmaceuticalSolutions => 0,
         ItemType.Material or ItemType.MedicalSupplies or ItemType.OrthopedicImplantsAndFixation or
             ItemType.ProtectiveEquipmentAndClothing or ItemType.ClinicalEquipmentAndInstruments or
-            ItemType.DiagnosticAndLaboratorySupplies or ItemType.HemodialysisDevicesAndSupplies => 1,
+            ItemType.DiagnosticAndLaboratorySupplies => 1,
         ItemType.CleaningDisinfectionAndWaste or ItemType.AntisepsisAndPersonalHygiene => 2,
         ItemType.OfficeSuppliesAndStationery => 3,
-        ItemType.SterilizationAndProcessControl => 4,
-        _ => -1 // Includes the default assigned to new items by the consumption importer.
+        ItemType.ClinicalNutritionAndFormulas => Nutrition,
+        ItemType.SterilizationAndProcessControl => Sterilization,
+        ItemType.HemodialysisDevicesAndSupplies or ItemType.HemodialysisBaseConcentrate or
+            ItemType.HemodialysisAcidSolution => Hemodialysis,
+        _ => Unclassified // Includes the default assigned to new items by the consumption importer.
     };
+}
+
+/// <summary>Estoques cujo saldo conta no pedido (decisão de 14/12/2026). Carrinhos, maletas, kits e setores ficam fora.</summary>
+public static class PurchaseLocations
+{
+    public static readonly string[] Codes = ["996", "997", "998", "999", "1059", "1103", "1765", "1458"];
+    public static bool Counts(string code) => Codes.Contains(code.Trim());
 }
 
 public sealed record Coverage

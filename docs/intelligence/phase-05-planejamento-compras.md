@@ -129,7 +129,7 @@ Consequências:
   Resultado: dos 18 produtos, **12 ficam no pedido do almoxarifado e da farmácia** e **6 com os setores** (4 da CME e 2 da hemodiálise). Para produtos novos, vale a regra dos 80%, com confirmação do usuário.
 - **Os pedidos dos setores continuam no Fiora, como registro.** A demanda enviada pelo setor entra como pedido do setor, com acompanhamento de OC e entrega (S5 e P7), mas sem sugestão calculada.
 - **Os itens pontuais de escritório** são os esporádicos da seção 2: compra sob demanda, sem previsão.
-- **O código atual conta o saldo de todos os locais.** `PurchaseRequestService.Generation.cs` marca como elegível todo lote importado do espelho, de qualquer estoque. Com o espelho completo, isso somaria R$ 165 mil de carrinhos, maletas e setores ao saldo de 172 produtos que também estão nos 8 estoques, e o pedido compraria de menos. O filtro pelos 8 estoques é a primeira correção de P3.
+- **O código atual conta o saldo de todos os locais.** `PurchaseRequestService.Generation.cs` marca como elegível todo lote importado do espelho, de qualquer estoque. Com o espelho completo, isso somaria R$ 165 mil de carrinhos, maletas e setores ao saldo de 172 produtos que também estão nos 8 estoques, e o pedido compraria de menos. O filtro pelos 8 estoques é a primeira correção de P3 (feito em 15/12/2026).
 
 ### 3b. Transferências em aberto somem do saldo
 
@@ -266,6 +266,13 @@ As etapas seguem a ordem de dependência. Cada uma termina com testes de regress
 | **P9. Posição mensal (`R_POS_EST`)** | Importar a posição consolidada que a gestora gera no início do mês. Ela serve para conferir o espelho do mesmo dia (diferença por produto e estoque) e para a hierarquia espécie → classe → subclasse, que sugere a etapa do pedido e reduz a aba **Sem etapa**. Os mínimos e máximos do 999 entram só como referência comparativa | — | Pode ser feito em paralelo |
 
 **Ordem recomendada:** P0 primeiro, porque define o que entra no pedido. Depois, P1 → P1b → P2 → P3 → P3b dá o ganho mais imediato: deixar de comprar o que vai vencer e de contar como disponível o saldo dos carrinhos. P4 → P5 substitui a regra do maior mês por uma proteção diferenciada por item. P7 depende do fluxo pós-aprovação. P6, P8 e P9 podem correr em paralelo.
+
+## Andamento
+
+| Data | Etapa | Situação |
+| --- | --- | --- |
+| 15/12/2026 | P0. Escopo do pedido | Feito: quatro etapas, pedidos dos setores fora da sugestão, sugestão inicial pelo tipo do item, mover entre etapa e setor. Falta a sugestão pelo estoque do setor (1137, 1055, 2390) e enviar os 6 produtos compartilhados aos setores. Detalhes na [Fase 4](phase-04-pedido-de-compras.md#quem-pede-cada-produto-15122026) |
+| 15/12/2026 | P3. Saldo utilizável | Parte feita: saldo só dos 8 estoques. Falta descontar a parte que vence antes do uso |
 
 ## Respostas de 14/12/2026
 

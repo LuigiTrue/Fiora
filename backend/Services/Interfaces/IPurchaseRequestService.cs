@@ -4,7 +4,7 @@ using Fiora.Models.Purchasing;
 namespace Fiora.Services.Interfaces;
 
 public record RequestSummary(Guid Id, string Description, DateTimeOffset Created, string Owner, bool Complete,
-    int Finished, decimal? Cost, bool Partial);
+    int Finished, decimal? Cost, bool Partial, int Stages);
 public record PurchaseMonthConsumption(int ItemId, DateOnly Month, int Days, decimal Total)
 {
     public bool Partial => Days < DateTime.DaysInMonth(Month.Year, Month.Month);

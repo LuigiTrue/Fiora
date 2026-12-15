@@ -8,7 +8,11 @@ export type Stage = Required<Schema['StageDto']>
 export type MonthTotal = Required<Schema['MonthTotalDto']>
 export type OrderLine = Omit<Required<Schema['OrderLineDto']>, 'history'> & { history: (MonthTotal | null)[] }
 export type PendingItem = Required<Schema['PendingItemDto']>
-export type Order = Omit<Required<Schema['OrderDto']>, 'stages' | 'lines' | 'unclassified'> & { stages: Stage[]; lines: OrderLine[]; unclassified: PendingItem[] }
+/** Setor com pedido próprio (Nutrição, CME, Hemodiálise). O código é negativo para não colidir com as etapas. */
+export type Sector = Required<Schema['SectorDto']>
+export type SectorItem = Required<Schema['SectorItemDto']>
+export type Order = Omit<Required<Schema['OrderDto']>, 'stages' | 'lines' | 'unclassified' | 'sectors' | 'sectorItems'> &
+  { stages: Stage[]; lines: OrderLine[]; unclassified: PendingItem[]; sectors: Sector[]; sectorItems: SectorItem[] }
 export type Receipt = { number: string; ordered: number; received: number; due: string | null }
 export type ProjectedDay = { date: string; incoming: number; loss: number; balance: number; unmet: number; simulated: number | null; simulatedUnmet: number | null }
 export type Calculation = {

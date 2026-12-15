@@ -8,7 +8,7 @@ namespace Fiora.Consumption.Tests;
 public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixture<ConsumptionDatabase>
 {
     [PostgresFact]
-    public async Task GenerationAndRecalculationCountUsableBalancesAcrossAllLocationsRegardlessOfUpdateDate()
+    public async Task GenerationAndRecalculationCountOnlyTheEightPurchaseLocationsRegardlessOfUpdateDate()
     {
         var reference = new DateOnly(2026, 10, 20);
         var before = new DateTime(2026, 10, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -33,21 +33,23 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
 
         var service = new PurchaseRequestService(database, TimeProvider.System);
         var header = new PurchaseRequest { Id = Guid.NewGuid(), Owner = "Compras", Description = "Estoques", Reference = reference };
-        var policies = Sections.Names.Select(_ => new Coverage()).ToArray();
+        var policies = Sections.Current.Select(_ => new Coverage()).ToArray();
         await service.CreateAsync(header, policies);
         var section = Sections.FromType(item.ItemType);
         await service.GenerateAsync(header.Id, 0, section, policies[section]);
         var view = await service.OpenAsync(header.Id);
         var line = Assert.Single(view.Lines);
-        Assert.Equal(52, line.Stock);
+        Assert.Equal(51, line.Stock);
         Assert.Equal(60, line.Demand);
-        Assert.Equal(8, line.Suggested);
+        Assert.Equal(9, line.Suggested);
         var snapshot = await service.DetailAsync(header.Id, item.Id, view.Header.Version);
-        Assert.All(snapshot.Lots, lot => Assert.True(lot.Eligible));
+        Assert.All(snapshot.Lots.Where(lot => lot.Location != "1234"), lot => Assert.True(lot.Eligible));
+        // Um estoque fora dos oito do pedido aparece no detalhe, mas não entra no saldo.
+        Assert.False(Assert.Single(snapshot.Lots, lot => lot.Location == "1234").Eligible);
         Assert.Contains(snapshot.Lots, lot => lot.Location == "1059" && lot.Updated > reference);
 
         var fractionation = balances.Single(b => b.Location.Code == "1059");
-        fractionation.Quantity += 8;
+        fractionation.Quantity += 9;
         await db.SaveChangesAsync();
         await service.GenerateAsync(header.Id, view.Header.Version, section, policies[section]);
         var recalculated = Assert.Single((await service.OpenAsync(header.Id)).Lines);

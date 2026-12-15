@@ -37,6 +37,8 @@ public sealed partial class PurchaseRequestService
             var assumed = day.AddDays(policy.Lag);
             availability[day] = (import != null && LocalDate(import.Imported) > assumed ? LocalDate(import.Imported) : assumed, import);
         }
+        // Só os estoques do pedido contam no saldo (decisão de 14/12/2026). Os lotes dos demais ficam na memória,
+        // marcados como não elegíveis, para a conferência.
         var stockKnown = await db.StockBalances.AnyAsync();
         var stock = (await db.StockBalances.Where(s => ids.Contains(s.ItemId)).OrderBy(s => s.Id)
             .Select(s => new { s.ItemId, s.Location.Code, s.Batch.BatchNumber, s.Batch.Validity, s.Quantity, s.UpdatedAt })
@@ -71,7 +73,7 @@ public sealed partial class PurchaseRequestService
                     .Select(a => new Observation(a.Key, 0, a.Value.Date, a.Value.Source!.Id)))
                 .OrderBy(d => d.Date).ToList();
             var lots = stock[item].Select(s => new Lot(s.Code, s.BatchNumber, DateOnly.FromDateTime(s.Validity), s.Quantity,
-                LocalDate(s.UpdatedAt), Eligible: true)).ToList();
+                LocalDate(s.UpdatedAt), Eligible: PurchaseLocations.Counts(s.Code))).ToList();
             var evidence = Read<BuyerEvidence>(line.Evidence);
             var consumptionSignature = Fingerprint(new { line.Unit, Days = recorded.Where(d => d.Available <= reference).Select(d => new { d.Date, d.Quantity }) });
             var stockSignature = Fingerprint(new { line.Unit, Lots = lots });

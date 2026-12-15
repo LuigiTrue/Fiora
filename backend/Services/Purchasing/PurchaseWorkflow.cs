@@ -12,17 +12,18 @@ public sealed class PurchaseWorkflow(IPurchaseRequestService requests, TimeProvi
 
     public async Task<RequestView> CreateAndGenerateAsync(PurchaseRequest draft)
     {
-        await requests.CreateAsync(draft, Sections.Names.Select(_ => new Coverage()).ToArray());
+        await requests.CreateAsync(draft, Sections.Current.Select(_ => new Coverage()).ToArray());
         return await GenerateAllAsync(await requests.OpenAsync(draft.Id));
     }
 
     public async Task<RequestView> GenerateAllAsync(RequestView view)
     {
-        for (var i = 0; i < Sections.Names.Length; i++)
+        // Percorre as etapas do próprio pedido: os pedidos anteriores a 14/12/2026 ainda têm a etapa CME.
+        foreach (var section in view.Header.Stages.Select(s => s.Section).Order().ToArray())
         {
-            var stage = view.Header.Stages.Single(s => s.Section == i);
+            var stage = view.Header.Stages.Single(s => s.Section == section);
             var policy = JsonSerializer.Deserialize<Coverage>(stage.Policy)!;
-            await requests.GenerateAsync(view.Header.Id, view.Header.Version, i, policy);
+            await requests.GenerateAsync(view.Header.Id, view.Header.Version, section, policy);
             view = await requests.OpenAsync(view.Header.Id);
         }
         return view;

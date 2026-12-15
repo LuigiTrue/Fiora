@@ -1,16 +1,16 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
 import { Plus, Trash2 } from 'lucide-react'
-import { adjust, orderItem, verify, type Calculation, type Order, type OrderLine, type Receipt } from '@/api/purchasing'
+import { adjust, classify, orderItem, verify, type Calculation, type Order, type OrderLine, type Receipt } from '@/api/purchasing'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { PageTabList } from '@/components/ui/PageTabList'
+import { StockSelect } from '@/features/stock/StockSelect'
 import { brl, date, period, qty, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 
 type Run = (action: () => Promise<Order>) => Promise<boolean>
-const sectionNames = ['Medicamentos', 'Materiais', 'Higienização', 'Escritório', 'CME']
 
 function Facts({ calc, unit }: { calc: Calculation; unit: string }) {
   const u = (n: number | null | undefined) => qty(n, unit)
@@ -109,6 +109,21 @@ function Decision({ order, line, run }: { order: Order; line: OrderLine; run: Ru
   </form>
 }
 
+function Owner({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
+  const [sector, setSector] = useState('')
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (sector) void run(() => classify(order.id, line.itemId, order.version, Number(sector)))
+  }
+  return <form className="po-check" onSubmit={submit}>
+    <p className="stk-caption">Se este produto é pedido pela Nutrição, pela CME ou pela Hemodiálise, envie-o ao setor. Ele sai desta etapa e da sugestão,
+      o cálculo e a conferência deste pedido são descartados, e a escolha vale para os próximos pedidos. Para trazê-lo de volta, use a aba Pedidos dos setores.</p>
+    <StockSelect label="Setor que faz o pedido" value={sector} onChange={setSector}
+      options={[{ value: '', label: 'Escolher setor' }, ...order.sectors.map(s => ({ value: String(s.section), label: s.name }))]} />
+    <footer className="po-confirm"><Button type="submit" disabled={!sector}>Enviar ao pedido do setor</Button></footer>
+  </form>
+}
+
 export function ItemReview({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('calc')
@@ -116,13 +131,14 @@ export function ItemReview({ order, line, run }: { order: Order; line: OrderLine
   const detail = useServiceRead(read, open)
   const edit = order.canEdit
   const tabs = [{ id: 'calc', label: 'Cálculo' }, { id: 'projection', label: 'Projeção' }, { id: 'lots', label: 'Lotes' },
-    ...(edit ? [{ id: 'check', label: 'Conferência' }, ...((line.suggested ?? 0) > 0 || line.reason ? [{ id: 'decision', label: 'Decisão' }] : [])] : [])]
+    ...(edit ? [{ id: 'check', label: 'Conferência' }, ...((line.suggested ?? 0) > 0 || line.reason ? [{ id: 'decision', label: 'Decisão' }] : []),
+      ...(order.sectors.length ? [{ id: 'owner', label: 'Quem pede' }] : [])] : [])]
   const done: Run = async action => { const ok = await run(action); if (ok) setOpen(false); return ok }
   return <Dialog open={open} onOpenChange={next => { setOpen(next); if (next) setTab('calc') }}>
     <DialogTrigger asChild><Button size="sm" variant="outline" aria-label={'Conferir ' + line.name}>Conferir</Button></DialogTrigger>
     <DialogContent className="po-item-dialog">
       <DialogTitle>{line.name}</DialogTitle>
-      <DialogDescription>{line.code} · {line.unit} · {sectionNames[line.section] ?? 'Sem etapa'} · {line.status}</DialogDescription>
+      <DialogDescription>{line.code} · {line.unit} · {order.stages.find(s => s.section === line.section)?.name ?? 'Sem etapa'} · {line.status}</DialogDescription>
       {detail.loading ? <p role="status" className="stk-caption">Carregando o cálculo…</p>
         : detail.error ? <p role="alert">{detail.error}</p>
         : <Tabs.Root value={tab} onValueChange={setTab}>
@@ -132,6 +148,7 @@ export function ItemReview({ order, line, run }: { order: Order; line: OrderLine
           <Tabs.Content value="lots"><Lots calc={detail.data!} /></Tabs.Content>
           {edit && <Tabs.Content value="check"><Check calc={detail.data!} order={order} line={line} run={done} /></Tabs.Content>}
           {edit && <Tabs.Content value="decision"><Decision order={order} line={line} run={done} /></Tabs.Content>}
+          {edit && <Tabs.Content value="owner"><Owner order={order} line={line} run={done} /></Tabs.Content>}
         </Tabs.Root>}
     </DialogContent>
   </Dialog>

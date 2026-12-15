@@ -58,7 +58,7 @@ function CreateOrder({ back, created }: { back: () => void; created: (order: Ord
     <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
     <div className="po-create"><form className="stk-panel cfg-form" onSubmit={submit}>
       <h2>Dados do pedido</h2>
-      <p className="po-caption">O Fiora calcula a necessidade dos próximos 30 dias nas cinco etapas, com o consumo diário, o saldo do último espelho, as perdas por validade e os preços importados.</p>
+      <p className="po-caption">O Fiora calcula a necessidade dos próximos 30 dias nas quatro etapas (Medicamentos, Materiais, Higienização e Escritório), com o consumo diário, o saldo do último espelho, as perdas por validade e os preços importados. Produtos da Nutrição, CME e Hemodiálise ficam fora, porque esses setores fazem o próprio pedido.</p>
       <fieldset disabled={state.saving}>
         <label className="cfg-field">Nome do pedido<Input name="description" required maxLength={200} value={form.description}
           onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Ex.: Pedido mensal de janeiro" /></label>
@@ -68,7 +68,7 @@ function CreateOrder({ back, created }: { back: () => void; created: (order: Ord
           onChange={e => setForm({ ...form, notes: e.target.value })} /></label>
         {state.error && <p role="alert" className="stk-error">{state.error}</p>}
         <footer className="cfg-actions"><Button type="submit">{state.saving ? 'Gerando sugestões…' : <>Criar e gerar sugestões <ArrowRight size={16} /></>}</Button></footer>
-        {state.saving && <p role="status" className="po-caption">Calculando as cinco etapas. Isso pode levar alguns segundos.</p>}
+        {state.saving && <p role="status" className="po-caption">Calculando as quatro etapas. Isso pode levar alguns segundos.</p>}
       </fieldset>
     </form><Sources /></div>
   </>
@@ -90,7 +90,7 @@ function Orders({ start, open }: { start: () => void; open: (id: string) => void
       : data!.length === 0 ? <p className="po-caption po-empty" role="status">{done ? 'Nenhum pedido aprovado.' : 'Nenhum pedido em revisão. Sem novidade, por enquanto. Crie um pedido pra gerar as sugestões.'}</p>
       : <ul className="po-orders">{data!.map(order => <li key={order.id}><button type="button" onClick={() => open(order.id)}>
         <div><strong>{order.description}</strong><small>{order.owner} · criado em {date(order.created)}</small></div>
-        <span>{order.complete ? 'Aprovado' : `${order.finishedStages} de 5 etapas concluídas`}</span>
+        <span>{order.complete ? 'Aprovado' : `${order.finishedStages} de ${order.stages} etapas concluídas`}</span>
         <span>{money(order.cost)}{order.partial && <small>parcial: há itens sem preço</small>}</span>
         <ArrowRight size={16} aria-hidden="true" />
       </button></li>)}</ul>}

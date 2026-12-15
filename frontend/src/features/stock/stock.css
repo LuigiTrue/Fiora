@@ -83,7 +83,8 @@
 .stk-select { min-height: 36px; height: 36px; border-radius: var(--radius-input); padding: 0 10px; display: inline-flex; align-items: center; justify-content: space-between; gap: .85rem; max-width: 100%; font-size: .88rem; text-align: left; }
 .stk-select > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stk-select > span:last-child { display: flex; }
-.stk-options { z-index: 40; min-width: var(--radix-select-trigger-width); max-width: calc(100vw - 24px); max-height: var(--radix-select-content-available-height); overflow-y: auto; padding: .25rem; border: 1px solid var(--surface-edge, var(--border)); border-radius: .55rem; background: var(--card); color: var(--foreground); box-shadow: var(--floating-shadow, 0 6px 20px color-mix(in srgb,var(--brand-primary) 14%,transparent)); transform-origin: var(--radix-select-content-transform-origin); }
+/* Acima do diálogo (z-50): a lista também abre dentro de diálogos, como o de conferência do pedido. */
+.stk-options { z-index: 60; min-width: var(--radix-select-trigger-width); max-width: calc(100vw - 24px); max-height: var(--radix-select-content-available-height); overflow-y: auto; padding: .25rem; border: 1px solid var(--surface-edge, var(--border)); border-radius: .55rem; background: var(--card); color: var(--foreground); box-shadow: var(--floating-shadow, 0 6px 20px color-mix(in srgb,var(--brand-primary) 14%,transparent)); transform-origin: var(--radix-select-content-transform-origin); }
 .stk-option { display: flex; align-items: center; justify-content: space-between; gap: .8rem; min-height: 36px; padding: .4rem .65rem; border-radius: .35rem; font-size: .87rem; cursor: pointer; }
 .stk-option[data-highlighted] { background: var(--muted); outline: none; }
 .stk-option[data-state=checked] { font-weight: 600; color: var(--action-ink); }

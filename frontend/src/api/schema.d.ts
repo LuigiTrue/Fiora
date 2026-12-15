@@ -5266,6 +5266,8 @@ export interface components {
             unclassified?: components["schemas"]["PendingItemDto"][];
             /** Format: int32 */
             withoutNeed?: number;
+            sectors?: components["schemas"]["SectorDto"][];
+            sectorItems?: components["schemas"]["SectorItemDto"][];
         };
         OrderLineDto: {
             /** Format: int32 */
@@ -5308,6 +5310,8 @@ export interface components {
             complete?: boolean;
             /** Format: int32 */
             finishedStages?: number;
+            /** Format: int32 */
+            stages?: number;
             /** Format: double */
             cost?: number | null;
             partial?: boolean;
@@ -5504,6 +5508,21 @@ export interface components {
             partId?: number | null;
             /** Format: double */
             amount?: number | null;
+        };
+        SectorDto: {
+            /** Format: int32 */
+            section?: number;
+            name?: string;
+        };
+        SectorItemDto: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            /** Format: int32 */
+            section?: number;
+            sector?: string;
         };
         SessionResponse: {
             username: string;

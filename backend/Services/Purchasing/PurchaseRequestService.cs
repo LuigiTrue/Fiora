@@ -22,7 +22,8 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
                       from t in costs.DefaultIfEmpty()
                       orderby r.Created descending
                       select new RequestSummary(r.Id, r.Description, r.Created, r.Owner, r.Complete,
-                          r.Stages.Count(s => s.Complete), ((int?)t.Priced ?? 0) > 0 ? t.Cost : null, ((int?)t.Priced ?? 0) > 0 && t.Count > t.Priced)).ToListAsync();
+                          r.Stages.Count(s => s.Complete), ((int?)t.Priced ?? 0) > 0 ? t.Cost : null, ((int?)t.Priced ?? 0) > 0 && t.Count > t.Priced,
+                          r.Stages.Count)).ToListAsync();
     }
 
     public async Task<RequestView> OpenAsync(Guid id)
@@ -65,8 +66,8 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
     public async Task CreateAsync(PurchaseRequest request, Coverage[] policies)
     {
         if (request.Id == Guid.Empty || string.IsNullOrWhiteSpace(request.Description) || string.IsNullOrWhiteSpace(request.Owner) ||
-            request.Reference.Year is < 1900 or > 9900 || policies.Length != Sections.Names.Length)
-            throw new InvalidOperationException("Informe descrição, responsável, referência válida e cobertura das cinco etapas.");
+            request.Reference.Year is < 1900 or > 9900 || policies.Length != Sections.Current.Length)
+            throw new InvalidOperationException("Informe descrição, responsável, referência válida e cobertura das quatro etapas.");
         foreach (var p in policies) p.Validate();
         await using var db = await factory.CreateDbContextAsync();
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -75,7 +76,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         if (await db.Set<PurchaseRequest>().AnyAsync(r => r.Id == request.Id)) return;
         var entity = new PurchaseRequest { Id = request.Id, Description = request.Description.Trim(), Owner = request.Owner.Trim(),
             Reference = request.Reference, Notes = request.Notes.Trim(), Created = clock.GetUtcNow(),
-            Stages = policies.Select((p,i) => new PurchaseStage { Section = i, Policy = JsonSerializer.Serialize(p) }).ToList() };
+            Stages = policies.Select((p,i) => new PurchaseStage { Section = Sections.Current[i], Policy = JsonSerializer.Serialize(p) }).ToList() };
         db.Add(entity);
         var products = await (from i in db.Items.AsNoTracking() where i.IsActive
                         join c in db.Set<PurchaseProduct>() on i.Id equals c.ItemId into configs
@@ -83,7 +84,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
                         select new { i.Id, i.Code, i.Name, i.Unit, i.ItemType, c.Section, c.Pack, Minimum = (decimal?)c.Minimum }).ToListAsync();
         foreach (var i in products)
             db.Add(new PurchaseLine { RequestId = entity.Id, ItemId = i.Id, Code = i.Code, Name = i.Name, Unit = i.Unit,
-                Section = i.Section ?? Sections.FromType(i.ItemType),
+                Section = Sections.Resolve(i.Section, i.ItemType),
                 Evidence = JsonSerializer.Serialize(new BuyerEvidence { Pack = i.Pack, Minimum = i.Minimum ?? 0 }) });
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -102,12 +103,30 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         await tx.CommitAsync();
     }
 
+    /// <summary>
+    /// Define quem pede o produto: uma etapa deste pedido ou um setor com pedido próprio. A escolha fica gravada
+    /// no produto e vale para os pedidos seguintes. Um produto com etapa só pode ir para um setor; para trocar
+    /// de etapa, ele precisa passar antes por um setor ou ficar sem etapa.
+    /// </summary>
     public Task ClassifyAsync(Guid id, int version, int item, int section) => Change(id, version, async (db, r) =>
     {
-        var stage = r.Stages.Single(s => s.Section == section);
         var line = await db.Set<PurchaseLine>().SingleAsync(l => l.RequestId == id && l.ItemId == item);
-        if (line.Section >= 0) throw new InvalidOperationException("O produto já tem etapa neste pedido.");
+        if (line.Section == section) throw new InvalidOperationException("O produto já está nesse destino.");
         var config = await Product(db, item);
+        if (Sections.IsSector(section))
+        {
+            if (r.Stages.SingleOrDefault(s => s.Section == line.Section) is { } previous)
+            {
+                previous.Complete = false;
+                await db.Set<PurchaseMemory>().Where(m => m.RequestId == id && m.ItemId == item).ExecuteDeleteAsync();
+                ClearCalculation(line);
+            }
+            config.Section = line.Section = section;
+            return;
+        }
+        var stage = r.Stages.SingleOrDefault(s => s.Section == section)
+            ?? throw new InvalidOperationException("Etapa inexistente neste pedido.");
+        if (line.Section >= 0) throw new InvalidOperationException("O produto já tem etapa neste pedido.");
         config.Section = line.Section = section;
         stage.Complete = false;
         if (stage.Generated.HasValue)
@@ -116,6 +135,18 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
             await Generate(db, r, stage, Read<Coverage>(stage.Policy), item);
         }
     });
+
+    private static PurchaseStage StageOf(PurchaseRequest request, PurchaseLine line) =>
+        request.Stages.SingleOrDefault(s => s.Section == line.Section)
+        ?? throw new InvalidOperationException("O produto não está em uma etapa deste pedido.");
+
+    private static void ClearCalculation(PurchaseLine line)
+    {
+        line.Demand = line.Stock = line.Incoming = line.Suggested = line.Approved = line.Price = line.BeforeAdjustment = null;
+        line.Shortage = null;
+        line.Reason = null;
+        line.Critical = line.Limited = line.Recheck = false;
+    }
 
     private static async Task<PurchaseProduct> Product(AppDbContext db, int item)
     {
@@ -160,7 +191,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         if (evidence.Pack != previous.Pack) config.Pack = evidence.Pack;
         if (evidence.Minimum != previous.Minimum) config.Minimum = evidence.Minimum;
         line.Evidence = JsonSerializer.Serialize(evidence);
-        var stage = r.Stages.Single(s => s.Section == line.Section);
+        var stage = StageOf(r, line);
         await Generate(db, r, stage, Read<Coverage>(stage.Policy), item);
     });
 
@@ -168,7 +199,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
     {
         if (approved < 0 || string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Informe quantidade não negativa e justificativa.");
         var line = await db.Set<PurchaseLine>().SingleAsync(l => l.RequestId == id && l.ItemId == item);
-        var stage = r.Stages.Single(s => s.Section == line.Section);
+        var stage = StageOf(r, line);
         if (!stage.Generated.HasValue) throw new InvalidOperationException("Gere a etapa antes de revisar.");
         if (approved > 0 && !(line.Suggested > 0))
             throw new InvalidOperationException("O produto precisa ter uma necessidade de compra calculada.");
@@ -232,7 +263,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         stage.Complete = true;
         if (r.Stages.All(s => s.Complete))
         {
-            if (await db.Set<PurchaseLine>().AnyAsync(l => l.RequestId == id && l.Section < 0))
+            if (await db.Set<PurchaseLine>().AnyAsync(l => l.RequestId == id && l.Section == Sections.Unclassified))
                 throw new InvalidOperationException("Classifique os produtos pendentes antes de finalizar o pedido.");
             r.Complete = true;
         }

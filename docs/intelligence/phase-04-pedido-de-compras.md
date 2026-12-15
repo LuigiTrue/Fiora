@@ -1,6 +1,6 @@
 # Pedido de compras: da sugestão à aprovação
 
-Data: 13/12/2026. Escopo definido pelo usuário: expor e corrigir o fluxo existente até a aprovação interna, mantendo as cinco etapas (Medicamentos, Materiais, Higienização, Escritório e CME). O acompanhamento depois da aprovação (OC do MV, fornecedor, previsão, entregas parciais e emergenciais) fica para a próxima entrega.
+Data: 13/12/2026. Escopo definido pelo usuário: expor e corrigir o fluxo existente até a aprovação interna, com cinco etapas (Medicamentos, Materiais, Higienização, Escritório e CME). Em 15/12/2026 a etapa CME saiu: ver [Quem pede cada produto](#quem-pede-cada-produto-15122026). O acompanhamento depois da aprovação (OC do MV, fornecedor, previsão, entregas parciais e emergenciais) fica para a próxima entrega.
 
 ## Ponto de partida
 
@@ -33,17 +33,18 @@ A memória de cada produto guarda apenas os dias registrados; os zeros são reco
 ## Fluxo na tela
 
 1. **Pedidos de compras:** pedidos em revisão e aprovados, com etapas concluídas e valor.
-2. **Novo pedido:** nome, data de referência (até hoje) e observações. Ao criar, o Fiora calcula as cinco etapas. O GUID do formulário torna a criação idempotente (duplo clique não duplica). Ao lado ficam a situação do espelho e do consumo.
+2. **Novo pedido:** nome, data de referência (até hoje) e observações. Ao criar, o Fiora calcula as quatro etapas. O GUID do formulário torna a criação idempotente (duplo clique não duplica). Ao lado ficam a situação do espelho e do consumo.
 3. **Revisão:**
    - Indicadores: valor previsto, produtos com compra, risco de ruptura e pendências.
-   - Abas por etapa, com o número de pendências, mais **Sem etapa** quando houver produtos sem categoria.
+   - Abas por etapa, com o número de pendências, mais **Sem etapa** quando houver produtos sem categoria e **Pedidos dos setores** quando houver produtos da Nutrição, CME ou Hemodiálise. Em **Sem etapa**, o destino pode ser uma etapa ou o pedido de um setor.
    - Por etapa: parâmetros (prazo de reposição, segurança em dias ou %, defasagem do diário) com **Recalcular etapa**, busca e filtros (compra sugerida, risco de ruptura, criticidade Z, dados insuficientes, pendências, ajustados). A grade mostra consumo dos 3 meses anteriores, saldo e trânsito, necessidade em 30 dias e quantidade aprovada editável, com a sugerida e o valor.
-   - **Conferir** abre o produto em cinco abas:
+   - **Conferir** abre o produto em seis abas:
      - Cálculo: memória e pontos de atenção.
      - Projeção diária: com e sem o pedido.
      - Lotes.
      - Conferência: fator de embalagem, mínimo, OCs em trânsito, OCs conferidas e saldo conferido.
      - Decisão: quantidade com justificativa; zero exclui o produto.
+     - Quem pede: envia o produto ao pedido da Nutrição, da CME ou da Hemodiálise.
    - **Salvar quantidades**, **Concluir etapa** e **Aprovar pedido completo** (com confirmação). As alterações não salvas entram na aprovação.
 4. Pedido aprovado fica somente para consulta. O comprador usa as quantidades aprovadas na solicitação do SOULMV.
 
@@ -69,7 +70,21 @@ Toda alteração usa a versão do pedido. Se outra sessão salvou antes, a API r
   - perfil só de consulta e conflito 409.
 
   Nenhum erro no console. Corrigido após a inspeção: coluna Ação fora da área visível a 1366 px, título duplicado como h1 e bordas duplicadas no cálculo.
-- **Não verificado:** tempo de geração com o volume real (cerca de 3.000 produtos ativos em cinco etapas). A geração não foi executada no banco real, porque gravaria um pedido.
+- **Não verificado:** tempo de geração com o volume real (cerca de 3.000 produtos ativos em quatro etapas). A geração não foi executada no banco real, porque gravaria um pedido.
+
+## Quem pede cada produto (15/12/2026)
+
+Primeira entrega do plano da [Fase 5](phase-05-planejamento-compras.md) (P0 e o filtro de saldo de P3).
+
+- **Quatro etapas.** Pedidos novos têm Medicamentos (0), Materiais (1), Higienização (2) e Escritório (3). Pedidos antigos mantêm a etapa CME (4) e continuam funcionando até serem aprovados.
+- **Pedidos dos setores.** Nutrição (−2), CME (−3) e Hemodiálise (−4) fazem o próprio pedido. Os produtos desses setores ficam no pedido, sem cálculo, sem sugestão e fora das pendências. Não impedem concluir etapas nem aprovar o pedido. O código −1 continua sendo "sem etapa".
+- **Sugestão inicial pelo tipo do item.** Nutrição clínica e fórmulas vai para Nutrição; esterilização e controle de processo, para CME; os três tipos de hemodiálise, para Hemodiálise (antes iam para Materiais). Quem já tinha escolhido a etapa CME passa para o setor CME. Uma escolha manual prevalece sobre o tipo.
+- **Mover.** Na aba **Pedidos dos setores**, o produto volta para uma etapa e é calculado na hora. No diálogo **Conferir**, a aba **Quem pede** envia um produto da etapa ao setor: o cálculo e a memória da conferência deste pedido são descartados e a etapa volta a ficar aberta. A escolha vale para os próximos pedidos (`PurchaseProduct.Section`). Para trocar de etapa, o produto passa antes por um setor, como já era a regra.
+- **Saldo dos oito estoques.** A geração considera elegíveis só os lotes de 996, 997, 998, 999, 1059, 1103, 1765 e 1458 (`PurchaseLocations`). Lotes de outros estoques aparecem na aba Lotes, mas não entram no saldo.
+- **Contrato.** `OrderDto` ganhou `sectors` e `sectorItems`; `OrderSummaryDto`, `stages` (total de etapas do pedido). `POST /itens/{itemId}/etapa` aceita os códigos dos setores. `POST /etapas/{s}` só aceita etapas do próprio pedido.
+- **Pendente em P0.** A sugestão pelo estoque do setor em que o produto aparece (1137, 1055, 2390) ainda não existe: depende do saldo por estoque do espelho completo. Os 6 produtos compartilhados que ficam com os setores precisam ser enviados ao setor na aba **Quem pede**.
+
+Testes: `PurchaseSectorScopeTests` (códigos, tipos, escolha antiga de CME, setores fora da sugestão, mover etapa → setor → etapa, escolha nos pedidos seguintes) e `PurchaseStockScopeTests` (estoque fora dos oito não entra no saldo).
 
 ## Próximos passos
 
