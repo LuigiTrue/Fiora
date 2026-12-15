@@ -83,7 +83,7 @@ export function AccuracyPanel() {
       <section className="stk-panel">
         <div className="stk-panel-title"><div><h2>Disponibilidade</h2>
           <p className="stk-caption">Dos produtos com consumo nos últimos 90 dias, a parte dos dias com espelho em que havia saldo nos estoques do pedido. Aproxima o nível de serviço até haver ciclos de pedido no Fiora.</p></div></div>
-        {data.availability.rows.length === 0 ? <p className="stk-empty">Nenhum espelho importado nos últimos 90 dias.</p> :
+        {data.availability.rows.length === 0 ? <p className="stk-empty">Nenhum espelho importado nos últimos 90 dias. Sem espelho, sem acuracidade: importa um em Atualização de dados.</p> :
           <Table title="Disponibilidade por classe ABC" columns={['Classe', 'Produtos', 'Com saldo']}>
             {data.availability.rows.map(r => <tr key={r.group} data-total={r.group === 'Todos' || undefined}><th scope="row">{r.group}</th>
               <td data-label="Produtos">{qty(r.items)}</td><td data-label="Com saldo">{percent(r.share)}</td></tr>)}

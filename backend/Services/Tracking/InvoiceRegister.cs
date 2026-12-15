@@ -22,7 +22,8 @@ public sealed record IssueView([property: Required] string Kind,
     [property: Required] string State,
     [property: Required] string Evidence,
     [property: Required] string Source,
-    [property: Required] DateTimeOffset Identified, DateTimeOffset? Resolved, string? Resolver, string? Notes);
+    [property: Required] DateTimeOffset Identified, DateTimeOffset? Resolved, string? Resolver, string? Notes,
+    [property: Required] string Label);
 public sealed record PartView([property: Required] int Id, DateOnly? Due, decimal? Amount, DateOnly? Paid,
     [property: Required] string Source);
 public sealed record EventView([property: Required] string Kind,
@@ -122,7 +123,8 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
             n.Attachments == null ? [] : JsonSerializer.Deserialize<string[]>(n.Attachments) ?? [], n.SigningId, n.SigningSandbox, documentUrl,
             n.Operation, n.Paid, n.SyncedAt, n.SyncError,
             n.Parts.OrderBy(p => p.Due).Select(p => new PartView(p.Id,p.Due,p.Amount,p.Paid,p.Source)).ToArray(),
-            n.Issues.Select(i => new IssueView(i.Kind,i.Description,i.State,i.Evidence,i.Source,i.Identified,i.Resolved,i.Resolver,i.Notes)).ToArray(),
+            n.Issues.Select(i => new IssueView(i.Kind,i.Description,i.State,i.Evidence,i.Source,i.Identified,i.Resolved,i.Resolver,i.Notes,
+                InvoiceRules.Label(i.Kind,i.Description,i.State,i.Evidence))).ToArray(),
             n.Events.OrderByDescending(e => e.Created).ThenByDescending(e => e.Id)
                 .Select(e => new EventView(e.Kind,e.Detail,e.Author,e.Source,e.Day,e.Created)).ToArray());
     }

@@ -149,7 +149,7 @@ function Suppliers({ rows }: { rows: OrdersOverview['suppliers'] }) {
 }
 
 function Loading() {
-  return <div className="poc" role="status" aria-busy="true"><span className="sr-only">Carregando ordens de compra…</span>
+  return <div className="poc" role="status" aria-busy="true"><span className="sr-only">Juntando as OCs…</span>
     <div className="stk-metrics">{[1, 2, 3].map(i => <Skeleton key={i} className="poc-sk-metric" />)}</div>
     {[1, 2].map(b => <div key={b} className="poc-block"><Skeleton className="poc-sk-title" />{[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>)}
   </div>
@@ -172,7 +172,7 @@ export function PurchaseOrders() {
   const emergencies = active.filter(o => o.emergency).length
   return <div className="poc">
     <div className="stk-metrics">
-      <Metric icon={Truck} label="OCs em trânsito" value={qty(open.length)} detail={late ? `${late} ${late === 1 ? 'atrasada' : 'atrasadas'}` : 'Nenhuma atrasada'} />
+      <Metric icon={Truck} label="OCs em trânsito" value={qty(open.length)} detail={late ? `${late} ${late === 1 ? 'atrasada' : 'atrasadas'}` : 'Nenhuma atrasada. Milagre.'} />
       <Metric icon={Clock3} label="Aprovados sem OC" value={qty(data.pending.length)} detail="Fora do trânsito do próximo pedido" />
       <Metric icon={emergencies ? AlertTriangle : PackageCheck} label="Compras emergenciais" value={qty(emergencies)} detail="Últimos 12 meses" />
     </div>

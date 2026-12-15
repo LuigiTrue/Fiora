@@ -57,7 +57,7 @@ export function IndicatorGrid({ data }: { data: Indicators }) {
         <th scope="row"><ItemName name={r.name} code={r.code} /></th><td>{r.site}</td><td>{r.abc ?? 'Sem classe'}</td>
         <td>{qty(r.usable, r.unit)}</td><td>{r.coverage == null ? '—' : qty(r.coverage, 'dias')}</td>
         <td><Badge variant={r.status==='Crítico'?'destructive':r.status==='Regular'?'default':r.status==='Excesso'?'outline':'secondary'} className="ind-status" data-status={r.status}>{r.status}</Badge></td></tr>)}</Table>
-    {!rows.length && <p role="status">{data.rows.length ? 'Nenhum item corresponde aos filtros.' : 'Sem posição de estoque disponível.'}</p>}
+    {!rows.length && <p role="status">{data.rows.length ? 'Nenhum item com esses filtros. Tira algum e tenta de novo.' : 'Sem posição de estoque disponível.'}</p>}
     <div className="stk-tools"><span>{rows.length} registros · Página {page} de {pages}</span>
       <Button variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
       <Button variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>Próxima</Button>

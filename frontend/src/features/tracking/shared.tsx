@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 export const money = (n?: number | null) => n == null ? 'A conferir' : n.toLocaleString('pt-BR',{ style: 'currency', currency: 'BRL' })
 export const date = (s?: string | null) => s ? s.slice(0,10).split('-').reverse().join('/') : '—'
 export const stamp = (s?: string | null) => s ? new Date(s).toLocaleString('pt-BR',{dateStyle:'short', timeStyle:'short'}) : 'Ainda não realizada'
-export const problem = (e: unknown) => e instanceof ApiError ? e.message : 'O servidor não respondeu. Confere a conexão e tenta de novo.'
+export const problem = (e: unknown) => e instanceof ApiError ? e.message : 'Aiiiim luiginho… o servidor não respondeu. Confere a conexão e tenta de novo.'
 export const priorities = ['Vencida','Crítica','Alta','Moderada','Normal','Indeterminada']
 export const kinds = ['NF assinada','Contrato','Número da cotação','Cotação','Pagamento','Boleto','Cartão','Identificação','Situação fiscal']
 
@@ -36,7 +36,7 @@ export function Modal({title,description,close,children,busy=false}: {
 }
 
 export function Loading() {
-  return <div className="grid gap-3" role="status" aria-label="Carregando notas">
+  return <div className="grid gap-3" role="status" aria-label="Juntando os cartões do Trello…">
     <Skeleton className="h-10 w-1/2"/><div className="grid grid-cols-2 gap-3 md:grid-cols-4">
       {[1,2,3,4].map(i=><Skeleton key={i} className="h-24"/>)}</div>
     <Skeleton className="h-60"/>
@@ -45,10 +45,10 @@ export function Loading() {
 
 export function Share({text,close}:{text:string; close:()=>void}) {
   const [feedback,setFeedback]=useState('')
-  return <Modal title="Relação de pendências" description="Revise o texto das notas filtradas antes de compartilhar." close={close}>
-    {text ? <><textarea aria-label="Relação de pendências" readOnly rows={12} value={text}/>
+  return <Modal title="Lista do que falta" description="Pronta pra colar no Trello ou no grupo. Dá uma lida antes de mandar." close={close}>
+    {text ? <><textarea aria-label="Lista do que falta" readOnly rows={12} value={text}/>
       <div className="flex flex-wrap items-center justify-end gap-3"><span role="status">{feedback}</span>
-        <Button onClick={async()=>{try { await navigator.clipboard.writeText(text); setFeedback('Texto copiado') }
-          catch {setFeedback('Selecione o texto e copie manualmente.')} }}>Copiar texto</Button></div></> : 'Nenhuma pendência nos filtros atuais.'}
+        <Button onClick={async()=>{try { await navigator.clipboard.writeText(text); setFeedback('Copiado. Agora é com o Trello.') }
+          catch {setFeedback('O navegador não deixou copiar. Seleciona o texto e copia na mão.')} }}>Copiar texto</Button></div></> : 'Sem novidade: nada faltando nos filtros atuais.'}
   </Modal>
 }

@@ -2,8 +2,8 @@ import brand from './palette.json'
 
 export const identity = {
   name: 'Fiora',
-  descriptor: 'Inteligência Logística Hospitalar',
-  slogan: 'Precisão em cada operação.',
+  descriptor: 'Almoxarifado sem sanhaço',
+  slogan: 'A contagem bate. A nota chega. A enfermagem reclama mesmo assim.',
 }
 
 export function initializeAppearance() {

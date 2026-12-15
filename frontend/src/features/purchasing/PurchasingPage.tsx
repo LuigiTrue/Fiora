@@ -91,7 +91,7 @@ type Situation = 'open' | 'done' | 'ocs'
 function Requests({ done, open }: { done: boolean; open: (id: string) => void }) {
   const read = useCallback((signal: AbortSignal) => listOrders(done, signal), [done])
   const { data, loading, error, retry } = useServiceRead(read)
-  return loading ? <div className="po-orders" role="status"><span className="sr-only">Carregando pedidos…</span>{[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
+  return loading ? <div className="po-orders" role="status"><span className="sr-only">Abrindo os pedidos…</span>{[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
     : error ? <><p role="alert">Falha ao consultar os pedidos. {error}</p><Button onClick={retry}>Tentar novamente</Button></>
     : data!.length === 0 ? <p className="po-caption po-empty" role="status">{done ? 'Nenhum pedido aprovado.' : 'Nenhum pedido em revisão. Sem novidade, por enquanto. Crie um pedido pra gerar as sugestões.'}</p>
     : <ul className="po-orders">{data!.map(order => <li key={order.id}><button type="button" onClick={() => open(order.id)}>

@@ -13,12 +13,27 @@
 .track-stat { border-width:0 1px 0 0; padding:.85rem 1rem; }
 .track :is(.track-stat,.track-metric)>span:first-child { font-size:.8rem; color:var(--muted-foreground); font-weight:500; }
 .track-metric strong { font-size:1.75rem; line-height:1.1; }
-.track-stat strong { font-size:1.1rem; overflow-wrap:anywhere; }
-.track-categories { grid-template-columns:repeat(6,minmax(0,1fr)); border-top:1px solid var(--border); }
-.track-categories .track-stat { align-content:space-between; }
+.track-stat strong, .track-stat dd { font-size:1.1rem; font-weight:600; overflow-wrap:anywhere; }
+.track-stat dt { font-size:.8rem; color:var(--muted-foreground); font-weight:500; }
+div.track-stat { cursor:default; }
+div.track-stat:last-child { border-right:0; }
+.track-supplier { display:block; margin-top:.15rem; font-weight:500; overflow-wrap:anywhere; max-width:24rem; }
+.track-gaps { display:flex; flex-wrap:wrap; gap:.35rem; align-items:center; }
+.track-gap { display:inline-block; padding:.15rem .5rem; border-radius:var(--radius); font-size:.76rem; font-weight:600;
+  color:var(--destructive); background:var(--status-critical-background); }
+.track-gap[data-tone=check] { color:var(--foreground); font-weight:500; background:var(--status-warning-background); }
+.track-gap[data-tone=back] { color:var(--primary-foreground); background:var(--primary); }
+.track-ok { font-size:.8rem; color:var(--muted-foreground); }
+.track-missing { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; font-size:.8rem; }
+.track-missing > span { color:var(--muted-foreground); font-weight:500; margin-right:.2rem; }
+.track .track-missing button { display:inline-flex; align-items:center; gap:.4rem; min-height:2rem; padding:.2rem .65rem; cursor:pointer;
+  border:1px solid var(--border); border-radius:var(--radius); background:var(--card); transition:background-color var(--transition-fast); }
+.track .track-missing button strong { color:var(--destructive); }
+.track .track-missing button:hover { background:var(--action-tint); }
+.track .track-missing button[aria-pressed=true] { outline:2px solid var(--primary); outline-offset:-2px; background:var(--action-tint); }
 .track :is(.track-stat,.track-metric):is(:hover,[aria-pressed=true]),.track-bar:hover { background:var(--action-tint); }
 .track :is(.track-stat,.track-metric)[aria-pressed=true] { outline:2px solid var(--primary); outline-offset:-2px; }
-.track-table { width:100%; min-width:1100px; text-align:left; border-collapse:collapse; font-size:.81rem; }
+.track-table { width:100%; min-width:760px; text-align:left; border-collapse:collapse; font-size:.81rem; }
 .track-table :is(td,th) { padding:12px 20px; border-bottom:1px solid var(--border); }
 .track-table th { white-space:nowrap; font-weight:400; color:var(--muted-foreground); background:var(--muted); }
 .track-table button { display:flex; gap:.3rem; align-items:center; white-space:nowrap; cursor:pointer; }
@@ -44,44 +59,21 @@
 .track .fv-page-tabs { margin-bottom:0; }
 @media(max-width:767px) {
  .track .track-search { flex-basis:100%; }
- .track .track-table, .track .track-table tbody { display:block; width:auto; min-width:0; }
+ /* No celular, cada nota vira um cartão empilhado: rola pra baixo e lê tudo de uma vez. */
+ .track .track-table, .track .track-table tbody { display:grid; width:auto; min-width:0; }
  .track .track-table thead { display:none; }
- /* Carrossel: cada nota é um card com encaixe; o vizinho aparece na borda para indicar o arraste. */
- .track .track-table tbody { display:flex; gap:.75rem; padding:1rem 1rem 1.25rem; overflow-x:auto; overscroll-behavior-x:contain;
-   scroll-snap-type:x mandatory; scroll-padding-inline:1rem; scrollbar-width:none; }
- .track .track-table tbody::-webkit-scrollbar { display:none; }
- .track .track-table tr { display:grid; grid-template-columns:1fr 1fr; align-content:start; flex:0 0 calc(100% - 2.75rem); padding:1rem; gap:.7rem;
-   scroll-snap-align:center; scroll-snap-stop:always; background:var(--card); border:2px solid var(--foreground);
-   border-radius:var(--radius-card); box-shadow:var(--surface-shadow); }
- .track .track-table tbody tr:is(:hover,:focus-within) { background:var(--card); }
- .track .track-table tbody tr:focus-within { outline:2px solid var(--primary); outline-offset:2px; }
- .track-carousel-nav { display:flex; align-items:center; justify-content:center; gap:.75rem; padding:0 1rem 1rem; font-variant-numeric:tabular-nums; }
- .track-carousel-nav span { min-width:7.5rem; text-align:center; }
+ .track .track-table tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.45rem .75rem; padding:.85rem 1rem; border-bottom:1px solid var(--border); }
  .track .track-table :is(th,td) { border:0; min-width:0; padding:0; max-width:none; }
- .track .track-table td:nth-child(2) { grid-column:1/-1; grid-row:2; font-size:1rem; font-weight:600; }
- .track .track-table td:nth-child(4) { grid-column:2; grid-row:1; align-self:center; text-align:right; font-weight:600; }
- .track .track-table td:nth-child(6) { grid-column:1/-1; }
- .track .track-table td::before { display:block; color:var(--muted-foreground); font-size:.75rem; }
- .track .track-table td:nth-child(3)::before { content:'Cotação'; }
- .track .track-table td:nth-child(5)::before { content:'Vencimento'; }
- .track .track-table td:nth-child(6)::before { content:'Pendências'; }
- .track .track-table td:nth-child(7)::before { content:'Situação'; }
- .track .track-table td:nth-child(8)::before { content:'Encaminhamento'; }
- .track .track-table td:nth-child(9)::before { content:'Sincronização'; }
+ .track .track-table td:nth-child(1) { grid-column:1; grid-row:1/3; }
+ .track .track-table td:nth-child(2) { grid-column:2; grid-row:1; text-align:right; }
+ .track .track-table td:nth-child(3) { grid-column:2; grid-row:2; text-align:right; }
+ .track .track-table td:nth-child(4) { grid-column:1; grid-row:3; align-self:center; }
+ .track .track-table td:nth-child(5) { grid-column:2; grid-row:3; justify-self:end; align-self:center; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .track-filters { transition: opacity 150ms cubic-bezier(.23,1,.32,1), transform 150ms cubic-bezier(.23,1,.32,1); @starting-style { opacity: 0; transform: translateY(-4px); } }
 }
-
-/* Cards fora do centro ficam levemente transparentes e menores, acompanhando o arraste. */
-@media (max-width:767px) and (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    .track .track-table tbody tr { animation: track-card linear both; animation-timeline: view(inline); }
-  }
-}
-@keyframes track-card {
-  0% { opacity:.55; transform:scale(.95); }
-  40%, 60% { opacity:1; transform:none; }
-  100% { opacity:.55; transform:scale(.95); }
-}
+.track-issues { display:grid; margin:0; padding:0; list-style:none; }
+.track-issues li { display:grid; gap:.6rem; padding:.75rem 0; border-top:1px solid var(--border); }
+.track-issues li:last-child { border-bottom:1px solid var(--border); }

@@ -5143,6 +5143,7 @@ export interface components {
             resolved?: string | null;
             resolver?: string | null;
             notes?: string | null;
+            label: string;
         };
         ItemCriticalityDto: {
             /** Format: int32 */
@@ -5375,6 +5376,10 @@ export interface components {
         };
         PreviewTicket: {
             ticket?: string;
+        };
+        Problem: {
+            label: string;
+            unverified: boolean;
         };
         ProblemDetails: {
             type?: string | null;
@@ -6190,6 +6195,8 @@ export interface components {
             /** Format: date-time */
             synced?: string | null;
             error?: string | null;
+            problems: components["schemas"]["Problem"][];
+            cardUrl?: string | null;
         };
         TrelloAttachment: {
             id: string;

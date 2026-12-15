@@ -5,7 +5,7 @@ export function SettingsLoading({ kind }: { kind: 'catalog' | 'account' | 'edito
   const account = kind === 'account'
   const count = account ? 3 : 6
   return <div className={account ? 'cfg-account' : undefined} role="status">
-    <span className="sr-only">Carregando configurações…</span>
+    <span className="sr-only">Abrindo o armário das configurações…</span>
     <div className={'cfg-loading cfg-loading-' + kind} aria-hidden="true">
       <Skeleton className="cfg-sk-heading" />
       {account ? <Skeleton className="cfg-sk-photo" /> : <Skeleton />}

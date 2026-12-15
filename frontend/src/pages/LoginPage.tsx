@@ -14,10 +14,10 @@ const messages = {
   idle: '',
   username: 'Informe seu usuário ou e-mail.',
   password: 'Informe sua senha.',
-  pending: 'Verificando credenciais…',
+  pending: 'Conferindo o crachá…',
   denied: 'Confira o usuário e a senha e tente novamente.',
   unavailable: 'O Fiora está fora do ar agora. Tenta entrar de novo em alguns minutos.',
-  connection: 'Verifique sua conexão e tente novamente.',
+  connection: 'A internet foi buscar material no outro prédio. Confere a conexão e tenta de novo.',
   limited: 'Muitas tentativas. Aguarde e tente novamente.',
 }
 
@@ -107,7 +107,7 @@ export function LoginPage() {
             </div>
             <label className="check"><input name="remember" type="checkbox" /> Manter sessão</label>
             <Button type="submit" className="h-12 w-full justify-between px-4" disabled={busy}>
-              {busy ? 'Verificando…' : 'Entrar'} <ArrowRight size={17} aria-hidden="true" />
+              {busy ? 'Conferindo…' : 'Entrar'} <ArrowRight size={17} aria-hidden="true" />
             </Button>
             <div className="fv-login-feedback" role="status" aria-atomic="true">
               <div key={current} data-error={!busy && current !== 'idle'}>

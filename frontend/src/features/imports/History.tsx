@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { monthStatus, type Receipt } from './model'
 
 export function ImportSkeleton() {
-  return <div className="stk-panel imp-skeleton" role="status"><span className="sr-only">Carregando dados de importação…</span>
+  return <div className="stk-panel imp-skeleton" role="status"><span className="sr-only">Puxando o histórico das importações…</span>
     <Skeleton className="stk-sk-title" /><div className="stk-sk-table">{[1,2,3].map(n => <div key={n}><Skeleton /><Skeleton /><Skeleton /></div>)}</div></div>
 }
 

@@ -7,7 +7,7 @@ import { CameraError, scan, type Scanner } from './barcode'
 
 const problems: Record<CameraError['reason'], string> = {
   denied: 'O acesso à câmera foi negado. Libere a câmera para o Fiora nas permissões do navegador e tente novamente.',
-  missing: 'Nenhuma câmera encontrada neste aparelho. Digite ou cole a chave.',
+  missing: 'Nenhuma câmera neste aparelho. Digita ou cola a chave, à moda antiga.',
   busy: 'A câmera está em uso por outro aplicativo. Feche-o e tente novamente.',
   unsupported: 'Este navegador não permite usar a câmera. Digite ou cole a chave.',
   failed: 'Não foi possível abrir a câmera. Tente novamente ou digite a chave.',

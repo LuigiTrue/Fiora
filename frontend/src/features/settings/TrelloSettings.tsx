@@ -116,7 +116,7 @@ export default function TrelloSettings() {
       }
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof ApiError ? e.message :
-        signal.aborted ? 'A consulta demorou demais. Tente novamente.' : 'Não foi possível consultar o servidor. Confira a conexão.')
+        signal.aborted ? 'O Trello demorou mais que entrega de fornecedor. Tenta de novo.' : 'Não foi possível consultar o servidor. Confira a conexão.')
     } finally {
       if (current.current === controller) { current.current = null; setBusy(false) }
     }

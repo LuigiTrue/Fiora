@@ -167,7 +167,7 @@ export function ItemReview({ order, line, run }: { order: Order; line: OrderLine
     <DialogContent className="po-item-dialog">
       <DialogTitle>{line.name}</DialogTitle>
       <DialogDescription>{line.code} · {line.unit} · {order.stages.find(s => s.section === line.section)?.name ?? 'Sem etapa'} · {line.status}</DialogDescription>
-      {detail.loading ? <p role="status" className="stk-caption">Carregando o cálculo…</p>
+      {detail.loading ? <p role="status" className="stk-caption">Fazendo a conta que antes era na calculadora…</p>
         : detail.error ? <p role="alert">{detail.error}</p>
         : <Tabs.Root value={tab} onValueChange={setTab}>
           <PageTabList label="Detalhes do produto" tabs={tabs} />

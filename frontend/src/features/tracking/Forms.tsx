@@ -10,7 +10,7 @@ export function Settings({options,close,refresh}:Props & {options:Panel['options
   const [board,setBoard]=useState<List[]>([])
   const [origin,setOrigin]=useState(Object.entries(options.lists ?? {}).find(([,stage])=>stage==='Origem')?.[0] ?? '')
   const [error,setError]=useState('')
-  const [notice,setNotice]=useState('Consultando listas…')
+  const [notice,setNotice]=useState('Lendo as listas do quadro…')
   const [busy,setBusy]=useState(false)
   useEffect(()=>{
     const controller=new AbortController()
@@ -28,7 +28,7 @@ export function Settings({options,close,refresh}:Props & {options:Panel['options
       close()
     } catch(e){setError(problem(e))}finally{setBusy(false)}
   }
-  return <Modal title="Configurar acompanhamento" description="Limites de vencimento e etapas do quadro." close={close} busy={busy}>
+  return <Modal title="Configurar acompanhamento" description="Quando o vencimento começa a apertar e qual lista do Trello o Fiora vigia." close={close} busy={busy}>
     <form className="grid gap-4" onSubmit={save}>
       <h3>Limites em dias corridos</h3>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -65,7 +65,7 @@ export function ImportForm({close,refresh,open}:Props & {open:(id:number)=>void}
       open(result.id)
     } catch(e){setError(problem(e))}finally{setBusy(false)}
   }
-  return <Modal title="Registrar nota" description="A chave abre a ficha existente. A nota entra na fila quando o cartão aparece na lista acompanhada." close={close} busy={busy}>
+  return <Modal title="Registrar nota" description="Se a nota já existe, o Fiora abre a ficha dela. Ela só entra na fila quando o cartão aparecer na lista do Trello." close={close} busy={busy}>
     <form className="grid gap-4" onSubmit={save}>
       {manual ? <div className="grid gap-3 sm:grid-cols-2">
         <label>Número<Input required name="number" pattern="[0-9]{1,9}"/></label>
@@ -76,7 +76,7 @@ export function ImportForm({close,refresh,open}:Props & {open:(id:number)=>void}
         <label>Valor total (R$)<Input type="number" step=".01" min={0} required name="total"/></label>
       </div> : <>
         <label>XML da NF-e<Input type="file" name="xml" accept=".xml" required/></label>
-        <p>O Fiora extrai os dados do XML e mantém os arquivos no seu computador. A importação não valida a assinatura fiscal.</p>
+        <p className="text-muted-foreground">O Fiora lê o XML e o arquivo fica no seu computador. A assinatura fiscal não é validada aqui.</p>
       </>}
       {error && <span role="alert">{error}</span>}
       <div className="flex flex-wrap justify-end gap-2">

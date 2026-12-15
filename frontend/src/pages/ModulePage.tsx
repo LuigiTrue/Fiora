@@ -42,7 +42,7 @@ function ModuleContent({ name, user }: { name: string; user: Session }) {
     case 'Pedidos de compras': return <PurchasingPage />
     case 'Operacional': return <OperationsPage user={user} />
     case 'Configurações': return <SettingsPage user={user} />
-    default: return <Notice>Módulo indisponível.</Notice>
+    default: return <Notice>Esse módulo ainda não saiu do almoxarifado. Volta pelo menu.</Notice>
   }
 }
 

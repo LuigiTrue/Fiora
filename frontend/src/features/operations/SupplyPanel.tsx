@@ -47,7 +47,7 @@ function SupplyRows({ rows, site, editable, saved }: { rows: SupplyRow[]; site: 
       onChange={e => { setSearch(e.target.value); setLimit(40) }} /></label>
       <label>Mostrar<select aria-label="Mostrar" value={filter} onChange={e => { setFilter(e.target.value); setLimit(40) }}>
         <option value="all">Todos os produtos</option><option value="needed">Com necessidade</option><option value="warnings">Com avisos</option></select></label></div>
-    {visible.length === 0 ? <p role="status">{rows.length ? 'Nenhum produto corresponde aos filtros.' :
+    {visible.length === 0 ? <p role="status">{rows.length ? 'Nenhum produto com esses filtros. Tira algum e tenta de novo.' :
       'Nenhum produto vinculado. Selecione o estoque padrão em Configurações → Produtos.'}</p> :
     <Table title={'Reposição do estoque ' + site} columns={['Produto', 'Saldo utilizável', 'Consumo médio/dia', 'Necessidade', 'Sugestão', 'Separação e conferência']}>
       {visible.slice(0,limit).map(r => <tr key={r.id}><th scope="row"><ItemName name={r.name} code={r.code} />
@@ -105,7 +105,7 @@ export default function SupplyPanel({ user }: { user: Session }) {
   </section>
     {notice && <p role="status">{notice}</p>}
     {data && <SupplySummary rows={data.items} site={site} />}
-    {loading ? <section className="stk-panel" role="status"><span className="sr-only">Carregando reposição…</span>
+    {loading ? <section className="stk-panel" role="status"><span className="sr-only">Vendo o que a enfermagem vai pedir amanhã…</span>
       <Skeleton className="stk-sk-title" /><div className="stk-sk-table" aria-hidden="true">
         {[0,1,2,3].map(i => <div key={i}><Skeleton /><Skeleton /><Skeleton /></div>)}</div></section> : error ? <section className="stk-panel"><p role="alert">{error}</p>
       <Button onClick={retry}>Tentar novamente</Button></section> : data && <SupplyRows key={site} rows={data.items} site={site}

@@ -5,10 +5,11 @@ export async function mockServices(page) {
     const data = {
       '/api/auth/csrf': { token: 'local' },
       '/api/acompanhamento/painel': {
-        metrics: ['Notas', 'Pendências', 'Prazo', 'Vencidas', 'Total', 'Pago', 'Em aberto', 'Anexos', 'Documentos'].map(
-          (label, i) => ({ label, value: 0, id: String(i) }),
+        metrics: ['all', 'open', 'late', 'urgent', 'sent', 'sentValue', 'openValue', 'review', 'slip', 'contract'].map(
+          (id) => ({ id, label: id, value: 0, currency: id.endsWith('Value') }),
         ),
-        rows: [], count: 0, page: 1, pages: 1, stale: 0,
+        rows: [], count: 0, page: 1, pages: 1, stale: 0, categories: [], priorities: [], suppliers: [], timeline: [],
+        options: { critical: 3, high: 7, moderate: 15, lists: {}, revision: 1 },
       },
       '/api/auth/me': { username: 'teste', name: 'Fiora Teste', roles: ['Admin'], canReadModules: true },
       '/api/estoque/indicadores': {
