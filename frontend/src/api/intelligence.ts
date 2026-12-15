@@ -45,3 +45,10 @@ export async function criticalityHistory(itemId: number, signal: AbortSignal): P
 export async function setCriticality(itemId: number, criticality: Criticality, expectedVersion: number, reason: string): Promise<{ version: number; criticality: Criticality }> {
   return (await post(`/api/inteligencia/criticidade/${itemId}`, { criticality: criticality ?? undefined, expectedVersion, reason: reason || null })).json()
 }
+
+export type AccuracyReport = Schema['AccuracyReport']
+export type AccuracyRow = Schema['AccuracyRow']
+// P8: previsão do Fiora contra a regra da planilha, cobertura, giro, perda por validade e disponibilidade.
+export async function readAccuracy(signal: AbortSignal): Promise<AccuracyReport> {
+  return (await request('/api/inteligencia/acuracia', { signal })).json()
+}

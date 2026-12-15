@@ -1,0 +1,9 @@
+/* Acurácia (Fase 5, P8). Reaproveita painel, métricas e tabela do estoque; só tokens semânticos. */
+.stk-metrics.acc-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.acc-pair { margin-top: 1rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.acc-pair > .stk-panel { margin-top: 0; }
+.acc-note { margin-top: .8rem; }
+.stk-table tr[data-total] :is(th, td) { font-weight: 600; border-top: 1px solid var(--border); }
+.stk-table td[data-better] { color: var(--action-ink); font-weight: 600; }
+@media (max-width: 64rem) { .acc-pair { grid-template-columns: 1fr; } }
+@media (max-width: 44rem) { .stk-metrics.acc-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

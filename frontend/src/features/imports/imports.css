@@ -79,3 +79,14 @@ summary.imp-check-head::-webkit-details-marker { display: none; }
 details[open] > summary .imp-chevron { transform: rotate(90deg); }
 .imp-check:not(:has(details)) .imp-check-title { padding-inline-start: calc(16px + .35rem); }
 @media (prefers-reduced-motion: reduce) { .imp-chevron { transition: none; } }
+/* Posição mensal (Fase 5, P9). Reaproveita painel, métricas e tabela do estoque; só tokens semânticos. */
+.pos-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.pos-head > div { flex: 1 1 24rem; }
+.pos-head + .stk-metrics { margin-top: 1rem; }
+.pos-head h2 { margin: 0 0 .3rem; }
+.pos-form { border: 0; padding: 0; margin: 0; display: grid; gap: .9rem; }
+.pos-error { color: var(--destructive); font-size: .88rem; margin: 0; }
+.pos-more { margin-top: .9rem; }
+.pos-sk-head { display: block; height: 5.5rem; margin-bottom: 1rem; }
+.pos-sk-metric { display: block; height: 6.2rem; }
+.pos-sk-row { display: block; height: 3.2rem; margin-top: .6rem; }

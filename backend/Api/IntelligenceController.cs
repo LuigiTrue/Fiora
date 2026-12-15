@@ -22,6 +22,11 @@ public sealed class IntelligenceController : ControllerBase
         [FromQuery] DateOnly? ate, CancellationToken token) =>
         service.ReadAsync(de, ate, CanEditCriticality, token);
 
+    /// <summary>Acurácia da previsão contra a regra da planilha, cobertura, giro, perda por validade e disponibilidade (Fase 5, P8).</summary>
+    [HttpGet("acuracia")]
+    public Task<Fiora.Services.Purchasing.AccuracyReport> Accuracy([FromServices] Fiora.Services.Purchasing.AccuracyService service, CancellationToken token) =>
+        service.ReadAsync(token);
+
     [HttpGet("criticidade/{itemId:int}/historico")]
     public Task<CriticalityHistoryEntry[]> CriticalityHistory([FromServices] AbcXyzService service, int itemId,
         CancellationToken token) => service.HistoryAsync(itemId, token);

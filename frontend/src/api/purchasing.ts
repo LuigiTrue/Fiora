@@ -20,6 +20,7 @@ export type Calculation = {
   price: number | null; priceMonth: string | null; demand: number | null; reserve: number | null; target: number | null
   stock: number | null; incoming: number | null; net: number | null; packs: number | null; suggested: number | null; expired: number | null
   kits: { exchange: number; recomposition: number; types: string[]; lots: { location: string; batch: string }[] } | null
+  position: Schema['PositionContext'] | null
   protection: (Omit<Required<Schema['Protection']>, 'pattern' | 'reserve'> & { pattern: Required<Schema['DemandProfile']>; reserve: number | null }) | null
   shortage: string | null; incompleteData: boolean; alerts: string[]
   policy: { horizon: number; lead: number | null; safety: number; percent: boolean; lag: number; serviceLevel: boolean }

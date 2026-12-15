@@ -5750,6 +5750,162 @@ export interface components {
             stocks?: number[] | null;
             components?: components["schemas"]["KitPartInput"][] | null;
         };
+        AccuracyRow: {
+            group: string;
+            /** Format: int32 */
+            items: number;
+            /** Format: int32 */
+            trials: number;
+            /** Format: double */
+            actual: number;
+            /** Format: double */
+            fioraWape: number | null;
+            /** Format: double */
+            fioraBias: number | null;
+            /** Format: double */
+            sheetWape: number | null;
+            /** Format: double */
+            sheetBias: number | null;
+            /** Format: int32 */
+            fioraBetter: number;
+        };
+        StageStock: {
+            stage: string;
+            /** Format: int32 */
+            items: number;
+            /** Format: double */
+            stockValue: number;
+            /** Format: double */
+            dailyValue: number;
+            /** Format: double */
+            coverageDays: number | null;
+            /** Format: double */
+            turnover: number | null;
+        };
+        ExpiryLoss: {
+            /** Format: date */
+            month: string;
+            /** Format: int32 */
+            lots: number;
+            /** Format: double */
+            value: number;
+            /** Format: int32 */
+            unpriced: number;
+        };
+        AvailabilityRow: {
+            group: string;
+            /** Format: int32 */
+            items: number;
+            /** Format: int32 */
+            itemDays: number;
+            /** Format: double */
+            share: number | null;
+        };
+        Availability: {
+            /** Format: int32 */
+            days: number;
+            /** Format: date */
+            from: string | null;
+            /** Format: date */
+            to: string | null;
+            rows: components["schemas"]["AvailabilityRow"][];
+        };
+        AccuracyReport: {
+            /** Format: date */
+            from: string | null;
+            /** Format: date */
+            to: string | null;
+            /** Format: int32 */
+            origins: number;
+            /** Format: int32 */
+            horizon: number;
+            /** Format: int32 */
+            unpriced: number;
+            overall: components["schemas"]["AccuracyRow"] | null;
+            byPattern: components["schemas"]["AccuracyRow"][];
+            byAbc: components["schemas"]["AccuracyRow"][];
+            byStage: components["schemas"]["AccuracyRow"][];
+            stocks: components["schemas"]["StageStock"][];
+            losses: components["schemas"]["ExpiryLoss"][];
+            availability: components["schemas"]["Availability"];
+        };
+        PositionDifference: {
+            code: string;
+            name: string;
+            stockCode: string;
+            unit: string;
+            /** Format: double */
+            position: number | null;
+            /** Format: double */
+            mirror: number | null;
+            /** Format: double */
+            difference: number;
+        };
+        PositionStock: {
+            code: string;
+            /** Format: int32 */
+            products: number;
+            /** Format: double */
+            value: number;
+            /** Format: int32 */
+            differences: number;
+        };
+        PositionReference: {
+            code: string;
+            name: string;
+            unit: string;
+            /** Format: double */
+            minimum: number;
+            /** Format: double */
+            maximum: number;
+            /** Format: double */
+            reorderPoint: number;
+            /** Format: double */
+            quantity: number;
+        };
+        PositionSummary: {
+            /** Format: date */
+            positionDate: string;
+            fileName: string;
+            /** Format: date-time */
+            importedAt: string;
+            importedBy: string;
+            /** Format: double */
+            total: number;
+            /** Format: int32 */
+            lines: number;
+            /** Format: int32 */
+            products: number;
+            /** Format: int32 */
+            unknown: number;
+            /** Format: int32 */
+            withSection: number;
+            /** Format: date */
+            mirrorDay: string | null;
+            /** Format: int32 */
+            compared: number;
+            stocks: components["schemas"]["PositionStock"][];
+            differences: components["schemas"]["PositionDifference"][];
+            references: components["schemas"]["PositionReference"][];
+        };
+        PositionOverview: {
+            latest: components["schemas"]["PositionSummary"] | null;
+            dates: string[];
+            editable: boolean;
+        };
+        ItemFamily: {
+            /** Format: date */
+            positionDate: string;
+            species: string;
+            class: string;
+            subclass: string;
+            /** Format: int32 */
+            section: number | null;
+        };
+        PositionContext: {
+            family: components["schemas"]["ItemFamily"] | null;
+            reference: components["schemas"]["PositionReference"] | null;
+        };
         OrderDelivery: {
             /** Format: int64 */
             entryId: number;

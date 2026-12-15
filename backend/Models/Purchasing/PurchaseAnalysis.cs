@@ -247,6 +247,11 @@ public sealed class PurchaseCalculation
     public KitNeed? Kits { get; set; }
     /// <summary>Padrão de demanda e proteção estatística, calculados sempre; usados no alvo quando a etapa adota o nível de serviço.</summary>
     public Protection? Protection { get; set; }
+    /// <summary>
+    /// Hierarquia e mínimo/máximo do CAF na posição mensal mais recente (P9). Lidos ao abrir a memória, sem entrar no cálculo
+    /// nem no registro da geração.
+    /// </summary>
+    public Fiora.Services.Import.PositionContext? Position { get; set; }
     public List<ProjectedDay> Projection { get; set; } = [];
     public DateOnly? Shortage => Projection.FirstOrDefault(p => p.Unmet > 0)?.Date;
     public bool IncompleteData { get; set; }

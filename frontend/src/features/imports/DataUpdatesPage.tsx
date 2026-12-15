@@ -6,13 +6,15 @@ import { useServiceRead } from '@/lib/useServiceRead'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { ImportPanel } from './ImportPanel'
 import { DataHealthPanel } from './DataHealthPanel'
+import { PositionPanel } from './PositionPanel'
 import { brasiliaDay, readReceipts, tabs, type Receipt } from './model'
 import './imports.css'
 
-const pageTabs = [{ id: 'Situacao', label: 'Situação dos dados' }, ...tabs]
+const pageTabs = [{ id: 'Situacao', label: 'Situação dos dados' }, ...tabs, { id: 'Posicao', label: 'Posição mensal' }]
 
 export default function DataUpdatesPage({ user, only }: { user: Session; only?: Kind }) {
-  const [tab, setTab] = useState<string>('Situacao')
+  // ?aba=Posicao abre direto a posição mensal.
+  const [tab, setTab] = useState<string>(() => pageTabs.find(t => t.id === new URLSearchParams(window.location.search).get('aba'))?.id ?? 'Situacao')
   const { data, loading, error, retry } = useServiceRead(registrations, only !== 'PDF')
   const key = 'fiora-vital.stock-imports.v1.' + encodeURIComponent(user.username)
   const [receipts, setReceipts] = useState(() => readReceipts(key))
@@ -30,5 +32,6 @@ export default function DataUpdatesPage({ user, only }: { user: Session; only?: 
     <PageTabList label="Atualização de dados" tabs={pageTabs} />
     <Tabs.Content value="Situacao" hidden={tab !== 'Situacao'}><DataHealthPanel /></Tabs.Content>
     {tabs.map(({ id }) => <Tabs.Content key={id} value={id} forceMount hidden={tab !== id}>{panel(id)}</Tabs.Content>)}
+    <Tabs.Content value="Posicao" hidden={tab !== 'Posicao'}><PositionPanel /></Tabs.Content>
   </Tabs.Root></div>
 }

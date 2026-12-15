@@ -1,7 +1,7 @@
 import { Skeleton } from '@/components/ui/skeleton'
 import './stock.css'
 
-export type StockSection = 'items' | 'consumo' | 'abc' | 'xyz' | 'validade' | 'carrinhos' | 'transferencias' | 'sheet'
+export type StockSection = 'items' | 'consumo' | 'abc' | 'xyz' | 'validade' | 'carrinhos' | 'acuracia' | 'transferencias' | 'sheet'
 
 function Metrics({ count = 3 }: { count?: number }) {
   return <div className="stk-metrics">{Array.from({ length: count }, (_, i) =>
@@ -20,7 +20,7 @@ function Panel({ section, history = false }: { section: StockSection; history?: 
     <div className="stk-panel-title"><Skeleton className="stk-sk-title" />{filter && <Skeleton className="stk-sk-filter" />}</div>
     {section === 'items' && <div className="stk-tools"><Skeleton className="stk-search stk-sk-filter" /><Skeleton className="stk-sk-filter" />{import.meta.env.DEV && <Skeleton className="stk-sk-filter" />}</div>}
     {section === 'abc' && <Skeleton className="stk-sk-segments" />}
-    <Rows count={history ? 3 : section === 'transferencias' ? 2 : 5} columns={{ items: 5, abc: 7, xyz: 4, validade: 6, carrinhos: 6, transferencias: 5, sheet: 2, consumo: history ? 4 : 6 }[section]} />
+    <Rows count={history ? 3 : section === 'transferencias' ? 2 : 5} columns={{ items: 5, abc: 7, xyz: 4, validade: 6, carrinhos: 6, acuracia: 6, transferencias: 5, sheet: 2, consumo: history ? 4 : 6 }[section]} />
   </div>
 }
 
