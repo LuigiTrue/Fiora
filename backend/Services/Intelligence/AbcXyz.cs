@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
 using Fiora.Models.Analytics;
+using Fiora.Models.Purchasing;
 using Fiora.Services.Implementatios;
 
 namespace Fiora.Services.Intelligence;
@@ -13,7 +14,7 @@ public enum ConsumptionRegularity { Regular, Variavel, Irregular, Insuficiente }
 public sealed record AbcXyzItem(int? ItemId, string Code, string Name, string? Unit, bool Active,
     string? Class, int? Rank, decimal? Value, decimal? Share, decimal? Cumulative, decimal Quantity,
     int MonthsWithConsumption, decimal? Variation, ConsumptionRegularity Regularity,
-    XyzCriticality? Criticality, int CriticalityVersion, int MonthsWithIssues);
+    XyzCriticality? Criticality, int CriticalityVersion, int MonthsWithIssues, DemandProfile? Pattern = null);
 
 public sealed record MonthOption(DateOnly Month, bool Complete);
 
@@ -60,6 +61,7 @@ public sealed class AbcXyzService(IDbContextFactory<AppDbContext> factory)
                     .Select(c => new { c.Version, c.Criticality }).FirstOrDefault()
             }).ToDictionaryAsync(i => i.Code, token);
         var empty = abc.EmptyMonths.ToHashSet();
+        var patterns = await PatternsAsync(db, end.AddMonths(1).AddDays(-1), token);
         var rows = abc.Products.Select(p =>
         {
             items.TryGetValue(p.Code, out var item);
@@ -67,10 +69,41 @@ public sealed class AbcXyzService(IDbContextFactory<AppDbContext> factory)
             var (variation, regularity) = Classify(observed);
             return new AbcXyzItem(item?.Id, p.Code, p.Name, item?.Unit, item?.IsActive ?? false, p.Class, p.Rank, p.Value,
                 p.Share, p.Cumulative, p.Quantity, observed.Count(q => q != 0), variation, regularity,
-                item?.Last?.Criticality, item?.Last?.Version ?? 0, p.Months.Count(m => m.Quantity != null && m.Issue != null));
+                item?.Last?.Criticality, item?.Last?.Version ?? 0, p.Months.Count(m => m.Quantity != null && m.Issue != null),
+                item == null ? null : patterns(item.Id));
         }).ToArray();
         return new(start, end, options, abc.EmptyMonths, abc.Total, abc.Classes, rows, canEdit);
     }
+
+    /// <summary>
+    /// P4: padrão de demanda das últimas 52 semanas completas até <paramref name="last"/>, pelo diário. Dia coberto por
+    /// importação sem registro vale zero. Item sem registro no período fica esporádico, se houver semanas completas.
+    /// </summary>
+    public static async Task<Func<int, DemandProfile>> PatternsAsync(AppDbContext db, DateOnly last, CancellationToken token)
+    {
+        var first = last.AddDays(-7 * DemandPattern.WeeksWindow + 1);
+        var imports = await db.ConsumptionImports.AsNoTracking().Where(i => i.RecordedThrough >= first && i.ReferenceMonth <= last)
+            .Select(i => new { i.ReferenceMonth, i.RecordedThrough }).ToListAsync(token);
+        var covered = new HashSet<DateOnly>();
+        foreach (var i in imports)
+            for (var d = i.ReferenceMonth; d <= i.RecordedThrough && d <= last && d.Month == i.ReferenceMonth.Month; d = d.AddDays(1))
+                if (d >= first) covered.Add(d);
+        if (covered.Count == 0) return _ => DemandPattern.Classify([]);
+        var end = covered.Max();
+        var complete = Enumerable.Range(0, DemandPattern.WeeksWindow)
+            .Where(w => Enumerable.Range(0, 7).All(d => covered.Contains(end.AddDays(-7 * w - d)))).ToArray();
+        var start = end.AddDays(-7 * DemandPattern.WeeksWindow + 1);
+        var totals = (await db.Database.SqlQuery<WeekTotal>($"""
+            SELECT "ItemId", ({end} - "Date") / 7 AS "Week", sum("Quantity") AS "Total"
+            FROM daily_consumptions WHERE "Date" >= {start} AND "Date" <= {end}
+            GROUP BY 1, 2
+            """).ToListAsync(token)).ToLookup(t => t.ItemId);
+        var cache = new Dictionary<int, DemandProfile>();
+        return id => cache.TryGetValue(id, out var p) ? p : cache[id] = DemandPattern.Classify(complete
+            .Select(w => Math.Max(0, totals[id].Where(t => t.Week == w).Sum(t => t.Total))).ToList());
+    }
+
+    private sealed record WeekTotal(int ItemId, int Week, decimal Total);
 
     /// <summary>
     /// Classe ABC por código no período padrão anterior ao mês da referência (até 12 competências completas),

@@ -22,7 +22,7 @@ public class PurchaseRequestFlowTests(ConsumptionDatabase database) : IClassFixt
         db.Add(day);
         await db.SaveChangesAsync();
         var request = new PurchaseRequest { Id = Guid.NewGuid(), Description = "Teste", Owner = "Compras", Reference = reference };
-        var policies = Enumerable.Range(0,5).Select(i => new Coverage { Days = i == 0 ? 45 : 15 + i, Lead = 2 }).ToArray();
+        var policies = Enumerable.Range(0,Sections.Current.Length).Select(i => new Coverage { Days = i == 0 ? 45 : 15 + i, Lead = 2 }).ToArray();
         await Task.WhenAll(service.CreateAsync(request,policies), service.CreateAsync(request,policies));
         Assert.Single(await service.ListAsync(false));
         var version = 0;
@@ -57,7 +57,7 @@ public class PurchaseRequestFlowTests(ConsumptionDatabase database) : IClassFixt
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.GenerateAsync(request.Id,0,0,new()));
         await service.AdjustAsync(request.Id,version++,item.Id,0,"Excluído após conferência");
         await service.FinishAsync(request.Id,version++,0);
-        for (var i = 1; i < 5; i++)
+        for (var i = 1; i < policies.Length; i++)
         {
             await service.GenerateAsync(request.Id,version++,i,policies[i]);
             await service.FinishAsync(request.Id,version++,i);

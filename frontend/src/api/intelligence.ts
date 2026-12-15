@@ -15,7 +15,11 @@ export async function dataHealth(signal: AbortSignal): Promise<DataHealth> {
 export type Criticality = Schema['XyzCriticality'] | null
 export type Regularity = Schema['ConsumptionRegularity']
 export type AbcClass = 'A' | 'B' | 'C'
-export type AbcXyzItem = Omit<Required<Schema['AbcXyzItem']>, 'criticality' | 'class' | 'regularity'> & { class: AbcClass | null; regularity: Regularity; criticality: Criticality }
+export type DemandProfile = Required<Schema['DemandProfile']>
+export type AbcXyzItem = Omit<Required<Schema['AbcXyzItem']>, 'criticality' | 'class' | 'regularity' | 'pattern'> & { class: AbcClass | null; regularity: Regularity; criticality: Criticality; pattern: DemandProfile | null }
+// Padrão de demanda semanal (P4, Syntetos, Boylan e Croston).
+export const patternNames: Record<NonNullable<DemandProfile['kind']>, string> = { Suave: 'Suave', Erratico: 'Errático', Intermitente: 'Intermitente', Irregular: 'Irregular', Esporadico: 'Esporádico' }
+export const patternLabel = (p: DemandProfile | null | undefined) => p?.kind ? patternNames[p.kind] : 'Sem base'
 export type AbcClassSummary = { class: AbcClass; count: number; value: number; share: number | null }
 export type AbcXyz = {
   from: string; to: string; total: number; canEditCriticality: boolean

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
 using Fiora.Domain.Entities;
+using Fiora.Models.Purchasing;
 
 namespace Fiora.Services.Implementatios;
 
@@ -29,7 +30,14 @@ public sealed record ExportSettings(int Version, string? SourceUnit, string? Tar
 }
 public sealed record ConfiguredProduct(int Id, string Code, string Name, string Unit, decimal Balance, decimal? StockValue,
     ExportSettings Settings, List<string> Issues);
-public sealed record StockSite(int Id, string Name, string Code);
+/// <summary>
+/// Estoque ativo. <c>PurchaseRole</c> é o papel no pedido de compras (salvo ou padrão); vazio quando pendente.
+/// <c>Products</c> conta os produtos com saldo positivo no estoque.
+/// </summary>
+/// <param name="SuggestedRole">Para estoque pendente: carrinho, maleta ou kit quando ele guarda quase os mesmos produtos que outros estoques fora do saldo (P3b).</param>
+/// <param name="Similar">Códigos dos estoques parecidos que sustentam a sugestão.</param>
+public sealed record StockSite(int Id, string Name, string Code, PurchaseStockRole? PurchaseRole = null, bool RoleSaved = false, int Products = 0,
+    PurchaseStockRole? SuggestedRole = null, string[]? Similar = null);
 public sealed record StockSettingsCatalog(ConfiguredProduct[] Products, StockSite[] Locations, bool Editable);
 
 public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
@@ -40,7 +48,18 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
     {
         await using var db = await factory.CreateDbContextAsync(token);
         var sites = await db.Locations.Where(l => l.IsActive).OrderBy(l => l.Name)
-            .Select(l => new StockSite(l.Id, l.Name, l.Code)).ToArrayAsync(token);
+            .Select(l => new StockSite(l.Id, l.Name, l.Code, l.PurchaseRole, l.PurchaseRole != null,
+                l.StockBalances.Where(b => b.Quantity > 0).Select(b => b.ItemId).Distinct().Count(), null, null)).ToArrayAsync(token);
+        var scope = new PurchaseScope(sites.ToDictionary(s => s.Code, s => s.PurchaseRole));
+        sites = sites.Select(s => s with { PurchaseRole = scope.Role(s.Code) }).ToArray();
+        // Um estoque pendente que guarda quase o mesmo conjunto de produtos que outros pendentes ou kits é sugerido
+        // como carrinho, maleta ou kit. Estoques do pedido e de setor ficam fora da comparação.
+        var pool = sites.Where(s => s.PurchaseRole is null or PurchaseStockRole.Kit).Select(s => s.Id).ToArray();
+        var sets = (await db.StockBalances.AsNoTracking().Where(b => pool.Contains(b.LocationId) && b.Quantity > 0)
+                .Select(b => new { b.LocationId, b.ItemId }).Distinct().ToListAsync(token))
+            .GroupBy(b => b.LocationId).ToDictionary(g => sites.Single(s => s.Id == g.Key).Code, g => (IReadOnlySet<int>)g.Select(b => b.ItemId).ToHashSet());
+        sites = sites.Select(s => s.PurchaseRole == null && sets.ContainsKey(s.Code) && KitGrouping.Similar(s.Code, sets) is { Count: > 0 } similar
+            ? s with { SuggestedRole = PurchaseStockRole.Kit, Similar = similar.ToArray() } : s with { Similar = [] }).ToArray();
         var items = await db.Items.AsNoTracking().OrderBy(i => i.Name).ThenBy(i => i.Code)
             .Select(i => new { i.Id, i.Code, i.Name, i.Unit, Max = i.CatalogSettings!.MaximumStock,
                 LegacyMinimum = db.Set<PurchaseProduct>().Where(p => p.ItemId == i.Id && p.Minimum > 0).Select(p => (decimal?)p.Minimum).SingleOrDefault(),
@@ -106,6 +125,14 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
             return new ConfiguredProduct(i.Id, i.Code, i.Name, i.Unit, stock, stock * costs.UnitPrice(i.Code, today, i.Volume), settings, issues);
         }).ToArray();
         return new(products, sites, editable);
+    }
+
+    /// <summary>Grava o papel do estoque no pedido de compras. Vazio volta ao padrão.</summary>
+    public async Task<bool> SavePurchaseRoleAsync(int id, PurchaseStockRole? role, CancellationToken token)
+    {
+        await using var db = await factory.CreateDbContextAsync(token);
+        return await db.Locations.Where(l => l.Id == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.PurchaseRole, role), token) == 1;
     }
 
     public async Task<int> SaveAsync(int id, ExportSettings input, CancellationToken token)

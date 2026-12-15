@@ -4696,6 +4696,7 @@ export interface components {
             criticalityVersion?: number;
             /** Format: int32 */
             monthsWithIssues?: number;
+            pattern?: components["schemas"]["DemandProfile"] | null;
         };
         AbcXyzReport: {
             /** Format: date */
@@ -4947,6 +4948,8 @@ export interface components {
             /** Format: date */
             reference?: string;
             notes?: string | null;
+            /** Format: date-time */
+            transfersCheckedAt?: string | null;
         };
         CriticalityHistoryEntry: {
             /** Format: int32 */
@@ -5266,6 +5269,15 @@ export interface components {
             unclassified?: components["schemas"]["PendingItemDto"][];
             /** Format: int32 */
             withoutNeed?: number;
+            sectors?: components["schemas"]["SectorDto"][];
+            sectorItems?: components["schemas"]["SectorItemDto"][];
+            /** Format: date-time */
+            transfersCheckedAt?: string | null;
+            transfersCheckedBy?: string | null;
+            /** Format: date-time */
+            mirrorImportedAt?: string | null;
+            mirrorBeforeTransfers?: boolean;
+            pendingStocks?: components["schemas"]["PendingStockDto"][];
         };
         OrderLineDto: {
             /** Format: int32 */
@@ -5308,6 +5320,8 @@ export interface components {
             complete?: boolean;
             /** Format: int32 */
             finishedStages?: number;
+            /** Format: int32 */
+            stages?: number;
             /** Format: double */
             cost?: number | null;
             partial?: boolean;
@@ -5336,6 +5350,9 @@ export interface components {
             code?: string;
             name?: string;
             unit?: string;
+            /** Format: int32 */
+            suggestedSection?: number | null;
+            suggestion?: string | null;
         };
         PeriodTotal: {
             /** Format: date */
@@ -5425,6 +5442,8 @@ export interface components {
             suggested?: number | null;
             /** Format: double */
             expired?: number | null;
+            kits?: components["schemas"]["KitNeed"] | null;
+            protection?: components["schemas"]["Protection"] | null;
             projection?: components["schemas"]["ProjectedDay"][];
             /** Format: date */
             readonly shortage?: string | null;
@@ -5505,6 +5524,33 @@ export interface components {
             /** Format: double */
             amount?: number | null;
         };
+        PendingStockDto: {
+            code?: string;
+            name?: string;
+        };
+        /**
+         * Format: int32
+         * @enum {integer}
+         */
+        PurchaseStockRole: 0 | 1 | 2 | 3 | 4 | 5;
+        PurchaseRoleInput: {
+            role?: components["schemas"]["PurchaseStockRole"] | null;
+        };
+        SectorDto: {
+            /** Format: int32 */
+            section?: number;
+            name?: string;
+        };
+        SectorItemDto: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            /** Format: int32 */
+            section?: number;
+            sector?: string;
+        };
         SessionResponse: {
             username: string;
             name: string;
@@ -5572,6 +5618,7 @@ export interface components {
             lag?: number;
             /** Format: int32 */
             pending?: number;
+            serviceLevel?: boolean;
         };
         StageInput: {
             /** Format: int32 */
@@ -5583,6 +5630,7 @@ export interface components {
             percent?: boolean;
             /** Format: int32 */
             lag?: number;
+            serviceLevel?: boolean;
         };
         StockImportResult: {
             fileName?: string;
@@ -5627,6 +5675,112 @@ export interface components {
             id?: number;
             name?: string;
             code?: string;
+            purchaseRole?: components["schemas"]["PurchaseStockRole"] | null;
+            roleSaved?: boolean;
+            /** Format: int32 */
+            products?: number;
+            suggestedRole?: components["schemas"]["PurchaseStockRole"] | null;
+            similar?: string[] | null;
+        };
+        KitStock: {
+            /** Format: int32 */
+            id?: number;
+            code?: string;
+            name?: string;
+            /** Format: int32 */
+            products?: number;
+        };
+        KitPart: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            /** Format: double */
+            quantity?: number;
+        };
+        KitTypeView: {
+            /** Format: int32 */
+            id?: number;
+            name?: string;
+            /** Format: date-time */
+            confirmedAt?: string;
+            confirmedBy?: string;
+            stocks?: components["schemas"]["KitStock"][];
+            components?: components["schemas"]["KitPart"][];
+        };
+        KitSuggestion: {
+            stocks?: components["schemas"]["KitStock"][];
+            components?: components["schemas"]["KitPart"][];
+        };
+        ExpiringLot: {
+            stockCode?: string;
+            stockName?: string;
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            batch?: string;
+            /** Format: date */
+            expiry?: string;
+            /** Format: double */
+            quantity?: number;
+            /** Format: int32 */
+            days?: number;
+        };
+        KitOverview: {
+            /** Format: date */
+            today?: string;
+            /** Format: int32 */
+            window?: number;
+            types?: components["schemas"]["KitTypeView"][];
+            suggestions?: components["schemas"]["KitSuggestion"][];
+            expiring?: components["schemas"]["ExpiringLot"][];
+            editable?: boolean;
+        };
+        KitPartInput: {
+            /** Format: int32 */
+            itemId?: number;
+            /** Format: double */
+            quantity?: number;
+        };
+        KitTypeInput: {
+            name?: string | null;
+            stocks?: number[] | null;
+            components?: components["schemas"]["KitPartInput"][] | null;
+        };
+        /** @enum {string} */
+        DemandKind: "Suave" | "Erratico" | "Intermitente" | "Irregular" | "Esporadico";
+        DemandProfile: {
+            kind?: components["schemas"]["DemandKind"] | null;
+            /** Format: int32 */
+            weeks?: number;
+            /** Format: int32 */
+            weeksWithDemand?: number;
+            /** Format: double */
+            adi?: number | null;
+            /** Format: double */
+            cv2?: number | null;
+        };
+        Protection: {
+            pattern?: components["schemas"]["DemandProfile"];
+            /** Format: double */
+            level?: number;
+            method?: string;
+            /** Format: double */
+            reserve?: number | null;
+            reason?: string;
+            /** Format: int32 */
+            samples?: number;
+        };
+        KitNeed: {
+            /** Format: double */
+            exchange?: number;
+            /** Format: double */
+            recomposition?: number;
+            types?: string[];
+            lots?: components["schemas"]["Lot"][];
         };
         SupplyItem: {
             /** Format: int32 */

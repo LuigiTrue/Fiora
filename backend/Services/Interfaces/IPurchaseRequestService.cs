@@ -4,7 +4,8 @@ using Fiora.Models.Purchasing;
 namespace Fiora.Services.Interfaces;
 
 public record RequestSummary(Guid Id, string Description, DateTimeOffset Created, string Owner, bool Complete,
-    int Finished, decimal? Cost, bool Partial);
+    int Finished, decimal? Cost, bool Partial, int Stages);
+public record PendingStock(string Code, string Name);
 public record PurchaseMonthConsumption(int ItemId, DateOnly Month, int Days, decimal Total)
 {
     public bool Partial => Days < DateTime.DaysInMonth(Month.Year, Month.Month);
@@ -13,6 +14,14 @@ public record PurchaseMonthConsumption(int ItemId, DateOnly Month, int Days, dec
 public record RequestView(PurchaseRequest Header, List<PurchaseLine> Lines, DateOnly[] HistoryMonths,
     IReadOnlyDictionary<(int ItemId, DateOnly Month), PurchaseMonthConsumption> Consumption)
 {
+    /// <summary>Setor sugerido pelo saldo para os produtos sem etapa.</summary>
+    public IReadOnlyDictionary<int, int> StockSectors { get; init; } = new Dictionary<int, int>();
+    /// <summary>Estoques com saldo e sem papel no pedido: o saldo deles fica fora até a classificação.</summary>
+    public IReadOnlyList<PendingStock> PendingStocks { get; init; } = [];
+    /// <summary>Última importação do espelho de estoque.</summary>
+    public DateTimeOffset? MirrorImportedAt { get; init; }
+    /// <summary>O espelho foi importado antes da conferência das transferências: o saldo pode não incluir as recebidas.</summary>
+    public bool MirrorBeforeTransfers => Header.TransfersCheckedAt is DateTimeOffset checkedAt && MirrorImportedAt < checkedAt;
     public bool CurrentProjection { get; } = Header.Stages.All(s => s.Generated.HasValue &&
         System.Text.Json.JsonSerializer.Deserialize<Coverage>(s.Policy)!.ThirtyDayProjection);
 }

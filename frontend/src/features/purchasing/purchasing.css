@@ -121,6 +121,8 @@
 .po-months li { display: grid; gap: .05rem; }
 .po-months small { margin: 0; text-transform: capitalize; }
 .po-months li[data-partial] { text-decoration: underline dotted var(--muted-foreground); text-underline-offset: .2em; }
+.po-months li[data-largest] { font-weight: 600; }
+.po-months li[data-largest] small::after { content: ' · maior'; text-transform: none; }
 .po-qty { width: 7rem; min-height: 38px; text-align: end; font-variant-numeric: tabular-nums; }
 .po-review .stk-table td { white-space: nowrap; }
 .po-review .stk-table tbody th { white-space: normal; min-width: 14rem; }

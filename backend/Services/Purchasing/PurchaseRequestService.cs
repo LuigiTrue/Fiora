@@ -22,7 +22,8 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
                       from t in costs.DefaultIfEmpty()
                       orderby r.Created descending
                       select new RequestSummary(r.Id, r.Description, r.Created, r.Owner, r.Complete,
-                          r.Stages.Count(s => s.Complete), ((int?)t.Priced ?? 0) > 0 ? t.Cost : null, ((int?)t.Priced ?? 0) > 0 && t.Count > t.Priced)).ToListAsync();
+                          r.Stages.Count(s => s.Complete), ((int?)t.Priced ?? 0) > 0 ? t.Cost : null, ((int?)t.Priced ?? 0) > 0 && t.Count > t.Priced,
+                          r.Stages.Count)).ToListAsync();
     }
 
     public async Task<RequestView> OpenAsync(Guid id)
@@ -58,16 +59,29 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
             SELECT r."ItemId", r."Month", r."Days", r."Total" FROM recorded AS r
             WHERE NOT EXISTS (SELECT 1 FROM covered AS c WHERE c."Month" = r."Month")
             """).ToListAsync();
+        // Hora da última importação do espelho: comparada com a conferência das transferências.
+        var mirror = await db.StockBalances.MaxAsync(b => (DateTime?)b.UpdatedAt);
+        var pending = lines.Where(l => l.Section == Sections.Unclassified).Select(l => l.ItemId).ToArray();
+        var scope = await ScopeAsync(db);
+        var stockSectors = (await SectorBalances(db, pending)).Where(g => scope.SectorOf(g) is not null)
+            .ToDictionary(g => g.Key, g => scope.SectorOf(g)!.Value);
+        // Estoques do espelho com saldo e sem papel definido: ficam fora do saldo até a classificação.
+        var pendingStocks = (await db.Locations.AsNoTracking().Where(l => l.StockBalances.Any(b => b.Quantity > 0))
+                .Select(l => new { l.Code, l.Name, l.PurchaseRole }).ToListAsync())
+            .Where(l => scope.Pending(l.Code)).OrderBy(l => l.Code, StringComparer.Ordinal).Select(l => new PendingStock(l.Code, l.Name)).ToList();
         await tx.CommitAsync();
-        return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month)));
+        return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month))) { StockSectors = stockSectors, PendingStocks = pendingStocks,
+            MirrorImportedAt = mirror is DateTime at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null };
     }
 
     public async Task CreateAsync(PurchaseRequest request, Coverage[] policies)
     {
         if (request.Id == Guid.Empty || string.IsNullOrWhiteSpace(request.Description) || string.IsNullOrWhiteSpace(request.Owner) ||
-            request.Reference.Year is < 1900 or > 9900 || policies.Length != Sections.Names.Length)
-            throw new InvalidOperationException("Informe descrição, responsável, referência válida e cobertura das cinco etapas.");
+            request.Reference.Year is < 1900 or > 9900 || policies.Length != Sections.Current.Length)
+            throw new InvalidOperationException("Informe descrição, responsável, referência válida e cobertura das quatro etapas.");
         foreach (var p in policies) p.Validate();
+        if (request.TransfersCheckedAt > clock.GetUtcNow().AddMinutes(5))
+            throw new InvalidOperationException("A conferência das transferências não pode estar no futuro.");
         await using var db = await factory.CreateDbContextAsync();
         await using var tx = await db.Database.BeginTransactionAsync();
         // Same form token serializes retries, including simultaneous submissions.
@@ -75,15 +89,18 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         if (await db.Set<PurchaseRequest>().AnyAsync(r => r.Id == request.Id)) return;
         var entity = new PurchaseRequest { Id = request.Id, Description = request.Description.Trim(), Owner = request.Owner.Trim(),
             Reference = request.Reference, Notes = request.Notes.Trim(), Created = clock.GetUtcNow(),
-            Stages = policies.Select((p,i) => new PurchaseStage { Section = i, Policy = JsonSerializer.Serialize(p) }).ToList() };
+            TransfersCheckedAt = request.TransfersCheckedAt, TransfersCheckedBy = request.TransfersCheckedBy?.Trim(),
+            Stages = policies.Select((p,i) => new PurchaseStage { Section = Sections.Current[i], Policy = JsonSerializer.Serialize(p) }).ToList() };
         db.Add(entity);
         var products = await (from i in db.Items.AsNoTracking() where i.IsActive
                         join c in db.Set<PurchaseProduct>() on i.Id equals c.ItemId into configs
                         from c in configs.DefaultIfEmpty()
                         select new { i.Id, i.Code, i.Name, i.Unit, i.ItemType, c.Section, c.Pack, Minimum = (decimal?)c.Minimum }).ToListAsync();
+        var balances = await SectorBalances(db, null);
+        var scope = await ScopeAsync(db);
         foreach (var i in products)
             db.Add(new PurchaseLine { RequestId = entity.Id, ItemId = i.Id, Code = i.Code, Name = i.Name, Unit = i.Unit,
-                Section = i.Section ?? Sections.FromType(i.ItemType),
+                Section = Sections.Resolve(i.Section, i.ItemType, scope.SectorOf(balances[i.Id])),
                 Evidence = JsonSerializer.Serialize(new BuyerEvidence { Pack = i.Pack, Minimum = i.Minimum ?? 0 }) });
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -102,12 +119,30 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         await tx.CommitAsync();
     }
 
+    /// <summary>
+    /// Define quem pede o produto: uma etapa deste pedido ou um setor com pedido próprio. A escolha fica gravada
+    /// no produto e vale para os pedidos seguintes. Um produto com etapa só pode ir para um setor; para trocar
+    /// de etapa, ele precisa passar antes por um setor ou ficar sem etapa.
+    /// </summary>
     public Task ClassifyAsync(Guid id, int version, int item, int section) => Change(id, version, async (db, r) =>
     {
-        var stage = r.Stages.Single(s => s.Section == section);
         var line = await db.Set<PurchaseLine>().SingleAsync(l => l.RequestId == id && l.ItemId == item);
-        if (line.Section >= 0) throw new InvalidOperationException("O produto já tem etapa neste pedido.");
+        if (line.Section == section) throw new InvalidOperationException("O produto já está nesse destino.");
         var config = await Product(db, item);
+        if (Sections.IsSector(section))
+        {
+            if (r.Stages.SingleOrDefault(s => s.Section == line.Section) is { } previous)
+            {
+                previous.Complete = false;
+                await db.Set<PurchaseMemory>().Where(m => m.RequestId == id && m.ItemId == item).ExecuteDeleteAsync();
+                ClearCalculation(line);
+            }
+            config.Section = line.Section = section;
+            return;
+        }
+        var stage = r.Stages.SingleOrDefault(s => s.Section == section)
+            ?? throw new InvalidOperationException("Etapa inexistente neste pedido.");
+        if (line.Section >= 0) throw new InvalidOperationException("O produto já tem etapa neste pedido.");
         config.Section = line.Section = section;
         stage.Complete = false;
         if (stage.Generated.HasValue)
@@ -116,6 +151,32 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
             await Generate(db, r, stage, Read<Coverage>(stage.Policy), item);
         }
     });
+
+    /// <summary>Papéis dos estoques no pedido, com os padrões para os que não foram configurados.</summary>
+    internal static async Task<PurchaseScope> ScopeAsync(AppDbContext db) =>
+        new(await db.Locations.AsNoTracking().ToDictionaryAsync(l => l.Code, l => l.PurchaseRole));
+
+    /// <summary>Saldos positivos por produto e estoque, para sugerir o setor pelo estoque.</summary>
+    private static async Task<ILookup<int, (string Location, decimal Quantity)>> SectorBalances(AppDbContext db, int[]? items)
+    {
+        if (items is { Length: 0 }) return Array.Empty<(int, string, decimal)>().ToLookup(b => b.Item1, b => (b.Item2, b.Item3));
+        var query = db.StockBalances.AsNoTracking().Where(b => b.Quantity > 0);
+        if (items != null) query = query.Where(b => items.Contains(b.ItemId));
+        return (await query.Select(b => new { b.ItemId, Location = b.Location.Code, b.Quantity }).ToListAsync())
+            .ToLookup(b => b.ItemId, b => (b.Location, b.Quantity));
+    }
+
+    private static PurchaseStage StageOf(PurchaseRequest request, PurchaseLine line) =>
+        request.Stages.SingleOrDefault(s => s.Section == line.Section)
+        ?? throw new InvalidOperationException("O produto não está em uma etapa deste pedido.");
+
+    private static void ClearCalculation(PurchaseLine line)
+    {
+        line.Demand = line.Stock = line.Incoming = line.Suggested = line.Approved = line.Price = line.BeforeAdjustment = null;
+        line.Shortage = null;
+        line.Reason = null;
+        line.Critical = line.Limited = line.Recheck = false;
+    }
 
     private static async Task<PurchaseProduct> Product(AppDbContext db, int item)
     {
@@ -160,7 +221,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         if (evidence.Pack != previous.Pack) config.Pack = evidence.Pack;
         if (evidence.Minimum != previous.Minimum) config.Minimum = evidence.Minimum;
         line.Evidence = JsonSerializer.Serialize(evidence);
-        var stage = r.Stages.Single(s => s.Section == line.Section);
+        var stage = StageOf(r, line);
         await Generate(db, r, stage, Read<Coverage>(stage.Policy), item);
     });
 
@@ -168,7 +229,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
     {
         if (approved < 0 || string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Informe quantidade não negativa e justificativa.");
         var line = await db.Set<PurchaseLine>().SingleAsync(l => l.RequestId == id && l.ItemId == item);
-        var stage = r.Stages.Single(s => s.Section == line.Section);
+        var stage = StageOf(r, line);
         if (!stage.Generated.HasValue) throw new InvalidOperationException("Gere a etapa antes de revisar.");
         if (approved > 0 && !(line.Suggested > 0))
             throw new InvalidOperationException("O produto precisa ter uma necessidade de compra calculada.");
@@ -232,7 +293,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         stage.Complete = true;
         if (r.Stages.All(s => s.Complete))
         {
-            if (await db.Set<PurchaseLine>().AnyAsync(l => l.RequestId == id && l.Section < 0))
+            if (await db.Set<PurchaseLine>().AnyAsync(l => l.RequestId == id && l.Section == Sections.Unclassified))
                 throw new InvalidOperationException("Classifique os produtos pendentes antes de finalizar o pedido.");
             r.Complete = true;
         }

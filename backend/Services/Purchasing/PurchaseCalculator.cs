@@ -8,7 +8,7 @@ public static class PurchaseCalculator
 
     public static PurchaseCalculation Calculate(DateOnly reference, Coverage policy, BuyerEvidence evidence,
         List<Observation> history, List<Lot> lots, decimal? price, DateOnly? priceMonth, string? abc, string? xyz,
-        bool stockKnown = false)
+        bool stockKnown = false, KitNeed? kits = null)
     {
         policy.Validate();
         evidence.Validate(reference);
@@ -22,7 +22,8 @@ public static class PurchaseCalculator
             Reference = reference, Policy = policy, Evidence = evidence, History = known, Lots = lots,
             Forecast = forecast, Fortnights = Variability(days, cutoff, 15),
             CoverageVariation = horizon == 15 ? null : Variability(days, cutoff, horizon),
-            Price = price, PriceMonth = priceMonth, Abc = abc, Xyz = xyz
+            Price = price, PriceMonth = priceMonth, Abc = abc, Xyz = xyz,
+            Kits = kits is { Exchange: > 0 } or { Recomposition: > 0 } ? kits : null
         };
         // O R_CONS_DIARIO não inclui transferências (resposta de 13/12/2026); unidades divergentes aparecem na Situação dos dados.
         if (forecast.Limited) m.Alerts.Add(forecast.Reason);
@@ -55,8 +56,23 @@ public static class PurchaseCalculator
         var scale = forecast.SampleDays;
         var dailyNumerator = Math.Max(0m, forecast.SampleTotal.GetValueOrDefault());
         var demandNumerator = dailyNumerator * horizon;
+        m.Protection = ServiceLevel.Compute(DemandPattern.Classify(DemandPattern.Weeks(days.ToDictionary(d => d.Key, d => d.Value.Quantity), cutoff)),
+            abc, xyz, forecast.Errors, Blocks(days, cutoff, horizon), scale > 0 ? demandNumerator / scale : null);
         var reserveNumerator = policy.Percent ? demandNumerator * policy.Safety / 100 : dailyNumerator * policy.Safety;
-        var targetNumerator = demandNumerator + Math.Max(reserveNumerator, evidence.Minimum * scale);
+        if (policy.ServiceLevel)
+        {
+            if (m.Protection.Reserve is decimal statistical) reserveNumerator = statistical * scale;
+            else m.Alerts.Add("Proteção estatística sem base (" + m.Protection.Reason + ") Aplicada a segurança manual da etapa.");
+        }
+        // A troca dos lotes que vencem nos carrinhos sai do estoque central no horizonte e soma à demanda. A recomposição
+        // é uma proteção: o mínimo do estoque central cobre ao menos uma (P3b).
+        var exchangeNumerator = (m.Kits?.Exchange ?? 0) * scale;
+        var floor = Math.Max(evidence.Minimum, m.Kits?.Recomposition ?? 0);
+        var targetNumerator = demandNumerator + exchangeNumerator + Math.Max(reserveNumerator, floor * scale);
+        if (m.Kits != null)
+            m.Alerts.Add("Inclui carrinhos, maletas e kits: " + string.Join(" e ", new[] {
+                m.Kits.Exchange > 0 ? $"troca de {m.Kits.Exchange:0.###} que vence nesses estoques" : null,
+                m.Kits.Recomposition > 0 ? $"mínimo de uma recomposição ({m.Kits.Recomposition:0.###})" : null }.OfType<string>()) + ".");
         if (scale > 0)
         {
             m.Demand = demandNumerator / scale;
@@ -140,13 +156,34 @@ public static class PurchaseCalculator
         }).ToList();
         var best = metrics.Where(s => s.CurrentRate.HasValue && s.Trials > 0).OrderBy(s => s.Mae)
             .ThenBy(s => s.Under).ThenBy(s => s.Days).FirstOrDefault();
-        if (best != null) return new(best.CurrentRate, best.Days, "Menor erro absoluto médio entre janelas disponíveis. Empate por menos subestimativas e depois janela mais curta.", false, metrics, Total(cutoff,best.Days,reference), best.Days);
+        if (best != null) return new(best.CurrentRate, best.Days, "Menor erro absoluto médio entre janelas disponíveis. Empate por menos subestimativas e depois janela mais curta.", false, metrics, Total(cutoff,best.Days,reference), best.Days)
+            { Errors = scores[best.Days] };
         var complete = metrics.FirstOrDefault(s => s.CurrentRate.HasValue);
         if (complete != null) return new(complete.CurrentRate, complete.Days, "Sem comparação retrospectiva válida. Aplicada a menor janela completa.", true, metrics, Total(cutoff,complete.Days,reference), complete.Days);
         var sample = days.Values.Where(d => d.Date <= cutoff && d.Date > cutoff.AddDays(-90) &&
             !(d.Date >= evidence.StockoutFrom && d.Date <= evidence.StockoutTo)).ToList();
         return new(sample.Count == 0 ? null : Math.Max(0, sample.Average(d => d.Quantity)), null,
             sample.Count == 0 ? "Sem consumo utilizável nos últimos 90 dias." : $"Média dos {sample.Count} dias registrados e utilizáveis nos últimos 90 dias.", true, metrics, sample.Count == 0 ? null : sample.Sum(d => d.Quantity), sample.Count);
+    }
+
+    /// <summary>Somas de todos os blocos completos de <paramref name="length"/> dias no último ano até o corte (P5).</summary>
+    private static List<decimal> Blocks(Dictionary<DateOnly, Observation> days, DateOnly cutoff, int length)
+    {
+        var blocks = new List<decimal>();
+        var first = cutoff.AddDays(-364);
+        decimal sum = 0;
+        var run = 0;
+        var window = new Queue<decimal>();
+        for (var date = first; date <= cutoff; date = date.AddDays(1))
+        {
+            if (!days.TryGetValue(date, out var d)) { window.Clear(); sum = 0; run = 0; continue; }
+            window.Enqueue(d.Quantity);
+            sum += d.Quantity;
+            run++;
+            if (window.Count > length) sum -= window.Dequeue();
+            if (run >= length) blocks.Add(Math.Max(0, sum));
+        }
+        return blocks;
     }
 
     private static Variation Variability(Dictionary<DateOnly, Observation> days, DateOnly cutoff, int length)

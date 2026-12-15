@@ -45,30 +45,38 @@ function Sources() {
   </section>
 }
 
+// Data e hora locais no formato do campo datetime-local (aaaa-mm-ddThh:mm).
+const localNow = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) }
+
 function CreateOrder({ back, created }: { back: () => void; created: (order: Order) => void }) {
-  const [form, setForm] = useState({ id: crypto.randomUUID(), description: '', reference: brasiliaDay(), notes: '' })
+  const [form, setForm] = useState({ id: crypto.randomUUID(), description: '', reference: brasiliaDay(), notes: '', transfers: '' })
   const [state, setState] = useState<{ saving: boolean; error?: string }>({ saving: false })
   async function submit(event: FormEvent) {
     event.preventDefault()
     setState({ saving: true })
-    try { created(await createOrder({ ...form, description: form.description.trim(), notes: form.notes.trim() })) }
+    // O campo datetime-local vem na hora do navegador; a API recebe o instante com fuso.
+    try { created(await createOrder({ id: form.id, reference: form.reference, description: form.description.trim(), notes: form.notes.trim(),
+      transfersCheckedAt: new Date(form.transfers).toISOString() })) }
     catch (error) { setState({ saving: false, error: error instanceof Error ? error.message : 'O pedido não foi criado. Confere a conexão e tenta de novo.' }) }
   }
   return <>
     <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
     <div className="po-create"><form className="stk-panel cfg-form" onSubmit={submit}>
       <h2>Dados do pedido</h2>
-      <p className="po-caption">O Fiora calcula a necessidade dos próximos 30 dias nas cinco etapas, com o consumo diário, o saldo do último espelho, as perdas por validade e os preços importados.</p>
+      <p className="po-caption">O Fiora calcula a necessidade dos próximos 30 dias nas quatro etapas (Medicamentos, Materiais, Higienização e Escritório), com o consumo diário, o saldo do último espelho, as perdas por validade e os preços importados. Produtos da Nutrição, CME e Hemodiálise ficam fora, porque esses setores fazem o próprio pedido.</p>
       <fieldset disabled={state.saving}>
         <label className="cfg-field">Nome do pedido<Input name="description" required maxLength={200} value={form.description}
           onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Ex.: Pedido mensal de janeiro" /></label>
         <label className="cfg-field">Data de referência<Input name="reference" type="date" required max={brasiliaDay()} value={form.reference}
           onChange={e => setForm({ ...form, reference: e.target.value })} /></label>
+        <label className="cfg-field">Transferências em aberto conferidas em<Input name="transfers" type="datetime-local" required
+          max={localNow()} value={form.transfers} aria-describedby="po-transfers-help" onChange={e => setForm({ ...form, transfers: e.target.value })} />
+          <small id="po-transfers-help" className="po-caption">No Soul MV, receba ou confira as transferências em aberto (M_RECEB_TRANSFERENCIA) antes de gerar o espelho. Informe quando terminou.</small></label>
         <label className="cfg-field">Observações (opcional)<textarea className="po-notes" name="notes" rows={3} maxLength={1000} value={form.notes}
           onChange={e => setForm({ ...form, notes: e.target.value })} /></label>
         {state.error && <p role="alert" className="stk-error">{state.error}</p>}
         <footer className="cfg-actions"><Button type="submit">{state.saving ? 'Gerando sugestões…' : <>Criar e gerar sugestões <ArrowRight size={16} /></>}</Button></footer>
-        {state.saving && <p role="status" className="po-caption">Calculando as cinco etapas. Isso pode levar alguns segundos.</p>}
+        {state.saving && <p role="status" className="po-caption">Calculando as quatro etapas. Isso pode levar alguns segundos.</p>}
       </fieldset>
     </form><Sources /></div>
   </>
@@ -90,7 +98,7 @@ function Orders({ start, open }: { start: () => void; open: (id: string) => void
       : data!.length === 0 ? <p className="po-caption po-empty" role="status">{done ? 'Nenhum pedido aprovado.' : 'Nenhum pedido em revisão. Sem novidade, por enquanto. Crie um pedido pra gerar as sugestões.'}</p>
       : <ul className="po-orders">{data!.map(order => <li key={order.id}><button type="button" onClick={() => open(order.id)}>
         <div><strong>{order.description}</strong><small>{order.owner} · criado em {date(order.created)}</small></div>
-        <span>{order.complete ? 'Aprovado' : `${order.finishedStages} de 5 etapas concluídas`}</span>
+        <span>{order.complete ? 'Aprovado' : `${order.finishedStages} de ${order.stages} etapas concluídas`}</span>
         <span>{money(order.cost)}{order.partial && <small>parcial: há itens sem preço</small>}</span>
         <ArrowRight size={16} aria-hidden="true" />
       </button></li>)}</ul>}

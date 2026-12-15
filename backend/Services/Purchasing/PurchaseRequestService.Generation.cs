@@ -15,6 +15,7 @@ public sealed partial class PurchaseRequestService
 
     private async Task Generate(AppDbContext db, PurchaseRequest request, PurchaseStage stage, Coverage policy, int? onlyItem)
     {
+        var scope = await ScopeAsync(db);
         policy = policy with { Days = Coverage.PurchaseDays, Manual = true, ThirtyDayProjection = true };
         policy.Validate();
         var reference = request.Reference;
@@ -37,6 +38,8 @@ public sealed partial class PurchaseRequestService
             var assumed = day.AddDays(policy.Lag);
             availability[day] = (import != null && LocalDate(import.Imported) > assumed ? LocalDate(import.Imported) : assumed, import);
         }
+        // Só os estoques do pedido contam no saldo (decisão de 14/12/2026). Os lotes dos demais ficam na memória,
+        // marcados como não elegíveis, para a conferência.
         var stockKnown = await db.StockBalances.AnyAsync();
         var stock = (await db.StockBalances.Where(s => ids.Contains(s.ItemId)).OrderBy(s => s.Id)
             .Select(s => new { s.ItemId, s.Location.Code, s.Batch.BatchNumber, s.Batch.Validity, s.Quantity, s.UpdatedAt })
@@ -54,6 +57,13 @@ public sealed partial class PurchaseRequestService
         var xyz = (await db.ItemCriticalityChanges.Where(c => ids.Contains(c.ItemId) && c.ChangedAt < endExclusive)
             .OrderByDescending(c => c.Version).Select(c => new { c.ItemId, c.Criticality, c.Version }).ToListAsync()).ToLookup(c => c.ItemId);
         var computedAbc = await Fiora.Services.Intelligence.AbcXyzService.ClassesAsync(db, reference, default);
+        // Composição confirmada dos tipos de carrinho, maleta ou kit com algum estoque ainda nesse papel (P3b).
+        var kitStocks = (await db.Locations.AsNoTracking().Where(l => l.IsActive && l.KitTypeId != null)
+            .Select(l => new { l.Code, Type = l.KitTypeId!.Value }).ToListAsync())
+            .Where(l => scope.Role(l.Code) == PurchaseStockRole.Kit).Select(l => l.Type).ToHashSet();
+        var kitParts = (await db.Set<KitComponent>().AsNoTracking().Where(c => ids.Contains(c.ItemId))
+            .Join(db.Set<KitType>(), c => c.KitTypeId, k => k.Id, (c, k) => new { c.ItemId, c.KitTypeId, c.Quantity, k.Name }).ToListAsync())
+            .Where(c => kitStocks.Contains(c.KitTypeId)).ToLookup(c => c.ItemId);
         var saved = (await db.Set<PurchaseMemory>().Where(m => m.RequestId == request.Id && ids.Contains(m.ItemId))
             .Select(m => m.ItemId).ToListAsync()).ToHashSet();
         var catalog = await db.Items.Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.Unit, i.Name }).ToDictionaryAsync(i => i.Id);
@@ -71,7 +81,7 @@ public sealed partial class PurchaseRequestService
                     .Select(a => new Observation(a.Key, 0, a.Value.Date, a.Value.Source!.Id)))
                 .OrderBy(d => d.Date).ToList();
             var lots = stock[item].Select(s => new Lot(s.Code, s.BatchNumber, DateOnly.FromDateTime(s.Validity), s.Quantity,
-                LocalDate(s.UpdatedAt), Eligible: true)).ToList();
+                LocalDate(s.UpdatedAt), Eligible: scope.Counts(s.Code))).ToList();
             var evidence = Read<BuyerEvidence>(line.Evidence);
             var consumptionSignature = Fingerprint(new { line.Unit, Days = recorded.Where(d => d.Available <= reference).Select(d => new { d.Date, d.Quantity }) });
             var stockSignature = Fingerprint(new { line.Unit, Lots = lots });
@@ -84,8 +94,12 @@ public sealed partial class PurchaseRequestService
             var persisted = abc[item].FirstOrDefault();
             var abcClass = persisted?.Classification.ToString()
                 ?? (computedAbc is { } curve && curve.Classes.TryGetValue(line.Code, out var computed) ? computed : null);
+            var exchange = lots.Where(l => scope.Role(l.Location) == PurchaseStockRole.Kit && l.Batch != Batch.Untracked &&
+                l.Quantity > 0 && l.Expiry <= reference.AddDays(policy.Horizon)).ToList();
+            var kits = new KitNeed(exchange.Sum(l => l.Quantity), kitParts[item].Sum(c => c.Quantity),
+                kitParts[item].Select(c => c.Name).OrderBy(n => n).ToList(), exchange);
             var calc = PurchaseCalculator.Calculate(reference, policy, evidence, observations, lots, price?.UnitPurchasePrice,
-                price?.ReferenceMonth, abcClass, xyz[item].FirstOrDefault()?.Criticality?.ToString(), stockKnown);
+                price?.ReferenceMonth, abcClass, xyz[item].FirstOrDefault()?.Criticality?.ToString(), stockKnown, kits);
             calc.Generated = clock.GetUtcNow();
             calc.Sources = calc.History.Select(d => availability[d.Date].Source).OfType<DiarySource>().DistinctBy(s => s.Id).ToList();
             // A memória guarda só os dias registrados; os zeros implícitos são reconstruídos pela cobertura das fontes.

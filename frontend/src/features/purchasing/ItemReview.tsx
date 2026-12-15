@@ -1,16 +1,17 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
 import { Plus, Trash2 } from 'lucide-react'
-import { adjust, orderItem, verify, type Calculation, type Order, type OrderLine, type Receipt } from '@/api/purchasing'
+import { patternLabel } from '@/api/intelligence'
+import { adjust, classify, orderItem, verify, type Calculation, type Order, type OrderLine, type Receipt } from '@/api/purchasing'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { PageTabList } from '@/components/ui/PageTabList'
-import { brl, date, period, qty, Table } from '@/features/stock/presentation'
+import { StockSelect } from '@/features/stock/StockSelect'
+import { brl, date, expiry, period, qty, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 
 type Run = (action: () => Promise<Order>) => Promise<boolean>
-const sectionNames = ['Medicamentos', 'Materiais', 'Higienização', 'Escritório', 'CME']
 
 function Facts({ calc, unit }: { calc: Calculation; unit: string }) {
   const u = (n: number | null | undefined) => qty(n, unit)
@@ -18,10 +19,20 @@ function Facts({ calc, unit }: { calc: Calculation; unit: string }) {
     ['Consumo diário estimado', calc.forecast.rate == null ? 'Sem base' : u(calc.forecast.rate) + ' por dia',
       (calc.forecast.window ? `Janela de ${calc.forecast.window} dias. ` : '') + calc.forecast.reason],
     [`Necessidade em ${calc.policy.horizon} dias`, u(calc.demand)],
-    ['Reserva de segurança', u(calc.reserve), calc.evidence.minimum > 0 ? 'Mínimo operacional de ' + u(calc.evidence.minimum) : undefined],
+    ['Reserva de segurança', u(calc.reserve), [calc.policy.serviceLevel && calc.protection?.reserve != null ? 'Pelo nível de serviço.' : 'Segurança manual da etapa.',
+      calc.evidence.minimum > 0 ? 'Mínimo operacional de ' + u(calc.evidence.minimum) + '.' : ''].join(' ').trim()],
+    ...(calc.protection ? [
+      ['Padrão de demanda', patternLabel(calc.protection.pattern), calc.protection.pattern.kind
+        ? `${calc.protection.pattern.weeksWithDemand} de ${calc.protection.pattern.weeks} semanas com saída` + (calc.protection.pattern.adi != null ? ` · ADI ${qty(calc.protection.pattern.adi)} · CV² ${qty(calc.protection.pattern.cv2)}` : '')
+        : `${calc.protection.pattern.weeks} semanas completas no histórico`],
+      ['Proteção pelo nível de serviço', calc.protection.reserve == null ? 'Sem base' : u(calc.protection.reserve),
+        `${qty(calc.protection.level * 100)}% · ${calc.protection.method}. ${calc.protection.reason}`]] as [string, string, string][] : []),
     ['Saldo utilizável', calc.stock == null ? 'Sem espelho' : u(calc.stock), calc.evidence.stockChecked ? 'Saldo conferido' : 'Saldo do espelho, sem conferência'],
     ['Em trânsito', calc.incoming == null ? 'OCs não conferidas' : u(calc.incoming)],
-    ['Perda por validade no horizonte', u(calc.expired)],
+    ...(calc.kits ? [['Carrinhos, maletas e kits', `Troca de ${u(calc.kits.exchange)} · recomposição de ${u(calc.kits.recomposition)}`,
+      'A troca dos lotes que vencem nesses estoques soma à necessidade. A recomposição' + (calc.kits.types.length ? ` (${calc.kits.types.join(', ')})` : '') +
+      ' é o mínimo do estoque central.'] as [string, string, string]] : []),
+    ['Perda por validade no horizonte', u(calc.expired), (calc.expired ?? 0) > 0 ? 'Saldo que vence antes do uso. Somada à necessidade líquida.' : undefined],
     ['Necessidade líquida', u(calc.net)],
     ['Embalagem', calc.evidence.pack ? `${qty(calc.packs)} de ${u(calc.evidence.pack)}` : 'Sem fator de embalagem'],
     ['Quantidade sugerida', calc.suggested == null ? 'Sem sugestão' : u(calc.suggested)],
@@ -46,12 +57,25 @@ function Projection({ calc }: { calc: Calculation }) {
   </Table>
 }
 
+// Por que cada lote entra ou não no saldo utilizável do pedido.
+const lotUse = (l: Calculation['lots'][number], calc: Calculation) =>
+  calc.kits?.lots.some(k => k.location === l.location && k.batch === l.batch) ? 'Fora do saldo: troca no carrinho ou maleta' :
+  !l.eligible ? 'Fora do pedido: estoque não considerado' : l.expiry.slice(0, 10) < calc.reference.slice(0, 10) ? 'Fora do saldo: vencido' : 'No saldo'
+
 function Lots({ calc }: { calc: Calculation }) {
   if (calc.lots.length === 0) return <p className="stk-caption">Nenhum lote no último espelho.</p>
-  return <Table title="Lotes no último espelho" columns={['Estoque', 'Lote', 'Validade', 'Quantidade']}>
-    {calc.lots.map(l => <tr key={l.location + l.batch}><th scope="row">{l.location}</th><td data-label="Lote">{l.batch}</td>
-      <td data-label="Validade">{date(l.expiry)}</td><td data-label="Quantidade">{qty(l.quantity)}</td></tr>)}
-  </Table>
+  const outside = calc.lots.filter(l => lotUse(l, calc) !== 'No saldo')
+  return <>
+    <p className="stk-caption">Contam no saldo só os lotes dentro da validade nos estoques que contam no pedido (Configurações → Estoques).
+      Os lotes de carrinhos e maletas que vencem no horizonte entram na necessidade como troca.
+      {outside.length > 0 && ` ${outside.length} ${outside.length === 1 ? 'lote ficou' : 'lotes ficaram'} fora (${qty(outside.reduce((s, l) => s + l.quantity, 0))}).`}
+      {(calc.expired ?? 0) > 0 && ` Dos lotes no saldo, ${qty(calc.expired)} vencem antes do uso e entram de novo na necessidade.`}</p>
+    <Table title="Lotes no último espelho" columns={['Estoque', 'Lote', 'Validade', 'Quantidade', 'Uso no pedido']}>
+      {calc.lots.map(l => <tr key={l.location + l.batch}><th scope="row">{l.location}</th><td data-label="Lote">{l.batch}</td>
+        <td data-label="Validade">{expiry(l.expiry)}</td><td data-label="Quantidade">{qty(l.quantity)}</td>
+        <td data-label="Uso no pedido">{lotUse(l, calc)}</td></tr>)}
+    </Table>
+  </>
 }
 
 function Check({ calc, order, line, run }: { calc: Calculation; order: Order; line: OrderLine; run: Run }) {
@@ -109,6 +133,21 @@ function Decision({ order, line, run }: { order: Order; line: OrderLine; run: Ru
   </form>
 }
 
+function Owner({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
+  const [sector, setSector] = useState('')
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (sector) void run(() => classify(order.id, line.itemId, order.version, Number(sector)))
+  }
+  return <form className="po-check" onSubmit={submit}>
+    <p className="stk-caption">Se este produto é pedido pela Nutrição, pela CME ou pela Hemodiálise, envie-o ao setor. Ele sai desta etapa e da sugestão,
+      o cálculo e a conferência deste pedido são descartados, e a escolha vale para os próximos pedidos. Para trazê-lo de volta, use a aba Pedidos dos setores.</p>
+    <StockSelect label="Setor que faz o pedido" value={sector} onChange={setSector}
+      options={[{ value: '', label: 'Escolher setor' }, ...order.sectors.map(s => ({ value: String(s.section), label: s.name }))]} />
+    <footer className="po-confirm"><Button type="submit" disabled={!sector}>Enviar ao pedido do setor</Button></footer>
+  </form>
+}
+
 export function ItemReview({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('calc')
@@ -116,13 +155,14 @@ export function ItemReview({ order, line, run }: { order: Order; line: OrderLine
   const detail = useServiceRead(read, open)
   const edit = order.canEdit
   const tabs = [{ id: 'calc', label: 'Cálculo' }, { id: 'projection', label: 'Projeção' }, { id: 'lots', label: 'Lotes' },
-    ...(edit ? [{ id: 'check', label: 'Conferência' }, ...((line.suggested ?? 0) > 0 || line.reason ? [{ id: 'decision', label: 'Decisão' }] : [])] : [])]
+    ...(edit ? [{ id: 'check', label: 'Conferência' }, ...((line.suggested ?? 0) > 0 || line.reason ? [{ id: 'decision', label: 'Decisão' }] : []),
+      ...(order.sectors.length ? [{ id: 'owner', label: 'Quem pede' }] : [])] : [])]
   const done: Run = async action => { const ok = await run(action); if (ok) setOpen(false); return ok }
   return <Dialog open={open} onOpenChange={next => { setOpen(next); if (next) setTab('calc') }}>
     <DialogTrigger asChild><Button size="sm" variant="outline" aria-label={'Conferir ' + line.name}>Conferir</Button></DialogTrigger>
     <DialogContent className="po-item-dialog">
       <DialogTitle>{line.name}</DialogTitle>
-      <DialogDescription>{line.code} · {line.unit} · {sectionNames[line.section] ?? 'Sem etapa'} · {line.status}</DialogDescription>
+      <DialogDescription>{line.code} · {line.unit} · {order.stages.find(s => s.section === line.section)?.name ?? 'Sem etapa'} · {line.status}</DialogDescription>
       {detail.loading ? <p role="status" className="stk-caption">Carregando o cálculo…</p>
         : detail.error ? <p role="alert">{detail.error}</p>
         : <Tabs.Root value={tab} onValueChange={setTab}>
@@ -132,6 +172,7 @@ export function ItemReview({ order, line, run }: { order: Order; line: OrderLine
           <Tabs.Content value="lots"><Lots calc={detail.data!} /></Tabs.Content>
           {edit && <Tabs.Content value="check"><Check calc={detail.data!} order={order} line={line} run={done} /></Tabs.Content>}
           {edit && <Tabs.Content value="decision"><Decision order={order} line={line} run={done} /></Tabs.Content>}
+          {edit && <Tabs.Content value="owner"><Owner order={order} line={line} run={done} /></Tabs.Content>}
         </Tabs.Root>}
     </DialogContent>
   </Dialog>

@@ -13,21 +13,30 @@ using Fiora.Services.Purchasing;
 namespace Fiora.Api;
 
 public sealed record OrderSummaryDto(Guid Id, string Description, DateTimeOffset Created, string Owner, bool Complete,
-    int FinishedStages, decimal? Cost, bool Partial);
+    int FinishedStages, decimal? Cost, bool Partial, int Stages);
 public sealed record StageDto(int Section, string Name, DateTimeOffset? Generated, bool Complete, int? Lead, decimal Safety,
-    bool Percent, int Lag, int Pending);
+    bool Percent, int Lag, int Pending, bool ServiceLevel);
 public sealed record MonthTotalDto(DateOnly Month, decimal Total, int Days, bool Partial);
 public sealed record OrderLineDto(int ItemId, int Section, string Code, string Name, string Unit, decimal? Demand, decimal? Stock,
     decimal? Incoming, decimal? Suggested, decimal? Approved, decimal? Price, DateOnly? Shortage, bool Critical, bool Limited,
     bool Recheck, string? Reason, decimal? BeforeAdjustment, string Status, MonthTotalDto?[] History);
-public sealed record PendingItemDto(int ItemId, string Code, string Name, string Unit);
+/// <summary>Produto sem etapa. <c>SuggestedSection</c> é o setor indicado pelo saldo, quando houver, para confirmação.</summary>
+public sealed record PendingItemDto(int ItemId, string Code, string Name, string Unit, int? SuggestedSection, string? Suggestion);
+/// <summary>Produto pedido por um setor (Nutrição, CME ou Hemodiálise). Fica fora da sugestão.</summary>
+public sealed record SectorItemDto(int ItemId, string Code, string Name, string Unit, int Section, string Sector);
+public sealed record SectorDto(int Section, string Name);
 public sealed record OrderDto(Guid Id, string Description, string Owner, string Notes, DateOnly Reference, DateTimeOffset Created,
     bool Complete, int Version, bool CurrentProjection, bool CanEdit, DateOnly[] HistoryMonths, StageDto[] Stages,
-    OrderLineDto[] Lines, PendingItemDto[] Unclassified, int WithoutNeed);
+    OrderLineDto[] Lines, PendingItemDto[] Unclassified, int WithoutNeed, SectorDto[] Sectors, SectorItemDto[] SectorItems,
+    DateTimeOffset? TransfersCheckedAt, string? TransfersCheckedBy, DateTimeOffset? MirrorImportedAt, bool MirrorBeforeTransfers,
+    PendingStockDto[] PendingStocks);
+/// <summary>Estoque com saldo e sem papel no pedido: fica fora do saldo até ser classificado nas configurações.</summary>
+public sealed record PendingStockDto(string Code, string Name);
 
-public sealed record CreateOrderInput(Guid Id, string Description, DateOnly Reference, string? Notes);
+/// <summary><c>TransfersCheckedAt</c>: quando as transferências em aberto foram conferidas no Soul MV, antes de gerar o espelho.</summary>
+public sealed record CreateOrderInput(Guid Id, string Description, DateOnly Reference, string? Notes, DateTimeOffset? TransfersCheckedAt);
 public sealed record VersionInput(int Version);
-public sealed record StageInput(int Version, int? Lead, decimal Safety, bool Percent, int Lag);
+public sealed record StageInput(int Version, int? Lead, decimal Safety, bool Percent, int Lag, bool ServiceLevel = false);
 public sealed record ReviewInput(int Version, Dictionary<int, decimal> Quantities, bool Approve);
 public sealed record AdjustInput(int Version, decimal Approved, string Reason);
 public sealed record ClassifyInput(int Version, int Section);
@@ -42,7 +51,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
     [HttpGet]
     public async Task<OrderSummaryDto[]> List([FromQuery] bool concluidos = false) =>
         (await requests.ListAsync(concluidos)).Select(r => new OrderSummaryDto(r.Id, r.Description, r.Created, r.Owner,
-            r.Complete, r.Finished, r.Cost, r.Partial)).ToArray();
+            r.Complete, r.Finished, r.Cost, r.Partial, r.Stages)).ToArray();
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<OrderDto>> Open(Guid id) => await Run(id, () => Task.CompletedTask);
@@ -52,8 +61,10 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
     {
         var user = await users.GetUserAsync(User);
         var owner = string.IsNullOrWhiteSpace(user?.Name) ? user?.UserName ?? "" : user.Name;
+        if (input.TransfersCheckedAt is null)
+            return Problem(statusCode: 400, title: "Informe quando as transferências em aberto foram conferidas no Soul MV.");
         var draft = new PurchaseRequest { Id = input.Id, Description = input.Description ?? "", Reference = input.Reference,
-            Notes = input.Notes ?? "", Owner = owner };
+            Notes = input.Notes ?? "", Owner = owner, TransfersCheckedAt = input.TransfersCheckedAt, TransfersCheckedBy = owner };
         try { await workflow.CreateAndGenerateAsync(draft); }
         catch (InvalidOperationException ex) { return Problem(statusCode: 400, title: ex.Message); }
         return await View(input.Id);
@@ -70,13 +81,15 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
     [HttpPost("{id:guid}/etapas/{section:int}"), Authorize(Policy = Access.EditOperations)]
     public Task<ActionResult<OrderDto>> Stage(Guid id, int section, StageInput input) => Run(id, async () =>
     {
-        if (section < 0 || section >= Sections.Names.Length) throw new InvalidOperationException("Etapa inexistente.");
         var view = await requests.OpenAsync(id);
-        var policy = JsonSerializer.Deserialize<Coverage>(view.Header.Stages.Single(s => s.Section == section).Policy)!;
+        var stage = view.Header.Stages.SingleOrDefault(s => s.Section == section)
+            ?? throw new InvalidOperationException("Etapa inexistente.");
+        var policy = JsonSerializer.Deserialize<Coverage>(stage.Policy)!;
         policy.Lead = input.Lead;
         policy.Safety = input.Safety;
         policy.Percent = input.Percent;
         policy.Lag = input.Lag;
+        policy.ServiceLevel = input.ServiceLevel;
         await requests.GenerateAsync(id, input.Version, section, policy);
     });
 
@@ -99,10 +112,11 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
     public Task<ActionResult<OrderDto>> Adjust(Guid id, int itemId, AdjustInput input) =>
         Run(id, () => requests.AdjustAsync(id, input.Version, itemId, input.Approved, input.Reason ?? ""));
 
+    /// <summary>Leva o produto a uma etapa (0 a 3, ou as do próprio pedido) ou a um setor com pedido próprio (−2 Nutrição, −3 CME, −4 Hemodiálise).</summary>
     [HttpPost("{id:guid}/itens/{itemId:int}/etapa"), Authorize(Policy = Access.EditOperations)]
     public Task<ActionResult<OrderDto>> Classify(Guid id, int itemId, ClassifyInput input) => Run(id, async () =>
     {
-        if (input.Section < 0 || input.Section >= Sections.Names.Length) throw new InvalidOperationException("Etapa inexistente.");
+        if (input.Section < 0 && !Sections.IsSector(input.Section)) throw new InvalidOperationException("Etapa inexistente.");
         await requests.ClassifyAsync(id, input.Version, itemId, input.Section);
     });
 
@@ -145,15 +159,23 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
             var pending = view.Lines.Count(l => l.Section == s.Section && (l.Recheck ||
                 (l.Reason == null && (l.Limited || l.Shortage.HasValue || (s.Generated.HasValue && l.Suggested == null)))));
             return new StageDto(s.Section, Sections.Names[s.Section], s.Generated, s.Complete, policy.Lead, policy.Safety,
-                policy.Percent, policy.Lag, pending);
+                policy.Percent, policy.Lag, pending, policy.ServiceLevel);
         }).ToArray();
         var lines = shown.Select(l => new OrderLineDto(l.ItemId, l.Section, l.Code, l.Name, l.Unit, l.Demand, l.Stock, l.Incoming,
             l.Suggested, l.Approved, l.Price, l.Shortage, l.Critical, l.Limited, l.Recheck, l.Reason, l.BeforeAdjustment,
             PurchaseWorkflow.Status(l), view.HistoryMonths.Select(m => view.Consumption.TryGetValue((l.ItemId, m), out var c)
                 ? new MonthTotalDto(m, c.Total, c.Days, c.Partial) : null).ToArray())).ToArray();
-        var unclassified = view.Lines.Where(l => l.Section < 0).Select(l => new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit)).ToArray();
+        var unclassified = view.Lines.Where(l => l.Section == Sections.Unclassified)
+            .Select(l => view.StockSectors.TryGetValue(l.ItemId, out var sector)
+                ? new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit, sector, $"Saldo só no estoque do setor {Sections.SectorName(sector)}. Confirme se o pedido é do setor.")
+                : new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit, null, null)).ToArray();
+        var sectorItems = view.Lines.Where(l => Sections.IsSector(l.Section))
+            .Select(l => new SectorItemDto(l.ItemId, l.Code, l.Name, l.Unit, l.Section, Sections.SectorName(l.Section)!)).ToArray();
+        var sectors = Sections.Sectors.Select((name, i) => new SectorDto(Sections.Sector(i), name)).ToArray();
         return new(header.Id, header.Description, header.Owner, header.Notes, header.Reference, header.Created, header.Complete,
             header.Version, view.CurrentProjection, canEdit, view.HistoryMonths, stages, lines, unclassified,
-            view.Lines.Count(l => l.Section >= 0) - shown.Count(l => l.Section >= 0));
+            view.Lines.Count(l => l.Section >= 0) - shown.Count(l => l.Section >= 0), sectors, sectorItems,
+            header.TransfersCheckedAt, header.TransfersCheckedBy, view.MirrorImportedAt, view.MirrorBeforeTransfers,
+            view.PendingStocks.Select(s => new PendingStockDto(s.Code, s.Name)).ToArray());
     }
 }

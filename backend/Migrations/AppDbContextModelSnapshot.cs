@@ -728,6 +728,57 @@ namespace Fiora.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.KitComponent", b =>
+                {
+                    b.Property<int>("KitTypeId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.HasKey("KitTypeId", "ItemId");
+
+                    b.HasIndex("ItemId");
+
+                    b.ToTable("kit_components", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_kit_components_quantity", "\"Quantity\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.KitType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ConfirmedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("kit_types", (string)null);
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.Location", b =>
                 {
                     b.Property<int>("Id")
@@ -744,15 +795,23 @@ namespace Fiora.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<int?>("KitTypeId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<int?>("PurchaseRole")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Code")
                         .IsUnique();
+
+                    b.HasIndex("KitTypeId");
 
                     b.ToTable("locations", (string)null);
                 });
@@ -1027,6 +1086,13 @@ namespace Fiora.Migrations
 
                     b.Property<DateOnly>("Reference")
                         .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("TransfersCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TransfersCheckedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -1569,6 +1635,29 @@ namespace Fiora.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.KitComponent", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Fiora.Domain.Entities.KitType", null)
+                        .WithMany("Components")
+                        .HasForeignKey("KitTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.Location", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.KitType", null)
+                        .WithMany("Locations")
+                        .HasForeignKey("KitTypeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.LocationStockCheck", b =>
                 {
                     b.HasOne("Fiora.Domain.Entities.Item", null)
@@ -1784,6 +1873,13 @@ namespace Fiora.Migrations
                     b.Navigation("MonthlyConsumptions");
 
                     b.Navigation("StockBalances");
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.KitType", b =>
+                {
+                    b.Navigation("Components");
+
+                    b.Navigation("Locations");
                 });
 
             modelBuilder.Entity("Fiora.Domain.Entities.Location", b =>

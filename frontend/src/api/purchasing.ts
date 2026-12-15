@@ -8,19 +8,25 @@ export type Stage = Required<Schema['StageDto']>
 export type MonthTotal = Required<Schema['MonthTotalDto']>
 export type OrderLine = Omit<Required<Schema['OrderLineDto']>, 'history'> & { history: (MonthTotal | null)[] }
 export type PendingItem = Required<Schema['PendingItemDto']>
-export type Order = Omit<Required<Schema['OrderDto']>, 'stages' | 'lines' | 'unclassified'> & { stages: Stage[]; lines: OrderLine[]; unclassified: PendingItem[] }
+/** Setor com pedido próprio (Nutrição, CME, Hemodiálise). O código é negativo para não colidir com as etapas. */
+export type Sector = Required<Schema['SectorDto']>
+export type SectorItem = Required<Schema['SectorItemDto']>
+export type Order = Omit<Required<Schema['OrderDto']>, 'stages' | 'lines' | 'unclassified' | 'sectors' | 'sectorItems' | 'pendingStocks'> &
+  { stages: Stage[]; lines: OrderLine[]; unclassified: PendingItem[]; sectors: Sector[]; sectorItems: SectorItem[]; pendingStocks: Required<Schema['PendingStockDto']>[] }
 export type Receipt = { number: string; ordered: number; received: number; due: string | null }
 export type ProjectedDay = { date: string; incoming: number; loss: number; balance: number; unmet: number; simulated: number | null; simulatedUnmet: number | null }
 export type Calculation = {
   reference: string; abc: string | null; abcAnalysis: string | null; xyz: string | null
   price: number | null; priceMonth: string | null; demand: number | null; reserve: number | null; target: number | null
   stock: number | null; incoming: number | null; net: number | null; packs: number | null; suggested: number | null; expired: number | null
+  kits: { exchange: number; recomposition: number; types: string[]; lots: { location: string; batch: string }[] } | null
+  protection: (Omit<Required<Schema['Protection']>, 'pattern' | 'reserve'> & { pattern: Required<Schema['DemandProfile']>; reserve: number | null }) | null
   shortage: string | null; incompleteData: boolean; alerts: string[]
-  policy: { horizon: number; lead: number | null; safety: number; percent: boolean; lag: number }
+  policy: { horizon: number; lead: number | null; safety: number; percent: boolean; lag: number; serviceLevel: boolean }
   forecast: { rate: number | null; window: number | null; reason: string; limited: boolean }
   evidence: { pack: number | null; minimum: number; ordersChecked: boolean; stockChecked: boolean; replaceStock: boolean; by: string | null; at: string | null; receipts: Receipt[] }
   history: { date: string; quantity: number }[]
-  lots: { location: string; batch: string; expiry: string; quantity: number }[]
+  lots: { location: string; batch: string; expiry: string; quantity: number; eligible: boolean }[]
   projection: ProjectedDay[]
 }
 
@@ -32,9 +38,9 @@ export const openOrder = async (id: string, signal: AbortSignal) => json<Order>(
 export const orderItem = async (id: string, itemId: number, version: number, signal: AbortSignal) =>
   json<Calculation>(await request(`${base}/${id}/itens/${itemId}?versao=${version}`, { signal }))
 
-export const createOrder = async (input: { id: string; description: string; reference: string; notes: string }) => json<Order>(await post(base, input))
+export const createOrder = async (input: { id: string; description: string; reference: string; notes: string; transfersCheckedAt: string }) => json<Order>(await post(base, input))
 export const recalculate = async (id: string, version: number) => json<Order>(await post(`${base}/${id}/recalcular`, { version }))
-export const recalculateStage = async (id: string, section: number, input: { version: number; lead: number | null; safety: number; percent: boolean; lag: number }) =>
+export const recalculateStage = async (id: string, section: number, input: { version: number; lead: number | null; safety: number; percent: boolean; lag: number; serviceLevel: boolean }) =>
   json<Order>(await post(`${base}/${id}/etapas/${section}`, input))
 export const finishStage = async (id: string, section: number, version: number) => json<Order>(await post(`${base}/${id}/etapas/${section}/conclusao`, { version }))
 export const saveReview = async (id: string, version: number, quantities: Record<number, number>, approve: boolean) =>

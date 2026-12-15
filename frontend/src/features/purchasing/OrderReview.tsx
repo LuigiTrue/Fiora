@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
 import { ArrowLeft, Search } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { classify, finishStage, openOrder, recalculate, recalculateStage, saveReview, type Order, type OrderLine, type Stage } from '@/api/purchasing'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -18,8 +19,12 @@ const filters = [
   { value: 'z', label: 'Criticidade Z' }, { value: 'limited', label: 'Dados insuficientes' }, { value: 'pending', label: 'Pendências' },
   { value: 'adjusted', label: 'Ajustados' },
 ]
-const sectionNames = ['Medicamentos', 'Materiais', 'Higienização', 'Escritório', 'CME']
+// Destinos de um produto: as etapas deste pedido ou o pedido próprio de um setor.
+export const destinations = (order: Order, except?: number) => [
+  ...order.stages.map(s => ({ value: String(s.section), label: s.name })),
+  ...order.sectors.map(s => ({ value: String(s.section), label: 'Pedido de ' + s.name }))].filter(o => o.value !== String(except))
 export const isPending = (l: OrderLine) => l.recheck || (l.reason == null && (l.limited || l.shortage != null || l.suggested == null))
+const moment = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 const short = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' })
 const monthLabel = (iso: string) => short.format(new Date(iso.slice(0, 10) + 'T00:00:00Z')).replace('.', '')
 type Run = (action: () => Promise<Order>) => Promise<boolean>
@@ -39,27 +44,34 @@ function matches(line: OrderLine, filter: string, search: string, quantity: numb
 }
 
 function Months({ line, months }: { line: OrderLine; months: string[] }) {
+  // O maior mês recente fica marcado para comparar com o hábito da planilha (Fase 5, P5).
+  const top = Math.max(...line.history.map(m => m?.total ?? -Infinity))
   return <ol className="po-months" aria-label="Consumo dos últimos 3 meses">{months.map((month, i) => {
     const m = line.history[i]
-    return <li key={month} data-partial={m?.partial || undefined}><small>{monthLabel(month)}</small>
-      {m ? qty(m.total) : '—'}{m?.partial && <span className="sr-only"> (parcial, {m.days} dias)</span>}</li>
+    const largest = m != null && m.total > 0 && m.total === top
+    return <li key={month} data-partial={m?.partial || undefined} data-largest={largest || undefined}><small>{monthLabel(month)}</small>
+      {m ? qty(m.total) : '—'}{m?.partial && <span className="sr-only"> (parcial, {m.days} dias)</span>}{largest && <span className="sr-only"> (maior mês)</span>}</li>
   })}</ol>
 }
 
 function Parameters({ stage, order, run }: { stage: Stage; order: Order; run: Run }) {
-  const [form, setForm] = useState({ lead: stage.lead?.toString() ?? '', safety: String(stage.safety), percent: stage.percent, lag: String(stage.lag) })
+  const [form, setForm] = useState({ lead: stage.lead?.toString() ?? '', safety: String(stage.safety), percent: stage.percent, lag: String(stage.lag), serviceLevel: stage.serviceLevel })
   function submit(event: FormEvent) {
     event.preventDefault()
     void run(() => recalculateStage(order.id, stage.section, { version: order.version, lead: form.lead === '' ? null : Number(form.lead),
-      safety: Number(form.safety), percent: form.percent, lag: Number(form.lag) }))
+      safety: Number(form.safety), percent: form.percent, lag: Number(form.lag), serviceLevel: form.serviceLevel }))
   }
   return <details className="po-params"><summary>Parâmetros da etapa</summary>
     <form onSubmit={submit}>
-      <p className="po-caption">A necessidade cobre 30 dias após a referência. O prazo de reposição estima quando o novo pedido chega.</p>
+      <p className="po-caption">A necessidade cobre 30 dias após a referência. O prazo de reposição estima quando o novo pedido chega.
+        {form.serviceLevel ? ' A reserva de cada produto vem do nível de serviço da matriz ABC × criticidade e do padrão de demanda; a segurança manual vale só para o produto sem histórico suficiente.'
+          : ' A segurança manual vale igual para todos os produtos da etapa. A memória de cada produto mostra também a proteção pelo nível de serviço, para comparar.'}</p>
       <div className="po-param-grid">
+        <span className="cfg-field">Proteção<StockSelect label="Proteção" value={form.serviceLevel ? 's' : 'm'} onChange={v => setForm({ ...form, serviceLevel: v === 's' })}
+          options={[{ value: 'm', label: 'Segurança manual' }, { value: 's', label: 'Nível de serviço do item' }]} /></span>
         <label className="cfg-field">Prazo de reposição (dias)<Input type="number" min={0} max={365} value={form.lead} placeholder="Não informado"
           onChange={e => setForm({ ...form, lead: e.target.value })} /></label>
-        <label className="cfg-field">Segurança<Input type="number" min={0} step="any" required value={form.safety}
+        <label className="cfg-field">{form.serviceLevel ? 'Segurança sem base estatística' : 'Segurança'}<Input type="number" min={0} step="any" required value={form.safety}
           onChange={e => setForm({ ...form, safety: e.target.value })} /></label>
         <span className="cfg-field">Unidade da segurança<StockSelect label="Unidade da segurança" value={form.percent ? 'p' : 'd'}
           onChange={v => setForm({ ...form, percent: v === 'p' })} options={[{ value: 'd', label: 'Dias de consumo' }, { value: 'p', label: '% da necessidade' }]} /></span>
@@ -128,15 +140,48 @@ function Unclassified({ order, run }: { order: Order; run: Run }) {
   const term = search.trim().toLocaleLowerCase('pt-BR')
   const rows = order.unclassified.filter(i => !term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term))
   return <>
-    <div className="stk-panel-title"><h3 className="po-stage-title">Produtos sem etapa</h3><span>{qty(order.unclassified.length)} produtos</span></div>
-    <p className="stk-caption">Produtos ativos sem categoria de compra. Ao escolher a etapa, o vínculo vale também para os próximos pedidos e o produto é calculado nesta etapa.</p>
+    <div className="stk-panel-title"><h3 className="po-stage-title">Produtos sem etapa</h3><span>{qty(order.unclassified.length)} {order.unclassified.length === 1 ? 'produto' : 'produtos'}</span></div>
+    <p className="stk-caption">Produtos ativos sem categoria de compra. Escolha a etapa deste pedido ou o setor que faz o pedido do produto. A escolha vale também para os próximos pedidos.</p>
     <div className="stk-tools"><label className="stk-search"><Search size={16} aria-hidden="true" /><Input type="search" value={search} maxLength={255}
       aria-label="Nome ou código do produto" placeholder="Nome ou código do produto" onChange={e => setSearch(e.target.value)} /></label></div>
-    <Table title="Produtos sem etapa" columns={['Produto', 'Etapa']}>
-      {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code + ' · ' + item.unit} /></th>
-        <td data-label="Etapa">{order.canEdit ? <StockSelect label={'Etapa de ' + item.name} value="" onChange={v => void run(() => classify(order.id, item.itemId, order.version, Number(v)))}
-          options={[{ value: '', label: 'Escolher etapa' }, ...sectionNames.map((name, i) => ({ value: String(i), label: name }))]} /> : 'Sem etapa'}</td></tr>)}
+    <Table title="Produtos sem etapa" columns={['Produto', 'Destino']}>
+      {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code + ' · ' + item.unit} />
+        {item.suggestion && <small className="stk-caption">{item.suggestion}</small>}</th>
+        <td data-label="Destino">{order.canEdit ? <StockSelect label={'Destino de ' + item.name} value="" onChange={v => void run(() => classify(order.id, item.itemId, order.version, Number(v)))}
+          options={[{ value: '', label: 'Escolher destino' }, ...suggestedFirst(destinations(order), item.suggestedSection)]} /> : 'Sem etapa'}</td></tr>)}
     </Table>
+    {rows.length > 50 && <p className="stk-caption">Mostrando 50 de {qty(rows.length)}. Use a busca para encontrar os demais.</p>}
+  </>
+}
+
+// O setor indicado pelo saldo aparece primeiro, marcado como sugestão.
+const suggestedFirst = (options: { value: string; label: string }[], section: number | null) => section == null ? options : [
+  ...options.filter(o => o.value === String(section)).map(o => ({ ...o, label: o.label + ' (sugerido)' })),
+  ...options.filter(o => o.value !== String(section))]
+
+function SectorItems({ order, run }: { order: Order; run: Run }) {
+  const [search, setSearch] = useState('')
+  const [sector, setSector] = useState('all')
+  const term = search.trim().toLocaleLowerCase('pt-BR')
+  const rows = order.sectorItems.filter(i => (sector === 'all' || String(i.section) === sector) &&
+    (!term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term)))
+  return <>
+    <div className="stk-panel-title"><h3 className="po-stage-title">Pedidos dos setores</h3><span>{qty(order.sectorItems.length)} {order.sectorItems.length === 1 ? 'produto' : 'produtos'}</span></div>
+    <p className="stk-caption">Nutrição, CME e Hemodiálise fazem o próprio pedido. Estes produtos ficam fora da sugestão. Se um deles for comprado por nós, leve-o para uma etapa e ele é calculado na hora.</p>
+    <div className="stk-tools">
+      <label className="stk-search"><Search size={16} aria-hidden="true" /><Input type="search" value={search} maxLength={255}
+        aria-label="Nome ou código do produto" placeholder="Nome ou código do produto" onChange={e => setSearch(e.target.value)} /></label>
+      <StockSelect label="Setor" value={sector} onChange={setSector}
+        options={[{ value: 'all', label: 'Todos os setores' }, ...order.sectors.map(s => ({ value: String(s.section), label: s.name }))]} />
+    </div>
+    {rows.length === 0 ? <p className="stk-caption">Nenhum produto com esse nome, código ou setor.</p>
+      : <Table title="Produtos dos pedidos dos setores" columns={['Produto', 'Setor', ...(order.canEdit ? ['Mover para'] : [])]}>
+        {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code + ' · ' + item.unit} /></th>
+          <td data-label="Setor">{item.sector}</td>
+          {order.canEdit && <td data-label="Mover para"><StockSelect label={'Mover ' + item.name} value=""
+            onChange={v => void run(() => classify(order.id, item.itemId, order.version, Number(v)))}
+            options={[{ value: '', label: 'Manter no setor' }, ...destinations(order, item.section)]} /></td>}</tr>)}
+      </Table>}
     {rows.length > 50 && <p className="stk-caption">Mostrando 50 de {qty(rows.length)}. Use a busca para encontrar os demais.</p>}
   </>
 }
@@ -180,7 +225,8 @@ export function OrderReview({ id, initial, back }: { id: string; initial?: Order
     }
   }
   const tabs = useMemo(() => order ? [...order.stages.map(s => ({ id: String(s.section), label: s.pending > 0 && !s.complete ? `${s.name} (${s.pending})` : s.name })),
-    ...(order.unclassified.length ? [{ id: 'none', label: `Sem etapa (${order.unclassified.length})` }] : [])] : [], [order])
+    ...(order.unclassified.length ? [{ id: 'none', label: `Sem etapa (${order.unclassified.length})` }] : []),
+    ...(order.sectorItems.length ? [{ id: 'sectors', label: `Pedidos dos setores (${order.sectorItems.length})` }] : [])] : [], [order])
 
   if (!order) return <>
     <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
@@ -188,31 +234,43 @@ export function OrderReview({ id, initial, back }: { id: string; initial?: Order
       : <div role="status" className="po-loading"><span className="sr-only">Carregando pedido…</span><Skeleton className="po-sk-title" /><Skeleton className="po-sk-summary" /><Skeleton className="po-sk-table" /></div>}
   </>
 
-  const stage = order.stages.find(s => String(s.section) === tab)
+  // Quando a lista da aba esvazia (último produto classificado ou movido), volta para a primeira etapa.
+  const active = tabs.some(t => t.id === tab) ? tab : tabs[0]?.id ?? tab
+  const stage = order.stages.find(s => String(s.section) === active)
   return <div className="po-order" aria-busy={state.busy}>
     <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
     <header className="po-order-head"><div><h2 className="po-order-title">{order.description}</h2>
       <small>Referência {date(order.reference)} · {order.owner} · criado em {date(order.created)}{order.complete && ' · Aprovado'}</small>
+      {order.transfersCheckedAt && <small>Transferências conferidas{order.transfersCheckedBy && ' por ' + order.transfersCheckedBy} em {moment(order.transfersCheckedAt)}</small>}
       {order.notes && <p className="po-caption">{order.notes}</p>}</div>
       {order.canEdit && <Button variant="outline" disabled={state.busy} onClick={() => void run(() => recalculate(order.id, order.version))}>Recalcular pedido</Button>}
     </header>
     <Summary order={order} edits={edits} />
+    {order.mirrorBeforeTransfers && !order.complete && <p role="status" className="po-notice">O espelho em uso foi importado
+      {order.mirrorImportedAt && ' em ' + moment(order.mirrorImportedAt)}, antes da conferência das transferências. O saldo pode não incluir o que foi recebido.
+      Gere e importe um espelho novo e recalcule o pedido.</p>}
+    {order.pendingStocks.length > 0 && !order.complete && <p role="status" className="po-notice"><span>
+      {order.pendingStocks.length === 1 ? 'O estoque ' : 'Os estoques '}{order.pendingStocks.map(s => s.code + ' ' + s.name).join(', ')}
+      {order.pendingStocks.length === 1 ? ' tem saldo no espelho e ainda não foi classificado. O saldo dele' : ' têm saldo no espelho e ainda não foram classificados. O saldo deles'} fica
+      fora do pedido. Classifique os estoques e recalcule o pedido.</span>
+      <Link to="/Configuracoes?aba=stores">Classificar estoques</Link></p>}
     {!order.currentProjection && !order.complete && <p role="status" className="po-notice">Este pedido foi calculado com regras anteriores. Recalcule o pedido antes de revisar.</p>}
     {state.error && <div role="alert" className="po-notice" data-tone="error"><span>{state.error}</span><Button variant="outline" size="sm" onClick={reload}>Recarregar pedido</Button></div>}
     <p role="status" className="po-caption">{state.busy ? 'Salvando e recalculando…' : state.notice}</p>
     <section className="stk-panel po-review">
-      <Tabs.Root value={tab} onValueChange={setTab}>
+      <Tabs.Root value={active} onValueChange={setTab}>
         <PageTabList label="Etapas do pedido" tabs={tabs} />
-        {stage && <Tabs.Content value={tab}><StagePanel order={order} stage={stage} edits={edits} run={run}
+        {stage && <Tabs.Content value={active}><StagePanel order={order} stage={stage} edits={edits} run={run}
           setEdit={(itemId, v) => setEdits(e => ({ ...e, [itemId]: v }))} /></Tabs.Content>}
-        {tab === 'none' && <Tabs.Content value="none"><Unclassified order={order} run={run} /></Tabs.Content>}
+        {active === 'none' && <Tabs.Content value="none"><Unclassified order={order} run={run} /></Tabs.Content>}
+        {active === 'sectors' && <Tabs.Content value="sectors"><SectorItems order={order} run={run} /></Tabs.Content>}
       </Tabs.Root>
       {order.canEdit && <footer className="po-review-foot po-order-foot">
         <div><small>{dirty ? `${dirty} ${dirty === 1 ? 'alteração não salva' : 'alterações não salvas'}` : 'Todas as quantidades estão salvas'}</small></div>
         <Button variant="outline" disabled={!dirty || state.busy} onClick={() => void review(false)}>Salvar quantidades</Button>
         <Dialog><DialogTrigger asChild><Button disabled={state.busy}>Aprovar pedido completo</Button></DialogTrigger>
           <DialogContent><DialogTitle>Aprovar o pedido completo?</DialogTitle>
-            <DialogDescription>As quantidades aprovadas das cinco etapas serão gravadas e o pedido deixa de aceitar alterações.{dirty > 0 && ` As ${dirty} alterações não salvas entram na aprovação.`}</DialogDescription>
+            <DialogDescription>As quantidades aprovadas de todas as etapas serão gravadas e o pedido deixa de aceitar alterações.{dirty > 0 && ` As ${dirty} alterações não salvas entram na aprovação.`}</DialogDescription>
             <footer className="po-confirm"><DialogClose asChild><Button variant="outline">Voltar à revisão</Button></DialogClose>
               <DialogClose asChild><Button onClick={() => void review(true)}>Aprovar pedido</Button></DialogClose></footer>
           </DialogContent></Dialog>
