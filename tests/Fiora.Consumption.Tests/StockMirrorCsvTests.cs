@@ -47,8 +47,30 @@ public class StockMirrorCsvTests(ConsumptionDatabase database) : IClassFixture<C
         Assert.Equal("CAIXA", products[2].Unit);
     }
 
+    // Página só com continuação de produto: o Soul MV omite a coluna vazia da descrição no cabeçalho e nas linhas.
+    [Fact]
+    public async Task ReaderRealignsPageWithoutEmptyColumns()
+    {
+        using var stream = Csv(
+            Header,
+            Row("499", "EPINEFRINA SINTETICA", "AMPOLA", "\"30,000\"", "L1", "31/03/2027", "993", "\"20,000\""),
+            "Produto,Unidade,Estoque Atual,,Lote,,Validade,,Est.,,Qt Kit,,Endereço,,Quantidade,,Qt. Dig.,Fabricante",
+            "499,,,\"30,000\",,L1,,31/03/2027,,994,,\"0,000\",,,,\"6,000\",,",
+            ",,,,,L2,,30/04/2027,,995,,\"0,000\",,,,\"4,000\",,",
+            Header,
+            Row("500", "LUVA SINTETICA", "CAIXA", "\"2,000\"", "", "", "996", "\"2,000\""));
+        var products = await StockMirrorCsvReader.ReadAsync(stream, CancellationToken.None);
+        Assert.Equal(["499", "500"], products.Select(p => p.Code));
+        Assert.Equal("EPINEFRINA SINTETICA", products[0].Name);
+        Assert.Equal(["L1", "L2"], products[0].Batches.Select(b => b.Batch));
+        Assert.Equal(["993", "994"], products[0].Batches[0].Locations.Select(l => l.LocationId));
+        Assert.Equal(new DateTime(2027, 4, 30), products[0].Batches[1].Validity);
+        Assert.Equal(2m, Assert.Single(products[1].Batches).Locations.Single().Quantity);
+    }
+
     [Theory]
     [InlineData("estoque atual diferente da soma")]
+    [InlineData("cabeçalho sem coluna com título")]
     [InlineData("sem cabeçalho")]
     [InlineData("cabeçalho errado")]
     [InlineData("validade inválida")]
@@ -59,6 +81,7 @@ public class StockMirrorCsvTests(ConsumptionDatabase database) : IClassFixture<C
             "estoque atual diferente da soma" => [Header, Row("1", "A", "UN", "\"2,000\"", "L", "01/01/2028", "996", "\"1,000\"")],
             "sem cabeçalho" => [Row("1", "A", "UN", "\"1,000\"", "L", "01/01/2028", "996", "\"1,000\"")],
             "cabeçalho errado" => ["Produto,Descrição,Quantidade", "1,A,2"],
+            "cabeçalho sem coluna com título" => [Header.Replace("Unidade,", ""), "1,A,,\"1,000\",,L,,01/01/2028,,996,,\"0,000\",,,,\"1,000\",,"],
             _ => [Header, Row("1", "A", "UN", "\"1,000\"", "L", "2028-01-01", "996", "\"1,000\"")],
         };
         using var stream = Csv(lines);

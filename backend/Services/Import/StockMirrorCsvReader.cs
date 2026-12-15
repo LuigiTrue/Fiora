@@ -18,7 +18,9 @@ public static class StockMirrorCsvReader
         using var csv = CsvReportFormat.CreateReader(stream);
         var products = new List<ProductStock>();
         var totals = new Dictionary<ProductStock, decimal>();
-        var header = false;
+        // Posição de cada coluna canônica na página atual: o Soul MV omite colunas vazias da página.
+        int[]? columns = null;
+        var width = 0;
         ProductStock? current = null;
         while (await csv.ReadAsync(token))
         {
@@ -27,13 +29,15 @@ public static class StockMirrorCsvReader
             InvalidDataException Error(string message) => new($"Linha {csv.LineNumber}: {message}");
             if (CsvReportFormat.Header(fields[0]) == Header[0])
             {
-                if (!fields.Select(CsvReportFormat.Header).SequenceEqual(Header))
-                    throw Error("Cabeçalho incompatível com o espelho de estoque (R_CONF_LOTE).");
-                header = true;
+                columns = Align(fields.Select(CsvReportFormat.Header).ToArray())
+                    ?? throw Error("Cabeçalho incompatível com o espelho de estoque (R_CONF_LOTE).");
+                width = fields.Length;
                 continue;
             }
-            if (!header) throw Error("Cabeçalho do relatório R_CONF_LOTE não encontrado.");
-            if (fields.Length != Header.Length) throw Error("Estrutura do espelho inesperada.");
+            if (columns is null) throw Error("Cabeçalho do relatório R_CONF_LOTE não encontrado.");
+            if (fields.Length != width) throw Error("Estrutura do espelho inesperada.");
+            var page = fields;
+            fields = columns.Select(i => i < 0 ? "" : page[i]).ToArray();
 
             var code = fields[Code];
             if (code.Length > 0)
@@ -84,5 +88,23 @@ public static class StockMirrorCsvReader
         if (products.FirstOrDefault(p => p.TotalStock != totals[p]) is { } wrong)
             throw new InvalidDataException($"Produto {wrong.Code}: o estoque atual não confere com a soma dos lotes.");
         return products;
+    }
+
+    /// <summary>
+    /// Casa o cabeçalho de uma página com o canônico. Numa página em que uma coluna sem título ficou vazia
+    /// (por exemplo, a da descrição quando só há continuação de produto), o Soul MV a omite do cabeçalho e das linhas.
+    /// Só colunas sem título podem faltar; devolve null se os títulos não conferem.
+    /// </summary>
+    private static int[]? Align(string[] titles)
+    {
+        var map = new int[Header.Length];
+        var next = 0;
+        for (var i = 0; i < Header.Length; i++)
+        {
+            if (next < titles.Length && titles[next] == Header[i]) map[i] = next++;
+            else if (Header[i].Length == 0) map[i] = -1;
+            else return null;
+        }
+        return next == titles.Length ? map : null;
     }
 }
