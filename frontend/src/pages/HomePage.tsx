@@ -17,10 +17,10 @@ import { brl, ItemName, period, qty } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { modules } from '@/modules'
 import '@/features/inventory-dashboard/dashboard.css'
+import { percent } from '@/lib/format'
 
 type Consumption = Awaited<ReturnType<typeof getConsumption>>
 type Read<T> = { data?: T; loading: boolean; error?: string; retry: () => void }
-const decimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 })
 const shortMonth = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' })
 
 function Tile<T>({ name, read, children }: { name: string; read: Read<T>; children: (data: T) => ReactNode }) {
@@ -50,7 +50,7 @@ function Spending({ data }: { data: Consumption }) {
     <div className="inv-metric-label"><Banknote className="fv-metric-icon" size={18} aria-hidden="true" /><h2>Consumo valorizado · {period(data.month)}</h2></div>
     <strong className="inv-value">{current == null ? 'Sem registro' : brl(current)}</strong>
     <div className="inv-trend">{change == null ? <small>Sem comparação com o mês anterior</small> :
-      <span><Trend size={16} aria-hidden="true" /> {change > 0 ? '+' : ''}{decimal.format(change)}% <small>vs. {points.at(-2)?.label}</small></span>}
+      <span><Trend size={16} aria-hidden="true" /> {percent(change, { sign: true })} <small>vs. {points.at(-2)?.label}</small></span>}
       {values.length > 1 && <Sparkline values={values} label="Consumo valorizado em reais" />}</div>
   </>
 }
@@ -60,7 +60,7 @@ function Accuracy({ data }: { data: Indicators }) {
   const lowest = Math.min(...points.map(p => p.percent!))
   return <><h2>Acuracidade mensal</h2><p className="inv-caption">Conferências em que a contagem física coincidiu com o saldo registrado.</p>
     {points.length ? <ol>{points.map(p => <li key={p.month}><span>{period(p.month)}</span><strong>
-      {p.percent === lowest && points.length > 1 && <CircleAlert size={14} aria-label="Menor acuracidade" />}{decimal.format(p.percent!)}%</strong></li>)}</ol> :
+      {p.percent === lowest && points.length > 1 && <CircleAlert size={14} aria-label="Menor acuracidade" />}{percent(p.percent)}</strong></li>)}</ol> :
       <p className="inv-empty" role="status">Nenhuma contagem registrada. Ou ninguém contou, ou contou e não lançou.</p>}
     <p className="inv-caption">A acuracidade por estoque ainda está indisponível.</p></>
 }

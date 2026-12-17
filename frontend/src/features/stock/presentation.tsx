@@ -31,10 +31,8 @@ export const categoryNames: Record<number, string> = {
   24: 'Natureza de uso a confirmar',
 }
 
-const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 6 })
-const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 })
-export const brl = (n: number | null | undefined) => n == null ? 'Sem preço' : money.format(n)
-export const qty = (n: number | null | undefined, unit = '') => n == null ? 'Sem registro' : (number.format(n) + ' ' + unit).trim()
+// Números saem do módulo único de formatação (Fase 2): estas telas continuam importando brl e qty daqui.
+export { brl, qty } from '@/lib/format'
 export const date = (iso: string) => new Date(iso.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
 // Produtos sem controle de lote ficam no lote SEM LOTE, com validade 31/12/9999 (Batch.NoExpiry no backend).
 export const noExpiry = (iso: string | null | undefined) => !!iso && iso.startsWith('9999-12-31')

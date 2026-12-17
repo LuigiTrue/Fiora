@@ -22,3 +22,11 @@ Registro das escolhas feitas sem consulta, conforme o [prompt](../PROMPT_FIORA_N
 - **Criticidade XYZ só no mestre.** A fila esconde filhos e a gravação num filho é recusada com mensagem que nomeia o mestre (400), em vez de redirecionar sem avisar.
 - **Crítico em 15 dias.** `StockRules.CriticalCoverageDays = 15` substitui o `CriticalDays = 7` do painel legado e é o único lugar a mudar. A faixa de perigo (< 7 dias) é `StockRules.UrgentCoverageDays`.
 - **Tipos do frontend.** Gerar `schema.d.ts` inteiro com `npm run api:types` reescreve 1.400 linhas e quebra o typecheck: a versão versionada não corresponde à geração atual (o arquivo já estava defasado). Para não misturar escopos, os caminhos e schemas novos foram copiados da geração (API rodando em Development sem banco real) para o arquivo versionado, sem tocar no restante. Regerar o arquivo inteiro fica como pendência para quem cuida dos contratos.
+
+## Fase 2 — Formatação numérica
+
+- **Um só módulo.** `frontend/src/lib/format.ts` concentra quantidade, média, dinheiro, dinheiro compacto, dias, percentual e contagem. `brl` e `qty` continuam com esses nomes (reexportados por `features/stock/presentation.tsx`) para não reescrever cerca de cem chamadas; a implementação é a do módulo. Nenhuma precisão do backend ou do banco mudou.
+- **Quantidade.** Unidade contável (UN, AMP, FR, CP, CX…) aparece inteira a partir de 1; abaixo de 1 mantém 1 casa, para que 0,4 CX não vire "0". Demais unidades: até 1 casa.
+- **Dinheiro.** Sempre 2 casas. Exceção: preço unitário positivo abaixo de meio centavo mostra 2 algarismos significativos (R$ 0,0045), porque "R$ 0,00" esconderia um preço que existe. A prévia do relatório financeiro passou de 6 para 2 casas na tela; o valor gravado continua com 6.
+- **Dias de cobertura truncados.** 14,6 dias aparece como "14 dias": arredondar para "15 dias" mostraria na tabela de críticos (< 15) um número igual ao limite.
+- **Datas fora do escopo.** Os formatadores de data e hora não mudaram.

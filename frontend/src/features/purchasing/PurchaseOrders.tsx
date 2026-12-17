@@ -10,10 +10,10 @@ import { useNotifications } from '@/components/layout/Notifications'
 import { date, ItemName, Metric, qty, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { decimal, percent } from '@/lib/format'
 
 const statusNames: Record<PurchaseOrderStatus, string> = { Aberta: 'Aberta', Parcial: 'Entrega parcial', Atrasada: 'Atrasada', Entregue: 'Entregue', Cancelada: 'Cancelada' }
 const days = (n: number) => `${n} ${n === 1 ? 'dia' : 'dias'}`
-const decimal = (n: number, digits = 1) => n.toLocaleString('pt-BR', { maximumFractionDigits: digits })
 
 function situation(order: PurchaseOrder) {
   if (order.status === 'Entregue') return order.onTime ? `Em ${days(order.leadDays!)}, no prazo` : `Em ${days(order.leadDays!)}, ${days(order.daysLate)} após a promessa`
@@ -141,7 +141,7 @@ function Suppliers({ rows }: { rows: OrdersOverview['suppliers'] }) {
           <td data-label="OCs entregues">{s.orders}</td>
           <td data-label="Prazo médio">{s.orders ? `${decimal(s.meanLead)} dias` : 'Sem entrega'}<small className="stk-code">{s.orders ? `Prometido: ${decimal(s.meanPromised)} dias` : ''}</small></td>
           <td data-label="Variação">{s.deviation == null ? 'Poucas OCs' : `± ${decimal(s.deviation)} dias`}</td>
-          <td data-label="No prazo">{s.orders ? `${decimal(s.onTime * 100, 0)}%` : '—'}</td>
+          <td data-label="No prazo">{s.orders ? percent(s.onTime, { fraction: true }) : '—'}</td>
           <td data-label="Em aberto">{s.open}{s.late > 0 && <small className="stk-code">{s.late} {s.late === 1 ? 'atrasada' : 'atrasadas'}</small>}</td>
         </tr>)}
       </Table>}

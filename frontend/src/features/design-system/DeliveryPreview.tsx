@@ -7,6 +7,7 @@ import { Avatar, Dialog, Tabs } from 'radix-ui'
 import { ArrowDownUp, ArrowRight, Check, ChevronRight, FileText, ListRestart, Paperclip, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { count } from '@/lib/format'
 import { DashboardPreview } from './DashboardPreview'
 import { SamplePanel } from './SamplePanel'
 
@@ -50,7 +51,7 @@ function LotTrace({ shipment, step, advance, files, add, remove }: {
       <small>Somente nome e tamanho ficam nesta prévia.</small>
       <ul><AnimatePresence initial={false}>{files.map(file => <motion.li key={file.id}
         initial={reducedMotion ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
-        exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -3 }} transition={{ duration: reducedMotion ? 0 : .15 }}><FileText size={15} /><span>{file.name} <small>({file.size.toLocaleString('pt-BR')} B)</small></span>
+        exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -3 }} transition={{ duration: reducedMotion ? 0 : .15 }}><FileText size={15} /><span>{file.name} <small>({count(file.size)} B)</small></span>
         <button type="button" aria-label={'Remover ' + file.name} onClick={() => remove(file.id)}><X size={16} /></button></motion.li>)}</AnimatePresence></ul>
     </div>
   </div>

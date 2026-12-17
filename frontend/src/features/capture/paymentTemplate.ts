@@ -1,5 +1,6 @@
 import type { CardPlan, CardDraft } from '@/api/trello'
 import type { Result } from './workflow'
+import { money } from '@/lib/format'
 
 type Template = NonNullable<CardPlan['template']>
 export type PaymentDraft = CardDraft & { quotation: string }
@@ -54,7 +55,7 @@ export function preview(result: Result, template: Template, dates: string[]): Pa
       template.description.trim(), 'Fornecedor: ' + supplier(result),
       'NF-e ' + invoice.numero + ' · Série ' + invoice.serie,
       'Emissão: ' + date(invoice.emissao),
-      'Total: ' + invoice.valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+      'Total: ' + money(invoice.valorTotal),
       'Enviada para assinatura pelo Autentique' + (receipt!.sandbox ? ' (Sandbox).' : '.'),
     ].filter(Boolean).join('\n'),
   }

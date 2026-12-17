@@ -5,12 +5,13 @@ import { Button } from '@/components/ui/button'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { brl, date, Metric, period, qty, Table } from './presentation'
 import { StockLoading } from './StockLoading'
+import { days as formatDays, decimal, percent as formatPercent } from '@/lib/format'
 import { StockSelect } from './StockSelect'
 import './accuracy.css'
 
 const percent = (n: number | null | undefined, sign = false) => n == null ? '—'
-  : (sign && n > 0 ? '+' : '') + (n * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%'
-const days = (n: number | null) => n == null ? 'Sem consumo' : `${n.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} dias`
+  : formatPercent(n, { fraction: true, sign })
+const days = (n: number | null) => n == null ? 'Sem consumo' : formatDays(n)
 
 const groupings = [
   { value: 'pattern', label: 'Por padrão de demanda', key: 'byPattern' },
@@ -68,7 +69,7 @@ export function AccuracyPanel() {
           {data.stocks.map(s => <tr key={s.stage}><th scope="row">{s.stage}</th><td data-label="Produtos com saldo">{qty(s.items)}</td>
             <td data-label="Saldo">{brl(s.stockValue)}</td><td data-label="Consumo por dia">{brl(s.dailyValue)}</td>
             <td data-label="Cobertura">{days(s.coverageDays)}</td>
-            <td data-label="Giro">{s.turnover == null ? 'Sem saldo' : `${s.turnover.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} vezes ao ano`}</td></tr>)}
+            <td data-label="Giro">{s.turnover == null ? 'Sem saldo' : `${decimal(s.turnover)} vezes ao ano`}</td></tr>)}
         </Table>}
     </section>
     <div className="acc-pair">

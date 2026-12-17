@@ -1,6 +1,7 @@
 import type { Filter, Panel } from '@/api/tracking'
 import { Card } from '@/components/ui/card'
 import { date, money, Select } from './shared'
+import { count } from '@/lib/format'
 
 function Bars({title,data,filter}:{title:string; data:Panel['categories']; filter:(name:string)=>void}) {
   const max=Math.max(...data.map(x=>x.count),1)
@@ -40,7 +41,7 @@ export function Analysis({data,filter,change,drill,totals}:{data:Panel;filter:Fi
   const period=filter.period || 'Dia'
   return <div className="grid grid-cols-1 gap-4">
     <Card className="gap-0 py-0"><dl className="track-stats">{totals.map(m=><div key={m.id} className="track-stat">
-      <dt>{m.label}</dt><dd>{m.currency?money(m.value):m.value.toLocaleString('pt-BR')}</dd></div>)}</dl></Card>
+      <dt>{m.label}</dt><dd>{m.currency?money(m.value):count(m.value)}</dd></div>)}</dl></Card>
     <div className="flex flex-wrap items-end justify-between gap-3">
       <p className="text-sm text-muted-foreground">Últimos 12 períodos até a data final do filtro ou hoje.</p>
       <Select label="Agrupar por" options={['Dia','Semana','Mês']} value={period} onChange={period=>change({period})}/>
