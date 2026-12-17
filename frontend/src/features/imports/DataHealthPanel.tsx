@@ -4,9 +4,10 @@ import { useServiceRead } from '@/lib/useServiceRead'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { date, Table } from '@/features/stock/presentation'
+import { count as formatCount } from '@/lib/format'
 
 const statusLabel: Record<string, string> = { EmDia: 'Em dia', Atencao: 'Atenção', Atrasado: 'Atrasado', SemDados: 'Sem dados' }
-const count = (n: number, one: string, many: string) => n.toLocaleString('pt-BR') + ' ' + (n === 1 ? one : many)
+const count = (n: number, one: string, many: string) => formatCount(n) + ' ' + (n === 1 ? one : many)
 
 function lag(source: SourceHealth) {
   if (source.lagDays == null || source.lagDays === 0) return ''

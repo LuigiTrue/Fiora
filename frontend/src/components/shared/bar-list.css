@@ -1,0 +1,17 @@
+/* Barras de uma série (dataviz): traço fino na cor primária, base comum, valor na ponta, cantos de 2px como a identidade Terracota. */
+.bar-list { --bar-label: minmax(7.5rem, 15rem); --bar-tip: 6.5rem; list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.bar-row { display: grid; grid-template-columns: var(--bar-label) minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; padding: 6px 10px; font-size: 13px; text-align: left; color: var(--foreground); }
+button.bar-row { min-height: 40px; border: 1px solid transparent; border-radius: 2px; background: transparent; font-weight: 400; transition: background-color var(--transition-fast), border-color var(--transition-fast); }
+button.bar-row:hover:not(:disabled) { border-color: var(--border); background: color-mix(in oklab, var(--muted) 45%, var(--card)); }
+button.bar-row[aria-pressed=true] { border-color: var(--foreground); background: var(--muted); }
+.bar-label { min-width: 0; display: grid; gap: 1px; }
+.bar-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-label small { color: var(--muted-foreground); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; border-left: 1px solid var(--input); }
+.bar-track i { flex: none; height: 14px; background: var(--chart-1); border-radius: 0 2px 2px 0; }
+.bar-value { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) { .bar-track i { transition: width 200ms cubic-bezier(.23, 1, .32, 1); } }
+@media (pointer: coarse) { button.bar-row { min-height: 44px; } }
+@media (max-width: 640px) {
+  .bar-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}

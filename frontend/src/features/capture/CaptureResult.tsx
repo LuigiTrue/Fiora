@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { download, type Documents } from './documents'
+import { money } from '@/lib/format'
 import { complete, formats } from './storage'
 
 export function usePdfUrl(data?: Documents['pdf']) {
@@ -37,7 +38,7 @@ export function CaptureResult({ result, processedUrl, children }: { result: Resu
   const fields = [
     ['CNPJ', invoice.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')],
     ['Emissão', invoice.emissao.split('-').reverse().join('/')],
-    ['Valor total', invoice.valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })],
+    ['Valor total', money(invoice.valorTotal)],
     ['Situação', invoice.situacao],
   ]
   return <Card>

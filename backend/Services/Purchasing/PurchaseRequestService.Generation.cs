@@ -25,9 +25,14 @@ public sealed partial class PurchaseRequestService
         var lines = await db.Set<PurchaseLine>().Where(l => l.RequestId == request.Id && l.Section == stage.Section &&
             (!onlyItem.HasValue || l.ItemId == onlyItem)).ToListAsync();
         var ids = lines.Select(l => l.ItemId).ToArray();
-        var codes = lines.Select(l => l.Code).ToArray();
-        var days = (await db.DailyConsumptions.AsNoTracking().Where(d => ids.Contains(d.ItemId) && d.Date >= first && d.Date <= reference)
-            .OrderBy(d => d.Date).Select(d => new { d.ItemId, d.Date, d.Quantity }).ToListAsync()).ToLookup(d => d.ItemId);
+        // A linha é do mestre: consumo, lotes, OCs e carrinhos dos filhos somam nele (ponto único em ProductFamilies).
+        var families = await Fiora.Services.Intelligence.ProductFamilies.LoadAsync(db, default);
+        var members = families.Expand(ids);
+        var codes = families.Expand(lines.Select(l => l.Code));
+        var days = (await db.DailyConsumptions.AsNoTracking().Where(d => members.Contains(d.ItemId) && d.Date >= first && d.Date <= reference)
+            .Select(d => new { d.ItemId, d.Date, d.Quantity }).ToListAsync())
+            .GroupBy(d => (Item: families.MasterOf(d.ItemId), d.Date)).Select(g => new { g.Key.Item, g.Key.Date, Quantity = g.Sum(d => d.Quantity) })
+            .OrderBy(d => d.Date).ToLookup(d => d.Item);
         var imports = (await db.ConsumptionImports.Where(i => i.RecordedThrough >= first && i.ReferenceMonth <= month)
             .OrderBy(i => i.ImportedAt).Select(i => new DiarySource(i.Id, i.SourceFileName, i.ReferenceMonth, i.RecordedThrough, i.ImportedAt)).ToListAsync())
             .ToLookup(i => i.Month);
@@ -41,15 +46,18 @@ public sealed partial class PurchaseRequestService
         // Só os estoques do pedido contam no saldo (decisão de 14/12/2026). Os lotes dos demais ficam na memória,
         // marcados como não elegíveis, para a conferência.
         var stockKnown = await db.StockBalances.AnyAsync();
-        var stock = (await db.StockBalances.Where(s => ids.Contains(s.ItemId)).OrderBy(s => s.Id)
+        var stock = (await db.StockBalances.Where(s => members.Contains(s.ItemId)).OrderBy(s => s.Id)
             .Select(s => new { s.ItemId, s.Location.Code, s.Batch.BatchNumber, s.Batch.Validity, s.Quantity, s.UpdatedAt })
-            .ToListAsync()).ToLookup(s => s.ItemId);
+            .ToListAsync()).ToLookup(s => families.MasterOf(s.ItemId));
         var prices = (await db.MonthlyItemPrices.AsNoTracking()
             .Where(p => codes.Contains(p.ProductCode) && p.UnitPurchasePrice > 0 &&
                 (p.ReferenceMonth == month || p.ReferenceMonth == previousMonth))
             .OrderByDescending(p => p.ReferenceMonth)
             .Select(p => new { p.ProductCode, p.UnitPurchasePrice, p.ReferenceMonth }).ToListAsync())
             .ToLookup(p => p.ProductCode);
+        // Mestre sem preço no mês usa o preço mais recente de um filho: a unidade da família é a mesma.
+        var familyPrice = (string code) => prices[code].Concat(families.ChildrenOf(code).SelectMany(c => prices[c]))
+            .OrderByDescending(p => p.ReferenceMonth).ThenBy(p => p.ProductCode == code ? 0 : 1).FirstOrDefault();
         var abc = (await db.AbcClassificationResults.Where(a => ids.Contains(a.ItemId) && a.EndDate <= reference)
             .OrderByDescending(a => a.EndDate).ThenByDescending(a => a.Id)
             .Select(a => new { a.ItemId, a.Classification, a.AnalysisId, a.StartDate, a.EndDate }).ToListAsync()).ToLookup(a => a.ItemId);
@@ -61,12 +69,12 @@ public sealed partial class PurchaseRequestService
         var kitStocks = (await db.Locations.AsNoTracking().Where(l => l.IsActive && l.KitTypeId != null)
             .Select(l => new { l.Code, Type = l.KitTypeId!.Value }).ToListAsync())
             .Where(l => scope.Role(l.Code) == PurchaseStockRole.Kit).Select(l => l.Type).ToHashSet();
-        var kitParts = (await db.Set<KitComponent>().AsNoTracking().Where(c => ids.Contains(c.ItemId))
+        var kitParts = (await db.Set<KitComponent>().AsNoTracking().Where(c => members.Contains(c.ItemId))
             .Join(db.Set<KitType>(), c => c.KitTypeId, k => k.Id, (c, k) => new { c.ItemId, c.KitTypeId, c.Quantity, k.Name }).ToListAsync())
-            .Where(c => kitStocks.Contains(c.KitTypeId)).ToLookup(c => c.ItemId);
+            .Where(c => kitStocks.Contains(c.KitTypeId)).ToLookup(c => families.MasterOf(c.ItemId));
         // OCs registradas (P7): as abertas entram como trânsito; o desvio do prazo do fornecedor entra na proteção.
-        var (openOrders, leadDeviation) = await PurchaseOrderService.TransitAsync(db, ids, reference);
-        var lastSupplier = await PurchaseOrderService.LastSupplierAsync(db, ids);
+        var (openOrders, leadDeviation) = await PurchaseOrderService.TransitAsync(db, members, reference);
+        var lastSupplier = await PurchaseOrderService.LastSupplierAsync(db, members);
         var saved = (await db.Set<PurchaseMemory>().Where(m => m.RequestId == request.Id && ids.Contains(m.ItemId))
             .Select(m => m.ItemId).ToListAsync()).ToHashSet();
         var catalog = await db.Items.Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.Unit, i.Name }).ToDictionaryAsync(i => i.Id);
@@ -93,7 +101,7 @@ public sealed partial class PurchaseRequestService
             evidence.StockSignature = stockSignature;
             evidence.DailySignature = consumptionSignature;
             line.Evidence = JsonSerializer.Serialize(evidence);
-            var price = prices[line.Code].FirstOrDefault();
+            var price = familyPrice(line.Code);
             var persisted = abc[item].FirstOrDefault();
             var abcClass = persisted?.Classification.ToString()
                 ?? (computedAbc is { } curve && curve.Classes.TryGetValue(line.Code, out var computed) ? computed : null);
@@ -102,7 +110,7 @@ public sealed partial class PurchaseRequestService
             var kits = new KitNeed(exchange.Sum(l => l.Quantity), kitParts[item].Sum(c => c.Quantity),
                 kitParts[item].Select(c => c.Name).OrderBy(n => n).ToList(), exchange);
             var used = evidence;
-            var open = openOrders[item].ToList();
+            var open = families.MembersOf(item).SelectMany(m => openOrders[m]).ToList();
             if (open.Count > 0)
             {
                 // Cópia só para o cálculo: a conferência digitada continua como estava.
@@ -114,7 +122,8 @@ public sealed partial class PurchaseRequestService
             }
             var calc = PurchaseCalculator.Calculate(reference, policy, used, observations, lots, price?.UnitPurchasePrice,
                 price?.ReferenceMonth, abcClass, xyz[item].FirstOrDefault()?.Criticality?.ToString(), stockKnown, kits,
-                lastSupplier.TryGetValue(item, out var supplier) ? leadDeviation(supplier) : null);
+                families.MembersOf(item).Select(m => lastSupplier.GetValueOrDefault(m)).OfType<string>().FirstOrDefault() is { } supplier
+                    ? leadDeviation(supplier) : null);
             if (open.Count > 0)
                 calc.Alerts.Add($"Trânsito pelas OCs registradas no Fiora: {string.Join(", ", open.Select(o => o.Number))}.");
             calc.Generated = clock.GetUtcNow();

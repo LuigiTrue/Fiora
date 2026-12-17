@@ -11,6 +11,7 @@ import { Analysis } from './Analysis'
 import { ImportForm, Settings } from './Forms'
 import { InvoiceDialog } from './InvoiceDialog'
 import { date, kinds, Loading, money, priorities, problem, Select, Share, stamp } from './shared'
+import { count } from '@/lib/format'
 import './tracking.css'
 
 const tabs=[{id:'queue',label:'Notas fiscais'},{id:'analysis',label:'Análises'}]
@@ -172,13 +173,13 @@ export default function TrackingPage({admin,username}:{admin:boolean;username:st
       <div className="track-metrics">{pick(main).map(m=>{
         const Icon=icons[m.id]
         return <button key={m.id} type="button" aria-pressed={pressed(m.id)} className="track-metric" onClick={()=>toggle(m.id)}>
-          <span>{m.label}</span><strong>{m.value.toLocaleString('pt-BR')}</strong>
+          <span>{m.label}</span><strong>{count(m.value)}</strong>
           {Icon && <span className="track-icon"><Icon size={19}/></span>}
         </button>})}</div>
       {missing.length>0 && <div className="track-missing" role="group" aria-label="Filtrar pelo que falta">
         <span>O que mais falta</span>
         {missing.map(m=><button key={m.id} type="button" aria-pressed={pressed(m.id)} onClick={()=>toggle(m.id)}>
-          {m.label}<strong>{m.value.toLocaleString('pt-BR')}</strong></button>)}
+          {m.label}<strong>{count(m.value)}</strong></button>)}
       </div>}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>Trello lido em {stamp(data.success)}{data.stale>0 && ' · '+data.stale+(data.stale===1?' cartão desatualizado':' cartões desatualizados')}</span>

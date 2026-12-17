@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { CalendarDays, type LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { productHref } from '@/modules'
 import type { Criticality } from './contracts'
 import './stock.css'
 
@@ -31,10 +33,8 @@ export const categoryNames: Record<number, string> = {
   24: 'Natureza de uso a confirmar',
 }
 
-const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 6 })
-const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 })
-export const brl = (n: number | null | undefined) => n == null ? 'Sem preço' : money.format(n)
-export const qty = (n: number | null | undefined, unit = '') => n == null ? 'Sem registro' : (number.format(n) + ' ' + unit).trim()
+// Números saem do módulo único de formatação (Fase 2): estas telas continuam importando brl e qty daqui.
+export { brl, qty } from '@/lib/format'
 export const date = (iso: string) => new Date(iso.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
 // Produtos sem controle de lote ficam no lote SEM LOTE, com validade 31/12/9999 (Batch.NoExpiry no backend).
 export const noExpiry = (iso: string | null | undefined) => !!iso && iso.startsWith('9999-12-31')
@@ -58,11 +58,18 @@ export function Metric({ label, value, detail, icon: Icon }: {
     {detail && <small>{detail}</small>}
   </Card>
 }
-export function Table({ title, columns, children }: { title: string; columns: ReactNode[]; children: ReactNode }) {
+/** `numeric` lista as colunas (pelo índice) alinhadas à direita; as células delas usam className="numeric". */
+export function Table({ title, columns, numeric = [], children }: { title: string; columns: ReactNode[]; numeric?: number[]; children: ReactNode }) {
   return <div className="stk-scroll" role="region" aria-label={title} tabIndex={0}><table className="stk-table data-table">
-    <caption className="sr-only">{title}</caption><thead><tr>{columns.map((col, i) => <th scope="col" key={i}>{col}</th>)}</tr></thead><tbody>{children}</tbody>
+    <caption className="sr-only">{title}</caption><thead><tr>{columns.map((col, i) => <th scope="col" key={i} className={numeric.includes(i) ? 'numeric' : undefined}>{col}</th>)}</tr></thead><tbody>{children}</tbody>
   </table></div>
 }
-export function ItemName({ name, code }: { name: string; code: string }) {
-  return <><strong>{name}</strong><small className="stk-code">{code}</small></>
+/**
+ * Nome e código do produto. O nome abre a ficha do produto (/Estoque/Produto/:codigo), que mostra o mestre da família.
+ * `detail` vai depois do código (unidade); `link={false}` para código que não é do cadastro (produto de nota ainda não lançado).
+ */
+export function ItemName({ name, code, detail, link = true }: { name: string; code: string; detail?: string; link?: boolean }) {
+  const label = <strong>{name}</strong>
+  return <>{link && code ? <Link className="item-link" to={productHref(code)}>{label}</Link> : label}
+    <small className="stk-code">{detail ? code + ' · ' + detail : code}</small></>
 }

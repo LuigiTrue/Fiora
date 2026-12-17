@@ -8,7 +8,7 @@ import { Sidebar, ModuleSearch, navigation } from './Sidebar'
 import { PageHeader } from '@/components/fiora/shared'
 import { Menu, Search, ChevronDown, LogOut } from 'lucide-react'
 import { useProfile } from '@/features/settings/preferences'
-import { groups, homePage, pageForPath } from '@/modules'
+import { groups, homePage, pageForPath, productPath } from '@/modules'
 
 export function Shell() {
   const { user } = useSession()
@@ -38,6 +38,8 @@ function AuthenticatedShell({ user }: { user: Session }) {
   const profile = useProfile(user.username, user.name)
   const items = navigation(user)
   const home = page.path === homePage.path
+  // A ficha do produto escreve o próprio cabeçalho, com o nome do produto no título.
+  const ownHeader = home || page.path === productPath
   const [busy, setBusy] = useState(false)
   async function leave() {
     setBusy(true)
@@ -107,7 +109,7 @@ function AuthenticatedShell({ user }: { user: Session }) {
           </div>
         </header>
         <main id="main-content" className="main-content">
-          {!home && (
+          {!ownHeader && (
             <PageHeader
               title={page.name}
               eyebrow={(groups.find((g) => g.paths.includes(page.path))?.label || 'Sistema').toUpperCase()}

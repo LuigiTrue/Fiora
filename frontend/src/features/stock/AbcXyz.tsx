@@ -9,6 +9,7 @@ import { useServiceRead } from '@/lib/useServiceRead'
 import { brl, ItemName, level as className, Metric, period, qty, Table } from './presentation'
 import { StockLoading } from './StockLoading'
 import { StockSelect } from './StockSelect'
+import { percent as formatPercent } from '@/lib/format'
 
 const pageSize = 25
 const regularityNames: Record<Regularity, string> = { Regular: 'Regular', Variavel: 'Variável', Irregular: 'Irregular', Insuficiente: 'Dados insuficientes' }
@@ -19,7 +20,7 @@ const levels: { value: Criticality; title: string; detail: string }[] = [
   { value: null, title: 'Sem criticidade', detail: 'Retira a classificação atual.' },
 ]
 const level = (value: Criticality) => value == null ? 'Sem criticidade' : className(value)
-const percent = (n: number | null | undefined) => n == null ? '—' : qty(Math.round(n * 10) / 10) + '%'
+const percent = (n: number | null | undefined) => formatPercent(n)
 const range = (from: string, to: string) => from === to ? period(from) : period(from) + ' a ' + period(to)
 
 /** Uma consulta para as duas abas: o período e as decisões salvas valem para ambas. */

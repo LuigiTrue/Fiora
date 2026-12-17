@@ -54,6 +54,27 @@ public class MonthlyPriceImportTests(ConsumptionDatabase database) : IClassFixtu
         Assert.Empty(await db.FinancialImports.ToArrayAsync());
     }
 
+    [PostgresFact]
+    public async Task SectorQuantitiesArePersistedAndReplacedWithTheMonth()
+    {
+        await database.ClearAsync();
+        var prices = Prices();
+        const string block = "Espécie:,1,MATERIAL,,,,\nData,,Produto,Unidade,Vl Unitário,Qtd Moviment.,Valor Total\n";
+        var twoSectors = "Setor:,55,HEMODIALISE,,,,\n" + block + "08/2026,,138 - PAPEL A4,RESMA,\"2\",\"29,00\",\"58,00\"\n" +
+            ",,,,Total da Espécie:,,\"58,00\"\n,,,,Total do Setor:,,\"58,00\"\n" +
+            "Setor:,12,UTI ADULTO,,,,\n" + block + "08/2026,,138 - PAPEL A4,RESMA,\"2\",\"1,00\",\"2,00\"\n" +
+            ",,,,Total da Espécie:,,\"2,00\"\n,,,,Total do Setor:,,\"2,00\"\n,,,,Total Geral:,,\"60,00\"\n";
+        Assert.Equal(ConsumptionOperationStatus.Completed, (await ImportPrice(prices, twoSectors)).Status);
+        await using (var db = database.CreateDbContext())
+            Assert.Equal([("12", "UTI ADULTO", 1m, (decimal?)2m), ("55", "HEMODIALISE", 29m, 58m)],
+                (await db.SectorConsumptions.OrderBy(c => c.SectorCode).ToListAsync()).Select(c => (c.SectorCode, c.SectorName, c.Quantity, c.Value)));
+        // Reimportar a competência substitui o conjunto por setor.
+        Assert.Equal(ConsumptionOperationStatus.Completed, (await ImportPrice(prices, Sector())).Status);
+        await using var after = database.CreateDbContext();
+        var single = await after.SectorConsumptions.SingleAsync();
+        Assert.Equal(("997", "FARMACIA", 31m, new DateOnly(2026, 8, 1)), (single.SectorCode, single.SectorName, single.Quantity, single.ReferenceMonth));
+    }
+
     [PostgresTheory]
     [InlineData(true)]
     [InlineData(false)]

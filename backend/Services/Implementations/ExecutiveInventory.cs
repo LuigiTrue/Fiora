@@ -5,6 +5,7 @@ using Fiora.Domain.Entities;
 using Fiora.Models.Analytics;
 using Fiora.Models.Purchasing;
 using Fiora.Services.Interfaces;
+using Fiora.Services.Intelligence;
 
 namespace Fiora.Services.Implementatios;
 
@@ -68,12 +69,34 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
         var consumed = curve?.Products.SelectMany(p => p.Months).Where(m => m.Quantity.HasValue).ToLookup(m => m.Month);
         var checks = location.HasValue ? [] : await CountsAsync(db, start, after, category, token);
 
-        InventoryLine[] Lines(DateOnly month) => records.Where(p => p.Month == month).GroupBy(p => p.Id).Select(g =>
+        // Filhos de família entram na linha do mestre: quantidade somada e preço ponderado pelos filhos com preço.
+        var families = await ProductFamilies.LoadAsync(db, token);
+        var masterIds = records.Select(p => families.MasterOf(p.Id)).Where(families.HasChildren).Distinct().ToArray();
+        var heads = await db.Items.AsNoTracking().Where(i => masterIds.Contains(i.Id)).Select(i => new
         {
-            var p = g.First();
-            var price = costs.UnitPrice(p.Code, month, p.Volume);
-            return new InventoryLine(p.Code, p.Name, p.Category, p.Unit, g.Sum(v => v.Quantity),
-                p.Minimum, location.HasValue ? null : p.Maximum, price) { Criticality = p.Criticality };
+            i.Id, i.Code, i.Name, i.Unit, i.ItemType, Maximum = i.CatalogSettings!.MaximumStock,
+            Minimum = db.Set<PurchaseProduct>().Where(c => c.ItemId == i.Id).Select(c => (decimal?)c.Minimum).FirstOrDefault(),
+            Criticality = i.CriticalityChanges.OrderByDescending(h => h.Version).Select(h => h.Criticality).FirstOrDefault()
+        }).ToDictionaryAsync(i => i.Id, token);
+
+        InventoryLine[] Lines(DateOnly month) => records.Where(p => p.Month == month).GroupBy(p => families.MasterOf(p.Id)).Select(g =>
+        {
+            var members = g.GroupBy(p => p.Id).Select(m => (First: m.First(), Quantity: m.Sum(v => v.Quantity))).ToArray();
+            if (!heads.TryGetValue(g.Key, out var head))
+            {
+                var p = members[0].First;
+                return new InventoryLine(p.Code, p.Name, p.Category, p.Unit, members.Sum(m => m.Quantity),
+                    p.Minimum, location.HasValue ? null : p.Maximum, costs.UnitPrice(p.Code, month, p.Volume)) { Criticality = p.Criticality };
+            }
+            var quantity = members.Sum(m => m.Quantity);
+            var prices = members.Select(m => (m.Quantity, Price: costs.UnitPrice(m.First.Code, month, m.First.Volume))).ToArray();
+            decimal? price = prices.Any(m => m.Quantity != 0 && m.Price == null) ? null
+                : quantity != 0 ? prices.Where(m => m.Quantity != 0).Sum(m => m.Quantity * m.Price!.Value) / quantity
+                : prices.Select(m => m.Price).FirstOrDefault(m => m.HasValue);
+            var own = members.FirstOrDefault(m => m.First.Id == g.Key).First;
+            return new InventoryLine(head.Code, head.Name, head.ItemType, head.Unit, quantity,
+                own?.Minimum ?? (location.HasValue ? null : head.Minimum), location.HasValue ? null : head.Maximum, price)
+                { Criticality = head.Criticality };
         }).OrderBy(p => p.Name).ThenBy(p => p.Code).ToArray();
 
         var history = new List<InventoryMonth>();

@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ItemName, period, qty, Table } from '@/features/stock/presentation'
+import { days } from '@/lib/format'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { exportGrid } from './exportGrid'
 import './indicators.css'
@@ -55,7 +56,7 @@ export function IndicatorGrid({ data }: { data: Indicators }) {
     <Table title="Saldo e cobertura por item e local" columns={['Item / código', 'Local', 'ABC', 'Saldo utilizável', 'Cobertura', 'Status']}>
       {rows.slice((page - 1) * 25, page * 25).map(r => <tr key={JSON.stringify([r.code, r.site])}>
         <th scope="row"><ItemName name={r.name} code={r.code} /></th><td>{r.site}</td><td>{r.abc ?? 'Sem classe'}</td>
-        <td>{qty(r.usable, r.unit)}</td><td>{r.coverage == null ? '—' : qty(r.coverage, 'dias')}</td>
+        <td>{qty(r.usable, r.unit)}</td><td>{days(r.coverage, '—')}</td>
         <td><Badge variant={r.status==='Crítico'?'destructive':r.status==='Regular'?'default':r.status==='Excesso'?'outline':'secondary'} className="ind-status" data-status={r.status}>{r.status}</Badge></td></tr>)}</Table>
     {!rows.length && <p role="status">{data.rows.length ? 'Nenhum item com esses filtros. Tira algum e tenta de novo.' : 'Sem posição de estoque disponível.'}</p>}
     <div className="stk-tools"><span>{rows.length} registros · Página {page} de {pages}</span>

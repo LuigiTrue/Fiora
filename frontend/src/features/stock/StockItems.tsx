@@ -89,7 +89,7 @@ function Position({ data = itemsDemo }: { data?: StockItemsData }) {
           <th>Saldo total</th><th>Valor do saldo</th><th>Situação</th><th><span className="sr-only">Detalhes</span></th>
         </tr></thead><tbody>{rows.map(p => {
           const line = lines.find(l => l.code === p.code)
-          return <tr key={p.code}><th scope="row"><ItemName {...p} /></th><td data-label="Saldo total">{qty(p.totalStock,p.unit)}</td><td data-label="Valor">{line ? brl(line.value) : 'Sem avaliação'}</td>
+          return <tr key={p.code}><th scope="row"><ItemName name={p.name} code={p.code} link={false} /></th><td data-label="Saldo total">{qty(p.totalStock,p.unit)}</td><td data-label="Valor">{line ? brl(line.value) : 'Sem avaliação'}</td>
             <td><span className="stk-tag" data-alert={line?.status === 'Reposição' || line?.status === 'Ruptura'}>{line?.status ?? 'Sem avaliação'}</span></td><td><ItemSheet data={data} product={p} /></td></tr>
         })}</tbody></table></div>
       {!rows.length && <p className="stk-empty">Procuramos em todas as prateleiras e nada. <button onClick={() => { setQuery(''); setLocation('') }}>Limpar filtros</button></p>}

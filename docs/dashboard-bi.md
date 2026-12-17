@@ -1,0 +1,102 @@
+# Dashboard de BI do Início
+
+A tela Início (`/Home`) responde quatro perguntas, em ordem de urgência: o que acaba em 15 dias, o que pode faltar em 6 meses, o que está parado ocupando estoque e o que está guardado no lugar errado. O servidor faz todo o cálculo em `GET /api/inicio/painel` (`HomeDashboardService`). O frontend só filtra, pagina, ordena a exibição e exporta o que recebeu.
+
+Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#famílias-mestrefilho)). Os limites ficam em um só lugar, `backend/Services/Intelligence/StockRules.cs`, e voltam na resposta (`rules`) para os textos da tela.
+
+| Constante | Valor | Uso |
+| --- | --- | --- |
+| `CriticalCoverageDays` | 15 | Crítico: cobertura abaixo disso |
+| `UrgentCoverageDays` | 7 | Faixa de perigo dentro dos críticos |
+| `AverageWindowDays` / `MinimumCoveredDays` / `FallbackMonths` | 90 / 30 / 6 | Média diária e a base mensal de reserva |
+| `RuptureHorizonDays` / `RuptureWindowDays` / `RuptureWindows` | 180 / 30 / 6 | Projeção de ruptura em janelas de 30 dias |
+| `SlowCoverageDays` / `SlowWindowDays` | 180 / 180 | Baixo giro |
+| `ExpiryAlertDays` | 90 | Alerta de validade no baixo giro |
+| `TransferConcentration` / `TransferWindowMonths` | 0,90 / 6 | Consumo concentrado num setor |
+| `PharmacyStockCode` | 997 | Guarda de controlados e itens de abastecimento direto |
+
+## Bases comuns
+
+- **Estoque utilizável.** Soma dos lotes com validade a partir de hoje nos estoques que contam no pedido de compras (`PurchaseScope`: 996, 997, 998, 999, 1059, 1103, 1765, 1458 e os gravados como "conta no pedido"). Lote vencido não conta.
+- **Média diária.** Soma do consumo diário dos últimos 90 dias até a última data importada, dividida pelos dias com registro no período (dia sem linha do produto conta como zero). Com menos de 30 dias de diário nos últimos 90, a média usa as competências completas dos últimos 6 meses (quantidade ÷ dias), e a tela avisa "Média pelos meses fechados".
+- **Unidade.** Se a unidade do relatório de consumo de algum membro difere da unidade do mestre, o produto sai de críticos e ruptura (somar unidades diferentes daria um número falso). A contagem aparece no aviso do topo (`freshness.unitMismatch`).
+- **Pedidos em aberto.** `PurchaseOrderService.TransitAsync`: saldo a receber das OCs abertas. Entrega prevista depois de hoje entra na projeção; entrega vencida (fornecedor atrasado) aparece à parte e não entra.
+- **Atualização.** O topo mostra a hora do espelho de estoque, até quando vai o consumo diário (com dias de registro na janela) e o período do consumo por setor.
+
+## Bloco 1 — Faixa de KPIs
+
+| | |
+| --- | --- |
+| Pergunta | Quanto há em cada problema agora? |
+| Métricas | Críticos (e quantos abaixo de 7 dias), ruptura em 6 meses (e quantos já no 1º mês), valor parado em baixo giro (produtos e sem preço), sugestões de transferência (e produtos) |
+| Regra | As mesmas dos blocos abaixo; os números são a contagem integral, sem filtro |
+| Corte | Nenhum |
+| Ordem | Hierarquia fixa: críticos → ruptura → baixo giro → transferências |
+| Ação esperada | Clicar no cartão leva ao bloco e põe o foco no título dele |
+
+## Bloco 2 — O que acaba nos próximos 15 dias?
+
+| | |
+| --- | --- |
+| Pergunta | Que produtos acabam antes de uma compra normal chegar? |
+| Métrica | Cobertura = estoque utilizável ÷ média diária de 90 dias |
+| Regra | Cobertura abaixo de 15 dias, com média positiva. Faixas: abaixo de 7 dias **urgente** (perigo), de 7 a 14 **atenção**. A data de ruptura prevista sai da mesma projeção do bloco 3 |
+| Colunas | Produto (nome e código), estoque utilizável, média/dia, cobertura com faixa, ruptura prevista, pedido em aberto (no prazo, próxima entrega e entrega vencida), ABC · XYZ |
+| Corte | Busca por código ou nome, categoria e faixa |
+| Ordem | Menor cobertura primeiro (servidor) |
+| Ação esperada | Cobrar entrega vencida, pedir reposição urgente ou remanejar estoque. Exporta Excel e PDF com o recorte filtrado |
+
+## Bloco 3 — O que pode faltar nos próximos 6 meses?
+
+| | |
+| --- | --- |
+| Pergunta | O que vai faltar se nada mudar, mesmo com os pedidos que já existem? |
+| Métrica | Data da ruptura projetada e a janela de 30 dias em que cai |
+| Regra | Simulação dia a dia por 180 dias (`HomeDashboardService.Project`): o estoque utilizável é consumido em ordem de validade (FEFO), o lote que vence sai do saldo, os pedidos entram na data prevista e o consumo diário é o maior entre as médias de 30 e de 90 dias (tendência conservadora; o histórico começa em 2026 e não permite sazonalidade). A ruptura é o primeiro dia sem saldo para o consumo. Produtos críticos ficam só no bloco 2 |
+| Visual | Barras horizontais com a quantidade de produtos por mês (1 a 6); cada barra filtra a tabela |
+| Colunas | Produto, estoque utilizável, consumo previsto/dia, ruptura prevista (data, dias e mês), pedido em aberto, ABC · XYZ |
+| Corte | Mês escolhido nas barras e busca |
+| Ordem | Ruptura mais próxima primeiro |
+| Ação esperada | Antecipar o pedido de compra ou a OC dos primeiros meses |
+
+## Bloco 4 — O que está parado ocupando estoque?
+
+| | |
+| --- | --- |
+| Pergunta | Onde está o dinheiro parado e o que vai vencer nele? |
+| Métrica | Saldo de lotes válidos em todos os locais e o valor pelo último preço conhecido de cada membro da família |
+| Regra | Cobertura acima de 180 dias ou nenhum consumo positivo nos últimos 180 dias, com saldo positivo. Valor parcial quando algum filho não tem preço; sem preço quando nenhum tem. Alerta de validade: nos lotes que vencem nos próximos 90 dias, a quantidade e o valor que não devem ser usados antes de vencer, e o primeiro vencimento. O uso projetado vem do consumo da família no último ano (dias com registro de algum membro), gastando os lotes de todos os membros por validade (`StockExpiryRiskService`) |
+| Visual | Até 10 barras com o maior valor parado; os produtos sem preço ficam só na tabela |
+| Colunas | Produto, saldo em todos os locais, valor, média/dia, cobertura, último consumo, vence em 90 dias |
+| Corte | Busca, valor mínimo e saldo mínimo |
+| Ordem | Maior valor primeiro; sem preço no fim, por saldo |
+| Ação esperada | Remanejar, oferecer a outra unidade, suspender compra ou priorizar o uso do que vence |
+
+## Bloco 5 — O que está guardado no lugar errado?
+
+| | |
+| --- | --- |
+| Pergunta | Que saldo deveria estar em outro estoque? |
+| Regra | Uma regra por produto, nesta prioridade: 1) controlado → 997; 2) cadastro com abastecimento direto no 997 → 997; 3) um setor responde por 90% ou mais do consumo de 6 meses → estoque desse setor (pelo papel do estoque: hemodiálise, CME, nutrição; ou pelo nome igual ao do setor); 4) tipo do produto: hemodiálise → estoque da Hemodiálise, esterilização → CME, dieta enteral → Nutrição. A sugestão sai para cada estoque do pedido que guarda saldo e não é o destino |
+| Colunas | Produto, onde está, quantidade, destino sugerido, motivo |
+| Corte | Busca e motivo |
+| Ordem | Pela prioridade da regra, depois nome e estoque de origem |
+| Ação esperada | Fazer a transferência no Soul MV. A mesma lista aparece na aba Transferências da Análise de estoque |
+
+O consumo por setor vem do relatório financeiro (R_SAI_SETOR_ESP_CONSO), que passou a gravar as quantidades por setor em `sector_consumptions`. Até o relatório ser reimportado depois da migration, a regra 3 fica parada e a tela avisa.
+
+## Estados da tela
+
+- **Carregando:** Skeleton por bloco (atualização, quatro KPIs, blocos com barras e tabela) e aviso para leitor de tela.
+- **Erro:** cartão com a mensagem do servidor e "Tentar de novo".
+- **Sem permissão:** perfil sem leitura dos módulos vê o aviso de acesso e os módulos liberados; a API responde 403.
+- **Vazio:** cada bloco explica o que significa não ter itens (sem humor em críticos, ruptura e valores).
+- **Dado indisponível:** "Sem preço", "Sem consumo" e "Sem registro" nunca viram zero.
+
+## O que saiu do Início
+
+O consumo valorizado e o histórico estão na Análise de estoque, aba Consumo. A acurácia já tinha aba própria na Análise, com mais detalhe. A grade "Estoque por item e local" foi para a aba **Cobertura por local** da Análise, com a competência da curva ABC. O diretório de módulos continua no fim da página.
+
+## Testes
+
+`tests/Fiora.Consumption.Tests/HomeDashboardTests.cs` cobre o cálculo puro (família Midazolam com três filhos, base mensal, projeção FEFO, pedidos no prazo e vencidos, baixo giro com valor parcial e validade, regras de transferência, unidade divergente) e a integração com PostgreSQL. `MonthlyPriceImportTests.SectorQuantitiesArePersistedAndReplacedWithTheMonth` cobre a gravação por setor. No frontend, `tests/visual.spec.mjs` exercita atalhos, filtro por mês, faixa e valor mínimo com os dados sintéticos de `tests/fixtures.mjs`.

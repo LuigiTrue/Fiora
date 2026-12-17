@@ -14,13 +14,32 @@ public sealed class MonthlyPriceImportService(IDbContextFactory<AppDbContext> co
     ILogger<MonthlyPriceImportService> logger) : IMonthlyPriceImportService
 {
     private readonly ConcurrentDictionary<Guid, MonthlyImportPreviewDto> _previews = new();
-    public void DiscardPreview(Guid validationId) => _previews.TryRemove(validationId, out _);
+    // Quantidades por setor ficam no servidor junto da prévia: não engordam a resposta ao navegador.
+    private readonly ConcurrentDictionary<Guid, SectorConsumption[]> _sectors = new();
+    public void DiscardPreview(Guid validationId)
+    {
+        _previews.TryRemove(validationId, out _);
+        _sectors.TryRemove(validationId, out _);
+    }
+
+    /// <summary>Soma por produto e setor das linhas lidas; linhas sem setor ou sem quantidade ficam de fora.</summary>
+    internal static SectorConsumption[] SectorTotals(IEnumerable<SectorConsumptionRecordDto> records, DateOnly month) =>
+        records.Where(r => r.SectorCode.Length > 0 && r.MovementQuantity.HasValue && r.ProductCode.Length <= 50)
+            .GroupBy(r => (r.ProductCode, Sector: r.SectorCode.Trim()))
+            .Select(g => new SectorConsumption
+            {
+                ReferenceMonth = month, ProductCode = g.Key.ProductCode, SectorCode = g.Key.Sector.Length > 20 ? g.Key.Sector[..20] : g.Key.Sector,
+                SectorName = Truncate(g.First().SectorName.Trim(), 200), Quantity = g.Sum(r => r.MovementQuantity!.Value),
+                Value = g.All(r => r.MovementTotalValue.HasValue) ? g.Sum(r => r.MovementTotalValue!.Value) : null
+            }).ToArray();
+
+    private static string Truncate(string text, int length) => text.Length > length ? text[..length] : text;
 
     public async Task<MonthlyImportPreviewDto> PrepareImportAsync(Stream stream, string fileName, DateOnly referenceMonth,
         CancellationToken cancellationToken = default)
     {
         foreach (var old in _previews)
-            if (old.Value.ExpiresAt <= clock.GetUtcNow()) _previews.TryRemove(old.Key, out _);
+            if (old.Value.ExpiresAt <= clock.GetUtcNow()) DiscardPreview(old.Key);
         var month = new DateOnly(referenceMonth.Year, referenceMonth.Month, 1);
         var today = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(clock.GetUtcNow(), "America/Sao_Paulo");
         var issues = new List<ConsumptionImportIssueDto>();
@@ -36,12 +55,17 @@ public sealed class MonthlyPriceImportService(IDbContextFactory<AppDbContext> co
             SourceFileName = Path.GetFileName(fileName), ExpiresAt = clock.GetUtcNow().AddMinutes(options.Value.PreviewLifetimeMinutes),
             Products = report.Products.Select(p => new MonthlyImportProductDto(p.ProductCode, p.Description, UnitPurchasePrice: p.UnitPurchasePrice, ReportUnit: p.ReportUnit, ReportMonth: p.ReportMonth)).ToArray(),
             Issues = issues.ToArray(), CanConfirm = report.Products.Count > 0 && issues.All(i => i.Severity < AnalysisSeverity.Error) };
-        if (preview.CanConfirm) _previews[preview.ValidationId] = preview with { Products = preview.Products.ToArray(), Issues = preview.Issues.ToArray() };
+        if (preview.CanConfirm)
+        {
+            _sectors[preview.ValidationId] = SectorTotals(report.Records, month);
+            _previews[preview.ValidationId] = preview with { Products = preview.Products.ToArray(), Issues = preview.Issues.ToArray() };
+        }
         return preview;
     }
 
     public async Task<ConsumptionImportResultDto> ConfirmImportAsync(Guid validationId, CancellationToken cancellationToken = default)
     {
+        _sectors.TryRemove(validationId, out var sectors);
         if (!_previews.TryRemove(validationId, out var preview) || preview.ExpiresAt <= clock.GetUtcNow())
             return new() { Status = ConsumptionOperationStatus.Failed, Issues = [new() { Code = "InvalidPreview", Severity = AnalysisSeverity.Error, Message = "Prévia expirada ou já utilizada. Processe o arquivo novamente." }] };
         var result = new ConsumptionImportResultDto { ImportId = Guid.NewGuid(), SourceFileName = preview.SourceFileName,
@@ -79,6 +103,9 @@ public sealed class MonthlyPriceImportService(IDbContextFactory<AppDbContext> co
                 .Where(m => m.Year == month.Year && m.Month == month.Month).ToListAsync(cancellationToken);
             foreach (var consumption in consumptions)
                 consumption.UnitPurchasePrice = prices.TryGetValue(consumption.Item.Code, out var price) ? price.UnitPurchasePrice : null;
+            // O consumo por setor da competência é substituído pelo do relatório confirmado.
+            await context.SectorConsumptions.Where(c => c.ReferenceMonth == month).ExecuteDeleteAsync(cancellationToken);
+            context.SectorConsumptions.AddRange(sectors ?? []);
             var importedAt = clock.GetUtcNow();
             context.FinancialImports.Add(new() { Id = result.ImportId, ReferenceMonth = month, SourceFileName = preview.SourceFileName, ImportedAt = importedAt });
             await context.SaveChangesAsync(cancellationToken);

@@ -108,7 +108,7 @@ function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage
       {rows.slice((current - 1) * pageSize, current * pageSize).map(line => {
         const value = quantity(line)
         return <tr key={line.itemId}>
-          <th scope="row"><ItemName name={line.name} code={line.code + ' · ' + line.unit} />
+          <th scope="row"><ItemName name={line.name} code={line.code} detail={line.unit} />
             {(line.critical || line.shortage) && <span className="po-flags">{line.critical && <span className="stk-tag" data-tone="critical">Criticidade Z</span>}
               {line.shortage && <span className="stk-tag" data-tone="risk">Ruptura em {date(line.shortage)}</span>}</span>}</th>
           <td data-label="Últimos 3 meses"><Months line={line} months={order.historyMonths} /></td>
@@ -145,7 +145,7 @@ function Unclassified({ order, run }: { order: Order; run: Run }) {
     <div className="stk-tools"><label className="stk-search"><Search size={16} aria-hidden="true" /><Input type="search" value={search} maxLength={255}
       aria-label="Nome ou código do produto" placeholder="Nome ou código do produto" onChange={e => setSearch(e.target.value)} /></label></div>
     <Table title="Produtos sem etapa" columns={['Produto', 'Destino']}>
-      {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code + ' · ' + item.unit} />
+      {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code} detail={item.unit} />
         {item.suggestion && <small className="stk-caption">{item.suggestion}</small>}</th>
         <td data-label="Destino">{order.canEdit ? <StockSelect label={'Destino de ' + item.name} value="" onChange={v => void run(() => classify(order.id, item.itemId, order.version, Number(v)))}
           options={[{ value: '', label: 'Escolher destino' }, ...suggestedFirst(destinations(order), item.suggestedSection)]} /> : 'Sem etapa'}</td></tr>)}
@@ -176,7 +176,7 @@ function SectorItems({ order, run }: { order: Order; run: Run }) {
     </div>
     {rows.length === 0 ? <p className="stk-caption">Nenhum produto com esse nome, código ou setor.</p>
       : <Table title="Produtos dos pedidos dos setores" columns={['Produto', 'Setor', ...(order.canEdit ? ['Mover para'] : [])]}>
-        {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code + ' · ' + item.unit} /></th>
+        {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code} detail={item.unit} /></th>
           <td data-label="Setor">{item.sector}</td>
           {order.canEdit && <td data-label="Mover para"><StockSelect label={'Mover ' + item.name} value=""
             onChange={v => void run(() => classify(order.id, item.itemId, order.version, Number(v)))}

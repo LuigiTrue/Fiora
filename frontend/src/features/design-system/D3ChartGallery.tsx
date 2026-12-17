@@ -3,6 +3,7 @@ import { ChartColumnStacked, ChevronDown, ExternalLink, Grid2X2, PanelsTopLeft, 
 import { hierarchy, max, scaleBand, scaleLinear, scaleSequential, stack, sum, treemap, treemapBinary } from 'd3'
 import { months, sectors } from './dashboard-data'
 import { useChartWidth } from './useChartWidth'
+import { percent } from '@/lib/format'
 
 type Month = (typeof months)[number]
 type ChartProps = { rows: Month[]; width: number }
@@ -28,7 +29,7 @@ function VolumeTreemap({ rows, width }: ChartProps) {
     const { name, units, index } = node.data
     const tileWidth = (node.x1 - node.x0) * width / layoutWidth - 4
     const tileHeight = node.y1 - node.y0 - 4
-    const share = (total ? units / total : 0).toLocaleString('pt-BR', { style: 'percent', maximumFractionDigits: 1 })
+    const share = percent(total ? units / total : 0, { fraction: true })
     const leading = rank === 0
     const inset = tileWidth < 125 ? 8 : 14
     return <g key={name} className="d3-tile" data-leading={leading}

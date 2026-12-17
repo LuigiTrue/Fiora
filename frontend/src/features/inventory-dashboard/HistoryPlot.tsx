@@ -1,13 +1,13 @@
 import { useId, useState } from 'react'
 import { useChartWidth } from '../design-system/useChartWidth'
 import { brl } from '../stock/presentation'
+import { decimal, percent as formatPercent } from '@/lib/format'
 import './dashboard.css'
 
-const decimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 type Point = { label: string; value: number | null; description?: string }
 
 export function HistoryPlot({ points, label, percent = false }: { points: Point[]; label: string; percent?: boolean }) {
-  const display = (value: number | null) => percent ? (value == null ? "Sem registro" : decimal.format(value) + "%") : brl(value)
+  const display = (value: number | null) => percent ? (value == null ? "Sem registro" : formatPercent(value)) : brl(value)
   const { ref, width } = useChartWidth()
   const id = useId()
   const [month, setMonth] = useState<number | null>(null)
@@ -43,7 +43,7 @@ export function HistoryPlot({ points, label, percent = false }: { points: Point[
       <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop stopColor="var(--chart-1)" stopOpacity=".27" /><stop offset="1" stopColor="var(--chart-1)" stopOpacity=".02" /></linearGradient></defs>
       {ticks.map(t => {
         const y = bottom - (bottom - top) * (t - low) / (high - low || 1)
-        return <g key={t}><line x1={left} x2={right} y1={y} y2={y} /><text x={left - 8} y={y + 4} textAnchor="end">{decimal.format(t / unit)}</text></g>
+        return <g key={t}><line x1={left} x2={right} y1={y} y2={y} /><text x={left - 8} y={y + 4} textAnchor="end">{decimal(t / unit)}</text></g>
       })}
       {segments.map(segment => {
         const line = segment.map(p => p.x + ',' + p.y).join(' ')

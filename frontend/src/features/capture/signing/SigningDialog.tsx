@@ -8,6 +8,7 @@ import { ApiError } from '@/api/client'
 import { send, check, registered, type Receipt } from '@/api/autentique'
 import { labels, type FieldId } from '../attestation/layout'
 import { Working } from '../Processing'
+import { money } from '@/lib/format'
 import type { Result, useWorkflow } from '../workflow'
 import { defaults, invalid, normalize, People, useDefaults } from './People'
 
@@ -120,7 +121,7 @@ function SendForm({ result, update, close, processedUrl }: Props) {
           <div className="grid min-w-0 gap-1 wrap-anywhere">
             <strong>{result.name}.pdf</strong>
             <span className="text-muted-foreground">{processed.pageCount} {processed.pageCount === 1 ? 'página' : 'páginas'} · {
-              result.invoice.valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
+              money(result.invoice.valorTotal)}</span>
           </div>
           <Button variant="outline" asChild><a href={processedUrl} target="_blank" rel="noopener noreferrer">
             <ExternalLink />Visualizar documento</a></Button>

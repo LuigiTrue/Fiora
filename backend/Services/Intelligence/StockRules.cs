@@ -1,0 +1,42 @@
+namespace Fiora.Services.Intelligence;
+
+/// <summary>Limiares de cobertura e de painel definidos em um só lugar. Mude aqui para mudar em todo o sistema.</summary>
+public static class StockRules
+{
+    /// <summary>Cobertura projetada abaixo deste número de dias é crítica.</summary>
+    public const int CriticalCoverageDays = 15;
+
+    /// <summary>Dentro da faixa crítica, abaixo deste número de dias a cobertura é urgente (faixa de perigo).</summary>
+    public const int UrgentCoverageDays = 7;
+
+    /// <summary>Cobertura acima deste número de dias é excesso no painel legado de estoque.</summary>
+    public const int ExcessCoverageDays = 90;
+
+    /// <summary>Janela do consumo médio diário da cobertura.</summary>
+    public const int AverageWindowDays = 90;
+
+    /// <summary>Mínimo de dias cobertos pelo diário na janela; abaixo disso a média vem das competências mensais.</summary>
+    public const int MinimumCoveredDays = 30;
+
+    /// <summary>Competências completas usadas quando o diário não basta.</summary>
+    public const int FallbackMonths = 6;
+
+    /// <summary>Horizonte da projeção de ruptura, dividido em janelas de 30 dias (Mês 1 a Mês 6).</summary>
+    public const int RuptureHorizonDays = 180;
+    public const int RuptureWindowDays = 30;
+    public const int RuptureWindows = 6;
+
+    /// <summary>Baixo giro: cobertura acima deste número de dias, ou nenhum consumo positivo na janela abaixo.</summary>
+    public const int SlowCoverageDays = 180;
+    public const int SlowWindowDays = 180;
+
+    /// <summary>Parcela mínima do consumo de um setor para sugerir transferência ao estoque dele, e a janela em competências.</summary>
+    public const decimal TransferConcentration = 0.90m;
+    public const int TransferWindowMonths = 6;
+
+    /// <summary>Horizonte do alerta de validade (o mesmo da aba Vencimentos).</summary>
+    public const int ExpiryAlertDays = 90;
+
+    /// <summary>Estoque da farmácia que guarda controlados e itens de abastecimento direto.</summary>
+    public const string PharmacyStockCode = "997";
+}
