@@ -216,7 +216,7 @@ O consumo valorizado e o histórico ficam na **Análise de estoque**, aba **Cons
 
 ### Cobertura por local
 
-Na **Análise de estoque**, aba **Cobertura por local**, a competência seleciona a curva ABC da grade. A cobertura usa o saldo positivo em lotes válidos e a demanda média dos dias registrados na janela móvel de 28 dias, com unidade compatível e consumo líquido positivo. A demanda é atribuída ao local padrão do produto. A faixa crítica é inferior a 15 dias, o mesmo limite do Início (`StockRules`), e o excesso é superior a 90 dias. O valor em risco de vencimento estima o saldo exposto nos próximos 90 dias e identifica lotes sem preço. Uma perda realizada exige registro de baixa.
+Na **Análise de estoque**, aba **Cobertura por local**, a competência seleciona a curva ABC da grade. A cobertura usa o saldo positivo em lotes válidos e a demanda média dos dias registrados na janela móvel de 28 dias, com unidade compatível e consumo líquido positivo. A demanda é atribuída ao local padrão do produto. A faixa crítica é inferior a 15 dias, o mesmo limite do Início (`StockRules`), e o excesso é superior a 90 dias. O valor em risco de vencimento estima o saldo exposto nos próximos 90 dias e identifica lotes sem preço. O uso projetado vem do consumo da família (mestre e filhos), e os lotes de todos os membros são gastos por validade. Uma perda realizada exige registro de baixa.
 
 Os filtros de local, status e busca atuam na grade. Excel e PDF incluem todas as linhas filtradas na ordem selecionada e informam a referência do espelho e do ABC.
 

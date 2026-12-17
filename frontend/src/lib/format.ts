@@ -10,7 +10,11 @@
 
 type Value = number | null | undefined
 
-const fractions = (min: number, max: number) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: min, maximumFractionDigits: max })
+// O Intl escreve "-0" quando um negativo pequeno arredonda para zero (-0,03% vira "-0%"): zero sai sem sinal.
+const fractions = (min: number, max: number) => {
+  const base = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: min, maximumFractionDigits: max })
+  return { format: (value: number) => base.format(value).replace(/^-(?=0(?:,0+)?$)/, '') }
+}
 const integer = fractions(0, 0)
 const upToOne = fractions(0, 1)
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -43,7 +47,8 @@ export function rate(value: Value, unit?: string | null, empty = 'Sem consumo') 
 /** Dinheiro com 2 casas. Preço unitário abaixo de meio centavo mantém 2 algarismos significativos para não virar R$ 0,00. */
 export function money(value: Value, empty = 'Sem preço') {
   if (!known(value)) return empty
-  return value !== 0 && Math.abs(value) < 0.005 ? subCent.format(value) : currency.format(value)
+  // `value || 0` troca o zero negativo por zero: "-R$ 0,00" não existe.
+  return value !== 0 && Math.abs(value) < 0.005 ? subCent.format(value) : currency.format(value || 0)
 }
 
 /** Dinheiro compacto para KPI e eixo: R$ 1,2 mi, R$ 350 mil, R$ 1,2 mil, R$ 980,00. Ponha `money(value)` no title. */
@@ -55,7 +60,7 @@ export function moneyCompact(value: Value, empty = 'Sem valor') {
   if (abs >= 1e6) return `${sign}R$\u00a0${upToOne.format(abs / 1e6)} mi`
   if (abs >= 1e4) return `${sign}R$\u00a0${integer.format(abs / 1e3)} mil`
   if (abs >= 1e3) return `${sign}R$\u00a0${upToOne.format(abs / 1e3)} mil`
-  return currency.format(value)
+  return money(value)
 }
 
 /** Dias de cobertura: inteiro truncado; acima de 365, "> 1 ano". */
@@ -70,7 +75,8 @@ export function days(value: Value, empty = 'Sem consumo') {
 export function percent(value: Value, options: { fraction?: boolean; sign?: boolean } = {}, empty = '—') {
   if (!known(value)) return empty
   const n = options.fraction ? value * 100 : value
-  return `${options.sign && n > 0 ? '+' : ''}${upToOne.format(n)}%`
+  const text = upToOne.format(n)
+  return `${options.sign && n > 0 && text !== '0' ? '+' : ''}${text}%`
 }
 
 /** Contagem inteira com separador de milhar (itens, notas, linhas). */

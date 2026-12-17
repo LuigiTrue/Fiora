@@ -35,7 +35,8 @@ function ModuleContent({ name, user }: { name: string; user: Session }) {
     case 'Itens em estoque':
       return <Sections label={name} tabs={[
         { id: 'products', label: 'Produtos com consumo', content: <ConsumptionPanel view="products" /> },
-        { id: 'position', label: 'Posição de estoque', content: <><Notice>Importe o espelho para atualizar a posição. A consulta de saldos por produto e lote ainda está indisponível.</Notice><DataUpdates user={user} only="PDF" /></> },
+        // Suspense próprio: sem ele, carregar a aba esconde a página inteira e o foco do teclado cai no body.
+        { id: 'position', label: 'Posição de estoque', content: <><Notice>Importe o espelho para atualizar a posição. A consulta de saldos por produto e lote ainda está indisponível.</Notice><Suspense fallback={<ImportSkeleton />}><DataUpdates user={user} only="PDF" /></Suspense></> },
         { id: 'pending', label: 'Produtos não lançados no sistema', content: <Notice>A conciliação de produtos com notas fiscais ainda está indisponível.</Notice> },
       ]} />
     case 'Atualização de dados': return <DataUpdates user={user} />

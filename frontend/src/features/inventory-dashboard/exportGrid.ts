@@ -1,6 +1,6 @@
 import type { DashboardRow } from '@/api/indicators'
 import { date } from '@/features/stock/presentation'
-import { quantity } from '@/lib/format'
+import { days, quantity } from '@/lib/format'
 
 type Cell = string | number | null | undefined
 export type ExportColumn = { header: string; width: number; format?: (value: number) => string }
@@ -36,7 +36,8 @@ export function exportGrid(format: 'xlsx' | 'pdf', rows: DashboardRow[], month: 
     filename: 'estoque-' + month.slice(0, 7), title: 'Estoque por item e local', sheet: 'Estoque',
     reference: 'Espelho: ' + (updated ? new Date(updated).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'indisponível') +
       ' | ABC: ' + date(month).slice(3),
-    columns: columns.map((header, i) => ({ header, width: widths[i] })),
+    // Cobertura como na tela: dias inteiros truncados e "> 1 ano" (lib/format).
+    columns: columns.map((header, i) => ({ header, width: widths[i], format: header === 'Cobertura (dias)' ? (v: number) => days(v) : undefined })),
     rows: rows.map(r => [r.code, r.name, r.site, r.abc, r.usable, r.unit, r.coverage, r.status]),
   })
 }

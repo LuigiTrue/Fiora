@@ -131,6 +131,47 @@ public class StockExpiryRiskTests(ConsumptionDatabase database) : IClassFixture<
         Assert.Empty((await service.GetHorizonAsync(other)).Lots);
     }
 
+    [PostgresFact]
+    public async Task FamilyConsumptionUsesChildAndMasterLotsTogetherInExpiryOrder()
+    {
+        await database.ClearAsync();
+        int master, child;
+        await using (var db = database.CreateDbContext())
+        {
+            var head = Product("MESTRE");
+            var member = Product("FILHO");
+            // O lote do filho vence primeiro, mas o consumo está registrado no mestre: sem a família, o lote inteiro pareceria em risco.
+            Balance(db, Lot(member, "F-PRIMEIRO", Today.AddDays(10)), "C1", 30);
+            Balance(db, Lot(head, "M-DEPOIS", Today.AddDays(20)), "C2", 50);
+            Daily(db, head, Today.AddDays(-2), 4);
+            Daily(db, head, Today.AddDays(-1), 2);
+            Daily(db, member, Today.AddDays(-3), 0);
+            var single = Product("SOZINHO");
+            Balance(db, Lot(single, "S-UNICO", Today.AddDays(10)), "C3", 15);
+            Daily(db, single, Today.AddDays(-1), 1);
+            await db.SaveChangesAsync();
+            (master, child) = (head.Id, member.Id);
+        }
+        Assert.Null(await new Fiora.Services.Intelligence.ProductFamilyService(database, TimeProvider.System)
+            .ConfirmAsync(new(child, master), "Farmácia", default));
+
+        var result = await new StockExpiryRiskService(database, Clock).GetCurrentAsync();
+        // Família: 6 unidades em 3 dias com registro de algum membro (2 por dia). O lote do filho gasta 20 em 10 dias e
+        // o do mestre recebe só o consumo seguinte (40 - 20). O produto sem família continua com o próprio consumo (1 por dia).
+        Assert.Collection(result.Lots, first =>
+        {
+            Assert.Equal(("FILHO", "F-PRIMEIRO"), (first.Code, first.BatchNumber));
+            Assert.Equal((3, 6m, 20m, 10m), (first.RecordedDays, first.NetConsumption, first.ProjectedUse, first.QuantityAtRisk));
+        }, single =>
+        {
+            Assert.Equal(("SOZINHO", 1, 1m, 10m, 5m), (single.Code, single.RecordedDays, single.NetConsumption, single.ProjectedUse, single.QuantityAtRisk));
+        }, last =>
+        {
+            Assert.Equal(("MESTRE", "M-DEPOIS"), (last.Code, last.BatchNumber));
+            Assert.Equal((20m, 30m), (last.ProjectedUse, last.QuantityAtRisk));
+        });
+    }
+
     private static Item Product(string code) => new() { Code = code, Name = code, Unit = "UN", CreatedAt = Clock.GetUtcNow().UtcDateTime };
     private static Batch Lot(Item item, string number, DateOnly date) => new() { Item = item, BatchNumber = number,
         Validity = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), CreatedAt = Clock.GetUtcNow().UtcDateTime };

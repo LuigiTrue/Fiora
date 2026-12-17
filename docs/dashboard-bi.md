@@ -65,7 +65,7 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 | --- | --- |
 | Pergunta | Onde está o dinheiro parado e o que vai vencer nele? |
 | Métrica | Saldo de lotes válidos em todos os locais e o valor pelo último preço conhecido de cada membro da família |
-| Regra | Cobertura acima de 180 dias ou nenhum consumo positivo nos últimos 180 dias, com saldo positivo. Valor parcial quando algum filho não tem preço; sem preço quando nenhum tem. Alerta de validade: quantidade e valor dos lotes que vencem nos próximos 90 dias e o primeiro vencimento |
+| Regra | Cobertura acima de 180 dias ou nenhum consumo positivo nos últimos 180 dias, com saldo positivo. Valor parcial quando algum filho não tem preço; sem preço quando nenhum tem. Alerta de validade: nos lotes que vencem nos próximos 90 dias, a quantidade e o valor que não devem ser usados antes de vencer, e o primeiro vencimento. O uso projetado vem do consumo da família no último ano (dias com registro de algum membro), gastando os lotes de todos os membros por validade (`StockExpiryRiskService`) |
 | Visual | Até 10 barras com o maior valor parado; os produtos sem preço ficam só na tabela |
 | Colunas | Produto, saldo em todos os locais, valor, média/dia, cobertura, último consumo, vence em 90 dias |
 | Corte | Busca, valor mínimo e saldo mínimo |

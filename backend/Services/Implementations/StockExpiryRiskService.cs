@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
 using Fiora.Domain.Entities;
 using Fiora.Models.Analytics;
+using Fiora.Services.Intelligence;
 using Fiora.Services.Interfaces;
 
 namespace Fiora.Services.Implementatios;
@@ -42,10 +43,6 @@ public sealed class StockExpiryRiskService(IDbContextFactory<AppDbContext> facto
         var start = today.AddYears(-1).AddDays(1);
         // A validade é uma data de calendário armazenada à meia-noite UTC pelo importador.
         var firstValidity = today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var consumption = from day in db.DailyConsumptions
-                          where day.Date >= start && day.Date <= today
-                          group day by day.ItemId into history
-                          select new { ItemId = history.Key, Days = history.Count(), Net = history.Sum(d => d.Quantity) };
         var stock = db.StockBalances.AsQueryable();
         if (category.HasValue) stock = stock.Where(b => b.Item.ItemType == category);
         if (through.HasValue)
@@ -61,32 +58,47 @@ public sealed class StockExpiryRiskService(IDbContextFactory<AppDbContext> facto
 
         var lots = await (from lot in balances
                           join item in db.Items on lot.ItemId equals item.Id
-                          join history in consumption on lot.ItemId equals history.ItemId into histories
-                          from history in histories.DefaultIfEmpty()
-                          orderby lot.ItemId, lot.Validity, lot.BatchNumber
-                          select new { lot.ItemId, item.Code, item.Name, item.Unit, item.CatalogSettings!.MillilitersPerPackage, lot.BatchNumber, lot.Validity, lot.Stock,
-                              Days = (int?)history.Days ?? 0, Net = (decimal?)history.Net }).ToListAsync(token);
+                          orderby lot.Validity, item.Code, lot.BatchNumber
+                          select new { lot.ItemId, item.Code, item.Name, item.Unit, item.CatalogSettings!.MillilitersPerPackage, lot.BatchNumber, lot.Validity, lot.Stock })
+            .ToListAsync(token);
+
+        // O lote continua no código do filho, mas o consumo que o gasta é o da família: os lotes de todos os membros
+        // são consumidos juntos, por validade (FEFO), com o consumo somado e os dias em que algum membro teve registro.
+        var families = await ProductFamilies.LoadAsync(db, token);
+        var members = families.Expand(lots.Select(l => families.MasterOf(l.ItemId)).Distinct());
+        var history = await (from day in db.DailyConsumptions
+                             where members.Contains(day.ItemId) && day.Date >= start && day.Date <= today
+                             group day by day.ItemId into days
+                             select new { ItemId = days.Key, Days = days.Count(), Net = days.Sum(d => d.Quantity) }).ToListAsync(token);
+        var linked = members.Where(id => families.HasChildren(families.MasterOf(id))).ToArray();
+        var dates = linked.Length == 0 ? [] : await db.DailyConsumptions
+            .Where(d => linked.Contains(d.ItemId) && d.Date >= start && d.Date <= today)
+            .Select(d => new { d.ItemId, d.Date }).Distinct().ToListAsync(token);
+        var familyDays = dates.GroupBy(d => families.MasterOf(d.ItemId)).ToDictionary(g => g.Key, g => g.Select(d => d.Date).Distinct().Count());
+        var basis = history.GroupBy(h => families.MasterOf(h.ItemId)).ToDictionary(g => g.Key,
+            g => (Days: familyDays.TryGetValue(g.Key, out var days) ? days : g.Sum(h => h.Days), Net: g.Sum(h => h.Net)));
 
         var risk = new List<StockExpiryRiskLot>();
-        foreach (var itemLots in lots.GroupBy(lot => lot.ItemId))
+        foreach (var family in lots.GroupBy(lot => families.MasterOf(lot.ItemId)))
         {
+            var (recordedDays, net) = basis.TryGetValue(family.Key, out var found) ? (found.Days, (decimal?)found.Net) : (0, null);
             decimal allocated = 0;
-            foreach (var lot in itemLots)
+            foreach (var lot in family)
             {
                 var expiry = DateOnly.FromDateTime(lot.Validity);
                 decimal? projectedUse = null;
-                if (lot.Net is decimal net)
+                if (net is decimal total)
                 {
                     var remainingDays = expiry.DayNumber - today.DayNumber;
-                    var demandThroughExpiry = Math.Max(0m, net) * remainingDays / lot.Days;
+                    var demandThroughExpiry = Math.Max(0m, total) * remainingDays / recordedDays;
                     var use = Math.Clamp(demandThroughExpiry - allocated, 0m, lot.Stock);
                     allocated += use;
                     projectedUse = decimal.Round(use, 3, MidpointRounding.AwayFromZero);
                 }
                 var atRisk = lot.Stock - projectedUse.GetValueOrDefault();
                 if (atRisk > 0)
-                    risk.Add(new(lot.Code, lot.Name, lot.Unit, lot.BatchNumber, expiry, lot.Stock, lot.Days,
-                        lot.Net, projectedUse, atRisk) { MillilitersPerPackage = lot.MillilitersPerPackage });
+                    risk.Add(new(lot.Code, lot.Name, lot.Unit, lot.BatchNumber, expiry, lot.Stock, recordedDays,
+                        net, projectedUse, atRisk) { MillilitersPerPackage = lot.MillilitersPerPackage });
             }
         }
         return new(start, today, risk.OrderBy(lot => lot.Expiry).ThenBy(lot => lot.Code, StringComparer.Ordinal)

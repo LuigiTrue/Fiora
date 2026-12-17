@@ -69,3 +69,21 @@ Registro das escolhas feitas sem consulta, conforme o [prompt](../PROMPT_FIORA_N
 - **Rolagem.** Trocar de produto volta ao topo; abrir uma aba por atalho (família, sugestões) rola até as abas e põe o foco na aba ativa.
 - **Fiora-Design ausente.** Valeu `docs/design/DESIGN_SYSTEM.md`. Sem token novo; nada foi proposto em `SUGESTOES_DESIGN.md`.
 - **Baselines.** O link em `ItemName` e as seções novas do catálogo mudam `dashboard-*.png` e `library.png`; continuam aguardando aceite, sem baseline atualizada.
+
+## Fase 5 — Revisão final
+
+- **Navegador sem o MCP do Playwright.** O servidor do `.mcp.json` (`@playwright/mcp` 0.0.86) procura um Chrome for Testing que não está instalado, e este ambiente proíbe instalar navegador. Como prevê a `fiora-ui`, a validação usou um script Playwright temporário fora do repositório, com o Chromium pré-instalado, a API interceptada pelo `frontend/tests/fixtures.mjs` e dados sintéticos complementares. Nenhuma tela foi aberta com API ou banco reais.
+- **Capturas.** As capturas ficam em `docs/auditoria-visual-fiora/noite/`, com índice no [README da pasta](auditoria-visual-fiora/noite/README.md). A captura `fullPage` do Chromium apaga o menu lateral fixo, então a janela é esticada até a altura do documento. Os PNGs foram recomprimidos sem perda (pixels conferidos), de 7,2 MB para 5,5 MB.
+- **Zero sem sinal.** O `Intl` escreve "-0" quando um negativo pequeno arredonda para zero, e uma variação de −0,03% aparecia como "-0%". O módulo de formatação passou a tirar o sinal do zero em quantidade, média, percentual e dinheiro. O percentual com sinal não põe mais "+" num zero. Abaixo de mil, `moneyCompact` passou a usar `money`, com a mesma regra do meio centavo.
+- **Cobertura por local em dias inteiros.** A grade da Análise e o PDF exportado mostravam "8,1 dias", porque usavam o formatador de quantidade. Agora usam `days()`, como o Início e a ficha: inteiro truncado, "> 1 ano" acima de 365 e "—" sem consumo.
+- **Vencimento pela família.** `StockExpiryRiskService` alimenta o alerta de validade do Início e do painel de estoque. O serviço projetava o uso de cada lote só com o consumo do próprio código. Assim, o lote de um filho sem consumo próprio parecia todo perdido, e o mestre não dividia o consumo com os lotes dos filhos. Agora o uso vem do consumo da família, pela média por dia com registro de qualquer membro. Os lotes de todos os membros são gastos juntos por validade (FEFO), e cada lote continua no código em que está. O teste de integração é `FamilyConsumptionUsesChildAndMasterLotsTogetherInExpiryOrder`.
+- **Foco em Itens em estoque.** Ao trocar para a aba "Posição de estoque" com a seta, `DataUpdates` era carregado sob demanda e suspendia a página inteira, e o foco caía no `body`. A aba ganhou um `Suspense` próprio, com o Skeleton de importação.
+- **Erros simulados sem corpo.** A primeira rodada simulava o erro com um título igual ao prefixo da tela, e a frase aparecia duplicada. Era artefato da simulação: as capturas usam 500 sem corpo e mostram a mensagem padrão do cliente. Em produção, porém, um erro não tratado devolve o ProblemDetails padrão do ASP.NET, com título em inglês, e o cliente mostra esse título no lugar da mensagem padrão. O ponto ficou registrado como pendência, porque muda o contrato de erro de todas as rotas.
+- **Busca no código.** Nenhum formatador numérico local sobrou: os `toFixed` restantes são geometria de SVG e CSS, não há `toLocaleString` numérico, e `CountUp` só aparece no catálogo. Entre os serviços que leem consumo, estoque ou compras, estes usam o resolvedor de família:
+  - ABC/XYZ, consumo e acurácia;
+  - painel de estoque e inventário executivo;
+  - geração e recálculo do pedido de compras;
+  - Início, ficha e, agora, o risco de vencimento.
+
+  Ficam no código físico, por decisão: importadores, reposição do Operacional, kits, transferências físicas por lote, custo de inventário, configurações do produto, saúde dos dados e ordens de compra, listadas pelo código comprado.
+- **Achados fora do escopo.** Ficaram listados como pendências no `PROGRESSO-NOITE.md`, sem mudança.
