@@ -1057,6 +1057,10 @@ namespace Fiora.Migrations
                     b.Property<int>("Section")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Sectors")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<DateOnly?>("Shortage")
                         .HasColumnType("date");
 

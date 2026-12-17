@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Plus } from 'lucide-react'
 import { createOrder, listOrders, type Order } from '@/api/purchasing'
 import { registrations } from '@/api/imports'
@@ -115,12 +115,27 @@ function Orders({ start, open, tab, setTab }: { start: () => void; open: (id: st
 }
 
 export default function PurchasingPage() {
-  const [view, setView] = useState<{ kind: 'list' } | { kind: 'create' } | { kind: 'order'; id: string; order?: Order }>({ kind: 'list' })
+  // O pedido aberto fica no endereço (?pedido=…&aba=…): o atalho para Configurações volta direto para ele.
+  const [params, setParams] = useSearchParams()
+  const id = params.get('pedido')
+  const [creating, setCreating] = useState(false)
+  const [created, setCreated] = useState<Order>()
   // ?aba=ocs abre direto as ordens de compra; a aba fica guardada ao abrir e voltar de um pedido.
-  const [tab, setTab] = useState<Situation>(() => new URLSearchParams(window.location.search).get('aba') === 'ocs' ? 'ocs' : 'open')
+  const [tab, setTab] = useState<Situation>(() => !id && params.get('aba') === 'ocs' ? 'ocs' : 'open')
+  function open(order: string, initial?: Order) {
+    setCreating(false)
+    setCreated(initial)
+    setParams({ pedido: order })
+  }
+  function list() {
+    setCreating(false)
+    setCreated(undefined)
+    setParams(tab === 'ocs' ? { aba: 'ocs' } : {})
+  }
   return <div className="stk-page po-page">
-    {view.kind === 'list' && <Orders tab={tab} setTab={setTab} start={() => setView({ kind: 'create' })} open={id => setView({ kind: 'order', id })} />}
-    {view.kind === 'create' && <CreateOrder back={() => setView({ kind: 'list' })} created={order => setView({ kind: 'order', id: order.id, order })} />}
-    {view.kind === 'order' && <OrderReview id={view.id} initial={view.order} back={() => setView({ kind: 'list' })} />}
+    {id ? <OrderReview key={id} id={id} initial={created?.id === id ? created : undefined} back={list}
+      tab={params.get('aba') ?? undefined} onTab={aba => setParams({ pedido: id, aba }, { replace: true })} />
+      : creating ? <CreateOrder back={() => setCreating(false)} created={order => open(order.id, order)} />
+      : <Orders tab={tab} setTab={setTab} start={() => setCreating(true)} open={order => open(order)} />}
   </div>
 }

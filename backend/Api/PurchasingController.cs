@@ -21,16 +21,22 @@ public sealed record MonthTotalDto(DateOnly Month, decimal Total, int Days, bool
 public sealed record OrderLineDto(int ItemId, int Section, string Code, string Name, string Unit, decimal? Demand, decimal? Stock,
     decimal? Incoming, decimal? Suggested, decimal? Approved, decimal? Price, DateOnly? Shortage, bool Critical, bool Limited,
     bool Recheck, string? Reason, decimal? BeforeAdjustment, string Status, MonthTotalDto?[] History);
-/// <summary>Produto sem etapa. <c>SuggestedSection</c> é o setor indicado pelo saldo, quando houver, para confirmação.</summary>
+/// <summary>Produto sem etapa. <c>SuggestedSection</c> é a etapa indicada pela espécie da posição mensal, para confirmação.</summary>
 public sealed record PendingItemDto(int ItemId, string Code, string Name, string Unit, int? SuggestedSection, string? Suggestion);
-/// <summary>Produto pedido por um setor (Nutrição, CME ou Hemodiálise). Fica fora da sugestão.</summary>
-public sealed record SectorItemDto(int ItemId, string Code, string Name, string Unit, int Section, string Sector);
-public sealed record SectorDto(int Section, string Name);
+/// <summary>
+/// Produto pedido pelo setor, fora da sugestão. <c>Stocks</c> são os códigos dos estoques que o marcam (seção −5); vazio
+/// nas linhas dos setores antigos (−2 Nutrição, −3 CME, −4 Hemodiálise), cujo nome vem em <c>Sector</c>.
+/// </summary>
+public sealed record SectorItemDto(int ItemId, string Code, string Name, string Unit, int Section, string Sector, string[] Stocks);
+/// <summary>Estoque cujo setor pede produtos deste pedido.</summary>
+public sealed record SectorDto(string Code, string Name);
+/// <summary>Produto cuja configuração de estoque mudou depois da criação do pedido (ver <c>ConfigChange</c>).</summary>
+public sealed record ConfigChangeDto(int ItemId, string Code, string Name, int From, int To, string[] Stocks);
 public sealed record OrderDto(Guid Id, string Description, string Owner, string Notes, DateOnly Reference, DateTimeOffset Created,
     bool Complete, int Version, bool CurrentProjection, bool CanEdit, DateOnly[] HistoryMonths, StageDto[] Stages,
     OrderLineDto[] Lines, PendingItemDto[] Unclassified, int WithoutNeed, SectorDto[] Sectors, SectorItemDto[] SectorItems,
     DateTimeOffset? TransfersCheckedAt, string? TransfersCheckedBy, DateTimeOffset? MirrorImportedAt, bool MirrorBeforeTransfers,
-    PendingStockDto[] PendingStocks);
+    PendingStockDto[] PendingStocks, ConfigChangeDto[] ConfigChanges);
 /// <summary>Estoque com saldo e sem papel no pedido: fica fora do saldo até ser classificado nas configurações.</summary>
 public sealed record PendingStockDto(string Code, string Name);
 
@@ -113,13 +119,21 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
     public Task<ActionResult<OrderDto>> Adjust(Guid id, int itemId, AdjustInput input) =>
         Run(id, () => requests.AdjustAsync(id, input.Version, itemId, input.Approved, input.Reason ?? ""));
 
-    /// <summary>Leva o produto a uma etapa (0 a 3, ou as do próprio pedido) ou a um setor com pedido próprio (−2 Nutrição, −3 CME, −4 Hemodiálise).</summary>
+    /// <summary>
+    /// Leva o produto a uma etapa do pedido (0 a 3). Quem pede pelo setor se marca em Configurações → Estoques;
+    /// setores recusam com 409.
+    /// </summary>
     [HttpPost("{id:guid}/itens/{itemId:int}/etapa"), Authorize(Policy = Access.EditOperations)]
     public Task<ActionResult<OrderDto>> Classify(Guid id, int itemId, ClassifyInput input) => Run(id, async () =>
     {
-        if (input.Section < 0 && !Sections.IsSector(input.Section)) throw new InvalidOperationException("Etapa inexistente.");
+        if (input.Section < 0) throw new InvalidOperationException("Escolha uma etapa. Quem pede pelo setor se marca em Configurações → Estoques.");
         await requests.ClassifyAsync(id, input.Version, itemId, input.Section);
     });
+
+    /// <summary>Aplica ao pedido em revisão as mudanças feitas em Configurações → Estoques depois da criação (<c>configChanges</c>).</summary>
+    [HttpPost("{id:guid}/configuracao"), Authorize(Policy = Access.EditOperations)]
+    public Task<ActionResult<OrderDto>> ApplyConfiguration(Guid id, VersionInput input) =>
+        Run(id, () => requests.ApplyConfigurationAsync(id, input.Version));
 
     /// <summary>Conferência do comprador. Mantém a contagem por lote e o intervalo de ruptura já registrados.</summary>
     [HttpPost("{id:guid}/itens/{itemId:int}/conferencia"), Authorize(Policy = Access.EditOperations)]
@@ -167,18 +181,23 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
             PurchaseWorkflow.Status(l), view.HistoryMonths.Select(m => view.Consumption.TryGetValue((l.ItemId, m), out var c)
                 ? new MonthTotalDto(m, c.Total, c.Days, c.Partial) : null).ToArray())).ToArray();
         var unclassified = view.Lines.Where(l => l.Section == Sections.Unclassified)
-            .Select(l => view.StockSectors.TryGetValue(l.ItemId, out var sector)
-                ? new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit, sector, $"Saldo só no estoque do setor {Sections.SectorName(sector)}. Confirme se o pedido é do setor.")
-                : view.Families.TryGetValue(l.ItemId, out var family)
+            .Select(l => view.Families.TryGetValue(l.ItemId, out var family)
                 ? new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit, family.Section, $"Espécie {StockPositionCsvReader.NameOf(family.Species)} na posição de {family.PositionDate:dd/MM/yyyy}. Confirme a etapa.")
                 : new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit, null, null)).ToArray();
-        var sectorItems = view.Lines.Where(l => Sections.IsSector(l.Section))
-            .Select(l => new SectorItemDto(l.ItemId, l.Code, l.Name, l.Unit, l.Section, Sections.SectorName(l.Section)!)).ToArray();
-        var sectors = Sections.Sectors.Select((name, i) => new SectorDto(Sections.Sector(i), name)).ToArray();
+        string StockName(string code) => view.StockNames.GetValueOrDefault(code, code);
+        var sectorItems = view.Lines.Where(l => Sections.IsSectorOrder(l.Section)).Select(l =>
+        {
+            var stocks = l.Sectors?.Split(',') ?? [];
+            return new SectorItemDto(l.ItemId, l.Code, l.Name, l.Unit, l.Section,
+                stocks.Length > 0 ? string.Join(", ", stocks.Select(StockName)) : Sections.SectorName(l.Section)!, stocks);
+        }).ToArray();
+        var sectors = sectorItems.SelectMany(i => i.Stocks).Distinct().OrderBy(c => c.Length).ThenBy(c => c, StringComparer.Ordinal)
+            .Select(c => new SectorDto(c, StockName(c))).ToArray();
         return new(header.Id, header.Description, header.Owner, header.Notes, header.Reference, header.Created, header.Complete,
             header.Version, view.CurrentProjection, canEdit, view.HistoryMonths, stages, lines, unclassified,
             view.Lines.Count(l => l.Section >= 0) - shown.Count(l => l.Section >= 0), sectors, sectorItems,
             header.TransfersCheckedAt, header.TransfersCheckedBy, view.MirrorImportedAt, view.MirrorBeforeTransfers,
-            view.PendingStocks.Select(s => new PendingStockDto(s.Code, s.Name)).ToArray());
+            view.PendingStocks.Select(s => new PendingStockDto(s.Code, s.Name)).ToArray(),
+            view.ConfigChanges.Select(c => new ConfigChangeDto(c.ItemId, c.Code, c.Name, c.From, c.To, c.Stocks)).ToArray());
     }
 }

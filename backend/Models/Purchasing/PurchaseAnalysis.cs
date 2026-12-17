@@ -6,7 +6,9 @@ namespace Fiora.Models.Purchasing;
 /// Etapas do pedido do almoxarifado e da farmácia e setores com pedido próprio (decisão de 14/12/2026,
 /// docs/intelligence/phase-05-planejamento-compras.md). A seção de cada linha é um inteiro:
 /// 0 a 3 são etapas; 4 é a etapa CME, mantida só para exibir pedidos antigos; −1 é "sem etapa";
-/// −2, −3 e −4 são os setores Nutrição, CME e Hemodiálise, que ficam fora da sugestão.
+/// −2, −3 e −4 são os setores Nutrição, CME e Hemodiálise dos pedidos criados até 17/12/2026.
+/// Desde então, o produto marcado como "Pedido pelo setor" num estoque incluído no pedido vai para −5
+/// (<see cref="ByStock"/>), com os estoques na linha. Todos ficam fora da sugestão.
 /// </summary>
 public static class Sections
 {
@@ -14,27 +16,28 @@ public static class Sections
     /// <summary>Etapas criadas nos pedidos novos. A CME passou a fazer o próprio pedido.</summary>
     public static readonly int[] Current = [0, 1, 2, 3];
     public const int Unclassified = -1;
+    /// <summary>Produto que o setor pede, pela configuração do estoque (Configurações → Estoques).</summary>
+    public const int ByStock = -5;
+    public const string ByStockName = "Pedido pelo setor";
     public static readonly string[] Sectors = ["Nutrição", "CME", "Hemodiálise"];
     public static readonly int Nutrition = Sector(0), Sterilization = Sector(1), Hemodialysis = Sector(2);
     private const int LegacyCme = 4;
 
     public static int Sector(int index) => -2 - index;
+    /// <summary>Setores dos pedidos criados até 17/12/2026.</summary>
     public static bool IsSector(int section) => section <= -2 && section >= -1 - Sectors.Length;
-    public static string? SectorName(int section) => IsSector(section) ? Sectors[-2 - section] : null;
+    /// <summary>Linha pedida por um setor, antiga ou pela configuração do estoque: fica fora da sugestão.</summary>
+    public static bool IsSectorOrder(int section) => IsSector(section) || section == ByStock;
+    public static string? SectorName(int section) => section == ByStock ? ByStockName : IsSector(section) ? Sectors[-2 - section] : null;
+    public static string StageName(int section) => section == Unclassified ? "Sem etapa" : SectorName(section) ?? Names[section];
 
-    /// <summary>Seção usada ao criar um pedido: a escolha gravada do produto ou, sem ela, a do tipo.</summary>
     /// <summary>
-    /// Vale a escolha manual gravada no produto; sem ela, o tipo do item. Quando o saldo indica outro setor
-    /// (<see cref="PurchaseScope.SectorOf"/>), o produto fica sem etapa até alguém confirmar: um produto nosso
-    /// sem saldo nos estoques do pedido não pode sair da sugestão sozinho.
+    /// Etapa de um produto que não é pedido pelo setor: a escolhida à mão (0 a 3) ou, sem ela, a do tipo, quando o tipo
+    /// aponta uma etapa. As escolhas antigas de setor e os tipos de setor deixam o produto sem etapa: desde 17/12/2026
+    /// só a configuração do estoque tira um produto do pedido de compras.
     /// </summary>
-    public static int Resolve(int? saved, ItemType type, int? stockSector = null) => saved switch
-    {
-        LegacyCme => Sterilization,
-        int s when Current.Contains(s) || IsSector(s) => s,
-        _ when stockSector is int sector && sector != FromType(type) => Unclassified,
-        _ => FromType(type)
-    };
+    public static int Resolve(int? saved, ItemType type) => saved is int s && Current.Contains(s) ? s
+        : FromType(type) is var byType && Current.Contains(byType) ? byType : Unclassified;
 
     public static int FromType(ItemType type) => type switch
     {
@@ -88,19 +91,6 @@ public sealed class PurchaseScope
         PurchaseStockRole.Hemodialysis => Sections.Hemodialysis,
         _ => null,
     };
-
-    /// <summary>
-    /// Setor sugerido pelo saldo: o produto está só em estoques de setor, sem saldo nos estoques do pedido.
-    /// Em mais de um setor, vale o de maior quantidade. Produto também presente nos estoques do pedido é compartilhado
-    /// e segue a regra do tipo.
-    /// </summary>
-    public int? SectorOf(IEnumerable<(string Location, decimal Quantity)> balances)
-    {
-        var positive = balances.Where(b => b.Quantity > 0).Select(b => (Section: SectionOf(Role(b.Location)), Counts: Counts(b.Location), b.Quantity)).ToList();
-        if (positive.Count == 0 || positive.Any(b => b.Counts)) return null;
-        return positive.Where(b => b.Section.HasValue).GroupBy(b => b.Section!.Value)
-            .OrderByDescending(g => g.Sum(b => b.Quantity)).ThenByDescending(g => g.Key).Select(g => (int?)g.Key).FirstOrDefault();
-    }
 }
 
 public sealed record Coverage

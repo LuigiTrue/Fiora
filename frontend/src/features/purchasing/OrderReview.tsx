@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
-import { ArrowLeft, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { classify, finishStage, openOrder, recalculate, recalculateStage, saveReview, type Order, type OrderLine, type Stage } from '@/api/purchasing'
+import { applyConfiguration, classify, finishStage, openOrder, recalculate, recalculateStage, saveReview, type Order, type OrderLine, type Stage } from '@/api/purchasing'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { brl, date, ItemName, qty, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { withReturn } from '@/modules'
 import { ItemReview } from './ItemReview'
 
 const pageSize = 25
@@ -19,10 +20,15 @@ const filters = [
   { value: 'z', label: 'Criticidade Z' }, { value: 'limited', label: 'Dados insuficientes' }, { value: 'pending', label: 'Pendências' },
   { value: 'adjusted', label: 'Ajustados' },
 ]
-// Destinos de um produto: as etapas deste pedido ou o pedido próprio de um setor.
-export const destinations = (order: Order, except?: number) => [
-  ...order.stages.map(s => ({ value: String(s.section), label: s.name })),
-  ...order.sectors.map(s => ({ value: String(s.section), label: 'Pedido de ' + s.name }))].filter(o => o.value !== String(except))
+// Destinos de um produto: as etapas deste pedido. Quem pede pelo setor se marca em Configurações → Estoques.
+export const destinations = (order: Order, except?: number) =>
+  order.stages.map(s => ({ value: String(s.section), label: s.name })).filter(o => o.value !== String(except))
+const legacySectors: Record<number, string> = { [-2]: 'Pedido da Nutrição', [-3]: 'Pedido da CME', [-4]: 'Pedido da Hemodiálise' }
+/** Nome de uma seção do pedido: etapa, sem etapa ou pedido pelo setor (−5; −2 a −4 vêm de pedidos antigos). */
+const sectionName = (order: Order, section: number) => section === -5 ? 'Pedido pelo setor' : section === -1 ? 'Sem etapa'
+  : legacySectors[section] ?? order.stages.find(s => s.section === section)?.name ?? 'Etapa ' + section
+const here = () => window.location.pathname + window.location.search
+const storesHref = (code?: string) => withReturn('/Configuracoes?aba=stores' + (code ? '&estoque=' + encodeURIComponent(code) : ''), here())
 export const isPending = (l: OrderLine) => l.recheck || (l.reason == null && (l.limited || l.shortage != null || l.suggested == null))
 const moment = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 const short = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' })
@@ -141,49 +147,79 @@ function Unclassified({ order, run }: { order: Order; run: Run }) {
   const rows = order.unclassified.filter(i => !term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term))
   return <>
     <div className="stk-panel-title"><h3 className="po-stage-title">Produtos sem etapa</h3><span>{qty(order.unclassified.length)} {order.unclassified.length === 1 ? 'produto' : 'produtos'}</span></div>
-    <p className="stk-caption">Produtos ativos sem categoria de compra. Escolha a etapa deste pedido ou o setor que faz o pedido do produto. A escolha vale também para os próximos pedidos.</p>
+    <p className="stk-caption">Produtos ativos sem categoria de compra. Escolha a etapa deste pedido; a escolha vale também para os próximos pedidos.
+      Se um setor faz o pedido do produto, marque-o no estoque do setor em <Link to={storesHref()}>Configurações → Estoques</Link>.</p>
     <div className="stk-tools"><label className="stk-search"><Search size={16} aria-hidden="true" /><Input type="search" value={search} maxLength={255}
       aria-label="Nome ou código do produto" placeholder="Nome ou código do produto" onChange={e => setSearch(e.target.value)} /></label></div>
     <Table title="Produtos sem etapa" columns={['Produto', 'Destino']}>
       {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code} detail={item.unit} />
         {item.suggestion && <small className="stk-caption">{item.suggestion}</small>}</th>
         <td data-label="Destino">{order.canEdit ? <StockSelect label={'Destino de ' + item.name} value="" onChange={v => void run(() => classify(order.id, item.itemId, order.version, Number(v)))}
-          options={[{ value: '', label: 'Escolher destino' }, ...suggestedFirst(destinations(order), item.suggestedSection)]} /> : 'Sem etapa'}</td></tr>)}
+          options={[{ value: '', label: 'Escolher etapa' }, ...suggestedFirst(destinations(order), item.suggestedSection)]} /> : 'Sem etapa'}</td></tr>)}
     </Table>
     {rows.length > 50 && <p className="stk-caption">Mostrando 50 de {qty(rows.length)}. Use a busca para encontrar os demais.</p>}
   </>
 }
 
-// O setor indicado pelo saldo aparece primeiro, marcado como sugestão.
+// A etapa indicada pela espécie aparece primeiro, marcada como sugestão.
 const suggestedFirst = (options: { value: string; label: string }[], section: number | null) => section == null ? options : [
   ...options.filter(o => o.value === String(section)).map(o => ({ ...o, label: o.label + ' (sugerido)' })),
   ...options.filter(o => o.value !== String(section))]
 
-function SectorItems({ order, run }: { order: Order; run: Run }) {
+function SectorOrders({ order }: { order: Order }) {
   const [search, setSearch] = useState('')
-  const [sector, setSector] = useState('all')
+  const [stock, setStock] = useState('all')
   const term = search.trim().toLocaleLowerCase('pt-BR')
-  const rows = order.sectorItems.filter(i => (sector === 'all' || String(i.section) === sector) &&
+  // Pedidos antigos guardavam só o nome do setor; esses produtos aparecem pelo nome, sem estoque.
+  const legacy = [...new Set(order.sectorItems.filter(i => !i.stocks.length).map(i => i.sector))]
+  const groups = [...order.sectors.map(s => ({ key: s.code, name: s.name, code: s.code as string | null, count: order.sectorItems.filter(i => i.stocks.includes(s.code)).length })),
+    ...legacy.map(name => ({ key: 'setor:' + name, name, code: null, count: order.sectorItems.filter(i => !i.stocks.length && i.sector === name).length }))]
+  const inGroup = (i: Order['sectorItems'][number], key: string) => key.startsWith('setor:') ? !i.stocks.length && i.sector === key.slice(6) : i.stocks.includes(key)
+  const rows = order.sectorItems.filter(i => (stock === 'all' || inGroup(i, stock)) &&
     (!term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term)))
   return <>
-    <div className="stk-panel-title"><h3 className="po-stage-title">Pedidos dos setores</h3><span>{qty(order.sectorItems.length)} {order.sectorItems.length === 1 ? 'produto' : 'produtos'}</span></div>
-    <p className="stk-caption">Nutrição, CME e Hemodiálise fazem o próprio pedido. Estes produtos ficam fora da sugestão. Se um deles for comprado por nós, leve-o para uma etapa e ele é calculado na hora.</p>
+    <div className="stk-panel-title"><h3 className="po-stage-title">Pedido dos setores</h3><span>{qty(order.sectorItems.length)} {order.sectorItems.length === 1 ? 'produto' : 'produtos'}</span></div>
+    <p className="stk-caption">Produtos que o próprio setor pede, marcados como <strong>Pedido pelo setor</strong> no estoque dele. Ficam fora da sugestão deste pedido.
+      Se um produto que o setor pede está no cálculo, ele ainda não foi marcado: cadastre no estoque do setor e aplique a mudança aqui.</p>
+    {groups.length > 0 && <ul className="po-sector-stocks" aria-label="Estoques que fazem pedido próprio">
+      {groups.map(g => <li key={g.key}><span><strong>{g.name}</strong><small className="stk-code">{g.code ? 'Estoque ' + g.code : 'Separado antes da configuração por estoque'}</small></span>
+        <span className="po-sector-count">{qty(g.count)} {g.count === 1 ? 'produto' : 'produtos'}</span>
+        <Link to={storesHref(g.code ?? undefined)} aria-label={'Cadastrar produtos de ' + g.name}>Cadastrar produtos<ArrowRight size={14} aria-hidden="true" /></Link></li>)}
+    </ul>}
     <div className="stk-tools">
-      <label className="stk-search"><Search size={16} aria-hidden="true" /><Input type="search" value={search} maxLength={255}
-        aria-label="Nome ou código do produto" placeholder="Nome ou código do produto" onChange={e => setSearch(e.target.value)} /></label>
-      <StockSelect label="Setor" value={sector} onChange={setSector}
-        options={[{ value: 'all', label: 'Todos os setores' }, ...order.sectors.map(s => ({ value: String(s.section), label: s.name }))]} />
+      {order.sectorItems.length > 0 && <>
+        <label className="stk-search"><Search size={16} aria-hidden="true" /><Input type="search" value={search} maxLength={255}
+          aria-label="Nome ou código do produto" placeholder="Nome ou código do produto" onChange={e => setSearch(e.target.value)} /></label>
+        {groups.length > 1 && <StockSelect label="Estoque" value={stock} onChange={setStock}
+          options={[{ value: 'all', label: 'Todos os estoques' }, ...groups.map(g => ({ value: g.key, label: g.name }))]} />}</>}
+      <Button asChild variant="outline"><Link to={storesHref()}>Configurar estoques</Link></Button>
     </div>
-    {rows.length === 0 ? <p className="stk-caption">Nenhum produto com esse nome, código ou setor.</p>
-      : <Table title="Produtos dos pedidos dos setores" columns={['Produto', 'Setor', ...(order.canEdit ? ['Mover para'] : [])]}>
+    {order.sectorItems.length === 0
+      ? <p role="status" className="stk-empty">Nenhum produto marcado como pedido pelo setor. Todos os produtos entram no cálculo.
+        Se algum setor faz o próprio pedido, marque os produtos dele em Configurações → Estoques.</p>
+      : rows.length === 0 ? <p role="status" className="stk-empty">Nenhum produto com esse nome ou código neste estoque.</p>
+      : <Table title="Produtos pedidos pelos setores" columns={['Produto', 'Pedido por']}>
         {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code} detail={item.unit} /></th>
-          <td data-label="Setor">{item.sector}</td>
-          {order.canEdit && <td data-label="Mover para"><StockSelect label={'Mover ' + item.name} value=""
-            onChange={v => void run(() => classify(order.id, item.itemId, order.version, Number(v)))}
-            options={[{ value: '', label: 'Manter no setor' }, ...destinations(order, item.section)]} /></td>}</tr>)}
+          <td data-label="Pedido por">{item.sector}</td></tr>)}
       </Table>}
-    {rows.length > 50 && <p className="stk-caption">Mostrando 50 de {qty(rows.length)}. Use a busca para encontrar os demais.</p>}
+    {rows.length > 50 && <p className="stk-caption">Mostrando 50 de {qty(rows.length)}. Use a busca ou o filtro de estoque para encontrar os demais.</p>}
   </>
+}
+
+/** Mudanças em Configurações → Estoques feitas depois da criação do pedido. Só entram no pedido quando o usuário aplica. */
+function ConfigChanges({ order, run, applied }: { order: Order; run: Run; applied: () => void }) {
+  const changes = order.configChanges
+  const leaving = changes.filter(c => c.to === -5).length
+  const entering = changes.length - leaving
+  const parts = [leaving && `${qty(leaving)} ${leaving === 1 ? 'produto passa' : 'produtos passam'} para o pedido do setor`,
+    entering && `${qty(entering)} ${entering === 1 ? 'produto volta' : 'produtos voltam'} para o cálculo`].filter(Boolean)
+  return <div className="po-notice po-config">
+    <div><strong>A configuração dos estoques mudou depois da criação do pedido.</strong> {parts.join(' e ')}.
+      <details className="po-config-list"><summary>Ver produtos</summary>
+        <ul>{changes.map(c => <li key={c.itemId}><span>{c.name} <small className="stk-code">{c.code}</small></span>
+          <span>{sectionName(order, c.from)} → {sectionName(order, c.to)}</span></li>)}</ul></details></div>
+    {order.canEdit && <Button variant="outline" size="sm" onClick={() => void run(() => applyConfiguration(order.id, order.version)).then(ok => { if (ok) applied() })}>Aplicar ao pedido</Button>}
+  </div>
 }
 
 function Summary({ order, edits }: { order: Order; edits: Record<number, string> }) {
@@ -201,13 +237,13 @@ function Summary({ order, edits }: { order: Order; edits: Record<number, string>
   </dl>
 }
 
-export function OrderReview({ id, initial, back }: { id: string; initial?: Order; back: () => void }) {
+/** `tab` e `onTab` guardam a aba no endereço (?aba=), para o atalho de Configurações voltar ao mesmo lugar. */
+export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: string; initial?: Order; back: () => void; tab?: string; onTab: (tab: string) => void }) {
   const read = useCallback((signal: AbortSignal) => openOrder(id, signal), [id])
   const fetched = useServiceRead(read, !initial)
   const [current, setCurrent] = useState<Order | undefined>(initial)
   const order = current ?? fetched.data
   const [edits, setEdits] = useState<Record<number, string>>({})
-  const [tab, setTab] = useState('0')
   const [state, setState] = useState<{ busy: boolean; error?: string; notice?: string }>({ busy: false })
   const dirty = Object.keys(edits).length
 
@@ -225,8 +261,8 @@ export function OrderReview({ id, initial, back }: { id: string; initial?: Order
     }
   }
   const tabs = useMemo(() => order ? [...order.stages.map(s => ({ id: String(s.section), label: s.pending > 0 && !s.complete ? `${s.name} (${s.pending})` : s.name })),
-    ...(order.unclassified.length ? [{ id: 'none', label: `Sem etapa (${order.unclassified.length})` }] : []),
-    ...(order.sectorItems.length ? [{ id: 'sectors', label: `Pedidos dos setores (${order.sectorItems.length})` }] : [])] : [], [order])
+    ...(order.unclassified.length ? [{ id: 'sem-etapa', label: `Sem etapa (${order.unclassified.length})` }] : []),
+    { id: 'setores', label: order.sectorItems.length ? `Pedido dos setores (${order.sectorItems.length})` : 'Pedido dos setores' }] : [], [order])
 
   if (!order) return <>
     <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
@@ -253,17 +289,19 @@ export function OrderReview({ id, initial, back }: { id: string; initial?: Order
       {order.pendingStocks.length === 1 ? 'O estoque ' : 'Os estoques '}{order.pendingStocks.map(s => s.code + ' ' + s.name).join(', ')}
       {order.pendingStocks.length === 1 ? ' tem saldo no espelho e ainda não foi classificado. O saldo dele' : ' têm saldo no espelho e ainda não foram classificados. O saldo deles'} fica
       fora do pedido. Classifique os estoques e recalcule o pedido.</span>
-      <Link to="/Configuracoes?aba=stores">Classificar estoques</Link></p>}
+      <Link to={storesHref()}>Classificar estoques</Link></p>}
+    {order.configChanges.length > 0 && !order.complete && <ConfigChanges order={order} run={run}
+      applied={() => setState({ busy: false, notice: 'Configuração aplicada. Os produtos que voltaram foram calculados nas etapas.' })} />}
     {!order.currentProjection && !order.complete && <p role="status" className="po-notice">Este pedido foi calculado com regras anteriores. Recalcule o pedido antes de revisar.</p>}
     {state.error && <div role="alert" className="po-notice" data-tone="error"><span>{state.error}</span><Button variant="outline" size="sm" onClick={reload}>Recarregar pedido</Button></div>}
     <p role="status" className="po-caption">{state.busy ? 'Salvando e recalculando…' : state.notice}</p>
     <section className="stk-panel po-review">
-      <Tabs.Root value={active} onValueChange={setTab}>
+      <Tabs.Root value={active} onValueChange={onTab}>
         <PageTabList label="Etapas do pedido" tabs={tabs} />
         {stage && <Tabs.Content value={active}><StagePanel order={order} stage={stage} edits={edits} run={run}
           setEdit={(itemId, v) => setEdits(e => ({ ...e, [itemId]: v }))} /></Tabs.Content>}
-        {active === 'none' && <Tabs.Content value="none"><Unclassified order={order} run={run} /></Tabs.Content>}
-        {active === 'sectors' && <Tabs.Content value="sectors"><SectorItems order={order} run={run} /></Tabs.Content>}
+        {active === 'sem-etapa' && <Tabs.Content value="sem-etapa"><Unclassified order={order} run={run} /></Tabs.Content>}
+        {active === 'setores' && <Tabs.Content value="setores"><SectorOrders order={order} /></Tabs.Content>}
       </Tabs.Root>
       {order.canEdit && <footer className="po-review-foot po-order-foot">
         <div><small>{dirty ? `${dirty} ${dirty === 1 ? 'alteração não salva' : 'alterações não salvas'}` : 'Todas as quantidades estão salvas'}</small></div>

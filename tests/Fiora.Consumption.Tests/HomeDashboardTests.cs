@@ -146,6 +146,23 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
     }
 
     [Fact]
+    public void ProductsLinkedToSeveralStocksHaveNoTransferAndSectorStocksNeedNoSavedRole()
+    {
+        // Sem papel de setor gravado, a transferência ainda aponta para o estoque do setor no padrão antigo (1055, 2390).
+        var unsaved = Scenario() with
+        {
+            Locations = Locations.Select(l => l.Role is PurchaseStockRole.Purchase ? l : l with { Role = null }).ToList(),
+        };
+        Assert.Equal(["997", "2390", "1055"], HomeDashboardService.Build(unsaved).Transfers.Select(t => t.ToCode));
+        // A fita indicadora (10009) vinculada a dois estoques e o filho 10004 da família do midazolam saem das transferências.
+        var linked = Scenario() with { Linked = new Dictionary<int, int> { [9] = 2, [4] = 2, [10] = 1 } };
+        var panel = HomeDashboardService.Build(linked);
+        Assert.Equal([("10010", "2390")], panel.Transfers.Select(t => (t.Code, t.ToCode)));
+        Assert.Null(HomeDashboardService.Evaluate(linked, 9).Target);
+        Assert.NotNull(HomeDashboardService.Evaluate(linked, 10).Target);
+    }
+
+    [Fact]
     public void IncompatibleReportUnitStaysOutOfCoverageAndIsCounted()
     {
         var panel = HomeDashboardService.Build(Scenario());

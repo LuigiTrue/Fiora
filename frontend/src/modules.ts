@@ -36,3 +36,22 @@ export const groups = [
   { label: 'Estoque', paths: ['/Estoque/Itens', '/StockAnalysis', '/DataUpdates', productPath] },
   { label: 'Operações', paths: ['/PedidoCompras', capturePath, trackingPath, '/Operacional'] },
 ]
+
+/** Endereço do pedido de compras aberto, com a aba escolhida. Serve de volta para Configurações. */
+export const orderHref = (id: string, tab?: string) => '/PedidoCompras?pedido=' + encodeURIComponent(id) + (tab ? '&aba=' + encodeURIComponent(tab) : '')
+
+/**
+ * Lê o `?voltar=` de uma tela aberta a partir de outra (o atalho da aba Pedido dos setores para Configurações).
+ * Só aceita caminhos internos conhecidos, para o link não levar para fora do Fiora.
+ */
+export function returnTarget(search: string) {
+  const to = new URLSearchParams(search).get('voltar')
+  if (!to || !to.startsWith('/') || to.startsWith('//') || to.includes('\\')) return null
+  const page = pageForPath(to.split(/[?#]/)[0])
+  if (page.path !== homePage.path && !modules.some(m => m.path === page.path) && page.path !== productPath) return null
+  const order = page.path === '/PedidoCompras' && new URLSearchParams(to.split('?')[1] ?? '').has('pedido')
+  return { to, name: order ? 'Pedido de compras' : page.name, label: order ? 'Voltar ao pedido' : 'Voltar para ' + page.name }
+}
+
+/** Acrescenta a volta a um link interno: o destino mostra no caminho de navegação de onde o usuário veio. */
+export const withReturn = (href: string, from: string) => href + (href.includes('?') ? '&' : '?') + 'voltar=' + encodeURIComponent(from)

@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { loadProductSettings, roleLabel, suggestionLabel, type Catalog, type Product, type StockSite } from '@/api/productSettings'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -71,7 +71,9 @@ const showStock = (filter: string, s: StockSite) => filter === 'all' || (filter 
 function Stores({ catalog, reload }: { catalog: Catalog; reload: () => Promise<void> }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
-  const [open, setOpen] = useState<number>()
+  // ?estoque=1055 abre o estoque pedido, como no atalho da aba Pedido dos setores do pedido de compras.
+  const asked = new URLSearchParams(useLocation().search).get('estoque')
+  const [open, setOpen] = useState(() => catalog.locations.find(s => s.code === asked)?.id)
   const [dirty, setDirty] = useState(false)
   const pending = catalog.locations.filter(s => s.purchaseRole == null)
   const records = catalog.locations.filter(s => matches(query, s.name, s.code) && showStock(filter, s))

@@ -1,6 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
 import { Plus, Trash2 } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
 import { patternLabel } from '@/api/intelligence'
 import { adjust, classify, orderItem, verify, type Calculation, type Order, type OrderLine, type Receipt } from '@/api/purchasing'
 import { Button } from '@/components/ui/button'
@@ -10,6 +11,7 @@ import { PageTabList } from '@/components/ui/PageTabList'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { brl, date, expiry, period, qty, StockName, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { withReturn } from '@/modules'
 
 type Run = (action: () => Promise<Order>) => Promise<boolean>
 
@@ -137,18 +139,20 @@ function Decision({ order, line, run }: { order: Order; line: OrderLine; run: Ru
   </form>
 }
 
-function Owner({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
-  const [sector, setSector] = useState('')
+function Move({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
+  const [section, setSection] = useState('')
+  const from = useLocation()
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (sector) void run(() => classify(order.id, line.itemId, order.version, Number(sector)))
+    if (section) void run(() => classify(order.id, line.itemId, order.version, Number(section)))
   }
   return <form className="po-check" onSubmit={submit}>
-    <p className="stk-caption">Se este produto é pedido pela Nutrição, pela CME ou pela Hemodiálise, envie-o ao setor. Ele sai desta etapa e da sugestão,
-      o cálculo e a conferência deste pedido são descartados, e a escolha vale para os próximos pedidos. Para trazê-lo de volta, use a aba Pedidos dos setores.</p>
-    <StockSelect label="Setor que faz o pedido" value={sector} onChange={setSector}
-      options={[{ value: '', label: 'Escolher setor' }, ...order.sectors.map(s => ({ value: String(s.section), label: s.name }))]} />
-    <footer className="po-confirm"><Button type="submit" disabled={!sector}>Enviar ao pedido do setor</Button></footer>
+    <p className="stk-caption">A etapa escolhida vale também para os próximos pedidos. O cálculo e a conferência deste produto são refeitos na nova etapa.</p>
+    <StockSelect label="Nova etapa" value={section} onChange={setSection}
+      options={[{ value: '', label: 'Escolher etapa' }, ...order.stages.filter(s => s.section !== line.section).map(s => ({ value: String(s.section), label: s.name }))]} />
+    <footer className="po-confirm"><Button type="submit" disabled={!section}>Mover para a etapa</Button></footer>
+    <p className="stk-caption">Algum setor faz o pedido deste produto? Marque <strong>Pedido pelo setor</strong> no estoque dele e aplique a mudança neste pedido.{' '}
+      <Link to={withReturn('/Configuracoes?aba=stores', from.pathname + from.search)}>Abrir Configurações → Estoques</Link></p>
   </form>
 }
 
@@ -160,7 +164,7 @@ export function ItemReview({ order, line, run }: { order: Order; line: OrderLine
   const edit = order.canEdit
   const tabs = [{ id: 'calc', label: 'Cálculo' }, { id: 'projection', label: 'Projeção' }, { id: 'lots', label: 'Lotes' },
     ...(edit ? [{ id: 'check', label: 'Conferência' }, ...((line.suggested ?? 0) > 0 || line.reason ? [{ id: 'decision', label: 'Decisão' }] : []),
-      ...(order.sectors.length ? [{ id: 'owner', label: 'Quem pede' }] : [])] : [])]
+      ...(order.stages.length > 1 ? [{ id: 'move', label: 'Etapa' }] : [])] : [])]
   const done: Run = async action => { const ok = await run(action); if (ok) setOpen(false); return ok }
   return <Dialog open={open} onOpenChange={next => { setOpen(next); if (next) setTab('calc') }}>
     <DialogTrigger asChild><Button size="sm" variant="outline" aria-label={'Conferir ' + line.name}>Conferir</Button></DialogTrigger>
@@ -176,7 +180,7 @@ export function ItemReview({ order, line, run }: { order: Order; line: OrderLine
           <Tabs.Content value="lots"><Lots calc={detail.data!} /></Tabs.Content>
           {edit && <Tabs.Content value="check"><Check calc={detail.data!} order={order} line={line} run={done} /></Tabs.Content>}
           {edit && <Tabs.Content value="decision"><Decision order={order} line={line} run={done} /></Tabs.Content>}
-          {edit && <Tabs.Content value="owner"><Owner order={order} line={line} run={done} /></Tabs.Content>}
+          {edit && <Tabs.Content value="move"><Move order={order} line={line} run={done} /></Tabs.Content>}
         </Tabs.Root>}
     </DialogContent>
   </Dialog>

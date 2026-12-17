@@ -83,7 +83,8 @@ public sealed record HomeData(DateOnly Today, DateTime? MirrorAt, DateOnly? Thro
     IReadOnlyList<DashboardItem> Items, ProductFamilies Families, IReadOnlyList<DashboardLocation> Locations,
     IReadOnlyList<DashboardBalance> Balances, IReadOnlyList<DashboardUsage> Usage, IReadOnlyList<DashboardMonth> Months,
     IReadOnlyList<DashboardOrder> Orders, IReadOnlyList<DashboardSector> Sectors, DateOnly? SectorFrom, DateOnly? SectorTo,
-    IReadOnlyList<DashboardExpiry> Expiry, IReadOnlyDictionary<string, string> Abc, Func<string, decimal?> Price);
+    IReadOnlyList<DashboardExpiry> Expiry, IReadOnlyDictionary<string, string> Abc, Func<string, decimal?> Price,
+    IReadOnlyDictionary<int, int>? Linked = null);
 
 public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
 {
@@ -160,9 +161,10 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var codes = items.Where(i => stocked.Contains(i.Id)).Select(i => i.Code).Distinct().ToArray();
         var costs = await InventoryCosts.ReadAsync(db, codes, today, token);
         var milliliters = items.GroupBy(i => i.Code).ToDictionary(g => g.Key, g => g.First().Milliliters);
+        var linked = (await StockLinks.ReadAsync(db, token, only)).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Count());
         return new(today, mirrorAt, through, covered90, covered30, items, families, locations, balances, usage,
             months.Select(m => new DashboardMonth(m.ItemId, new DateOnly(m.Year, m.Month, 1), m.TotalQuantity, m.RecordedDays, m.ReportUnit)).ToList(),
-            orders, sectors, sectorFrom, sectorTo, expiry, abc, code => costs.UnitPrice(code, current, milliliters.GetValueOrDefault(code)));
+            orders, sectors, sectorFrom, sectorTo, expiry, abc, code => costs.UnitPrice(code, current, milliliters.GetValueOrDefault(code)), linked);
     }
 
     private static int Key(DateOnly month) => month.Year * 12 + month.Month;
@@ -290,7 +292,9 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             if (price is null) partial = true;
             else value += member.Sum(b => b.Quantity) * price.Value;
         }
-        var target = Target(info, members.Select(m => c.ById[m]), c.Concentration.GetValueOrDefault(info.Code), d.Locations);
+        // Produto vinculado a dois ou mais estoques mora em todos eles: não há transferência a sugerir (decisão de 17/12/2026).
+        var spread = members.Any(m => d.Linked?.GetValueOrDefault(m) >= 2);
+        var target = spread ? null : Target(info, members.Select(m => c.ById[m]), c.Concentration.GetValueOrDefault(info.Code), d.Locations);
         return new(id, members, rates.Average90, rates.Average30, rate, rates.Monthly, rates.Sum180, rates.LastPositive, compatible, valid,
             usable, stock, total, coverage, ruptureOn, incoming, late, idle, partial && value == 0 ? null : Round(value, 2), partial,
             c.Expiry.GetValueOrDefault(info.Code) ?? [], target);
@@ -423,10 +427,17 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             .Select(l => l.Code).Order(StringComparer.Ordinal).FirstOrDefault();
     }
 
+    /// <summary>
+    /// Estoque do setor para onde o saldo deve ir. Vale o papel antigo de setor, quando gravado; sem ele, o estoque do setor
+    /// no padrão antigo (Nutrição 1137, CME 1055, Hemodiálise 2390), se existir. Desde 17/12/2026 o papel de setor não se
+    /// grava mais: o setor passou a marcar produtos no estoque, e a transferência continua a apontar para o estoque dele.
+    /// </summary>
     private static string? RoleStock(PurchaseStockRole role, IReadOnlyList<DashboardLocation> locations)
     {
-        var scope = new PurchaseScope(locations.GroupBy(l => l.Code).ToDictionary(g => g.Key, g => g.First().Role));
-        return locations.Where(l => scope.Role(l.Code) == role).Select(l => l.Code).Order(StringComparer.Ordinal).FirstOrDefault();
+        var saved = locations.Where(l => l.Role == role).Select(l => l.Code).Order(StringComparer.Ordinal).FirstOrDefault();
+        if (saved != null || PurchaseScope.SectionOf(role) is not int section) return saved;
+        var legacy = PurchaseScope.LegacySectorCodes[section];
+        return locations.Any(l => l.Code == legacy) ? legacy : null;
     }
 
     /// <summary>Destino sugerido: controlado ou "direto no 997" vai ao 997; depois consumo concentrado; por fim o tipo.</summary>

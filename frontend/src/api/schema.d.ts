@@ -5148,6 +5148,17 @@ export interface components {
         };
         /** @enum {string} */
         CheckSeverity: "Alta" | "Media";
+        ConfigChangeDto: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            /** Format: int32 */
+            from?: number;
+            /** Format: int32 */
+            to?: number;
+            stocks?: string[];
+        };
         ClassifyInput: {
             /** Format: int32 */
             version?: number;
@@ -5736,6 +5747,7 @@ export interface components {
             mirrorImportedAt?: string | null;
             mirrorBeforeTransfers?: boolean;
             pendingStocks?: components["schemas"]["PendingStockDto"][];
+            configChanges?: components["schemas"]["ConfigChangeDto"][];
         };
         OrderLineDto: {
             /** Format: int32 */
@@ -6076,8 +6088,7 @@ export interface components {
             products?: number;
         };
         SectorDto: {
-            /** Format: int32 */
-            section?: number;
+            code?: string;
             name?: string;
         };
         SectorItemDto: {
@@ -6089,6 +6100,7 @@ export interface components {
             /** Format: int32 */
             section?: number;
             sector?: string;
+            stocks?: string[];
         };
         SessionResponse: {
             username: string;

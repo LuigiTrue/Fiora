@@ -84,12 +84,12 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
         return new(from, to, origins.Count, Accuracy.Horizon, unpriced, priced.Count == 0 ? null : Accuracy.Summarize("Todos", priced),
             By(id => PatternName(patterns(id).Kind), [.. Enum.GetValues<DemandKind>().Select(k => PatternName(k)), PatternName(null)]),
             By(Abc, ["A", "B", "C", "Sem classe"]),
-            By(Stage, [.. Sections.Current.Select(s => Sections.Names[s]), .. Sections.Sectors, "Sem etapa"]),
+            By(Stage, [.. Sections.Current.Select(s => Sections.Names[s]), .. Sections.Sectors, Sections.ByStockName, "Sem etapa"]),
             await StocksAsync(db, recent, Stage, Price, families, token), await LossesAsync(db, today, id => Own(id) ?? Price(families.MasterOf(id)), token),
             await AvailabilityAsync(db, today, recent, Abc, families, token));
     }
 
-    private static string StageName(int section) => section == Sections.Unclassified ? "Sem etapa" : Sections.SectorName(section) ?? Sections.Names[section];
+    private static string StageName(int section) => Sections.StageName(section);
     private static string PatternName(DemandKind? kind) => kind switch
     {
         DemandKind.Suave => "Suave", DemandKind.Erratico => "Errático", DemandKind.Intermitente => "Intermitente",

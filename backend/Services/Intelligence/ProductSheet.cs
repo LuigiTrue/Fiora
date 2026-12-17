@@ -112,7 +112,7 @@ public sealed record ProductSheet(DateOnly Today, SheetProduct Product, string? 
 
 // Entradas do cálculo, já lidas do banco, para testar as regras sem PostgreSQL.
 public sealed record SheetSettings(string? DefaultStock, decimal? Maximum, decimal? Minimum, string? MinimumStock, string? SourceUnit,
-    string? TargetUnit, decimal Factor, decimal? Pack, int? Section, string[]? Stocks = null);
+    string? TargetUnit, decimal Factor, decimal? Pack, int? Section, string[]? Stocks = null, SectorStock[]? SectorOrders = null);
 public sealed record SheetLotRow(int ItemId, string Batch, string Location, decimal Quantity, DateOnly Expiry, bool Untracked);
 public sealed record SheetMonthRow(int ItemId, DateOnly Month, decimal Quantity, bool Complete, string? ReportUnit);
 public sealed record SheetDailyRow(int ItemId, DateOnly Date, decimal Quantity);
@@ -280,7 +280,8 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         return new(home, master, requestedId,
             new(catalog?.DefaultLocationId is int place ? placeCodes.GetValueOrDefault(place) : null, catalog?.MaximumStock, minimum,
                 rule?.MinimumLocationId is int least ? placeCodes.GetValueOrDefault(least) : null, rule?.SourceUnit, rule?.TargetUnit,
-                rule?.Factor ?? 1m, product?.Pack, product?.Section, StockLinks.Order(await StockLinks.ReadAsync(db, token, [master]))),
+                rule?.Factor ?? 1m, product?.Pack, product?.Section, StockLinks.Order(await StockLinks.ReadAsync(db, token, [master])),
+                (await StockLinks.SectorOrdersAsync(db, token, members)).Values.SelectMany(v => v).DistinctBy(v => v.Code).ToArray()),
             lots, history, imported, daily, covered, requests, entries, suggestions, lastClosed, priced);
     }
 
@@ -300,9 +301,13 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
             home.Abc.GetValueOrDefault(info.Code), info.Criticality, home.Families.HasChildren(d.MasterId));
         var highlight = d.RequestedId != d.MasterId ? codeOf[d.RequestedId] : null;
 
-        var section = Sections.Resolve(d.Settings.Section, info.Type, scope.SectorOf(state.Valid.Select(b => (b.Location, b.Quantity))));
+        // Quem pede: o setor, quando um estoque incluído no pedido marca o produto; senão, a etapa do pedido de compras.
+        var sectorOrders = d.Settings.SectorOrders ?? [];
+        var section = sectorOrders.Length > 0
+            ? Sections.ByStockName + ": " + string.Join(", ", sectorOrders.Select(o => o.Name == o.Code ? o.Code : $"{o.Name} ({o.Code})"))
+            : SectionName(Sections.Resolve(d.Settings.Section, info.Type));
         var rules = new SheetRules(d.Settings.DefaultStock, d.Settings.DefaultStock is string stock ? names.GetValueOrDefault(stock) : null,
-            info.DirectTo997, d.Settings.Minimum, d.Settings.MinimumStock, d.Settings.Maximum, d.Settings.Pack, SectionName(section),
+            info.DirectTo997, d.Settings.Minimum, d.Settings.MinimumStock, d.Settings.Maximum, d.Settings.Pack, section,
             d.Settings.SourceUnit, d.Settings.TargetUnit, d.Settings.Factor, info.Milliliters)
         {
             Stocks = (d.Settings.Stocks ?? (d.Settings.DefaultStock is string only ? [only] : []))

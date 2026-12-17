@@ -33,6 +33,8 @@ public class PurchaseLine
     public Guid RequestId { get; set; }
     public int ItemId { get; set; }
     public int Section { get; set; }
+    /// <summary>Códigos dos estoques cujo setor pede o produto (seção −5), separados por vírgula.</summary>
+    public string? Sectors { get; set; }
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
     public string Unit { get; set; } = "";

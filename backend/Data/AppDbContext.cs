@@ -55,6 +55,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasOne<PurchaseRequest>().WithMany().HasForeignKey(l => l.RequestId);
             e.HasOne<Item>().WithMany().HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.Restrict);
             e.Property(l => l.Evidence).HasColumnType("jsonb");
+            e.Property(l => l.Sectors).HasMaxLength(500);
         });
         modelBuilder.Entity<PurchaseMemory>(e =>
         {

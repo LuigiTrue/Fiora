@@ -1,4 +1,5 @@
 .cfg-page { max-width: 72rem; margin-inline: auto; }
+.cfg-return { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin: 0 0 1rem; padding: .7rem .9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); font-size: .88rem; }
 .cfg-meta, .cfg-name small, .cfg-link small, .cfg-photo-row small { color: var(--muted-foreground); }
 .cfg-panel, .cfg-loading { border: 2px solid var(--foreground); box-shadow: var(--surface-shadow); background: var(--card); border-radius: var(--radius-card); }
 .cfg-table-head { padding: 1.35rem 1.45rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }

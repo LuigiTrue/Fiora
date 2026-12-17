@@ -36,7 +36,7 @@ A memória de cada produto guarda apenas os dias registrados; os zeros são reco
 2. **Novo pedido:** nome, data de referência (até hoje) e observações. Ao criar, o Fiora calcula as quatro etapas. O GUID do formulário torna a criação idempotente (duplo clique não duplica). Ao lado ficam a situação do espelho e do consumo.
 3. **Revisão:**
    - Indicadores: valor previsto, produtos com compra, risco de ruptura e pendências.
-   - Abas por etapa, com o número de pendências, mais **Sem etapa** quando houver produtos sem categoria e **Pedidos dos setores** quando houver produtos da Nutrição, CME ou Hemodiálise. Em **Sem etapa**, o destino pode ser uma etapa ou o pedido de um setor.
+   - Abas por etapa, com o número de pendências, mais **Sem etapa** quando houver produtos sem categoria e **Pedido dos setores**, sempre visível, com os produtos marcados como pedido pelo setor em Configurações → Estoques. Em **Sem etapa**, o destino é uma etapa. A aba aberta fica no endereço (`?pedido={id}&aba=`).
    - Por etapa: parâmetros (prazo de reposição, segurança em dias ou %, defasagem do diário) com **Recalcular etapa**, busca e filtros (compra sugerida, risco de ruptura, criticidade Z, dados insuficientes, pendências, ajustados). A grade mostra consumo dos 3 meses anteriores, saldo e trânsito, necessidade em 30 dias e quantidade aprovada editável, com a sugerida e o valor.
    - **Conferir** abre o produto em seis abas:
      - Cálculo: memória e pontos de atenção.
@@ -44,7 +44,7 @@ A memória de cada produto guarda apenas os dias registrados; os zeros são reco
      - Lotes.
      - Conferência: fator de embalagem, mínimo, OCs em trânsito, OCs conferidas e saldo conferido.
      - Decisão: quantidade com justificativa; zero exclui o produto.
-     - Quem pede: envia o produto ao pedido da Nutrição, da CME ou da Hemodiálise.
+     - Etapa: troca a etapa do produto, que é calculado de novo na etapa nova. Quem pede pelo setor se marca em Configurações → Estoques.
    - **Salvar quantidades**, **Concluir etapa** e **Aprovar pedido completo** (com confirmação). As alterações não salvas entram na aprovação.
 4. Pedido aprovado fica somente para consulta. O comprador usa as quantidades aprovadas na solicitação do SOULMV.
 
@@ -73,6 +73,8 @@ Toda alteração usa a versão do pedido. Se outra sessão salvou antes, a API r
 - **Não verificado:** tempo de geração com o volume real (cerca de 3.000 produtos ativos em quatro etapas). A geração não foi executada no banco real, porque gravaria um pedido.
 
 ## Quem pede cada produto (15/12/2026)
+
+> Substituído em 17/12/2026: quem pede pelo setor agora se marca por produto em Configurações → Estoques, e a aba Quem pede saiu. Ver [Pedido dos setores pela configuração](phase-05-planejamento-compras.md#pedido-dos-setores-pela-configuração-17122026). O texto abaixo descreve a regra de 15/12.
 
 Primeira entrega do plano da [Fase 5](phase-05-planejamento-compras.md) (P0 e o filtro de saldo de P3).
 
