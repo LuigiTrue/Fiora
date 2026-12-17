@@ -13,6 +13,8 @@ import { brasiliaDay, monthStatus } from '@/features/imports/model'
 import { brl, date } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 import '@/features/stock/kits.css'
+import { useDraft } from '@/lib/drafts'
+import { DraftNote } from './DraftNote'
 import { OrderReview } from './OrderReview'
 import { PurchaseOrders } from './PurchaseOrders'
 import './purchasing.css'
@@ -51,21 +53,28 @@ function Sources() {
 const localNow = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) }
 
 function CreateOrder({ back, created }: { back: () => void; created: (order: Order) => void }) {
-  const [form, setForm] = useState({ id: crypto.randomUUID(), description: '', reference: brasiliaDay(), notes: '', transfers: '' })
+  // O formulário fica em rascunho até criar o pedido. O id do rascunho mantém a criação idempotente.
+  const blank = () => ({ id: crypto.randomUUID(), description: '', reference: brasiliaDay(), notes: '', transfers: '' })
+  const { value: form, set: setForm, restored, clear } = useDraft('pedido:novo', blank)
   const [state, setState] = useState<{ saving: boolean; error?: string }>({ saving: false })
   async function submit(event: FormEvent) {
     event.preventDefault()
     setState({ saving: true })
     // O campo datetime-local vem na hora do navegador; a API recebe o instante com fuso.
-    try { created(await createOrder({ id: form.id, reference: form.reference, description: form.description.trim(), notes: form.notes.trim(),
-      transfersCheckedAt: new Date(form.transfers).toISOString() })) }
+    try {
+      const order = await createOrder({ id: form.id, reference: form.reference, description: form.description.trim(), notes: form.notes.trim(),
+        transfersCheckedAt: new Date(form.transfers).toISOString() })
+      clear(blank())
+      created(order)
+    }
     catch (error) { setState({ saving: false, error: error instanceof Error ? error.message : 'O pedido não foi criado. Confere a conexão e tenta de novo.' }) }
   }
   return <>
     <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
     <div className="po-create"><form className="stk-panel cfg-form" onSubmit={submit}>
       <h2>Dados do pedido</h2>
-      <p className="po-caption">O Fiora calcula a necessidade dos próximos 30 dias nas quatro etapas (Medicamentos, Materiais, Higienização e Escritório), com o consumo diário, o saldo do último espelho, as perdas por validade e os preços importados. Produtos da Nutrição, CME e Hemodiálise ficam fora, porque esses setores fazem o próprio pedido.</p>
+      <p className="po-caption">O Fiora calcula a necessidade dos próximos 30 dias nas quatro etapas (Medicamentos, Materiais, Higienização e Escritório), com o consumo diário, o saldo do último espelho, as perdas por validade e os preços importados. Ficam fora só os produtos marcados como <strong>Pedido pelo setor</strong> em Configurações → Estoques.</p>
+      {restored && <DraftNote discard={() => clear(blank())} />}
       <fieldset disabled={state.saving}>
         <label className="cfg-field">Nome do pedido<Input name="description" required maxLength={200} value={form.description}
           onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Ex.: Pedido mensal de janeiro" /></label>

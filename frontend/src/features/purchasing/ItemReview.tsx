@@ -11,9 +11,13 @@ import { PageTabList } from '@/components/ui/PageTabList'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { brl, date, expiry, period, qty, StockName, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { useSession } from '@/auth/SessionProvider'
+import { readDraft, useDraft } from '@/lib/drafts'
+import { DraftNote } from './DraftNote'
+import type { Run } from './OrderReview'
 import { withReturn } from '@/modules'
 
-type Run = (action: () => Promise<Order>) => Promise<boolean>
+
 
 function Facts({ calc, unit }: { calc: Calculation; unit: string }) {
   const u = (n: number | null | undefined) => qty(n, unit)
@@ -84,17 +88,24 @@ function Lots({ calc }: { calc: Calculation }) {
   </>
 }
 
+const draftName = (order: Order, line: OrderLine, form: 'conferencia' | 'decisao') => `pedido:${order.id}:item:${line.itemId}:${form}`
+
 function Check({ calc, order, line, run }: { calc: Calculation; order: Order; line: OrderLine; run: Run }) {
   const e = calc.evidence
-  const [form, setForm] = useState({ pack: e.pack?.toString() ?? '', minimum: String(e.minimum), ordersChecked: e.ordersChecked, stockChecked: e.stockChecked })
-  const [receipts, setReceipts] = useState<Receipt[]>(e.receipts)
+  const start = { form: { pack: e.pack?.toString() ?? '', minimum: String(e.minimum), ordersChecked: e.ordersChecked, stockChecked: e.stockChecked }, receipts: e.receipts }
+  // Conferência digitada e ainda não salva fica em rascunho: dá para sair da tela atrás de uma OC e voltar.
+  const { value, set, restored, clear } = useDraft(draftName(order, line, 'conferencia'), start)
+  const { form, receipts } = value
+  const setForm = (next: typeof form) => set(v => ({ ...v, form: next }))
+  const setReceipts = (change: (rs: Receipt[]) => Receipt[]) => set(v => ({ ...v, receipts: change(v.receipts) }))
   const edit = (i: number, patch: Partial<Receipt>) => setReceipts(rs => rs.map((r, j) => j === i ? { ...r, ...patch } : r))
   function submit(event: FormEvent) {
     event.preventDefault()
-    void run(() => verify(order.id, line.itemId, { version: order.version, pack: form.pack === '' ? null : Number(form.pack),
-      minimum: Number(form.minimum), ordersChecked: form.ordersChecked, stockChecked: form.stockChecked, receipts }))
+    void run(version => verify(order.id, line.itemId, { version, pack: form.pack === '' ? null : Number(form.pack),
+      minimum: Number(form.minimum), ordersChecked: form.ordersChecked, stockChecked: form.stockChecked, receipts })).then(ok => { if (ok) clear(start) })
   }
   return <form className="po-check" onSubmit={submit}>
+    {restored && <DraftNote discard={() => clear(start)} />}
     {e.by && <p className="stk-caption">Última conferência por {e.by}{e.at && ' em ' + new Date(e.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p>}
     <div className="po-param-grid">
       <label className="cfg-field">Fator de embalagem ({line.unit} por embalagem)<Input type="number" min={0} step="any" value={form.pack}
@@ -122,19 +133,20 @@ function Check({ calc, order, line, run }: { calc: Calculation; order: Order; li
 }
 
 function Decision({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
-  const [approved, setApproved] = useState(line.approved?.toString() ?? '')
-  const [reason, setReason] = useState('')
+  const start = { approved: line.approved?.toString() ?? '', reason: '' }
+  const { value: { approved, reason }, set, restored, clear } = useDraft(draftName(order, line, 'decisao'), start)
   function submit(event: FormEvent) {
     event.preventDefault()
-    void run(() => adjust(order.id, line.itemId, order.version, Number(approved), reason.trim()))
+    void run(version => adjust(order.id, line.itemId, version, Number(approved), reason.trim())).then(ok => { if (ok) clear(start) })
   }
   return <form className="po-check" onSubmit={submit}>
+    {restored && <DraftNote discard={() => clear(start)} />}
     {line.reason && <p className="stk-caption">Decisão atual: {qty(line.approved, line.unit)} (sugestão anterior {qty(line.beforeAdjustment, line.unit)}). {line.reason}</p>}
     {line.recheck && <p className="po-notice">A sugestão mudou depois do ajuste. Confirme a quantidade ou registre uma nova decisão.</p>}
     <label className="cfg-field">Quantidade aprovada ({line.unit})<Input type="number" min={0} step="any" required value={approved}
-      onChange={e => setApproved(e.target.value)} /></label>
+      onChange={e => set(v => ({ ...v, approved: e.target.value }))} /></label>
     <small className="stk-caption">Zero exclui o produto da compra e mantém a memória do cálculo.</small>
-    <label className="stk-reason">Justificativa<textarea rows={3} required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>
+    <label className="stk-reason">Justificativa<textarea rows={3} required maxLength={500} value={reason} onChange={e => set(v => ({ ...v, reason: e.target.value }))} /></label>
     <footer className="po-confirm"><Button type="submit">Registrar decisão</Button></footer>
   </form>
 }
@@ -144,7 +156,7 @@ function Move({ order, line, run }: { order: Order; line: OrderLine; run: Run })
   const from = useLocation()
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (section) void run(() => classify(order.id, line.itemId, order.version, Number(section)))
+    if (section) void run(version => classify(order.id, line.itemId, version, Number(section)))
   }
   return <form className="po-check" onSubmit={submit}>
     <p className="stk-caption">A etapa escolhida vale também para os próximos pedidos. O cálculo e a conferência deste produto são refeitos na nova etapa.</p>
@@ -157,28 +169,36 @@ function Move({ order, line, run }: { order: Order; line: OrderLine; run: Run })
 }
 
 export function ItemReview({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
+  const username = useSession().user?.username ?? ''
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('calc')
   const read = useCallback((signal: AbortSignal) => orderItem(order.id, line.itemId, order.version, signal), [order.id, order.version, line.itemId])
   const detail = useServiceRead(read, open)
+  // Quando o pedido muda de versão com o diálogo aberto (quantidades salvas sozinhas), a memória anterior fica na tela
+  // até a nova chegar: os formulários não desmontam e o que está sendo digitado continua.
+  const [shown, setShown] = useState<Calculation>()
+  if (open && detail.data && detail.data !== shown) setShown(detail.data)
+  const calc = detail.data ?? shown
   const edit = order.canEdit
   const tabs = [{ id: 'calc', label: 'Cálculo' }, { id: 'projection', label: 'Projeção' }, { id: 'lots', label: 'Lotes' },
     ...(edit ? [{ id: 'check', label: 'Conferência' }, ...((line.suggested ?? 0) > 0 || line.reason ? [{ id: 'decision', label: 'Decisão' }] : []),
       ...(order.stages.length > 1 ? [{ id: 'move', label: 'Etapa' }] : [])] : [])]
   const done: Run = async action => { const ok = await run(action); if (ok) setOpen(false); return ok }
-  return <Dialog open={open} onOpenChange={next => { setOpen(next); if (next) setTab('calc') }}>
+  // Abre direto no formulário que ficou em rascunho.
+  const drafted = () => !edit || !username ? 'calc' : readDraft(username, draftName(order, line, 'conferencia')) ? 'check'
+    : tabs.some(t => t.id === 'decision') && readDraft(username, draftName(order, line, 'decisao')) ? 'decision' : 'calc'
+  return <Dialog open={open} onOpenChange={next => { setOpen(next); if (next) setTab(drafted()); else setShown(undefined) }}>
     <DialogTrigger asChild><Button size="sm" variant="outline" aria-label={'Conferir ' + line.name}>Conferir</Button></DialogTrigger>
     <DialogContent className="po-item-dialog">
       <DialogTitle>{line.name}</DialogTitle>
       <DialogDescription>{line.code} · {line.unit} · {order.stages.find(s => s.section === line.section)?.name ?? 'Sem etapa'} · {line.status}</DialogDescription>
-      {detail.loading ? <p role="status" className="stk-caption">Fazendo a conta que antes era na calculadora…</p>
-        : detail.error ? <p role="alert">{detail.error}</p>
+      {!calc ? detail.error ? <p role="alert">{detail.error}</p> : <p role="status" className="stk-caption">Fazendo a conta que antes era na calculadora…</p>
         : <Tabs.Root value={tab} onValueChange={setTab}>
           <PageTabList label="Detalhes do produto" tabs={tabs} />
-          <Tabs.Content value="calc"><Facts calc={detail.data!} unit={line.unit} /></Tabs.Content>
-          <Tabs.Content value="projection"><Projection calc={detail.data!} /></Tabs.Content>
-          <Tabs.Content value="lots"><Lots calc={detail.data!} /></Tabs.Content>
-          {edit && <Tabs.Content value="check"><Check calc={detail.data!} order={order} line={line} run={done} /></Tabs.Content>}
+          <Tabs.Content value="calc"><Facts calc={calc} unit={line.unit} /></Tabs.Content>
+          <Tabs.Content value="projection"><Projection calc={calc} /></Tabs.Content>
+          <Tabs.Content value="lots"><Lots calc={calc} /></Tabs.Content>
+          {edit && <Tabs.Content value="check"><Check calc={calc} order={order} line={line} run={done} /></Tabs.Content>}
           {edit && <Tabs.Content value="decision"><Decision order={order} line={line} run={done} /></Tabs.Content>}
           {edit && <Tabs.Content value="move"><Move order={order} line={line} run={done} /></Tabs.Content>}
         </Tabs.Root>}

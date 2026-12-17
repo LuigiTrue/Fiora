@@ -333,6 +333,15 @@ Decisão do usuário: "O sistema deve considerar por padrão todos os produtos n
 - **Ficha do produto.** Em Regras, a etapa mostra "Pedido pelo setor" com os estoques, quando marcado.
 - **Incerteza registrada.** Antes, produto de tipo Nutrição, Esterilização ou Hemodiálise ia sozinho para o setor. Agora vai para a etapa do tipo (ou Sem etapa) até alguém marcar no estoque. Na primeira criação depois do deploy, esses produtos podem voltar ao cálculo; a aba Pedido dos setores mostra o que já está marcado e o atalho leva ao cadastro.
 
+#### O que foi digitado no pedido não se perde (17/12/2026)
+
+Pedido do usuário: "A partir do momento que o usuário cria um pedido de compras e começa a digitar os dados, eles devem ser salvos assim que o usuário sair da tela."
+
+- **Quantidades da grade.** Vão para o pedido (`POST /revisao` sem aprovar) 2 s depois da última digitação, ao sair da tela (voltar à lista, trocar de rota), ao esconder a aba do navegador e antes de qualquer outra ação do pedido. As gravações rodam numa fila por pedido, sempre com a versão mais recente; a gravação de saída usa `keepalive`. O rodapé mostra se há alteração pendente, se está salvando ou a hora da última gravação. Campo vazio é digitação em andamento e não é enviado.
+- **Rascunho no navegador.** Enquanto não chegam ao servidor, as quantidades ficam em `localStorage`, por usuário e pedido (`src/lib/drafts.ts`, 30 dias). Se a gravação falha (versão mudou, conexão), o rodapé avisa que ficaram guardadas neste navegador e **Tentar de novo** recarrega o pedido sem perder o que foi digitado. Ao voltar ao pedido, o rascunho é conferido contra o pedido: some o que já foi gravado e o que não vale mais (produto sem sugestão, pedido aprovado).
+- **Formulários que confirmam alguma coisa** ficam só em rascunho até o usuário confirmar, porque confirmar recalcula ou registra autor: novo pedido (com o id que torna a criação idempotente), parâmetros da etapa, conferência (fator, mínimo, OCs e marcações) e decisão do diálogo Conferir. O formulário volta com o aviso **Rascunho recuperado** e **Descartar rascunho**; o diálogo abre direto na aba que ficou em rascunho.
+- **Limite.** O rascunho fica no navegador onde foi digitado. Outro computador vê só o que já chegou ao pedido.
+
 ### P8. Painel de acurácia (15/12/2026)
 
 A aba **Acurácia** fica em Análise de estoque (link direto: `/StockAnalysis?aba=acuracia`).

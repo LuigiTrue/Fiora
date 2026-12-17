@@ -49,8 +49,8 @@ export const recalculate = async (id: string, version: number) => json<Order>(aw
 export const recalculateStage = async (id: string, section: number, input: { version: number; lead: number | null; safety: number; percent: boolean; lag: number; serviceLevel: boolean }) =>
   json<Order>(await post(`${base}/${id}/etapas/${section}`, input))
 export const finishStage = async (id: string, section: number, version: number) => json<Order>(await post(`${base}/${id}/etapas/${section}/conclusao`, { version }))
-export const saveReview = async (id: string, version: number, quantities: Record<number, number>, approve: boolean) =>
-  json<Order>(await post(`${base}/${id}/revisao`, { version, quantities, approve }))
+export const saveReview = async (id: string, version: number, quantities: Record<number, number>, approve: boolean, keepalive = false) =>
+  json<Order>(await post(`${base}/${id}/revisao`, { version, quantities, approve }, undefined, keepalive))
 export const adjust = async (id: string, itemId: number, version: number, approved: number, reason: string) =>
   json<Order>(await post(`${base}/${id}/itens/${itemId}/ajuste`, { version, approved, reason }))
 export const classify = async (id: string, itemId: number, version: number, section: number) =>

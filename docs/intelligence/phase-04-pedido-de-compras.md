@@ -45,7 +45,7 @@ A memória de cada produto guarda apenas os dias registrados; os zeros são reco
      - Conferência: fator de embalagem, mínimo, OCs em trânsito, OCs conferidas e saldo conferido.
      - Decisão: quantidade com justificativa; zero exclui o produto.
      - Etapa: troca a etapa do produto, que é calculado de novo na etapa nova. Quem pede pelo setor se marca em Configurações → Estoques.
-   - **Salvar quantidades**, **Concluir etapa** e **Aprovar pedido completo** (com confirmação). As alterações não salvas entram na aprovação.
+   - Quantidades gravadas sozinhas (2 s depois de digitar e ao sair da tela; **Salvar agora** antecipa), **Concluir etapa** e **Aprovar pedido completo** (com confirmação). As alterações ainda não gravadas entram na aprovação. Detalhes em [O que foi digitado no pedido não se perde](phase-05-planejamento-compras.md#o-que-foi-digitado-no-pedido-não-se-perde-17122026).
 4. Pedido aprovado fica somente para consulta. O comprador usa as quantidades aprovadas na solicitação do SOULMV.
 
 Toda alteração usa a versão do pedido. Se outra sessão salvou antes, a API responde 409 e a tela oferece **Recarregar pedido**.

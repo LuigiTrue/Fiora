@@ -28,11 +28,12 @@ export async function request(path: ApiPath, options?: RequestInit) {
 }
 
 type TrackingInput = components['schemas']['TrackingFilter' | 'ReviewInvoice' | 'TrackingOptions' | 'ManualInvoice' | 'FolderQuery' | 'SyncTarget' | 'InvoiceReference']
-export async function post(path: ApiPath, data?: TrackingInput | components['schemas']['InvoiceCardRequest'] | components['schemas']['SigningDefaults'] | components['schemas']['SigningLookup'] | components['schemas']['PhysicalCheck'] | components['schemas']['ExportSettings'] | LoginInput | FormData | { ticket: string } | components['schemas']['InvoiceCaptureRequest'] | components['schemas']['UpdateItemCriticalityDto'] | components['schemas']['PurchaseRoleInput' | 'StockNameInput' | 'StockProductInput' | 'KitTypeInput' | 'PurchaseOrderInput' | 'FamilyLinkInput'] | components['schemas']['CreateOrderInput' | 'VersionInput' | 'StageInput' | 'ReviewInput' | 'AdjustInput' | 'ClassifyInput' | 'VerifyInput'], signal?: AbortSignal) {
-  const csrf: Csrf = await (await request('/api/auth/csrf', { signal })).json()
+export async function post(path: ApiPath, data?: TrackingInput | components['schemas']['InvoiceCardRequest'] | components['schemas']['SigningDefaults'] | components['schemas']['SigningLookup'] | components['schemas']['PhysicalCheck'] | components['schemas']['ExportSettings'] | LoginInput | FormData | { ticket: string } | components['schemas']['InvoiceCaptureRequest'] | components['schemas']['UpdateItemCriticalityDto'] | components['schemas']['PurchaseRoleInput' | 'StockNameInput' | 'StockProductInput' | 'KitTypeInput' | 'PurchaseOrderInput' | 'FamilyLinkInput'] | components['schemas']['CreateOrderInput' | 'VersionInput' | 'StageInput' | 'ReviewInput' | 'AdjustInput' | 'ClassifyInput' | 'VerifyInput'], signal?: AbortSignal, keepalive = false) {
+  // keepalive deixa a gravação terminar mesmo se a aba for fechada logo depois (salvamento ao sair da tela).
+  const csrf: Csrf = await (await request('/api/auth/csrf', { signal, keepalive })).json()
   const multipart = data instanceof FormData
   return request(path, {
-    method: 'POST', signal,
+    method: 'POST', signal, keepalive,
     headers: { 'X-CSRF-TOKEN': csrf.token, ...(multipart ? {} : { 'Content-Type': 'application/json' }) },
     body: multipart ? data : data && JSON.stringify(data),
   })
