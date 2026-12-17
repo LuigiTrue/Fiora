@@ -3,6 +3,7 @@ using Fiora.Data;
 using Fiora.Domain.Entities;
 using Fiora.Models.Analytics;
 using Fiora.Services.Interfaces;
+using Fiora.Services.Intelligence;
 
 namespace Fiora.Services.Implementatios;
 
@@ -44,10 +45,12 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
     internal static async Task<AbcDashboardResult> AnalyzeAsync(AppDbContext db, DateOnly from, DateOnly to,
         ItemType? category, CancellationToken token)
     {
+        var families = await ProductFamilies.LoadAsync(db, token);
         var consumption = db.MonthlyConsumptions.AsNoTracking().Where(m =>
             (m.Year > from.Year || m.Year == from.Year && m.Month >= from.Month) &&
             (m.Year < to.Year || m.Year == to.Year && m.Month <= to.Month));
-        if (category.HasValue) consumption = consumption.Where(m => m.Item.ItemType == category);
+        // Com famílias, a categoria que vale é a do mestre: o filtro acontece depois da troca pelo mestre.
+        if (category.HasValue && families.IsEmpty) consumption = consumption.Where(m => m.Item.ItemType == category);
         var receipts = EligibleReceipts(db).Where(e => e.EntryDate >= from && e.EntryDate < to.AddMonths(1));
         var query = from m in consumption
                     join p in db.MonthlyItemPrices on new { m.Item.Code, m.Year, m.Month }
@@ -63,7 +66,30 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
                             .OrderBy(e => e.EntryDate).ThenBy(e => e.Id)
                             .Select(e => new AbcPriceReceipt(e.EntryDate, e.InvoiceNumber!, e.Supplier, e.Unit, e.Quantity, e.UnitPrice)).ToList()
                     };
-        return Calculate(await query.ToArrayAsync(token), from, to);
+        var rows = await query.ToArrayAsync(token);
+        if (!families.IsEmpty)
+        {
+            rows = await ToMastersAsync(db, rows, families, token);
+            if (category.HasValue) rows = rows.Where(r => r.Category == category).ToArray();
+        }
+        return Calculate(rows, from, to);
+    }
+
+    /// <summary>
+    /// Troca cada filho pelo mestre da família (código, nome, categoria e criticidade do mestre). O preço e a conversão
+    /// por embalagem continuam os do filho: o valor de cada filho é calculado antes da soma do mês.
+    /// </summary>
+    private static async Task<AbcMonthSource[]> ToMastersAsync(AppDbContext db, AbcMonthSource[] rows, ProductFamilies families,
+        CancellationToken token)
+    {
+        var codes = rows.Select(r => families.MasterOf(r.Code)).Distinct().ToArray();
+        var masters = await db.Items.AsNoTracking().Where(i => codes.Contains(i.Code)).Select(i => new
+        {
+            i.Code, i.Name, i.ItemType,
+            Criticality = i.CriticalityChanges.OrderByDescending(h => h.Version).Select(h => h.Criticality).FirstOrDefault()
+        }).ToDictionaryAsync(i => i.Code, token);
+        return rows.Select(r => families.MasterOf(r.Code) is var code && code != r.Code && masters.TryGetValue(code, out var m)
+            ? r with { Code = m.Code, Name = m.Name, Category = m.ItemType, Criticality = m.Criticality } : r).ToArray();
     }
 
     public static AbcDashboardResult Calculate(IReadOnlyList<AbcMonthSource> source, DateOnly from, DateOnly to)
@@ -71,11 +97,12 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
         var months = new List<DateOnly>();
         for (var m = from; m <= to; m = m.AddMonths(1)) months.Add(m);
         var observed = source.Select(r => r.Month).ToHashSet();
+        // Uma família tem várias linhas no mesmo mês (uma por filho): cada uma é valorizada e depois somada.
         var products = source.GroupBy(r => r.Code).Select(group =>
         {
-            var byMonth = group.ToDictionary(r => r.Month);
-            return new AbcProduct(group.Key, group.First().Name, months.Select(m => byMonth.TryGetValue(m, out var row)
-                ? Detail(row) : new AbcMonthDetail(m, null, null, null, null, null, "Sem registro de consumo")).ToArray()) { Criticality = group.First().Criticality };
+            var byMonth = group.GroupBy(r => r.Month).ToDictionary(g => g.Key, g => Merge(g.Select(Detail).ToList()));
+            return new AbcProduct(group.Key, group.First().Name, months.Select(m => byMonth.TryGetValue(m, out var detail)
+                ? detail : new AbcMonthDetail(m, null, null, null, null, null, "Sem registro de consumo")).ToArray()) { Criticality = group.First().Criticality };
         }).OrderByDescending(p => p.Value).ThenBy(p => p.Code, StringComparer.Ordinal).ToArray();
         // Devoluções reduzem o valor do produto ao longo do período. Saldos líquidos credores
         // permanecem auditáveis, fora do denominador da curva de consumo positivo.
@@ -102,6 +129,23 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
         }).ToArray();
         var missing = months.Where(m => !observed.Contains(m)).ToArray();
         return new(products, classes, missing, total, missing.Length > 0 || products.Any(p => p.HasIssues));
+    }
+
+    /// <summary>Soma os meses dos filhos de uma família. Valor parcial quando algum filho ficou sem preço.</summary>
+    private static AbcMonthDetail Merge(IReadOnlyList<AbcMonthDetail> details)
+    {
+        if (details.Count == 1) return details[0];
+        var quantity = details.Sum(d => d.Quantity ?? 0);
+        var priced = details.Where(d => d.Value.HasValue).ToList();
+        decimal? value = priced.Count > 0 ? priced.Sum(d => d.Value!.Value) : null;
+        var issues = details.Select(d => d.Issue).OfType<string>().Distinct().ToList();
+        if (priced.Count > 0 && priced.Count < details.Count) issues.Insert(0, "Preço indisponível em parte da família");
+        var main = details.OrderByDescending(d => Math.Abs(d.Value ?? 0)).First();
+        return new(main.Month, quantity, main.Unit, value.HasValue && quantity != 0 ? value / quantity : null,
+            priced.Count > 0 ? main.Month : null, value, issues.Count > 0 ? string.Join(" · ", issues) : null, main.PriceSource)
+        {
+            Receipts = details.SelectMany(d => d.Receipts).OrderBy(r => r.Date).ToList()
+        };
     }
 
     private static IQueryable<StockEntry> EligibleReceipts(AppDbContext db) =>

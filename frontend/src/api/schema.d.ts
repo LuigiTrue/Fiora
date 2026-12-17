@@ -4,6 +4,183 @@
  */
 
 export interface paths {
+    "/api/estoque/familias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["FamilyOverview"];
+                        "application/json": components["schemas"]["FamilyOverview"];
+                        "text/json": components["schemas"]["FamilyOverview"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/familias/vinculos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["FamilyLinkInput"];
+                    "text/json": components["schemas"]["FamilyLinkInput"];
+                    "application/*+json": components["schemas"]["FamilyLinkInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/familias/recusas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["FamilyLinkInput"];
+                    "text/json": components["schemas"]["FamilyLinkInput"];
+                    "application/*+json": components["schemas"]["FamilyLinkInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/autentique/configuracao": {
         parameters: {
             query?: never;
@@ -5027,6 +5204,34 @@ export interface components {
             /** Format: int32 */
             catalogVersion?: number | null;
         };
+        FamilyLinkInput: {
+            /** Format: int32 */
+            itemId?: number;
+            /** Format: int32 */
+            masterItemId?: number;
+        };
+        FamilyMember: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            active?: boolean;
+        };
+        FamilyOverview: {
+            /** Format: int32 */
+            masters?: number;
+            /** Format: int32 */
+            linked?: number;
+            suggestions?: components["schemas"]["FamilySuggestion"][];
+            families?: components["schemas"]["ProductFamily"][];
+        };
+        FamilySuggestion: {
+            item?: components["schemas"]["FamilyMember"];
+            master?: components["schemas"]["FamilyMember"];
+            high?: boolean;
+            evidence?: string;
+        };
         FiscalFacts: {
             text?: string | null;
             paymentCodes: string[];
@@ -5390,6 +5595,13 @@ export interface components {
             instance?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        ProductFamily: {
+            master?: components["schemas"]["FamilyMember"];
+            children?: components["schemas"]["FamilyMember"][];
+            /** Format: date-time */
+            lastDecision?: string;
+            lastDecidedBy?: string;
         };
         ProjectedDay: {
             /** Format: date */

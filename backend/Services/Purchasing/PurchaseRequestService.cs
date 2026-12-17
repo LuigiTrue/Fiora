@@ -102,9 +102,11 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
                         select new { i.Id, i.Code, i.Name, i.Unit, i.ItemType, c.Section, c.Pack, Minimum = (decimal?)c.Minimum }).ToListAsync();
         var balances = await SectorBalances(db, null);
         var scope = await ScopeAsync(db);
-        foreach (var i in products)
+        // Filhos de uma família não viram linha: o mestre já soma consumo e saldo deles (ProductFamilies).
+        var families = await Fiora.Services.Intelligence.ProductFamilies.LoadAsync(db, default);
+        foreach (var i in products.Where(p => !families.IsChild(p.Id)))
             db.Add(new PurchaseLine { RequestId = entity.Id, ItemId = i.Id, Code = i.Code, Name = i.Name, Unit = i.Unit,
-                Section = Sections.Resolve(i.Section, i.ItemType, scope.SectorOf(balances[i.Id])),
+                Section = Sections.Resolve(i.Section, i.ItemType, scope.SectorOf(families.MembersOf(i.Id).SelectMany(m => balances[m]))),
                 Evidence = JsonSerializer.Serialize(new BuyerEvidence { Pack = i.Pack, Minimum = i.Minimum ?? 0 }) });
         await db.SaveChangesAsync();
         await tx.CommitAsync();

@@ -728,6 +728,43 @@ namespace Fiora.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemFamilyLink", b =>
+                {
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MasterItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DecidedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Suggested")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("ItemId", "MasterItemId");
+
+                    b.HasIndex("ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_item_family_links_confirmed_child")
+                        .HasFilter("\"Status\" = 1");
+
+                    b.HasIndex("MasterItemId");
+
+                    b.ToTable("item_family_links", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_item_family_links_distinct", "\"ItemId\" <> \"MasterItemId\"");
+                        });
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.KitComponent", b =>
                 {
                     b.Property<int>("KitTypeId")
@@ -1823,6 +1860,21 @@ namespace Fiora.Migrations
                     b.HasOne("Fiora.Domain.Entities.Item", null)
                         .WithMany("CriticalityChanges")
                         .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemFamilyLink", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
+                        .WithMany()
+                        .HasForeignKey("MasterItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

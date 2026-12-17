@@ -5,7 +5,7 @@ Prompt: [PROMPT_FIORA_NOITE.md](PROMPT_FIORA_NOITE.md). Decisões: [docs/decisoe
 ## Fases
 
 - [x] **Fase 0 — Diagnóstico.** [docs/diagnostico-noite.md](docs/diagnostico-noite.md). Nenhum relatório do Soul MV traz o código do mestre; seis serviços analíticos são só contrato; as quantidades por setor do R_SAI_SETOR_ESP_CONSO são descartadas.
-- [ ] **Fase 1 — Famílias Mestre/Filho (backend).**
+- [x] **Fase 1 — Famílias Mestre/Filho (backend).** Tabela `item_family_links` (migration aditiva), vinculador sugerido (`FamilyMatching`), resolvedor único (`ProductFamilies`), rotas `GET /api/estoque/familias`, `POST …/vinculos` e `POST …/recusas` (CSRF + edição). Aplicado em ABC/XYZ, consumo, acurácia, painel de estoque, inventário executivo, criticidade e pedido de compras. Crítico passou a 15 dias (`StockRules`). 8 testes sintéticos com a família Midazolam 10 mg (3 filhos), incluindo integração PostgreSQL.
 - [ ] **Fase 2 — Formatação numérica (frontend).**
 - [ ] **Fase 3 — Novo dashboard de BI (Início).**
 - [ ] **Fase 4 — Ficha do Produto.**

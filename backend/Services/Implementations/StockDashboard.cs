@@ -4,6 +4,7 @@ using Fiora.Data;
 using Fiora.Domain.Entities;
 using Fiora.Models;
 using Fiora.Services.Import;
+using Fiora.Services.Intelligence;
 
 namespace Fiora.Services.Implementatios;
 
@@ -17,8 +18,8 @@ public sealed record StockIndicators(DateOnly Today, DateTime? Updated, DateOnly
 
 public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
 {
-    private const int CriticalDays = 7;
-    private const int ExcessDays = 90;
+    private const int CriticalDays = StockRules.CriticalCoverageDays;
+    private const int ExcessDays = StockRules.ExcessCoverageDays;
 
     public async Task<StockIndicators> ReadAsync(DateOnly month, CancellationToken token)
     {
@@ -44,16 +45,20 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
         Dictionary<string, string?> classes, bool hasMirror, CancellationToken token)
     {
         if (!hasMirror) return [];
+        // Filhos de família somam no mestre: a linha é do mestre em cada local, com estoque e consumo da família.
+        var families = await ProductFamilies.LoadAsync(db, token);
         var first = today.AddDays(-27);
         var midnight = today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var diary = await (from d in db.DailyConsumptions
+        var records = await (from d in db.DailyConsumptions
             join m in db.MonthlyConsumptions on new { d.ItemId, d.Date.Year, d.Date.Month } equals new { m.ItemId, m.Year, m.Month } into months
             from m in months.DefaultIfEmpty()
             where d.Date >= first && d.Date <= today
-            group new { d.Quantity, Report = m.ReportUnit, d.Item.Unit } by d.ItemId into g
-            select new { Id = g.Key, Days = g.Count(), Net = g.Sum(x => x.Quantity),
-                Compatible = g.All(x => x.Report != null && x.Report.Trim().ToUpper() == x.Unit.Trim().ToUpper()) })
-            .ToDictionaryAsync(x => x.Id, token);
+            select new { d.ItemId, d.Date, d.Quantity, Report = m.ReportUnit, d.Item.Unit }).ToListAsync(token);
+        var diary = records.GroupBy(r => families.MasterOf(r.ItemId)).ToDictionary(g => g.Key, g => new
+        {
+            Days = g.Select(x => x.Date).Distinct().Count(), Net = g.Sum(x => x.Quantity),
+            Compatible = g.All(x => x.Report != null && x.Report.Trim().ToUpperInvariant() == x.Unit.Trim().ToUpperInvariant())
+        });
         var scope = db.StockBalances.Select(b => new { b.ItemId, b.LocationId })
             .Union(db.Items.Where(i => i.IsActive && i.CatalogSettings!.DefaultLocationId.HasValue)
                 .Select(i => new { ItemId = i.Id, LocationId = i.CatalogSettings!.DefaultLocationId!.Value }));
@@ -68,12 +73,19 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
             select new { item.Id, item.Code, item.Name, item.Unit, Site = site.Code, SiteName = site.Name,
                 Assigned = item.CatalogSettings!.DefaultLocationId == site.Id, Usable = (decimal?)balance.Usable ?? 0 })
             .ToListAsync(token);
-        return source.Select(s =>
+        var masterIds = source.Select(s => families.MasterOf(s.Id)).Where(families.HasChildren).Distinct().ToArray();
+        var heads = await db.Items.AsNoTracking().Where(i => masterIds.Contains(i.Id))
+            .Select(i => new { i.Id, i.Code, i.Name, i.Unit }).ToDictionaryAsync(i => i.Id, token);
+        return source.GroupBy(s => (Id: families.MasterOf(s.Id), s.Site)).Select(g =>
         {
-            diary.TryGetValue(s.Id, out var d);
-            decimal? days = s.Assigned && d is { Compatible: true, Net: > 0 } ? s.Usable * d.Days / d.Net : null;
-            return new DashboardRow(s.Code, s.Name, s.Site + " · " + s.SiteName, s.Unit,
-                classes.GetValueOrDefault(s.Code), s.Usable, days, CoverageStatus(days, s.Assigned, d?.Compatible, d?.Net));
+            var s = g.First();
+            var (code, name, unit) = heads.TryGetValue(g.Key.Id, out var head) ? (head.Code, head.Name, head.Unit) : (s.Code, s.Name, s.Unit);
+            var usable = g.Sum(x => x.Usable);
+            var assigned = g.Any(x => x.Assigned);
+            diary.TryGetValue(g.Key.Id, out var d);
+            decimal? days = assigned && d is { Compatible: true, Net: > 0 } ? usable * d.Days / d.Net : null;
+            return new DashboardRow(code, name, s.Site + " · " + s.SiteName, unit,
+                classes.GetValueOrDefault(code), usable, days, CoverageStatus(days, assigned, d?.Compatible, d?.Net));
         }).ToArray();
     }
 
@@ -112,8 +124,10 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
             .GroupBy(p => new { p.Month, p.Item.Code, p.Item.ItemType, p.Item.CatalogSettings!.MillilitersPerPackage })
             .Select(g => new Position(g.Key.Month, g.Key.Code, g.Key.ItemType, g.Sum(p => p.Quantity),
                 g.Key.MillilitersPerPackage, g.Max(p => p.CapturedAt))).ToArrayAsync(token);
-        var types = await db.MonthlyConsumptions.Where(m => m.Year == month.Year && m.Month == month.Month)
-            .Select(m => new { m.Item.Code, m.Item.ItemType }).ToDictionaryAsync(x => x.Code, x => x.ItemType, token);
+        // Produtos da curva já estão no mestre; o tipo vem do cadastro do próprio código, mesmo sem consumo direto.
+        var curveCodes = products.Select(p => p.Code).Distinct().ToArray();
+        var types = (await db.Items.AsNoTracking().Where(i => curveCodes.Contains(i.Code)).Select(i => new { i.Code, i.ItemType }).ToListAsync(token))
+            .GroupBy(x => x.Code).ToDictionary(g => g.Key, g => g.First().ItemType);
         var costs = await InventoryCosts.ReadAsync(db, positions.Select(p => p.Code).Distinct().ToArray(), month.AddMonths(1).AddDays(-1), token);
         var categories = positions.Select(p => p.Category).Union(types.Values).Distinct().Order().ToArray();
         (decimal? Value, string? Reason) Calculate(ItemType? category)

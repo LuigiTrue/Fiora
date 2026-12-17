@@ -78,6 +78,7 @@ public sealed class AbcXyzService(IDbContextFactory<AppDbContext> factory)
     /// <summary>
     /// P4: padrão de demanda das últimas 52 semanas completas até <paramref name="last"/>, pelo diário. Dia coberto por
     /// importação sem registro vale zero. Item sem registro no período fica esporádico, se houver semanas completas.
+    /// O identificador consultado deve ser o do mestre: o consumo dos filhos já está somado nele.
     /// </summary>
     public static async Task<Func<int, DemandProfile>> PatternsAsync(AppDbContext db, DateOnly last, CancellationToken token)
     {
@@ -93,11 +94,13 @@ public sealed class AbcXyzService(IDbContextFactory<AppDbContext> factory)
         var complete = Enumerable.Range(0, DemandPattern.WeeksWindow)
             .Where(w => Enumerable.Range(0, 7).All(d => covered.Contains(end.AddDays(-7 * w - d)))).ToArray();
         var start = end.AddDays(-7 * DemandPattern.WeeksWindow + 1);
+        // A semana da família soma os filhos: o padrão é do mestre (ponto único em ProductFamilies).
+        var families = await ProductFamilies.LoadAsync(db, token);
         var totals = (await db.Database.SqlQuery<WeekTotal>($"""
             SELECT "ItemId", ({end} - "Date") / 7 AS "Week", sum("Quantity") AS "Total"
             FROM daily_consumptions WHERE "Date" >= {start} AND "Date" <= {end}
             GROUP BY 1, 2
-            """).ToListAsync(token)).ToLookup(t => t.ItemId);
+            """).ToListAsync(token)).ToLookup(t => families.MasterOf(t.ItemId));
         var cache = new Dictionary<int, DemandProfile>();
         return id => cache.TryGetValue(id, out var p) ? p : cache[id] = DemandPattern.Classify(complete
             .Select(w => Math.Max(0, totals[id].Where(t => t.Week == w).Sum(t => t.Total))).ToList());

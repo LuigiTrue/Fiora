@@ -26,6 +26,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<StockEntry> StockEntries => Set<StockEntry>();
     public DbSet<StockEntryImport> StockEntryImports => Set<StockEntryImport>();
     public DbSet<StockSnapshot> StockSnapshots => Set<StockSnapshot>();
+    public DbSet<ItemFamilyLink> ItemFamilyLinks => Set<ItemFamilyLink>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -120,6 +121,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasKey(c => new { c.KitTypeId, c.ItemId });
             e.Property(c => c.Quantity).HasPrecision(18, 3);
             e.HasOne<Item>().WithMany().HasForeignKey(c => c.ItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ItemFamilyLink>(e =>
+        {
+            // Um par por filho e mestre guarda a decisão; no máximo um mestre confirmado por filho.
+            e.ToTable("item_family_links", t => t.HasCheckConstraint("CK_item_family_links_distinct", "\"ItemId\" <> \"MasterItemId\""));
+            e.HasKey(l => new { l.ItemId, l.MasterItemId });
+            e.HasIndex(l => l.ItemId).IsUnique().HasFilter("\"Status\" = 1").HasDatabaseName("IX_item_family_links_confirmed_child");
+            e.HasIndex(l => l.MasterItemId);
+            e.Property(l => l.Status).HasConversion<int>();
+            e.Property(l => l.DecidedBy).HasMaxLength(256).IsRequired();
+            e.HasOne<Item>().WithMany().HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Item>().WithMany().HasForeignKey(l => l.MasterItemId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<PurchaseProduct>(e =>
         {

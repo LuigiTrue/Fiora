@@ -33,8 +33,12 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
                            join c in db.Set<PurchaseProduct>() on i.Id equals c.ItemId into configs
                            from c in configs.DefaultIfEmpty()
                            select new { i.Id, i.Code, i.ItemType, Saved = (int?)c.Section }).ToDictionaryAsync(i => i.Id, token);
+        // Séries, estoque e disponibilidade são do mestre: os filhos somam nele (ponto único em ProductFamilies).
+        var families = await ProductFamilies.LoadAsync(db, token);
         string Stage(int id) => items.TryGetValue(id, out var i) ? StageName(Sections.Resolve(i.Saved, i.ItemType)) : "Sem etapa";
-        decimal? Price(int id) => items.TryGetValue(id, out var i) && prices.TryGetValue(i.Code, out var p) ? p : null;
+        decimal? Own(int id) => items.TryGetValue(id, out var i) && prices.TryGetValue(i.Code, out var p) ? p : null;
+        // Mestre sem preço próprio usa o primeiro filho com preço: a unidade da família é a mesma.
+        decimal? Price(int id) => Own(id) ?? (families.HasChildren(id) ? families.ChildrenOf(id).Select(Own).FirstOrDefault(p => p.HasValue) : null);
 
         // Calendário coberto pelas importações do diário, desde o piso da análise (perfil de consumo novo em 2026).
         var imports = await db.ConsumptionImports.AsNoTracking().Where(i => i.RecordedThrough >= AbcXyzService.Floor)
@@ -54,10 +58,10 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
             origins = Accuracy.Origins(first, last);
             var daily = (await db.DailyConsumptions.AsNoTracking().Where(d => d.Date >= first && d.Date <= last)
                     .GroupBy(d => new { d.ItemId, d.Date }).Select(g => new { g.Key.ItemId, g.Key.Date, Quantity = g.Sum(x => x.Quantity) })
-                    .ToListAsync(token)).GroupBy(d => d.ItemId);
+                    .ToListAsync(token)).GroupBy(d => families.MasterOf(d.ItemId));
             foreach (var group in daily)
             {
-                var quantities = group.ToDictionary(d => d.Date, d => d.Quantity);
+                var quantities = group.GroupBy(d => d.Date).ToDictionary(g => g.Key, g => g.Sum(d => d.Quantity));
                 var series = new Accuracy.Series(first, last, covered, quantities);
                 trials.AddRange(Accuracy.Trials(group.Key, series, origins));
                 if (series.Total(last, RecentDays) is decimal sum && sum > 0) recent[group.Key] = sum / RecentDays;
@@ -81,8 +85,8 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
             By(id => PatternName(patterns(id).Kind), [.. Enum.GetValues<DemandKind>().Select(k => PatternName(k)), PatternName(null)]),
             By(Abc, ["A", "B", "C", "Sem classe"]),
             By(Stage, [.. Sections.Current.Select(s => Sections.Names[s]), .. Sections.Sectors, "Sem etapa"]),
-            await StocksAsync(db, recent, Stage, Price, token), await LossesAsync(db, today, Price, token),
-            await AvailabilityAsync(db, today, recent, Abc, token));
+            await StocksAsync(db, recent, Stage, Price, families, token), await LossesAsync(db, today, id => Own(id) ?? Price(families.MasterOf(id)), token),
+            await AvailabilityAsync(db, today, recent, Abc, families, token));
     }
 
     private static string StageName(int section) => section == Sections.Unclassified ? "Sem etapa" : Sections.SectorName(section) ?? Sections.Names[section];
@@ -99,12 +103,12 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
     }
 
     private static async Task<StageStock[]> StocksAsync(AppDbContext db, Dictionary<int, decimal> daily, Func<int, string> stage, Func<int, decimal?> price,
-        CancellationToken token)
+        ProductFamilies families, CancellationToken token)
     {
         var locations = await PurchaseLocations(db);
         var stock = (await db.StockBalances.AsNoTracking().Where(b => b.Quantity > 0 && locations.Contains(b.LocationId))
             .GroupBy(b => b.ItemId).Select(g => new { ItemId = g.Key, Quantity = g.Sum(b => b.Quantity) }).ToListAsync(token))
-            .ToDictionary(s => s.ItemId, s => s.Quantity);
+            .GroupBy(s => families.MasterOf(s.ItemId)).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity));
         return stock.Keys.Union(daily.Keys).Where(id => price(id).HasValue).GroupBy(stage).Select(g =>
         {
             var value = g.Sum(id => stock.GetValueOrDefault(id) * price(id)!.Value);
@@ -141,18 +145,20 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
     /// nos estoques do pedido. Aproxima o nível de serviço realizado até haver ciclos de pedido suficientes.
     /// </summary>
     private static async Task<Availability> AvailabilityAsync(AppDbContext db, DateOnly today, Dictionary<int, decimal> daily, Func<int, string> abc,
-        CancellationToken token)
+        ProductFamilies families, CancellationToken token)
     {
         var since = today.AddDays(-RecentDays);
         var locations = await PurchaseLocations(db);
         var days = await db.StockSnapshots.AsNoTracking().Where(s => s.Day >= since && s.Day < today).Select(s => s.Day).Distinct().OrderBy(d => d).ToListAsync(token);
         if (days.Count == 0 || daily.Count == 0) return new(days.Count, null, null, []);
         var items = daily.Keys.ToArray();
+        var members = families.Expand(items);
         var stock = (await db.Database.SqlQuery<DayStock>($"""
             SELECT "Day", "ItemId", sum("Quantity") AS "Quantity" FROM stock_snapshots
-            WHERE "Day" >= {since} AND "Day" < {today} AND "LocationId" = ANY({locations}) AND "ItemId" = ANY({items})
+            WHERE "Day" >= {since} AND "Day" < {today} AND "LocationId" = ANY({locations}) AND "ItemId" = ANY({members})
             GROUP BY 1, 2
-            """).ToListAsync(token)).Where(s => s.Quantity > 0).Select(s => (s.Day, s.ItemId)).ToHashSet();
+            """).ToListAsync(token)).GroupBy(s => (s.Day, ItemId: families.MasterOf(s.ItemId)))
+            .Where(g => g.Sum(s => s.Quantity) > 0).Select(g => g.Key).ToHashSet();
         AvailabilityRow Row(string group, IEnumerable<int> ids)
         {
             var list = ids.ToList();

@@ -66,6 +66,13 @@ public class XyzCriticalityService(IDbContextFactory<AppDbContext> factory, IHtt
         if (reason?.Length > 500) throw new ArgumentException("A justificativa pode ter até 500 caracteres.");
         var row = await Rows(db.Items.Where(i => i.Id == itemId && i.IsActive)).SingleOrDefaultAsync(cancellationToken)
             ?? throw new KeyNotFoundException("O produto não está disponível no catálogo ativo.");
+        var master = await db.ItemFamilyLinks.Where(l => l.ItemId == itemId && l.Status == FamilyLinkStatus.Confirmed)
+            .Select(l => l.MasterItemId).FirstOrDefaultAsync(cancellationToken);
+        if (master != 0)
+        {
+            var name = await db.Items.Where(i => i.Id == master).Select(i => i.Code + " · " + i.Name).SingleAsync(cancellationToken);
+            throw new ArgumentException($"Esse produto faz parte da família de {name}. Defina a criticidade no mestre.");
+        }
         if (row.Criticality == request.Criticality) return row;
         if (request.ExpectedVersion is int expected && expected != row.Version) throw new DbUpdateConcurrencyException();
 
@@ -94,7 +101,9 @@ public class XyzCriticalityService(IDbContextFactory<AppDbContext> factory, IHtt
 
     private static IQueryable<Item> Items(AppDbContext db, ItemFilterDto filter)
     {
-        var query = db.Items.AsNoTracking();
+        // Filhos de família não aparecem como produtos: a criticidade vale para o mestre.
+        var query = db.Items.AsNoTracking()
+            .Where(i => !db.ItemFamilyLinks.Any(l => l.ItemId == i.Id && l.Status == FamilyLinkStatus.Confirmed));
         if (filter.IsActive is bool active) query = query.Where(i => i.IsActive == active);
         if (filter.ItemType is { } type) query = query.Where(i => i.ItemType == type);
         if (filter.ItemIds is { } ids) query = query.Where(i => ids.Contains(i.Id));
