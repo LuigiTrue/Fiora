@@ -204,3 +204,4 @@
 .po-draft { display: flex; align-items: center; justify-content: space-between; gap: .3rem .9rem; flex-wrap: wrap; margin: 0; padding: .5rem .75rem; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--action-tint); font-size: .86rem; }
 .po-draft-discard { min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--action-ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
 .po-draft-discard:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.po-arrivals-caption { margin: .9rem 0 0; }

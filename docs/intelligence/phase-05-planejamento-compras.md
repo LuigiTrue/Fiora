@@ -342,6 +342,20 @@ Pedido do usuário: "A partir do momento que o usuário cria um pedido de compra
 - **Formulários que confirmam alguma coisa** ficam só em rascunho até o usuário confirmar, porque confirmar recalcula ou registra autor: novo pedido (com o id que torna a criação idempotente), parâmetros da etapa, conferência (fator, mínimo, OCs e marcações) e decisão do diálogo Conferir. O formulário volta com o aviso **Rascunho recuperado** e **Descartar rascunho**; o diálogo abre direto na aba que ficou em rascunho.
 - **Limite.** O rascunho fica no navegador onde foi digitado. Outro computador vê só o que já chegou ao pedido.
 
+#### Acompanhamento da chegada (17/12/2026)
+
+Pedido do usuário: "Adicionar Aba de acompanhamento. Ela deve possuir informações referentes à chegada de produtos. Como está tela será utilizada por gestores, deve ficar bem apresentada, com a mesma pegada da tela Ficha do Produto."
+
+A aba **Acompanhamento** fica em Pedidos de compras, depois de Ordens de compra (link direto: `/PedidoCompras?aba=acompanhamento`, com `&acompanhar={id}` para um pedido). Um pedido aprovado abre a aba pelo botão **Acompanhar a chegada**. Cálculo em `ArrivalTracking` (`GET /api/compras/acompanhamento`).
+
+- **Escopo.** Pedidos aprovados com referência nos últimos 12 meses; sem escolha, abre o mais recente. Entram os itens com quantidade aprovada acima de zero.
+- **Três quantidades por item.** Aprovado no pedido; **nas OCs**, a soma das OCs não canceladas registradas para o pedido e o produto; **recebido**, a soma dos produtos que as NFs registraram (card da nota → Registro de Produtos) com o número de uma dessas OCs. A ligação é pelo número e pelo produto, que juntos identificam uma OC no Fiora.
+- **Situação.** Sem OC (nenhuma OC registrada para o pedido e o produto); Recebido (recebido ≥ quantidade nas OCs); Atrasado (alguma OC com saldo a receber e entrega prometida vencida, com os dias da mais atrasada); Chegada parcial; A caminho. A tabela abre com os atrasados primeiro.
+- **Números do topo.** Chegada completa (itens recebidos sobre itens aprovados), atrasados, a caminho, sem OC, valor recebido e última chegada. Os quatro primeiros são atalhos que filtram a tabela. O valor usa o preço gravado no pedido; o recebido conta até a quantidade aprovada, e item sem preço deixa o valor parcial.
+- **Blocos.** Andamento por etapa (escala de 0 a 100%; escolher a etapa filtra a tabela), chegadas recentes (12), itens do pedido com busca, filtro e exportação para Excel e PDF, chegadas sem OC ligada e OCs por fornecedor.
+- **Chegadas sem OC ligada.** Produto do pedido registrado em NF a partir da referência, sem OC ou com um número que não é OC registrada do produto. Não entra no recebido de nenhum pedido: a tela aponta a nota para corrigir o registro.
+- **Incerteza documentada.** A aba Ordens de compra continua mostrando o recebido pela conciliação com as entradas importadas do Soul MV (R_RESUMO_ENTRADA), e o trânsito do próximo pedido segue essa conciliação. O Acompanhamento usa só o Registro de Produtos das NFs. As duas contagens podem divergir enquanto as notas não forem registradas. O significado do recebido das OCs não foi alterado.
+
 ### P8. Painel de acurácia (15/12/2026)
 
 A aba **Acurácia** fica em Análise de estoque (link direto: `/StockAnalysis?aba=acuracia`).

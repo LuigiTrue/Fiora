@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { PackageCheck, Trash2 } from 'lucide-react'
 import type { ProductHit } from '@/api/products'
+import { ocLabel } from '@/api/purchaseOrders'
 import { addInvoiceProduct, invoiceProducts, productOrders, removeInvoiceProduct, type InvoiceProducts as List, type OrderOption } from '@/api/tracking'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,8 +11,6 @@ import { qty } from '@/lib/format'
 import { date, problem, stamp } from './shared'
 
 type Form = { quantity: string; receivedOn: string; order: string }
-// O número no Soul MV às vezes já vem com "OC"; não repete o prefixo.
-const ocLabel = (number: string) => /^oc[^a-z]/i.test(number) ? number : 'OC ' + number
 
 /**
  * Aba Registro de Produtos do card da NF: o que chegou nesta nota, quanto, quando e por qual OC.

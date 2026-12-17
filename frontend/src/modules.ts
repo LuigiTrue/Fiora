@@ -39,6 +39,8 @@ export const groups = [
 
 /** Endereço do pedido de compras aberto, com a aba escolhida. Serve de volta para Configurações. */
 export const orderHref = (id: string, tab?: string) => '/PedidoCompras?pedido=' + encodeURIComponent(id) + (tab ? '&aba=' + encodeURIComponent(tab) : '')
+/** Aba Acompanhamento da lista de pedidos, aberta no pedido aprovado. */
+export const arrivalsHref = (id: string) => '/PedidoCompras?aba=acompanhamento&acompanhar=' + encodeURIComponent(id)
 
 /**
  * Lê o `?voltar=` de uma tela aberta a partir de outra (o atalho da aba Pedido dos setores para Configurações).

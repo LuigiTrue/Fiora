@@ -6937,6 +6937,106 @@ export interface components {
             /** Format: double */
             approved: number;
         };
+        /** @enum {string} */
+        ArrivalStatus: "SemOc" | "Aguardando" | "Parcial" | "Atrasado" | "Recebido";
+        ArrivalRequest: {
+            /** Format: uuid */
+            id: string;
+            description: string;
+            /** Format: date */
+            reference: string;
+            /** Format: int32 */
+            items: number;
+        };
+        ArrivalEntry: {
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            /** Format: date */
+            receivedOn: string;
+            /** Format: double */
+            quantity: number;
+            invoice: string;
+            supplier: string;
+            order?: string | null;
+        };
+        ArrivalLine: {
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            /** Format: int32 */
+            section: number;
+            stage: string;
+            /** Format: double */
+            approved: number;
+            /** Format: double */
+            price?: number | null;
+            /** Format: double */
+            ordered: number;
+            /** Format: double */
+            received: number;
+            /** Format: double */
+            missing: number;
+            status: components["schemas"]["ArrivalStatus"];
+            /** Format: date */
+            promisedOn?: string | null;
+            /** Format: int32 */
+            daysLate: number;
+            /** Format: date */
+            lastArrival?: string | null;
+            orders: string[];
+            suppliers: string[];
+        };
+        ArrivalStage: {
+            /** Format: int32 */
+            section: number;
+            name: string;
+            /** Format: int32 */
+            items: number;
+            /** Format: int32 */
+            received: number;
+            /** Format: int32 */
+            partial: number;
+            /** Format: int32 */
+            late: number;
+            /** Format: int32 */
+            waiting: number;
+            /** Format: int32 */
+            withoutOrder: number;
+        };
+        ArrivalSupplier: {
+            supplier: string;
+            /** Format: int32 */
+            orders: number;
+            /** Format: int32 */
+            delivered: number;
+            /** Format: int32 */
+            late: number;
+            /** Format: int32 */
+            open: number;
+            /** Format: date */
+            lastArrival?: string | null;
+        };
+        ArrivalOverview: {
+            /** Format: date */
+            today: string;
+            requests: components["schemas"]["ArrivalRequest"][];
+            selected?: components["schemas"]["ArrivalRequest"] | null;
+            lines: components["schemas"]["ArrivalLine"][];
+            stages: components["schemas"]["ArrivalStage"][];
+            suppliers: components["schemas"]["ArrivalSupplier"][];
+            recent: components["schemas"]["ArrivalEntry"][];
+            loose: components["schemas"]["ArrivalEntry"][];
+            /** Format: double */
+            approvedValue: number;
+            /** Format: double */
+            receivedValue: number;
+            partialValue: boolean;
+        };
         OrdersOverview: {
             /** Format: date */
             today: string;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
-import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Search, Truck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { applyConfiguration, classify, finishStage, openOrder, recalculate, recalculateStage, saveReview, type Order, type OrderLine, type Stage } from '@/api/purchasing'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,7 @@ import { StockSelect } from '@/features/stock/StockSelect'
 import { useSession } from '@/auth/SessionProvider'
 import { clearDraft, readDraft, useDraft, writeDraft } from '@/lib/drafts'
 import { useServiceRead } from '@/lib/useServiceRead'
-import { withReturn } from '@/modules'
+import { arrivalsHref, withReturn } from '@/modules'
 import { DraftNote } from './DraftNote'
 import { ItemReview } from './ItemReview'
 
@@ -392,6 +392,7 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
       <small>Referência {date(order.reference)} · {order.owner} · criado em {date(order.created)}{order.complete && ' · Aprovado'}</small>
       {order.transfersCheckedAt && <small>Transferências conferidas{order.transfersCheckedBy && ' por ' + order.transfersCheckedBy} em {moment(order.transfersCheckedAt)}</small>}
       {order.notes && <p className="po-caption">{order.notes}</p>}</div>
+      {order.complete && <Button asChild variant="outline"><Link to={arrivalsHref(order.id)}><Truck size={16} aria-hidden="true" />Acompanhar a chegada</Link></Button>}
       {order.canEdit && <Button variant="outline" disabled={state.busy} onClick={() => void run(version => recalculate(order.id, version))}>Recalcular pedido</Button>}
     </header>
     <Summary order={order} edits={edits} />
