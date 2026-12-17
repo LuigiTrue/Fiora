@@ -1259,6 +1259,42 @@ namespace Fiora.Migrations
                     b.ToTable("quotations", (string)null);
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.SectorConsumption", b =>
+                {
+                    b.Property<DateOnly>("ReferenceMonth")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ProductCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("SectorCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("SectorName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal?>("Value")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.HasKey("ReferenceMonth", "ProductCode", "SectorCode");
+
+                    b.HasIndex("ProductCode");
+
+                    b.ToTable("sector_consumptions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_sector_consumptions_month", "EXTRACT(DAY FROM \"ReferenceMonth\") = 1");
+                        });
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.StockBalance", b =>
                 {
                     b.Property<int>("Id")

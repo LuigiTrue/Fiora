@@ -21,9 +21,9 @@ Um projeto web em .NET 8 mantém a identidade do assembly, o contexto EF e os se
 
 | Módulo navegável | Implementação preservada | Próxima interface ou contrato |
 | --- | --- | --- |
-| Início | StockDashboard, InventoryCosts, AbcConsumptionDashboard, StockExpiryRiskService e StockConsumptionQueryService | Indicadores institucionais, histórico de conferências e grade por item/local |
+| Início | HomeDashboardService (`/api/inicio/painel`) com ProductFamilies, PurchaseOrderService (pedidos em aberto), StockExpiryRiskService, AbcXyzService e InventoryCosts | Painel de BI: críticos em 15 dias, ruptura em 6 meses, baixo giro e transferências sugeridas ([dashboard de BI](dashboard-bi.md)) |
 | Itens em estoque | StockJsonService consulta itens, lotes e saldos do banco. JsonImportService lê o formato legado. PdfParserService e PdfStorageService validam e substituem a posição | Consulta dos itens e interface do upload de PDF |
-| Análise de estoque | StockConsumptionQueryService, StockExpiryRiskService, StockTransferQueryService, AbcConsumptionDashboard e XyzCriticalityService | Detalhe por item, ABC, XYZ auditado, validade e transferências |
+| Análise de estoque | StockConsumptionQueryService, StockDashboard (aba Cobertura por local, a antiga grade por item/local do Início), StockExpiryRiskService, StockTransferQueryService, AbcConsumptionDashboard, XyzCriticalityService e HomeDashboardService (aba Transferências) | Detalhe por item, ABC, XYZ auditado, validade e transferências |
 | Famílias de produto | ProductFamilyService, FamilyMatching e o resolvedor ProductFamilies (`/api/estoque/familias`) | Vínculos Mestre/Filho confirmados aplicados em consumo, cobertura, ABC/XYZ e pedido |
 | Atualização de dados | Consumo diário, preço setorial, entradas mensais, espelho de lotes, prévias e históricos independentes. `DataHealthService` (S9) informa a atualidade das fontes e a qualidade dos dados na aba Situação dos dados | Seleção de arquivos, prévia, confirmação e histórico em React |
 | Pedidos de compras | PurchaseCalculator e PurchaseRequestService mantêm histórico, projeção, evidências do comprador, ajustes, travas por versão e aprovação | Contratos de pedido sem expor PurchaseRequest ou PurchaseLine do EF |

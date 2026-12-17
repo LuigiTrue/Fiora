@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/api/inicio/painel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["HomePanel"];
+                        "application/json": components["schemas"]["HomePanel"];
+                        "text/json": components["schemas"]["HomePanel"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/estoque/familias": {
         parameters: {
             query?: never;
@@ -5138,8 +5189,66 @@ export interface components {
             current?: components["schemas"]["XyzCriticality"];
             reason?: string | null;
         };
+        CriticalProduct: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            category?: string;
+            /** Format: double */
+            stock?: number;
+            /** Format: double */
+            dailyAverage?: number;
+            /** Format: double */
+            coverage?: number;
+            /** Format: date */
+            ruptureOn?: string | null;
+            /** Format: double */
+            incoming?: number;
+            /** Format: date */
+            nextDelivery?: string | null;
+            /** Format: double */
+            lateQuantity?: number;
+            abc?: string | null;
+            xyz?: components["schemas"]["XyzCriticality"];
+            monthlyBasis?: boolean;
+        };
         CsrfResponse: {
             token: string;
+        };
+        DashboardFreshness: {
+            /** Format: date-time */
+            mirrorAt?: string | null;
+            /** Format: date */
+            consumptionThrough?: string | null;
+            /** Format: int32 */
+            coveredDays?: number;
+            monthlyBasis?: boolean;
+            /** Format: date */
+            sectorFrom?: string | null;
+            /** Format: date */
+            sectorTo?: string | null;
+            /** Format: int32 */
+            unitMismatch?: number;
+        };
+        DashboardKpis: {
+            /** Format: int32 */
+            critical?: number;
+            /** Format: int32 */
+            urgent?: number;
+            /** Format: int32 */
+            rupture?: number;
+            /** Format: double */
+            idleValue?: number | null;
+            /** Format: int32 */
+            idleItems?: number;
+            /** Format: int32 */
+            idleUnpriced?: number;
+            /** Format: int32 */
+            transfers?: number;
+            /** Format: int32 */
+            transferProducts?: number;
         };
         DashboardRow: {
             code?: string;
@@ -5152,6 +5261,24 @@ export interface components {
             /** Format: double */
             coverage?: number | null;
             status?: string;
+        };
+        DashboardRules: {
+            /** Format: int32 */
+            criticalDays?: number;
+            /** Format: int32 */
+            urgentDays?: number;
+            /** Format: int32 */
+            windowDays?: number;
+            /** Format: int32 */
+            horizonDays?: number;
+            /** Format: int32 */
+            slowCoverageDays?: number;
+            /** Format: int32 */
+            slowWindowDays?: number;
+            /** Format: double */
+            concentration?: number;
+            /** Format: int32 */
+            expiryDays?: number;
         };
         DataHealthReport: {
             /** Format: date */
@@ -5263,6 +5390,18 @@ export interface components {
             sampleTotal?: number | null;
             /** Format: int32 */
             sampleDays?: number;
+        };
+        HomePanel: {
+            /** Format: date */
+            today?: string;
+            freshness?: components["schemas"]["DashboardFreshness"];
+            rules?: components["schemas"]["DashboardRules"];
+            kpis?: components["schemas"]["DashboardKpis"];
+            critical?: components["schemas"]["CriticalProduct"][];
+            rupture?: components["schemas"]["RuptureProduct"][];
+            ruptureWindows?: components["schemas"]["RuptureWindow"][];
+            slow?: components["schemas"]["SlowProduct"][];
+            transfers?: components["schemas"]["TransferSuggestion"][];
         };
         InvoiceCaptureRequest: {
             chave?: string;
@@ -5753,6 +5892,40 @@ export interface components {
         PurchaseRoleInput: {
             role?: components["schemas"]["PurchaseStockRole"] | null;
         };
+        RuptureProduct: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            category?: string;
+            /** Format: double */
+            stock?: number;
+            /** Format: double */
+            dailyRate?: number;
+            /** Format: date */
+            ruptureOn?: string;
+            /** Format: int32 */
+            days?: number;
+            /** Format: int32 */
+            month?: number;
+            /** Format: double */
+            incoming?: number;
+            /** Format: double */
+            lateQuantity?: number;
+            abc?: string | null;
+            xyz?: components["schemas"]["XyzCriticality"];
+        };
+        RuptureWindow: {
+            /** Format: int32 */
+            month?: number;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            /** Format: int32 */
+            products?: number;
+        };
         SectorDto: {
             /** Format: int32 */
             section?: number;
@@ -5802,6 +5975,32 @@ export interface components {
             configured: boolean;
             sandbox: boolean;
             signers: components["schemas"]["Responsible"][];
+        };
+        SlowProduct: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            category?: string;
+            /** Format: double */
+            stock?: number;
+            /** Format: double */
+            value?: number | null;
+            partialValue?: boolean;
+            /** Format: double */
+            dailyAverage?: number;
+            /** Format: double */
+            coverage?: number | null;
+            /** Format: date */
+            lastConsumption?: string | null;
+            /** Format: double */
+            expiringQuantity?: number;
+            /** Format: double */
+            expiringValue?: number | null;
+            /** Format: date */
+            nextExpiry?: string | null;
+            abc?: string | null;
         };
         SourceHealth: {
             key?: string;
@@ -6418,6 +6617,21 @@ export interface components {
             error?: string | null;
             problems: components["schemas"]["Problem"][];
             cardUrl?: string | null;
+        };
+        TransferSuggestion: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            fromCode?: string;
+            fromName?: string;
+            /** Format: double */
+            quantity?: number;
+            toCode?: string;
+            toName?: string;
+            rule?: string;
+            reason?: string;
         };
         TrelloAttachment: {
             id: string;

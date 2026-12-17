@@ -208,7 +208,7 @@ public sealed class ConsumptionDatabase : IDbContextFactory<AppDbContext>, IAsyn
     public async Task ClearAsync()
     {
         await using var context = CreateDbContext();
-        await context.Database.ExecuteSqlRawAsync("TRUNCATE monthly_item_prices, financial_imports, daily_consumptions, monthly_consumptions, consumption_imports, items RESTART IDENTITY CASCADE");
+        await context.Database.ExecuteSqlRawAsync("TRUNCATE sector_consumptions, monthly_item_prices, financial_imports, daily_consumptions, monthly_consumptions, consumption_imports, items RESTART IDENTITY CASCADE");
     }
     public async Task DisposeAsync()
     {

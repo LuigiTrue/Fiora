@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { Tabs } from 'radix-ui'
-import { Boxes, Plus, Menu } from 'lucide-react'
+import { Boxes, Plus, Menu, PackageX } from 'lucide-react'
 import { PageHeader, SectionPanel, StatCard } from '@/components/fiora/shared'
 import { LogisticsIllustration } from '@/components/fiora/logistics-illustration'
 import { Breadcrumb } from '@/components/layout/Breadcrumb'
@@ -35,6 +35,7 @@ import { Switch } from '@/components/ui/switch'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Marker } from '@/components/ui/marker'
+import { BarList } from '@/components/shared/BarList'
 import { Table, Metric, ItemName } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { Select } from '@/features/tracking/shared'
@@ -166,6 +167,7 @@ function Library() {
             </SectionPanel>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4" data-testid="cards">
               <StatCard icon={Boxes} title="Itens" value="12" description="Produtos em estoque" />
+              <StatCard icon={PackageX} title="Atalho com estado" value="3" unit="produtos" tone="critical" href="#barras" description="1 acaba em menos de 7 dias" />
               <Metric label="Consumo" value="123" detail="Último mês" icon={Boxes} />
               {(['default', 'sm'] as const).map((size) => (
                 <Card key={size} size={size}>
@@ -199,6 +201,7 @@ function Library() {
                 </tr>
               </Table>
             </SectionPanel>
+            <CatalogBars />
             <SectionPanel title="Navegação e feedback">
               <div className="grid min-w-0 gap-4 p-5 pt-0">
                 <Tabs.Root defaultValue="inventory">
@@ -248,4 +251,19 @@ function Library() {
       </div>
     </div>
   )
+}
+
+// Barras de uma série com filtro por linha, como no bloco de ruptura do Início.
+function CatalogBars() {
+  const [selected, setSelected] = useState<string | null>(null)
+  const bars = [['1', 4], ['2', 9], ['3', 0], ['4', 2]].map(([key, value]) => ({
+    key: String(key), label: 'Mês ' + key, detail: 'período de teste', value: Number(value), display: String(value),
+    description: `Mês ${key}: ${value} produtos`,
+  }))
+  return <SectionPanel id="barras" title="Barras de uma série" description="BarList: base comum, valor na ponta; com onSelect cada linha filtra o detalhe.">
+    <div className="grid gap-4 px-5 pb-5" data-testid="bars">
+      <BarList label="Exemplo com filtro" bars={bars} selected={selected} onSelect={setSelected} />
+      <BarList label="Exemplo só leitura" bars={bars.slice(0, 2)} />
+    </div>
+  </SectionPanel>
 }

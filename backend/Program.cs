@@ -148,6 +148,7 @@ builder.Services.AddScoped<ReplenishmentService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.DataHealthService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.AbcXyzService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.ProductFamilyService>();
+builder.Services.AddScoped<Fiora.Services.Intelligence.HomeDashboardService>();
 builder.Services.AddScoped<IItemCatalogService, ItemCatalogService>();
 builder.Services.AddScoped<StockDashboard>();
 builder.Services.AddScoped<IExecutiveInventory, ExecutiveInventory>();

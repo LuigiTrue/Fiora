@@ -34,3 +34,10 @@ O padrão obrigatório é o de **Análise de estoque**. Monte `PageTabList` dent
 
 A lista tem fundo suave e rótulos de texto. A aba selecionada usa a superfície de cartão, texto semibold e sombra discreta. Em telas estreitas, a lista tem rolagem horizontal. Preserve a navegação por setas, o foco visível e os tokens do tema ativo. A implementação e os estilos compartilhados ficam em [PageTabList.tsx](src/components/ui/PageTabList.tsx) e [page-tabs.css](src/components/ui/page-tabs.css).
 
+## Indicadores e barras do painel
+
+Padrões criados para o Início e ainda em aceite. Os exemplos estão no catálogo (`/design-system`, seções de cartões e **Barras**) e no próprio Início.
+
+- **Cartão-atalho.** `StatCard` com `href` vira um link para o bloco que detalha o número. O destino é um `SectionPanel` com `id`, e quem trata o clique leva o foco ao título (`${id}-title`). `unit` separa a unidade do valor e `tone` (`critical`, `warning`, `regular`) colore o ponto. A cor nunca aparece sozinha: o rótulo e a descrição dizem o estado.
+- **Barras de uma série.** `components/shared/BarList` desenha barras horizontais finas na primária (`--chart-1`), da mesma linha de base, com o valor na ponta. Use para uma única medida por categoria (produtos por mês, valor por produto). Com `onSelect`, cada linha vira um botão com `aria-pressed` que filtra a tabela, e um novo clique limpa o filtro. Mantenha sempre a tabela ao lado como versão acessível e exportável. Abaixo de 640 px o rótulo fica acima da barra.
+- **Faixas de cobertura.** Urgente e atenção usam os tokens de status com ícones diferentes, legenda e texto para leitor de tela.

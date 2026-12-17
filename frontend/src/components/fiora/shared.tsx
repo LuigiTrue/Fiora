@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 
@@ -28,38 +28,54 @@ export function PageHeader({
 export function StatCard({
   title,
   value,
+  unit,
   description,
   icon: Icon,
+  tone,
+  href,
+  onNavigate,
 }: {
   title: string
   value: string
+  /** Unidade ao lado do número, como na referência ("12 produtos"). */
+  unit?: string
   description: string
   icon: LucideIcon
+  /** Ponto de estado na legenda; o texto continua dizendo o estado. */
+  tone?: 'critical' | 'warning' | 'regular'
+  /** Com href, o cartão vira atalho para o bloco que detalha o número. */
+  href?: string
+  onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void
 }) {
-  return (
+  const card = (
     <Card className="stat-card">
       <div className="stat-top">
         <span>{title}</span>
-        <Icon size={20} strokeWidth={1.7} />
+        <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
       </div>
       <div className="stat-value">
         <span data-long={value.length > 10}>{value}</span>
+        {unit && <small>{unit}</small>}
       </div>
       <div className="stat-description">
-        <span className="neutral-dot" />
+        <span className="neutral-dot" data-tone={tone} />
         {description}
       </div>
     </Card>
   )
+  return href ? <a className="stat-link" href={href} onClick={onNavigate}>{card}</a> : card
 }
 
 export function SectionPanel({
+  id,
   title,
   description,
   action,
   children,
   className = '',
 }: {
+  /** Âncora do bloco: o título recebe `${id}-title` e aceita foco programático (atalhos que levam ao bloco). */
+  id?: string
   title: string
   description?: string
   action?: ReactNode
@@ -67,10 +83,10 @@ export function SectionPanel({
   className?: string
 }) {
   return (
-    <Card className={`section-panel ${className}`}>
+    <Card id={id} role={id ? 'region' : undefined} aria-labelledby={id && id + '-title'} className={`section-panel ${className}`}>
       <div className="section-heading">
         <div className="min-w-0">
-          <h2>{title}</h2>
+          <h2 id={id && id + '-title'} tabIndex={id ? -1 : undefined}>{title}</h2>
           {description && <p>{description}</p>}
         </div>
         {action}

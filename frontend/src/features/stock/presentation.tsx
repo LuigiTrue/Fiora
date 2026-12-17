@@ -56,9 +56,10 @@ export function Metric({ label, value, detail, icon: Icon }: {
     {detail && <small>{detail}</small>}
   </Card>
 }
-export function Table({ title, columns, children }: { title: string; columns: ReactNode[]; children: ReactNode }) {
+/** `numeric` lista as colunas (pelo índice) alinhadas à direita; as células delas usam className="numeric". */
+export function Table({ title, columns, numeric = [], children }: { title: string; columns: ReactNode[]; numeric?: number[]; children: ReactNode }) {
   return <div className="stk-scroll" role="region" aria-label={title} tabIndex={0}><table className="stk-table data-table">
-    <caption className="sr-only">{title}</caption><thead><tr>{columns.map((col, i) => <th scope="col" key={i}>{col}</th>)}</tr></thead><tbody>{children}</tbody>
+    <caption className="sr-only">{title}</caption><thead><tr>{columns.map((col, i) => <th scope="col" key={i} className={numeric.includes(i) ? 'numeric' : undefined}>{col}</th>)}</tr></thead><tbody>{children}</tbody>
   </table></div>
 }
 export function ItemName({ name, code }: { name: string; code: string }) {

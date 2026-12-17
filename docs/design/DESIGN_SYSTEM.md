@@ -19,9 +19,10 @@ O Fiora-Design usa TanStack Start/Router, Vite 8.1.7, React ^19.2, TypeScript ^5
 | styles.css | styles/tokens.css, globals.css, application.css e brand.css | Aliases de ação, gráficos e formulários atendem aos módulos existentes |
 | AppShell | components/layout/Shell, Sidebar, Breadcrumb e Notifications | React Router, perfis, módulos permitidos, busca por /, notificações reais e saída |
 | Wordmark e favicon | brand/Brand e public/brand | Versões compacta e inversa para menu e autenticação |
-| Dashboard e LogisticsIllustration | pages/HomePage e components/fiora/logistics-illustration | SVG original, filtro de competência, consumo e indicadores reais |
-| PageHeader, StatCard e SectionPanel | components/fiora/shared | Valores da API, descrições opcionais e texto longo |
-| ConnectionHelp | pages/HomePage | Explica cobertura, giro e data da posição de estoque |
+| Dashboard | pages/HomePage e features/home-dashboard | Painel de BI calculado no servidor (`/api/inicio/painel`): KPIs como atalhos, quatro blocos com títulos em forma de pergunta, barras, filtros e exportação. A ilustração ficou só no catálogo |
+| PageHeader, StatCard e SectionPanel | components/fiora/shared | Valores da API, descrições opcionais e texto longo. StatCard aceita `href` (cartão-atalho), `unit` e `tone`; SectionPanel aceita `id` (região nomeada com título focável) |
+| ConnectionHelp | features/home-dashboard (Sobre os dados) | Explica as regras de cobertura, ruptura, baixo giro e transferência e a atualidade de cada base |
+| Barras de uma série | components/shared/BarList | Barra fina na primária com o valor na ponta; com `onSelect`, cada linha filtra a tabela ao lado, que é a versão acessível |
 | OperationalPage | pages/ModulePage, components/ui/PageTabList e módulos | Mantém abas Radix, formulários, atalhos e estados de carregamento existentes |
 | Button, Card, Input, Badge, Dialog | components/ui | Variantes shadcn, tamanhos compactos adicionais e contratos de slots existentes |
 | Select e filtros | features/stock/StockSelect e features/tracking/shared | Seleção Radix e nativa, conforme a tela |

@@ -1,0 +1,30 @@
+import { request } from './client'
+import type { components } from './schema'
+
+type Schema = components['schemas']
+/** Campos obrigatórios na resposta; os listados em `Nullable` podem vir nulos (o OpenAPI perde o nulo de enum opcional). */
+type Fields<T, Nullable extends keyof T = never> = { [K in keyof T]-?: K extends Nullable ? Exclude<T[K], undefined> | null : NonNullable<T[K]> }
+
+export type Xyz = Schema['XyzCriticality']
+export type CriticalProduct = Fields<Schema['CriticalProduct'], 'ruptureOn' | 'nextDelivery' | 'abc' | 'xyz'>
+export type RuptureProduct = Fields<Schema['RuptureProduct'], 'abc' | 'xyz'>
+export type RuptureWindow = Fields<Schema['RuptureWindow']>
+export type SlowProduct = Fields<Schema['SlowProduct'], 'value' | 'coverage' | 'lastConsumption' | 'expiringValue' | 'nextExpiry' | 'abc'>
+export type TransferSuggestion = Fields<Schema['TransferSuggestion']>
+export type DashboardRules = Fields<Schema['DashboardRules']>
+export type HomePanel = {
+  today: string
+  freshness: Fields<Schema['DashboardFreshness'], 'mirrorAt' | 'consumptionThrough' | 'sectorFrom' | 'sectorTo'>
+  rules: DashboardRules
+  kpis: Fields<Schema['DashboardKpis'], 'idleValue'>
+  critical: CriticalProduct[]
+  rupture: RuptureProduct[]
+  ruptureWindows: RuptureWindow[]
+  slow: SlowProduct[]
+  transfers: TransferSuggestion[]
+}
+
+/** Painel do Início: todo o cálculo (cobertura, projeção, baixo giro e transferências) é feito no servidor. */
+export async function readPanel(signal: AbortSignal): Promise<HomePanel> {
+  return (await request('/api/inicio/painel', { signal })).json()
+}

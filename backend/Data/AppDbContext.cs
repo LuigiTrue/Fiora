@@ -27,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<StockEntryImport> StockEntryImports => Set<StockEntryImport>();
     public DbSet<StockSnapshot> StockSnapshots => Set<StockSnapshot>();
     public DbSet<ItemFamilyLink> ItemFamilyLinks => Set<ItemFamilyLink>();
+    public DbSet<SectorConsumption> SectorConsumptions => Set<SectorConsumption>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -152,6 +153,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             entity.HasOne<Item>().WithMany(i => i.CriticalityChanges).HasForeignKey(c => c.ItemId);
         });
 
+        modelBuilder.Entity<SectorConsumption>(e =>
+        {
+            e.ToTable("sector_consumptions", t => t.HasCheckConstraint("CK_sector_consumptions_month", "EXTRACT(DAY FROM \"ReferenceMonth\") = 1"));
+            e.HasKey(c => new { c.ReferenceMonth, c.ProductCode, c.SectorCode });
+            e.HasIndex(c => c.ProductCode);
+            e.Property(c => c.ProductCode).HasMaxLength(50);
+            e.Property(c => c.SectorCode).HasMaxLength(20);
+            e.Property(c => c.SectorName).HasMaxLength(200).IsRequired();
+            e.Property(c => c.Quantity).HasPrecision(18, 6);
+            e.Property(c => c.Value).HasPrecision(18, 6);
+        });
         modelBuilder.Entity<MonthlyItemPrice>(entity =>
         {
             entity.ToTable("monthly_item_prices", table =>
