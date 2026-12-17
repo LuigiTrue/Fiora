@@ -8,6 +8,7 @@ using Fiora.Services.Purchasing;
 namespace Fiora.Api;
 
 public sealed record PurchaseRoleInput(PurchaseStockRole? Role);
+public sealed record StockNameInput(string? Name);
 
 [ApiController, Authorize(Policy = Access.ReadModules), Route("api/estoque/configuracoes")]
 public sealed class ProductSettingsController(StockProductSettings settings, IAuthorizationService authorization) : ControllerBase
@@ -16,13 +17,45 @@ public sealed class ProductSettingsController(StockProductSettings settings, IAu
     public async Task<StockSettingsCatalog> Read(CancellationToken token) =>
         await settings.ReadAsync((await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token);
 
-    /// <summary>Papel do estoque no pedido de compras (0 pedido, 1 Nutrição, 2 CME, 3 Hemodiálise, 4 carrinho/maleta/kit, 5 outro); vazio volta ao padrão.</summary>
+    /// <summary>
+    /// Papel do estoque no pedido de compras: 0 incluído (o saldo conta), 4 carrinho/maleta/kit e 5 outro (fora do saldo).
+    /// Vazio deixa o estoque pendente. 1, 2 e 3 são os setores antigos: continuam legíveis, mas não podem ser gravados,
+    /// porque o setor agora é marcado por produto, em Produtos vinculados.
+    /// </summary>
     [HttpPost("estoques/{id:int}/pedido"), Authorize(Policy = Access.EditOperations)]
     public async Task<IActionResult> SavePurchaseRole(int id, PurchaseRoleInput input, CancellationToken token)
     {
         if (input.Role is PurchaseStockRole role && !Enum.IsDefined(role)) return Problem(statusCode: 400, title: "Papel de estoque inválido.");
+        if (input.Role is PurchaseStockRole.Nutrition or PurchaseStockRole.Sterilization or PurchaseStockRole.Hemodialysis)
+            return Problem(statusCode: 400, title: "Inclua o estoque no pedido e marque, em Produtos vinculados, os que o setor pede.");
         return await settings.SavePurchaseRoleAsync(id, input.Role, token) ? NoContent() : NotFound();
     }
+
+    /// <summary>Nome do estoque nas telas do Fiora. De 1 a 120 caracteres, sem quebra de linha.</summary>
+    [HttpPost("estoques/{id:int}/nome"), Authorize(Policy = Access.EditOperations)]
+    public async Task<IActionResult> SaveStockName(int id, StockNameInput input, CancellationToken token)
+    {
+        var name = input.Name?.Trim() ?? "";
+        if (name.Length is 0 or > 120 || name.Any(char.IsControl)) return Problem(statusCode: 400, title: "Informe um nome de até 120 caracteres.");
+        return await settings.SaveNameAsync(id, name, token) ? NoContent() : NotFound();
+    }
+
+    /// <summary>Produtos vinculados ao estoque e, sem vínculo, os que têm saldo nele ou que a aba "Quem pede" mandava para o setor dele.</summary>
+    [HttpGet("estoques/{id:int}/produtos")]
+    public async Task<ActionResult<StockProducts>> StockProducts(int id, CancellationToken token) =>
+        await settings.StockProductsAsync(id, token) is { } products ? products : NotFound();
+
+    /// <summary>Vincula ou desvincula o produto do estoque; <c>sectorOrder</c> marca o produto como pedido pelo setor do estoque.</summary>
+    [HttpPost("estoques/{id:int}/produtos/{itemId:int}"), Authorize(Policy = Access.EditOperations)]
+    public async Task<IActionResult> SaveStockProduct(int id, int itemId, StockProductInput input, CancellationToken token) =>
+        (await settings.SaveStockProductAsync(id, itemId, input, token)) switch
+        {
+            StockProductResult.Saved => NoContent(),
+            StockProductResult.IsDefault => Problem(statusCode: 422, title: "Este é o estoque padrão do produto. Troque o padrão em Produtos antes de desvincular."),
+            StockProductResult.NotIncluded => Problem(statusCode: 422, title: "Inclua o estoque no pedido de compras antes de marcar produtos do setor."),
+            StockProductResult.Inactive => Problem(statusCode: 400, title: "Este estoque está desativado."),
+            _ => NotFound(),
+        };
 
     /// <summary>Carrinhos, maletas e kits: tipos confirmados, grupos sugeridos e lotes que vencem em 90 dias (P3b).</summary>
     [HttpGet("carrinhos")]

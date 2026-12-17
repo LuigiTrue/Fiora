@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Fiora.Domain.Entities;
+using Fiora.Models.Purchasing;
 using Fiora.Services.Implementatios;
 using Xunit;
 
@@ -74,6 +75,99 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         {
             await using var read = database.CreateDbContext();
             return await read.ItemStockLinks.CountAsync(l => l.ItemId == item.Id);
+        }
+    }
+
+    /// <summary>
+    /// Configuração do estoque (17/12/2026): nome, produtos vinculados e a marcação "pedido pelo setor", que só vale com o
+    /// estoque incluído no pedido de compras. Sem marcação gravada, herda a escolha antiga da aba "Quem pede".
+    /// </summary>
+    [PostgresFact]
+    public async Task StockSheetRenamesLinksAndMarksProductsOrderedByTheSector()
+    {
+        await database.ClearAsync();
+        await using var db = database.CreateDbContext();
+        var cme = await db.Locations.SingleOrDefaultAsync(l => l.Code == "1055") ?? new Location { Code = "1055", Name = "1055" };
+        cme.PurchaseRole = null;
+        var closed = await db.Locations.SingleOrDefaultAsync(l => l.Code == "2211") ?? new Location { Code = "2211", Name = "Maleta antiga", IsActive = false };
+        Item New(string code, string name) => new() { Code = code, Name = name, Unit = "UN", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+        var (enzyme, wrap, tape, box) = (New("0101", "Detergente enzimático"), New("0102", "Papel grau cirúrgico"), New("0103", "Fita zebrada"), New("0104", "Caixa de instrumental"));
+        db.AddRange(cme, closed, enzyme, wrap, tape, box);
+        await db.SaveChangesAsync();
+        db.Add(new StockBalance { Item = wrap, Location = cme, Quantity = 12, UpdatedAt = DateTime.UtcNow,
+            Batch = new Batch { Item = wrap, BatchNumber = "P1", Validity = Batch.NoExpiry, CreatedAt = DateTime.UtcNow } });
+        db.Add(new PurchaseProduct { ItemId = enzyme.Id, Section = Sections.Sterilization });
+        db.Add(new ItemCatalogSettings { ItemId = box.Id, LocationOnly = true, DefaultLocationId = cme.Id });
+        await db.SaveChangesAsync();
+        var settings = new StockProductSettings(database, TimeProvider.System);
+        var token = CancellationToken.None;
+        StockProductInput Link(bool? sector = null) => new(true, sector);
+
+        // Nome mostrado nas telas; o código continua o do espelho.
+        Assert.True(await settings.SaveNameAsync(cme.Id, " CME Central ", token));
+        Assert.False(await settings.SaveNameAsync(-1, "Outro", token));
+
+        // Sem vínculo, aparecem os produtos com saldo aqui e os que a aba "Quem pede" mandava para a CME; o padrão já é vínculo.
+        var sheet = (await settings.StockProductsAsync(cme.Id, token))!;
+        Assert.Equal(("1055", "CME Central", (PurchaseStockRole?)null), (sheet.Code, sheet.Name, sheet.Role));
+        Assert.Equal(["0104", "0101", "0102"], sheet.Products.Select(p => p.Code));
+        Assert.True(sheet.Products[0] is { Linked: true, IsDefault: true, SectorOrder: false });
+        Assert.Equal("A aba Quem pede mandava este produto para o setor deste estoque.", sheet.Products[1].Hint);
+        Assert.Equal(("Tem saldo neste estoque.", 12m), (sheet.Products[2].Hint, sheet.Products[2].Balance));
+        Assert.Null(await settings.StockProductsAsync(-1, token));
+
+        // Vincular muda a versão do catálogo do produto; marcar o setor exige o estoque incluído no pedido.
+        Assert.Equal(StockProductResult.Saved, await settings.SaveStockProductAsync(cme.Id, enzyme.Id, Link(), token));
+        Assert.Equal(1, await CatalogVersion(enzyme.Id));
+        Assert.Equal(StockProductResult.NotIncluded, await settings.SaveStockProductAsync(cme.Id, enzyme.Id, Link(true), token));
+        Assert.Empty(await SectorOrders());
+        Assert.True(Single(await settings.StockProductsAsync(cme.Id, token), enzyme) is { Linked: true, SectorOrder: false, Inherited: false });
+
+        // Incluído no pedido, o produto vinculado herda a escolha antiga até alguém gravar outra.
+        Assert.True(await settings.SavePurchaseRoleAsync(cme.Id, PurchaseStockRole.Purchase, token));
+        Assert.True(Single(await settings.StockProductsAsync(cme.Id, token), enzyme) is { SectorOrder: true, Inherited: true });
+        Assert.Equal([new SectorStock("1055", "CME Central")], (await SectorOrders())[enzyme.Id]);
+        Assert.Equal(StockProductResult.Saved, await settings.SaveStockProductAsync(cme.Id, enzyme.Id, Link(false), token));
+        Assert.True(Single(await settings.StockProductsAsync(cme.Id, token), enzyme) is { SectorOrder: false, Inherited: false });
+        Assert.Equal(2, await CatalogVersion(enzyme.Id));
+        Assert.Empty(await SectorOrders());
+        // Repetir a mesma marcação não muda a versão.
+        Assert.Equal(StockProductResult.Saved, await settings.SaveStockProductAsync(cme.Id, enzyme.Id, Link(false), token));
+        Assert.Equal(2, await CatalogVersion(enzyme.Id));
+
+        // O mesmo produto pode ser do setor em mais de um estoque; o padrão também pode ser marcado.
+        Assert.Equal(StockProductResult.Saved, await settings.SaveStockProductAsync(cme.Id, tape.Id, Link(true), token));
+        Assert.Equal(StockProductResult.Saved, await settings.SaveStockProductAsync(cme.Id, box.Id, Link(true), token));
+        Assert.Equal(new[] { tape.Id, box.Id }.Order(), (await SectorOrders()).Keys.Order());
+        var site = Assert.Single((await settings.ReadAsync(true, token)).Locations, s => s.Code == "1055");
+        Assert.Equal(("CME Central", 3, 2), (site.Name, site.Linked, site.SectorOrders));
+
+        // O padrão só sai pela tela do produto; estoque desativado não recebe vínculo novo.
+        Assert.Equal(StockProductResult.IsDefault, await settings.SaveStockProductAsync(cme.Id, box.Id, new(false, null), token));
+        Assert.Equal(StockProductResult.Inactive, await settings.SaveStockProductAsync(closed.Id, tape.Id, Link(), token));
+        Assert.Equal(StockProductResult.NotFound, await settings.SaveStockProductAsync(-1, tape.Id, Link(), token));
+        Assert.Equal(StockProductResult.NotFound, await settings.SaveStockProductAsync(cme.Id, -1, Link(), token));
+
+        // Desvincular apaga a marcação: o produto volta à lista sem vínculo com a dica da escolha antiga.
+        Assert.Equal(StockProductResult.Saved, await settings.SaveStockProductAsync(cme.Id, enzyme.Id, new(false, null), token));
+        Assert.True(Single(await settings.StockProductsAsync(cme.Id, token), enzyme) is { Linked: false, SectorOrder: false, Hint: not null });
+
+        // Fora do pedido, nenhuma marcação vale, mas fica gravada para quando o estoque voltar.
+        Assert.True(await settings.SavePurchaseRoleAsync(cme.Id, PurchaseStockRole.Other, token));
+        Assert.Empty(await SectorOrders());
+        Assert.True(await settings.SavePurchaseRoleAsync(cme.Id, PurchaseStockRole.Purchase, token));
+        Assert.Equal(2, (await SectorOrders()).Count);
+
+        static StockProduct Single(StockProducts? sheet, Item item) => Assert.Single(sheet!.Products, p => p.ItemId == item.Id);
+        async Task<int> CatalogVersion(int id)
+        {
+            await using var read = database.CreateDbContext();
+            return await read.Set<ItemCatalogSettings>().Where(c => c.ItemId == id).Select(c => c.Version).SingleAsync();
+        }
+        async Task<Dictionary<int, SectorStock[]>> SectorOrders()
+        {
+            await using var read = database.CreateDbContext();
+            return await StockLinks.SectorOrdersAsync(read, token);
         }
     }
 }

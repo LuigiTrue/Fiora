@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useNotifications } from '@/components/layout/Notifications'
-import { brl, date, ItemName, Metric, qty, Table } from '@/features/stock/presentation'
+import { brl, date, ItemName, Metric, qty, StockName, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { brasiliaDay } from './model'
 
@@ -57,7 +57,7 @@ function Differences({ summary }: { summary: PositionSummary }) {
     <Table title="Diferenças entre a posição e o espelho" columns={['Produto', 'Estoque', 'Posição', 'Espelho', 'Diferença']}>
       {summary.differences.slice(0, limit).map(d => <tr key={d.code + d.stockCode}>
         <th scope="row"><ItemName name={d.name} code={d.code} /></th>
-        <td data-label="Estoque">{d.stockCode}</td>
+        <td data-label="Estoque"><StockName code={d.stockCode} name={d.stockName} /></td>
         <td data-label="Posição">{d.position == null ? 'Fora da posição' : qty(d.position, d.unit)}</td>
         <td data-label="Espelho">{d.mirror == null ? 'Fora do espelho' : qty(d.mirror, d.unit)}</td>
         <td data-label="Diferença">{signed(d.difference)}</td></tr>)}
@@ -85,7 +85,7 @@ function Summary({ summary }: { summary: PositionSummary }) {
       <div className="stk-panel-title"><div><h2>Estoques da posição</h2>
         <p className="stk-caption">Total de {brl(summary.total)}, conferido com o total geral e o total de cada espécie do relatório.</p></div></div>
       <Table title="Estoques da posição" columns={['Estoque', 'Produtos', 'Valor', 'Diferenças']}>
-        {summary.stocks.map(s => <tr key={s.code}><th scope="row">{s.code}</th><td data-label="Produtos">{s.products}</td>
+        {summary.stocks.map(s => <tr key={s.code}><th scope="row"><StockName code={s.code} name={s.name} /></th><td data-label="Produtos">{s.products}</td>
           <td data-label="Valor">{brl(s.value)}</td><td data-label="Diferenças">{summary.mirrorDay ? s.differences : '—'}</td></tr>)}
       </Table>
     </section>

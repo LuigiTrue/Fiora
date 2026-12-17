@@ -20,7 +20,10 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         new(id, (10000 + id).ToString(), name, unit, type, true, null, null, false);
 
     private static readonly DashboardLocation[] Locations =
-        [new("996", "ALMOXARIFADO", null), new("997", "FARMACIA", null), new("999", "CAF", null), new("3001", "CARRINHO UTI", null)];
+        [
+            new("996", "ALMOXARIFADO", PurchaseStockRole.Purchase), new("997", "FARMACIA", PurchaseStockRole.Purchase),
+            new("999", "CAF", PurchaseStockRole.Purchase), new("3001", "CARRINHO UTI", null),
+        ];
 
     /// <summary>
     /// Midazolam 10 mg/2 mL (M) com três filhos: 40 AMP na farmácia, 20 AMP na farmácia (lote que vence em 20 dias), 10 AMP no
@@ -258,7 +261,7 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         await using (var db = database.CreateDbContext())
         {
             async Task<Location> Place(string code, string name) =>
-                await db.Locations.SingleOrDefaultAsync(l => l.Code == code) ?? db.Locations.Add(new Location { Code = code, Name = name }).Entity;
+                await db.Locations.SingleOrDefaultAsync(l => l.Code == code) ?? db.Locations.Add(new Location { Code = code, Name = name, PurchaseRole = PurchaseStockRole.Purchase }).Entity;
             var pharmacy = await Place("997", "FARMACIA");
             var caf = await Place("999", "CAF");
             Item New(string code, string name) => new() { Code = code, Name = name, Unit = "AMP", ItemType = ItemType.MedicationsAndPharmaceuticalSolutions, CreatedAt = DateTime.UtcNow };

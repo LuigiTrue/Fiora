@@ -97,6 +97,7 @@ builder.Services.AddSingleton<SyncGate>();
 builder.Services.AddSingleton<TrackingClock>();
 builder.Services.AddScoped<InvoiceRules>();
 builder.Services.AddScoped<InvoiceRegister>();
+builder.Services.AddScoped<InvoiceProducts>();
 builder.Services.AddScoped<TrackingBridge>();
 builder.Services.AddScoped<InvoiceDocuments>();
 builder.Services.AddScoped<TrackingDashboard>();
@@ -142,6 +143,7 @@ builder.Services.AddScoped<IConsumptionAnalysisService, ConsumptionAnalysisServi
 builder.Services.AddScoped<StockProductSettings>();
 builder.Services.AddScoped<Fiora.Services.Purchasing.KitService>();
 builder.Services.AddScoped<Fiora.Services.Purchasing.PurchaseOrderService>();
+builder.Services.AddScoped<Fiora.Services.Purchasing.ArrivalTracking>();
 builder.Services.AddScoped<Fiora.Services.Import.StockPositionService>();
 builder.Services.AddScoped<Fiora.Services.Purchasing.AccuracyService>();
 builder.Services.AddScoped<ReplenishmentService>();

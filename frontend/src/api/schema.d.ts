@@ -5148,6 +5148,17 @@ export interface components {
         };
         /** @enum {string} */
         CheckSeverity: "Alta" | "Media";
+        ConfigChangeDto: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            /** Format: int32 */
+            from?: number;
+            /** Format: int32 */
+            to?: number;
+            stocks?: string[];
+        };
         ClassifyInput: {
             /** Format: int32 */
             version?: number;
@@ -5540,6 +5551,58 @@ export interface components {
             /** Format: date */
             due: string;
         };
+        InvoiceProductInput: {
+            /** Format: int32 */
+            itemId: number;
+            /** Format: double */
+            quantity: number;
+            /** Format: date */
+            receivedOn: string;
+            orderNumber?: string | null;
+        };
+        InvoiceProductView: {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            /** Format: double */
+            quantity: number;
+            /** Format: date */
+            receivedOn: string;
+            orderNumber?: string | null;
+            /** Format: int32 */
+            orderId?: number | null;
+            orderSupplier?: string | null;
+            /** Format: double */
+            orderQuantity?: number | null;
+            /** Format: date */
+            promisedOn?: string | null;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        InvoiceProductList: {
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            issued?: string | null;
+            rows: components["schemas"]["InvoiceProductView"][];
+        };
+        OrderOption: {
+            /** Format: int32 */
+            id: number;
+            number: string;
+            supplier: string;
+            /** Format: double */
+            quantity: number;
+            /** Format: double */
+            registered: number;
+            /** Format: date */
+            promisedOn: string;
+        };
         InvoiceDetail: {
             /** Format: int32 */
             id: number;
@@ -5736,6 +5799,7 @@ export interface components {
             mirrorImportedAt?: string | null;
             mirrorBeforeTransfers?: boolean;
             pendingStocks?: components["schemas"]["PendingStockDto"][];
+            configChanges?: components["schemas"]["ConfigChangeDto"][];
         };
         OrderLineDto: {
             /** Format: int32 */
@@ -5943,6 +6007,9 @@ export interface components {
             /** Format: double */
             expired?: number | null;
             kits?: components["schemas"]["KitNeed"] | null;
+            stockNames?: {
+                [key: string]: string;
+            } | null;
             protection?: components["schemas"]["Protection"] | null;
             projection?: components["schemas"]["ProjectedDay"][];
             /** Format: date */
@@ -6073,8 +6140,7 @@ export interface components {
             products?: number;
         };
         SectorDto: {
-            /** Format: int32 */
-            section?: number;
+            code?: string;
             name?: string;
         };
         SectorItemDto: {
@@ -6086,6 +6152,7 @@ export interface components {
             /** Format: int32 */
             section?: number;
             sector?: string;
+            stocks?: string[];
         };
         SessionResponse: {
             username: string;
@@ -6532,6 +6599,40 @@ export interface components {
             products?: number;
             suggestedRole?: components["schemas"]["PurchaseStockRole"] | null;
             similar?: string[] | null;
+            /** Format: int32 */
+            linked?: number;
+            /** Format: int32 */
+            sectorOrders?: number;
+            suggestionReason?: string | null;
+        };
+        StockProduct: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            linked?: boolean;
+            isDefault?: boolean;
+            sectorOrder?: boolean;
+            inherited?: boolean;
+            /** Format: double */
+            balance?: number;
+            hint?: string | null;
+        };
+        StockProducts: {
+            /** Format: int32 */
+            id?: number;
+            code?: string;
+            name?: string;
+            role?: components["schemas"]["PurchaseStockRole"] | null;
+            products?: components["schemas"]["StockProduct"][];
+        };
+        StockProductInput: {
+            linked?: boolean;
+            sectorOrder?: boolean | null;
+        };
+        StockNameInput: {
+            name?: string | null;
         };
         KitStock: {
             /** Format: int32 */
@@ -6691,6 +6792,7 @@ export interface components {
             mirror: number | null;
             /** Format: double */
             difference: number;
+            stockName?: string | null;
         };
         PositionStock: {
             code: string;
@@ -6700,6 +6802,7 @@ export interface components {
             value: number;
             /** Format: int32 */
             differences: number;
+            name?: string | null;
         };
         PositionReference: {
             code: string;
@@ -6833,6 +6936,106 @@ export interface components {
             unit: string;
             /** Format: double */
             approved: number;
+        };
+        /** @enum {string} */
+        ArrivalStatus: "SemOc" | "Aguardando" | "Parcial" | "Atrasado" | "Recebido";
+        ArrivalRequest: {
+            /** Format: uuid */
+            id: string;
+            description: string;
+            /** Format: date */
+            reference: string;
+            /** Format: int32 */
+            items: number;
+        };
+        ArrivalEntry: {
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            /** Format: date */
+            receivedOn: string;
+            /** Format: double */
+            quantity: number;
+            invoice: string;
+            supplier: string;
+            order?: string | null;
+        };
+        ArrivalLine: {
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            /** Format: int32 */
+            section: number;
+            stage: string;
+            /** Format: double */
+            approved: number;
+            /** Format: double */
+            price?: number | null;
+            /** Format: double */
+            ordered: number;
+            /** Format: double */
+            received: number;
+            /** Format: double */
+            missing: number;
+            status: components["schemas"]["ArrivalStatus"];
+            /** Format: date */
+            promisedOn?: string | null;
+            /** Format: int32 */
+            daysLate: number;
+            /** Format: date */
+            lastArrival?: string | null;
+            orders: string[];
+            suppliers: string[];
+        };
+        ArrivalStage: {
+            /** Format: int32 */
+            section: number;
+            name: string;
+            /** Format: int32 */
+            items: number;
+            /** Format: int32 */
+            received: number;
+            /** Format: int32 */
+            partial: number;
+            /** Format: int32 */
+            late: number;
+            /** Format: int32 */
+            waiting: number;
+            /** Format: int32 */
+            withoutOrder: number;
+        };
+        ArrivalSupplier: {
+            supplier: string;
+            /** Format: int32 */
+            orders: number;
+            /** Format: int32 */
+            delivered: number;
+            /** Format: int32 */
+            late: number;
+            /** Format: int32 */
+            open: number;
+            /** Format: date */
+            lastArrival?: string | null;
+        };
+        ArrivalOverview: {
+            /** Format: date */
+            today: string;
+            requests: components["schemas"]["ArrivalRequest"][];
+            selected?: components["schemas"]["ArrivalRequest"] | null;
+            lines: components["schemas"]["ArrivalLine"][];
+            stages: components["schemas"]["ArrivalStage"][];
+            suppliers: components["schemas"]["ArrivalSupplier"][];
+            recent: components["schemas"]["ArrivalEntry"][];
+            loose: components["schemas"]["ArrivalEntry"][];
+            /** Format: double */
+            approvedValue: number;
+            /** Format: double */
+            receivedValue: number;
+            partialValue: boolean;
         };
         OrdersOverview: {
             /** Format: date */

@@ -100,7 +100,8 @@ public class StockPositionServiceTests(ConsumptionDatabase database) : IClassFix
         // 999: 20 = 12 + 8, confere. 996: posição 8 contra 5 no espelho. A gaze tem saldo no espelho e não está na posição.
         Assert.Equal([("0099", "996", (decimal?)null, (decimal?)30m, -30m), ("0042", "996", 8m, 5m, 3m)],
             summary.Differences.Select(d => (d.Code, d.StockCode, d.Position, d.Mirror, d.Difference)));
-        Assert.Equal(["996", "999"], summary.Stocks.Select(s => s.Code));
+        Assert.Equal([("996", "Almoxarifado"), ("999", "CAF")], summary.Stocks.Select(s => (s.Code, s.Name)));
+        Assert.All(summary.Differences, d => Assert.Equal("Almoxarifado", d.StockName));
         Assert.Equal((10m, 40m, 15m), (summary.References.Single().Minimum, summary.References.Single().Maximum, summary.References.Single().ReorderPoint));
 
         // Reimportar a mesma data substitui a posição; o código 42 não casa com 0042.

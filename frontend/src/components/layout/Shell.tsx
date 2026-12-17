@@ -8,7 +8,7 @@ import { Sidebar, ModuleSearch, navigation } from './Sidebar'
 import { PageHeader } from '@/components/fiora/shared'
 import { Menu, Search, ChevronDown, LogOut } from 'lucide-react'
 import { useProfile } from '@/features/settings/preferences'
-import { groups, homePage, pageForPath, productPath } from '@/modules'
+import { groups, homePage, pageForPath, productPath, returnTarget } from '@/modules'
 
 export function Shell() {
   const { user } = useSession()
@@ -24,8 +24,9 @@ export function Shell() {
 function AuthenticatedShell({ user }: { user: Session }) {
   const { refresh } = useSession()
   const { notify } = useNotifications()
-  const { pathname } = useLocation()
+  const { pathname, search: query } = useLocation()
   const page = pageForPath(pathname)
+  const back = returnTarget(query)
   const [collapsed, collapse] = useState(false)
   const [mobile, open] = useState(false)
   const menu = useRef<HTMLButtonElement>(null)
@@ -69,7 +70,7 @@ function AuthenticatedShell({ user }: { user: Session }) {
       />
       <div className="app-workspace" inert={mobile}>
         <header className="app-topbar">
-          <Breadcrumb path={page.path} title={home ? 'Visão geral' : page.name}>
+          <Breadcrumb path={page.path} title={home ? 'Visão geral' : page.name} back={back}>
             <button
               ref={menu}
               className="mobile-menu icon-button"

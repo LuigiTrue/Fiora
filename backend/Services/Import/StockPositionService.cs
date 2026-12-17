@@ -5,8 +5,10 @@ using Fiora.Models.Purchasing;
 
 namespace Fiora.Services.Import;
 
-public sealed record PositionDifference(string Code, string Name, string StockCode, string Unit, decimal? Position, decimal? Mirror, decimal Difference);
-public sealed record PositionStock(string Code, int Products, decimal Value, int Differences);
+public sealed record PositionDifference(string Code, string Name, string StockCode, string Unit, decimal? Position, decimal? Mirror, decimal Difference,
+    string? StockName = null);
+/// <param name="Name">Nome do estoque definido em Configurações → Estoques; vazio quando o estoque não existe no Fiora.</param>
+public sealed record PositionStock(string Code, int Products, decimal Value, int Differences, string? Name = null);
 public sealed record PositionSummary(DateOnly PositionDate, string FileName, DateTimeOffset ImportedAt, string ImportedBy, decimal Total, int Lines,
     int Products, int Unknown, int WithSection, DateOnly? MirrorDay, int Compared, PositionStock[] Stocks, PositionDifference[] Differences,
     PositionReference[] References);
@@ -88,6 +90,8 @@ public sealed class StockPositionService(IDbContextFactory<AppDbContext> factory
             differences.AddRange(byKey.Values.Where(m => Math.Abs(m.Quantity) > Precision)
                 .Select(m => new PositionDifference(m.Code, m.Name, m.Stock, m.Unit, null, m.Quantity, -m.Quantity)));
         }
+        var names = await db.Locations.AsNoTracking().Where(l => stocks.Contains(l.Code)).ToDictionaryAsync(l => l.Code, l => l.Name, token);
+        differences = differences.Select(d => d with { StockName = names.GetValueOrDefault(d.StockCode) }).ToList();
         var known = lines.Where(l => l.ItemId != null).ToList();
         var references = lines.Where(l => l.StockCode == CentralPharmacy && (l.Minimum > 0 || l.Maximum > 0 || l.ReorderPoint > 0))
             .OrderBy(l => l.Name).Select(l => new PositionReference(l.Code, l.Name, l.Unit, l.Minimum, l.Maximum, l.ReorderPoint, l.Quantity)).ToArray();
@@ -96,7 +100,7 @@ public sealed class StockPositionService(IDbContextFactory<AppDbContext> factory
             known.Where(l => StockFamily.Section(l.Species, l.Subclass) != null).Select(l => l.ItemId).Distinct().Count(),
             hasMirror ? date : null, compared,
             lines.GroupBy(l => l.StockCode).OrderBy(g => g.Key.Length).ThenBy(g => g.Key, StringComparer.Ordinal)
-                .Select(g => new PositionStock(g.Key, g.Count(), g.Sum(l => l.Value), differences.Count(d => d.StockCode == g.Key))).ToArray(),
+                .Select(g => new PositionStock(g.Key, g.Count(), g.Sum(l => l.Value), differences.Count(d => d.StockCode == g.Key), names.GetValueOrDefault(g.Key))).ToArray(),
             differences.OrderByDescending(d => Math.Abs(d.Difference)).ThenBy(d => d.Code, StringComparer.Ordinal).ToArray(), references);
     }
 

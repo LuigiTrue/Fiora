@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Plus } from 'lucide-react'
 import { createOrder, listOrders, type Order } from '@/api/purchasing'
 import { registrations } from '@/api/imports'
@@ -13,7 +13,10 @@ import { brasiliaDay, monthStatus } from '@/features/imports/model'
 import { brl, date } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 import '@/features/stock/kits.css'
+import { useDraft } from '@/lib/drafts'
+import { DraftNote } from './DraftNote'
 import { OrderReview } from './OrderReview'
+import { Arrivals } from './Arrivals'
 import { PurchaseOrders } from './PurchaseOrders'
 import './purchasing.css'
 
@@ -51,21 +54,28 @@ function Sources() {
 const localNow = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) }
 
 function CreateOrder({ back, created }: { back: () => void; created: (order: Order) => void }) {
-  const [form, setForm] = useState({ id: crypto.randomUUID(), description: '', reference: brasiliaDay(), notes: '', transfers: '' })
+  // O formulário fica em rascunho até criar o pedido. O id do rascunho mantém a criação idempotente.
+  const blank = () => ({ id: crypto.randomUUID(), description: '', reference: brasiliaDay(), notes: '', transfers: '' })
+  const { value: form, set: setForm, restored, clear } = useDraft('pedido:novo', blank)
   const [state, setState] = useState<{ saving: boolean; error?: string }>({ saving: false })
   async function submit(event: FormEvent) {
     event.preventDefault()
     setState({ saving: true })
     // O campo datetime-local vem na hora do navegador; a API recebe o instante com fuso.
-    try { created(await createOrder({ id: form.id, reference: form.reference, description: form.description.trim(), notes: form.notes.trim(),
-      transfersCheckedAt: new Date(form.transfers).toISOString() })) }
+    try {
+      const order = await createOrder({ id: form.id, reference: form.reference, description: form.description.trim(), notes: form.notes.trim(),
+        transfersCheckedAt: new Date(form.transfers).toISOString() })
+      clear(blank())
+      created(order)
+    }
     catch (error) { setState({ saving: false, error: error instanceof Error ? error.message : 'O pedido não foi criado. Confere a conexão e tenta de novo.' }) }
   }
   return <>
     <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
     <div className="po-create"><form className="stk-panel cfg-form" onSubmit={submit}>
       <h2>Dados do pedido</h2>
-      <p className="po-caption">O Fiora calcula a necessidade dos próximos 30 dias nas quatro etapas (Medicamentos, Materiais, Higienização e Escritório), com o consumo diário, o saldo do último espelho, as perdas por validade e os preços importados. Produtos da Nutrição, CME e Hemodiálise ficam fora, porque esses setores fazem o próprio pedido.</p>
+      <p className="po-caption">O Fiora calcula a necessidade dos próximos 30 dias nas quatro etapas (Medicamentos, Materiais, Higienização e Escritório), com o consumo diário, o saldo do último espelho, as perdas por validade e os preços importados. Ficam fora só os produtos marcados como <strong>Pedido pelo setor</strong> em Configurações → Estoques.</p>
+      {restored && <DraftNote discard={() => clear(blank())} />}
       <fieldset disabled={state.saving}>
         <label className="cfg-field">Nome do pedido<Input name="description" required maxLength={200} value={form.description}
           onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Ex.: Pedido mensal de janeiro" /></label>
@@ -86,7 +96,11 @@ function CreateOrder({ back, created }: { back: () => void; created: (order: Ord
 
 const money = (n: number | null | undefined) => n == null ? 'Indisponível' : brl(n)
 
-type Situation = 'open' | 'done' | 'ocs'
+type Situation = 'open' | 'done' | 'ocs' | 'acompanhamento'
+// Valor de ?aba= de cada aba da lista; Em revisão é a aba sem parâmetro.
+const situations: Record<Situation, string | null> = { open: null, done: 'aprovados', ocs: 'ocs', acompanhamento: 'acompanhamento' }
+const situationOf = (aba: string | null): Situation =>
+  (Object.keys(situations) as Situation[]).find(s => aba != null && situations[s] === aba) ?? 'open'
 
 function Requests({ done, open }: { done: boolean; open: (id: string) => void }) {
   const read = useCallback((signal: AbortSignal) => listOrders(done, signal), [done])
@@ -102,25 +116,55 @@ function Requests({ done, open }: { done: boolean; open: (id: string) => void })
     </button></li>)}</ul>
 }
 
-function Orders({ start, open, tab, setTab }: { start: () => void; open: (id: string) => void; tab: Situation; setTab: (tab: Situation) => void }) {
-  return <section className="stk-panel"><header className="po-panel-head"><h2>Pedidos de compras</h2>
-    <Button variant="outline" onClick={start}><Plus size={16} />Novo pedido</Button></header>
-    <Tabs.Root value={tab} onValueChange={v => setTab(v as Situation)}>
-      <PageTabList label="Situação dos pedidos" tabs={[{ id: 'open', label: 'Em revisão' }, { id: 'done', label: 'Aprovados' }, { id: 'ocs', label: 'Ordens de compra' }]} />
+function Orders({ start, open, tab, setTab, followed, follow }: {
+  start: () => void; open: (id: string) => void; tab: Situation; setTab: (tab: Situation) => void; followed: string | null; follow: (id: string | null) => void
+}) {
+  // O acompanhamento é um painel de gestão com os cartões da Ficha do produto: fica abaixo do quadro das abas, não dentro dele.
+  return <Tabs.Root value={tab} onValueChange={v => setTab(v as Situation)}>
+    <section className="stk-panel"><header className="po-panel-head"><h2>Pedidos de compras</h2>
+      <Button variant="outline" onClick={start}><Plus size={16} />Novo pedido</Button></header>
+      <PageTabList label="Situação dos pedidos" tabs={[{ id: 'open', label: 'Em revisão' }, { id: 'done', label: 'Aprovados' }, { id: 'ocs', label: 'Ordens de compra' },
+        { id: 'acompanhamento', label: 'Acompanhamento' }]} />
       <Tabs.Content value="open"><Requests done={false} open={open} /></Tabs.Content>
       <Tabs.Content value="done"><Requests done open={open} /></Tabs.Content>
       <Tabs.Content value="ocs"><PurchaseOrders /></Tabs.Content>
-    </Tabs.Root>
-  </section>
+      {tab === 'acompanhamento' && <p className="po-caption po-arrivals-caption">Chegada dos produtos dos pedidos aprovados, pelo que as notas fiscais registraram em Registro de Produtos.</p>}
+    </section>
+    <Tabs.Content value="acompanhamento"><Arrivals request={followed} choose={follow} open={open} /></Tabs.Content>
+  </Tabs.Root>
 }
 
 export default function PurchasingPage() {
-  const [view, setView] = useState<{ kind: 'list' } | { kind: 'create' } | { kind: 'order'; id: string; order?: Order }>({ kind: 'list' })
-  // ?aba=ocs abre direto as ordens de compra; a aba fica guardada ao abrir e voltar de um pedido.
-  const [tab, setTab] = useState<Situation>(() => new URLSearchParams(window.location.search).get('aba') === 'ocs' ? 'ocs' : 'open')
+  // O pedido aberto fica no endereço (?pedido=…&aba=…): o atalho para Configurações volta direto para ele.
+  const [params, setParams] = useSearchParams()
+  const id = params.get('pedido')
+  const [creating, setCreating] = useState(false)
+  const [created, setCreated] = useState<Order>()
+  // Na lista, a aba e o pedido acompanhado vêm do endereço (?aba=…&acompanhar=…), inclusive quando um link de outra tela os muda.
+  // Ao abrir um pedido, a lista de origem fica guardada para o botão de voltar.
+  const [origin, setOrigin] = useState<{ tab: Situation; followed: string | null }>({ tab: 'open', followed: null })
+  const tab = id ? origin.tab : situationOf(params.get('aba'))
+  const followed = id ? origin.followed : params.get('acompanhar')
+  const listParams = (situation: Situation, request: string | null): Record<string, string> => {
+    const aba = situations[situation]
+    return !aba ? {} : situation === 'acompanhamento' && request ? { aba, acompanhar: request } : { aba }
+  }
+  function open(order: string, initial?: Order) {
+    if (!id) setOrigin({ tab, followed })
+    setCreating(false)
+    setCreated(initial)
+    setParams({ pedido: order })
+  }
+  function list() {
+    setCreating(false)
+    setCreated(undefined)
+    setParams(listParams(origin.tab, origin.followed))
+  }
   return <div className="stk-page po-page">
-    {view.kind === 'list' && <Orders tab={tab} setTab={setTab} start={() => setView({ kind: 'create' })} open={id => setView({ kind: 'order', id })} />}
-    {view.kind === 'create' && <CreateOrder back={() => setView({ kind: 'list' })} created={order => setView({ kind: 'order', id: order.id, order })} />}
-    {view.kind === 'order' && <OrderReview id={view.id} initial={view.order} back={() => setView({ kind: 'list' })} />}
+    {id ? <OrderReview key={id} id={id} initial={created?.id === id ? created : undefined} back={list}
+      tab={params.get('aba') ?? undefined} onTab={aba => setParams({ pedido: id, aba }, { replace: true })} />
+      : creating ? <CreateOrder back={() => setCreating(false)} created={order => open(order.id, order)} />
+      : <Orders tab={tab} setTab={next => setParams(listParams(next, followed), { replace: true })} followed={followed}
+        follow={request => setParams(listParams('acompanhamento', request), { replace: true })} start={() => setCreating(true)} open={order => open(order)} />}
   </div>
 }

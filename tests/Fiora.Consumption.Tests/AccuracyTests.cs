@@ -67,7 +67,7 @@ public class AccuracyServiceTests(ConsumptionDatabase database) : IClassFixture<
         await database.ClearAsync();
         await using var db = database.CreateDbContext();
         var today = new DateOnly(2026, 12, 15);
-        var caf = db.Locations.FirstOrDefault(l => l.Code == "999") ?? new Location { Code = "999", Name = "CAF" };
+        var caf = db.Locations.FirstOrDefault(l => l.Code == "999") ?? new Location { Code = "999", Name = "CAF", PurchaseRole = PurchaseStockRole.Purchase };
         var outside = db.Locations.FirstOrDefault(l => l.Code == "7777") ?? new Location { Code = "7777", Name = "Carrinho" };
         var drug = new Item { Code = "0042", Name = "Dipirona", Unit = "AMP", ItemType = ItemType.Antibiotic, CreatedAt = DateTime.UtcNow };
         var glove = new Item { Code = "0077", Name = "Luva", Unit = "CX", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };

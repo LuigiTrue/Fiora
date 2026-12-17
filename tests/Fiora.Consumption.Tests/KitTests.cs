@@ -71,6 +71,7 @@ public class KitServiceTests(ConsumptionDatabase database) : IClassFixture<Consu
         var (epi, sf, lido, other) = (Product("KIT1"), Product("KIT2"), Product("KIT3"), Product("KIT4"));
         Location Stock(string code, string name) => new() { Code = code, Name = name };
         var (cartA, cartB, case1, central) = (Stock("990", "Carrinho A"), Stock("991", "Carrinho B"), Stock("1013", "Maleta"), Stock("996", "Almoxarifado"));
+        central.PurchaseRole = PurchaseStockRole.Purchase;
         StockBalance Balance(Item item, Location location, decimal quantity, string batch, DateTime validity) => new() { Item = item, Location = location,
             Quantity = quantity, UpdatedAt = now, Batch = new Batch { Item = item, BatchNumber = batch, Validity = validity, CreatedAt = now } };
         var soon = DateTime.SpecifyKind(today.AddDays(10).ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);

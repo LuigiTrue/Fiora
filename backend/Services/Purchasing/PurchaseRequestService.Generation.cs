@@ -13,7 +13,7 @@ public sealed partial class PurchaseRequestService
     private static DateOnly LocalDate(DateTimeOffset value) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(value, Brasilia).DateTime);
     private static string Fingerprint<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
-    private async Task Generate(AppDbContext db, PurchaseRequest request, PurchaseStage stage, Coverage policy, int? onlyItem)
+    private async Task Generate(AppDbContext db, PurchaseRequest request, PurchaseStage stage, Coverage policy, IReadOnlyCollection<int>? onlyItems)
     {
         var scope = await ScopeAsync(db);
         policy = policy with { Days = Coverage.PurchaseDays, Manual = true, ThirtyDayProjection = true };
@@ -23,7 +23,7 @@ public sealed partial class PurchaseRequestService
         var month = new DateOnly(reference.Year, reference.Month, 1);
         var previousMonth = month.AddMonths(-1);
         var lines = await db.Set<PurchaseLine>().Where(l => l.RequestId == request.Id && l.Section == stage.Section &&
-            (!onlyItem.HasValue || l.ItemId == onlyItem)).ToListAsync();
+            (onlyItems == null || onlyItems.Contains(l.ItemId))).ToListAsync();
         var ids = lines.Select(l => l.ItemId).ToArray();
         // A linha é do mestre: consumo, lotes, OCs e carrinhos dos filhos somam nele (ponto único em ProductFamilies).
         var families = await Fiora.Services.Intelligence.ProductFamilies.LoadAsync(db, default);
@@ -159,7 +159,7 @@ public sealed partial class PurchaseRequestService
             else db.Add(memory);
             memory.Snapshot = JsonSerializer.Serialize(calc);
         }
-        if (!onlyItem.HasValue) stage.Policy = JsonSerializer.Serialize(policy);
+        if (onlyItems == null) stage.Policy = JsonSerializer.Serialize(policy);
         stage.Generated = clock.GetUtcNow();
         stage.Complete = false;
     }

@@ -7,9 +7,10 @@ Abra **Operações → Acompanhamento de Notas Fiscais** em `/NotasFiscais/Acomp
 1. A captura pelo Portal Danfe registra a nota. Para notas anteriores ou para recuperar um registro que falhou, use **Registrar nota → Importar XML**. Os arquivos permanecem no computador. A central não varre pastas locais.
 2. Sem chave, escolha **Cadastrar sem chave**. Confira as possíveis duplicidades pesquisando o número.
 3. Abra **O que falta** na ficha da nota e use **Abrir no Trello** para corrigir. Quando a correção não muda o XML, registre **Já resolvido** ou, para contrato e número da cotação, **Carta de correção**, com a justificativa ou a referência.
-4. **Dados do XML** mostra só o que veio da nota: número, CNPJ, emissão, valor, contrato, cotação, pagamento, dados bancários lidos, chave, parcelas e informações complementares. Campos vazios ficam ocultos. Use **Ler de novo** em O que falta para consultar o cartão.
-5. O Trello determina o andamento financeiro. A saída da lista gera **Movido para análise**. O cartão continua visível, com a avaliação das pendências suspensa. A perda de acesso individual após análise gera **Pago por inferência do Trello**. Use o filtro de situação operacional para rever as baixas. A volta do mesmo cartão à origem reabre a nota como **Devolvida**.
-6. Selecione o período e demais filtros antes de abrir **Lista do que falta**. O texto cobre todas as páginas da seleção e omite chaves, dados bancários, links e observações livres. Confira os destinatários antes de copiar e compartilhar por conta própria.
+4. **Registro de Produtos** guarda o que chegou na nota: produto (busca por código ou nome), quantidade recebida, data do recebimento e OC do Soul MV, se houver. Um registro por produto e OC. As OCs registradas do produto aparecem com o que as NFs já registraram e a previsão; um clique preenche o número. A remoção pede confirmação. É a fonte do acompanhamento de chegadas do pedido de compras.
+5. **Dados do XML** mostra só o que veio da nota: número, CNPJ, emissão, valor, contrato, cotação, pagamento, dados bancários lidos, chave, parcelas e informações complementares. Campos vazios ficam ocultos. Use **Ler de novo** em O que falta para consultar o cartão.
+6. O Trello determina o andamento financeiro. A saída da lista gera **Movido para análise**. O cartão continua visível, com a avaliação das pendências suspensa. A perda de acesso individual após análise gera **Pago por inferência do Trello**. Use o filtro de situação operacional para rever as baixas. A volta do mesmo cartão à origem reabre a nota como **Devolvida**.
+7. Selecione o período e demais filtros antes de abrir **Lista do que falta**. O texto cobre todas as páginas da seleção e omite chaves, dados bancários, links e observações livres. Confira os destinatários antes de copiar e compartilhar por conta própria.
 
 ## Arquitetura e fontes
 
@@ -34,6 +35,7 @@ A migration `20261212211916_TrackInvoiceProcessing` estende `danfes` com identif
 | `invoice_issues` | Uma ocorrência atual por categoria e nota, com estado, evidência, observações, datas e responsável. |
 | `invoice_events` | Histórico de avaliações, conferências, correções, pagamentos, devoluções e reenvios. O ID externo da movimentação é único por nota. |
 | `invoice_settings` | Limites de prioridade, associações de listas e resultado das sincronizações. |
+| `invoice_products` | Registro de Produtos (migration `RegisterInvoiceProducts`, 17/12/2026): nota, produto, quantidade (`numeric(18,3)`, maior que zero), data do recebimento, número da OC opcional, autor e hora. Apagar a nota apaga os registros; o produto não pode ser apagado com registro. A OC se liga a `purchase_orders` pelo número e pelo produto na leitura, sem chave estrangeira, porque nem toda OC do Soul MV está cadastrada no Fiora. |
 
 A chave de acesso e o ID do cartão possuem índices únicos. O PostgreSQL serializa verificações concorrentes por CNPJ, série e número. Sem chave, uma coincidência suspeita gera conflito para conferência. A revisão da nota e das configurações impede sobrescritas silenciosas. Dados antigos sem avaliação aparecem para conferência. O protótipo de navegador com exemplos locais não é importado.
 

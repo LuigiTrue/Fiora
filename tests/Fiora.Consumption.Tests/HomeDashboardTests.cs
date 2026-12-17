@@ -21,8 +21,10 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
 
     private static readonly DashboardLocation[] Locations =
     [
-        new("996", "ALMOXARIFADO", null), new("997", "FARMACIA", null), new("999", "CAF", null), new("1059", "CENTRAL", null),
-        new("1055", "CME", null), new("2390", "HEMODIALISE", null), new("1137", "NUTRICAO", null),
+        new("996", "ALMOXARIFADO", PurchaseStockRole.Purchase), new("997", "FARMACIA", PurchaseStockRole.Purchase),
+        new("999", "CAF", PurchaseStockRole.Purchase), new("1059", "CENTRAL", PurchaseStockRole.Purchase),
+        new("1055", "CME", PurchaseStockRole.Sterilization), new("2390", "HEMODIALISE", PurchaseStockRole.Hemodialysis),
+        new("1137", "NUTRICAO", PurchaseStockRole.Nutrition),
     ];
 
     /// <summary>
@@ -144,6 +146,23 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
     }
 
     [Fact]
+    public void ProductsLinkedToSeveralStocksHaveNoTransferAndSectorStocksNeedNoSavedRole()
+    {
+        // Sem papel de setor gravado, a transferência ainda aponta para o estoque do setor no padrão antigo (1055, 2390).
+        var unsaved = Scenario() with
+        {
+            Locations = Locations.Select(l => l.Role is PurchaseStockRole.Purchase ? l : l with { Role = null }).ToList(),
+        };
+        Assert.Equal(["997", "2390", "1055"], HomeDashboardService.Build(unsaved).Transfers.Select(t => t.ToCode));
+        // A fita indicadora (10009) vinculada a dois estoques e o filho 10004 da família do midazolam saem das transferências.
+        var linked = Scenario() with { Linked = new Dictionary<int, int> { [9] = 2, [4] = 2, [10] = 1 } };
+        var panel = HomeDashboardService.Build(linked);
+        Assert.Equal([("10010", "2390")], panel.Transfers.Select(t => (t.Code, t.ToCode)));
+        Assert.Null(HomeDashboardService.Evaluate(linked, 9).Target);
+        Assert.NotNull(HomeDashboardService.Evaluate(linked, 10).Target);
+    }
+
+    [Fact]
     public void IncompatibleReportUnitStaysOutOfCoverageAndIsCounted()
     {
         var panel = HomeDashboardService.Build(Scenario());
@@ -185,9 +204,9 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         int master;
         await using (var db = database.CreateDbContext())
         {
-            var pharmacy = new Location { Code = "997", Name = "FARMACIA" };
-            var caf = new Location { Code = "999", Name = "CAF" };
-            var dialysis = new Location { Code = "2390", Name = "HEMODIALISE" };
+            var pharmacy = new Location { Code = "997", Name = "FARMACIA", PurchaseRole = PurchaseStockRole.Purchase };
+            var caf = new Location { Code = "999", Name = "CAF", PurchaseRole = PurchaseStockRole.Purchase };
+            var dialysis = new Location { Code = "2390", Name = "HEMODIALISE", PurchaseRole = PurchaseStockRole.Hemodialysis };
             db.AddRange(pharmacy, caf, dialysis);
             Item New(string code, string name, ItemType type = ItemType.MedicationsAndPharmaceuticalSolutions) =>
                 new() { Code = code, Name = name, Unit = "AMP", ItemType = type, CreatedAt = DateTime.UtcNow };

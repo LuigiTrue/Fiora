@@ -9,4 +9,10 @@ public sealed class ItemStockLink
 {
     public int ItemId { get; set; }
     public int LocationId { get; set; }
+    /// <summary>
+    /// Produto pedido pelo setor dono deste estoque: fica fora do cálculo do pedido de compras e vai para a aba
+    /// Pedidos dos setores. Vale só em estoque incluído no pedido. Vazio: ninguém marcou, e vale a escolha antiga da
+    /// aba "Quem pede" quando este é o estoque daquele setor (<c>PurchaseScope.LegacySectorCodes</c>).
+    /// </summary>
+    public bool? SectorOrder { get; set; }
 }

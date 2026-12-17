@@ -1,9 +1,11 @@
 import { lazy, Suspense } from 'react'
 import { Tabs } from 'radix-ui'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import { ArrowLeft } from 'lucide-react'
 import type { Session } from '@/api/client'
 import { PageTabList } from '@/components/ui/PageTabList'
-import { canCapture } from '@/modules'
+import { Button } from '@/components/ui/button'
+import { canCapture, returnTarget } from '@/modules'
 import { AccountSettings } from './AccountSettings'
 import { CatalogSettings } from './CatalogSettings'
 import { SettingsLoading } from './SettingsLoading'
@@ -16,7 +18,9 @@ const DocumentSettings = lazy(() => import('./DocumentSettings'))
 export default function SettingsPage({ user }: { user: Session }) {
   const admin = user.roles.includes('Admin')
   // ?aba=stores abre direto a aba pedida, como no aviso de estoques pendentes do pedido de compras.
-  const asked = new URLSearchParams(useLocation().search).get('aba')
+  const { search } = useLocation()
+  const asked = new URLSearchParams(search).get('aba')
+  const back = returnTarget(search)
   const sections = [
     ...(user.canReadModules ? [
       { id: 'products', label: 'Produtos', content: <CatalogSettings kind="products" /> },
@@ -28,6 +32,10 @@ export default function SettingsPage({ user }: { user: Session }) {
     { id: 'account', label: 'Conta', content: <AccountSettings user={user} /> },
   ]
   return <div className="cfg-page">
+    {back && <p className="cfg-return" role="note"><span>{back.label === 'Voltar ao pedido'
+      ? 'Terminou o cadastro? Volte ao pedido e aplique as mudanças dos estoques para elas entrarem no cálculo.'
+      : 'Terminou por aqui? Volte para onde estava.'}</span>
+      <Button asChild variant="outline" size="sm"><Link to={back.to}><ArrowLeft size={16} aria-hidden="true" />{back.label}</Link></Button></p>}
     <Tabs.Root key={String(user.canReadModules)} defaultValue={sections.find(s => s.id === asked)?.id ?? sections[0].id}>
       <PageTabList label="Configurações" tabs={sections} />
       {sections.map(({ id, content }) => <Tabs.Content key={id} value={id}>

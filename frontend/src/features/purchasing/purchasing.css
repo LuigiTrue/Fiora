@@ -182,3 +182,26 @@
   .poc-block .stk-table td:last-child { text-align: start; grid-column: 1/-1; }
   .poc-block .stk-table td:last-child:empty { display: none; }
 }
+/* Pedido dos setores: estoques com pedido próprio e o atalho para o cadastro. */
+.po-sector-stocks { display: grid; gap: 0; margin: .9rem 0 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); }
+.po-sector-stocks li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .4rem 1.2rem; align-items: center; padding: .55rem .9rem; }
+.po-sector-stocks li + li { border-top: 1px solid var(--border); }
+.po-sector-stocks li > span:first-child { display: grid; gap: .05rem; min-width: 0; overflow-wrap: anywhere; }
+.po-sector-count { color: var(--muted-foreground); font-size: .86rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.po-sector-stocks a { display: inline-flex; align-items: center; gap: .3rem; min-height: 40px; color: var(--action-ink); font-weight: 600; font-size: .88rem; text-decoration: underline; text-underline-offset: .2em; white-space: nowrap; }
+.po-notice a { color: var(--action-ink); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+.po-config { align-items: flex-start; }
+.po-config > div { flex: 1 1 24rem; min-width: 0; }
+.po-config-list summary { width: fit-content; min-height: 32px; display: flex; align-items: center; cursor: pointer; color: var(--action-ink); text-decoration: underline; text-underline-offset: .18em; }
+.po-config-list summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.po-config-list ul { display: grid; gap: .3rem; max-height: 14rem; overflow-y: auto; margin: .3rem 0 0; padding: 0; list-style: none; }
+.po-config-list li { display: flex; justify-content: space-between; gap: .3rem 1rem; flex-wrap: wrap; padding: .3rem 0; border-top: 1px solid color-mix(in oklab, var(--status-warning) 40%, transparent); }
+@media (max-width: 44rem) {
+  .po-sector-stocks li { grid-template-columns: minmax(0, 1fr) auto; }
+  .po-sector-stocks a { grid-column: 1 / -1; }
+}
+/* Rascunho recuperado de um formulário do pedido. */
+.po-draft { display: flex; align-items: center; justify-content: space-between; gap: .3rem .9rem; flex-wrap: wrap; margin: 0; padding: .5rem .75rem; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--action-tint); font-size: .86rem; }
+.po-draft-discard { min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--action-ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
+.po-draft-discard:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.po-arrivals-caption { margin: .9rem 0 0; }

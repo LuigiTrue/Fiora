@@ -310,6 +310,52 @@ Cada estoque (`locations`) ganhou o campo opcional `PurchaseRole`, criado pela m
 - **Aviso no pedido.** Quando algum estoque pendente tem saldo, a revisão do pedido lista esses estoques (`OrderDto.pendingStocks`) e leva a Configurações → Estoques. O pedido não muda sozinho: depois de classificar, é preciso recalcular.
 - **Sugestão de carrinho, maleta ou kit.** Feita na P3b (abaixo).
 
+#### Configuração manual dos estoques (17/12/2026)
+
+Decisão do usuário: "Retire os estoques pré definidos. Eles devem ser configurados manualmente na tela de configuração". A tabela acima vale só para ler a história.
+
+- **Sem padrão no código.** `PurchaseScope` só lê o papel gravado. Estoque sem papel fica pendente e fora do saldo do pedido e do Início, inclusive 996 a 1458. A lista antiga ficou em `PurchaseScope.FormerPurchaseCodes` e serve apenas de sugestão ("Sim, entra no pedido") para estoque pendente.
+- **Papéis que se gravam.** Sim (0), carrinho/maleta/kit (4) e outro estoque (5). Os setores 1, 2 e 3 continuam legíveis, mas a API recusa gravar: o setor agora é marcado por produto.
+- **Nome.** Editável no painel do estoque. As telas que mostravam só o código (lotes da conferência, posição de estoque) mostram também o nome.
+- **Produtos vinculados.** Os vínculos são os de `item_stock_links` (vínculo múltiplo) mais o estoque padrão. O painel busca em todos os produtos do catálogo e lista, sem vínculo, os que têm saldo no estoque e os que a aba Quem pede mandava para o setor dele.
+- **Pedido pelo setor.** Coluna anulável `item_stock_links.SectorOrder` (migration `MarkSectorOrderedProducts`). Vale só em estoque incluído no pedido. Sem marcação gravada, herda a escolha antiga da aba Quem pede quando o estoque é o daquele setor no padrão antigo (Nutrição 1137, CME 1055 e a antiga etapa CME, Hemodiálise 2390): `StockLinks.SectorOrdersAsync`. Um produto pode ser do setor em mais de um estoque. O uso dessa marcação no pedido está logo abaixo.
+- **Incerteza registrada.** Um estoque de setor com Sim passa a ter o saldo contado no pedido. Os produtos marcados como do setor saem do cálculo; os demais produtos daquele estoque são calculados pela equipe, como pediu o usuário ("nem todos os produtos dos estoques que fazem os pedidos são pedidos por eles").
+
+#### Pedido dos setores pela configuração (17/12/2026)
+
+Decisão do usuário: "O sistema deve considerar por padrão todos os produtos no pedido de compras, excluindo apenas aqueles que foram selecionados nas configurações do estoque". As regras automáticas que mandavam produtos ao setor pelo tipo do item ou pelo saldo pararam.
+
+- **Destino de cada produto ao criar o pedido.** Se algum estoque com Sim marca o produto como **Pedido pelo setor**, ele vai para a seção −5 (`Sections.ByStock`, "Pedido pelo setor"), com os códigos desses estoques em `purchase_lines.Sectors` (migration `RecordSectorOrderStocks`, coluna anulável). Senão, vai para a etapa gravada em `PurchaseProduct.Section` ou, sem escolha, para a etapa do tipo do item; sem nenhuma das duas, fica em **Sem etapa**. Uma escolha antiga de setor (−2 a −4) só vale como marcação quando o produto está vinculado ao estoque daquele setor (herança descrita acima).
+- **Aba Pedido dos setores.** Sempre visível na revisão. Lista só os produtos marcados, agrupados pelos estoques que os pedem, com busca, filtro por estoque e o atalho **Cadastrar produtos** para o painel do estoque em Configurações. O atalho leva `?voltar=` com o endereço do pedido (`/PedidoCompras?pedido={id}&aba=setores`): o caminho de navegação e o aviso no topo de Configurações mostram **Pedido de compras** e **Voltar ao pedido**. Produtos de pedidos antigos sem estoque gravado aparecem pelo nome do setor.
+- **Mover.** Não se move produto para o setor dentro do pedido: a marcação fica só em Configurações. No diálogo **Conferir**, a aba **Etapa** troca a etapa (agora direto, sem passar pelo setor) e lembra onde marcar o pedido pelo setor. Em **Sem etapa**, o destino é só uma etapa, com a sugestão pela espécie da posição.
+- **Mudanças depois da criação.** O pedido não muda sozinho. Enquanto estiver em revisão, compara cada produto com a configuração atual e lista as diferenças (`OrderDto.configChanges`). **Aplicar ao pedido** (`POST /api/compras/pedidos/{id}/configuracao`) leva os produtos marcados para o setor, devolve às etapas os desmarcados e calcula só esses, na etapa já gerada. Uma etapa que recebe ou perde produto volta a ficar aberta.
+- **Transferências.** Produto vinculado a dois ou mais estoques não aparece em **Transferências pendentes** do Início: estar em vários estoques é intencional. O saldo de estoque com papel antigo de setor (1 a 3) continua sendo referência para as transferências.
+- **Ficha do produto.** Em Regras, a etapa mostra "Pedido pelo setor" com os estoques, quando marcado.
+- **Incerteza registrada.** Antes, produto de tipo Nutrição, Esterilização ou Hemodiálise ia sozinho para o setor. Agora vai para a etapa do tipo (ou Sem etapa) até alguém marcar no estoque. Na primeira criação depois do deploy, esses produtos podem voltar ao cálculo; a aba Pedido dos setores mostra o que já está marcado e o atalho leva ao cadastro.
+
+#### O que foi digitado no pedido não se perde (17/12/2026)
+
+Pedido do usuário: "A partir do momento que o usuário cria um pedido de compras e começa a digitar os dados, eles devem ser salvos assim que o usuário sair da tela."
+
+- **Quantidades da grade.** Vão para o pedido (`POST /revisao` sem aprovar) 2 s depois da última digitação, ao sair da tela (voltar à lista, trocar de rota), ao esconder a aba do navegador e antes de qualquer outra ação do pedido. As gravações rodam numa fila por pedido, sempre com a versão mais recente; a gravação de saída usa `keepalive`. O rodapé mostra se há alteração pendente, se está salvando ou a hora da última gravação. Campo vazio é digitação em andamento e não é enviado.
+- **Rascunho no navegador.** Enquanto não chegam ao servidor, as quantidades ficam em `localStorage`, por usuário e pedido (`src/lib/drafts.ts`, 30 dias). Se a gravação falha (versão mudou, conexão), o rodapé avisa que ficaram guardadas neste navegador e **Tentar de novo** recarrega o pedido sem perder o que foi digitado. Ao voltar ao pedido, o rascunho é conferido contra o pedido: some o que já foi gravado e o que não vale mais (produto sem sugestão, pedido aprovado).
+- **Formulários que confirmam alguma coisa** ficam só em rascunho até o usuário confirmar, porque confirmar recalcula ou registra autor: novo pedido (com o id que torna a criação idempotente), parâmetros da etapa, conferência (fator, mínimo, OCs e marcações) e decisão do diálogo Conferir. O formulário volta com o aviso **Rascunho recuperado** e **Descartar rascunho**; o diálogo abre direto na aba que ficou em rascunho.
+- **Limite.** O rascunho fica no navegador onde foi digitado. Outro computador vê só o que já chegou ao pedido.
+
+#### Acompanhamento da chegada (17/12/2026)
+
+Pedido do usuário: "Adicionar Aba de acompanhamento. Ela deve possuir informações referentes à chegada de produtos. Como está tela será utilizada por gestores, deve ficar bem apresentada, com a mesma pegada da tela Ficha do Produto."
+
+A aba **Acompanhamento** fica em Pedidos de compras, depois de Ordens de compra (link direto: `/PedidoCompras?aba=acompanhamento`, com `&acompanhar={id}` para um pedido). Um pedido aprovado abre a aba pelo botão **Acompanhar a chegada**. Cálculo em `ArrivalTracking` (`GET /api/compras/acompanhamento`).
+
+- **Escopo.** Pedidos aprovados com referência nos últimos 12 meses; sem escolha, abre o mais recente. Entram os itens com quantidade aprovada acima de zero.
+- **Três quantidades por item.** Aprovado no pedido; **nas OCs**, a soma das OCs não canceladas registradas para o pedido e o produto; **recebido**, a soma dos produtos que as NFs registraram (card da nota → Registro de Produtos) com o número de uma dessas OCs. A ligação é pelo número e pelo produto, que juntos identificam uma OC no Fiora.
+- **Situação.** Sem OC (nenhuma OC registrada para o pedido e o produto); Recebido (recebido ≥ quantidade nas OCs); Atrasado (alguma OC com saldo a receber e entrega prometida vencida, com os dias da mais atrasada); Chegada parcial; A caminho. A tabela abre com os atrasados primeiro.
+- **Números do topo.** Chegada completa (itens recebidos sobre itens aprovados), atrasados, a caminho, sem OC, valor recebido e última chegada. Os quatro primeiros são atalhos que filtram a tabela. O valor usa o preço gravado no pedido; o recebido conta até a quantidade aprovada, e item sem preço deixa o valor parcial.
+- **Blocos.** Andamento por etapa (escala de 0 a 100%; escolher a etapa filtra a tabela), chegadas recentes (12), itens do pedido com busca, filtro e exportação para Excel e PDF, chegadas sem OC ligada e OCs por fornecedor.
+- **Chegadas sem OC ligada.** Produto do pedido registrado em NF a partir da referência, sem OC ou com um número que não é OC registrada do produto. Não entra no recebido de nenhum pedido: a tela aponta a nota para corrigir o registro.
+- **Incerteza documentada.** A aba Ordens de compra continua mostrando o recebido pela conciliação com as entradas importadas do Soul MV (R_RESUMO_ENTRADA), e o trânsito do próximo pedido segue essa conciliação. O Acompanhamento usa só o Registro de Produtos das NFs. As duas contagens podem divergir enquanto as notas não forem registradas. O significado do recebido das OCs não foi alterado.
+
 ### P8. Painel de acurácia (15/12/2026)
 
 A aba **Acurácia** fica em Análise de estoque (link direto: `/StockAnalysis?aba=acuracia`).

@@ -584,6 +584,51 @@ namespace Fiora.Migrations
                     b.ToTable("invoice_parts", (string)null);
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.InvoiceProduct", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<int>("DanfeId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("OrderNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<DateOnly>("ReceivedOn")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DanfeId");
+
+                    b.HasIndex("ItemId", "ReceivedOn");
+
+                    b.ToTable("invoice_products", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_invoice_products_quantity", "\"Quantity\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.InvoiceSettings", b =>
                 {
                     b.Property<int>("Id")
@@ -772,6 +817,9 @@ namespace Fiora.Migrations
 
                     b.Property<int>("LocationId")
                         .HasColumnType("integer");
+
+                    b.Property<bool?>("SectorOrder")
+                        .HasColumnType("boolean");
 
                     b.HasKey("ItemId", "LocationId");
 
@@ -1053,6 +1101,10 @@ namespace Fiora.Migrations
 
                     b.Property<int>("Section")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Sectors")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<DateOnly?>("Shortage")
                         .HasColumnType("date");
@@ -1889,6 +1941,21 @@ namespace Fiora.Migrations
                         .WithMany("Parts")
                         .HasForeignKey("DanfeId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.InvoiceProduct", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.Danfe", null)
+                        .WithMany()
+                        .HasForeignKey("DanfeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

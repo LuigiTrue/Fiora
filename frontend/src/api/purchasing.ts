@@ -8,11 +8,14 @@ export type Stage = Required<Schema['StageDto']>
 export type MonthTotal = Required<Schema['MonthTotalDto']>
 export type OrderLine = Omit<Required<Schema['OrderLineDto']>, 'history'> & { history: (MonthTotal | null)[] }
 export type PendingItem = Required<Schema['PendingItemDto']>
-/** Setor com pedido próprio (Nutrição, CME, Hemodiálise). O código é negativo para não colidir com as etapas. */
+/** Estoque que faz o próprio pedido de algum produto (marcado em Configurações → Estoques). */
 export type Sector = Required<Schema['SectorDto']>
+/** Produto pedido pelo setor. `stocks` traz os códigos dos estoques; fica vazio em pedidos antigos, que só guardavam o nome do setor. */
 export type SectorItem = Required<Schema['SectorItemDto']>
-export type Order = Omit<Required<Schema['OrderDto']>, 'stages' | 'lines' | 'unclassified' | 'sectors' | 'sectorItems' | 'pendingStocks'> &
-  { stages: Stage[]; lines: OrderLine[]; unclassified: PendingItem[]; sectors: Sector[]; sectorItems: SectorItem[]; pendingStocks: Required<Schema['PendingStockDto']>[] }
+/** Produto cuja marcação mudou em Configurações → Estoques depois da criação do pedido. `from` e `to` são seções (−5 = pedido pelo setor). */
+export type ConfigChange = Required<Schema['ConfigChangeDto']>
+export type Order = Omit<Required<Schema['OrderDto']>, 'stages' | 'lines' | 'unclassified' | 'sectors' | 'sectorItems' | 'pendingStocks' | 'configChanges'> &
+  { stages: Stage[]; lines: OrderLine[]; unclassified: PendingItem[]; sectors: Sector[]; sectorItems: SectorItem[]; pendingStocks: Required<Schema['PendingStockDto']>[]; configChanges: ConfigChange[] }
 export type Receipt = { number: string; ordered: number; received: number; due: string | null }
 export type ProjectedDay = { date: string; incoming: number; loss: number; balance: number; unmet: number; simulated: number | null; simulatedUnmet: number | null }
 export type Calculation = {
@@ -21,6 +24,8 @@ export type Calculation = {
   stock: number | null; incoming: number | null; net: number | null; packs: number | null; suggested: number | null; expired: number | null
   kits: { exchange: number; recomposition: number; types: string[]; lots: { location: string; batch: string }[] } | null
   position: Schema['PositionContext'] | null
+  /** Nome atual de cada estoque dos lotes (Configurações → Estoques). */
+  stockNames?: Record<string, string> | null
   protection: (Omit<Required<Schema['Protection']>, 'pattern' | 'reserve'> & { pattern: Required<Schema['DemandProfile']>; reserve: number | null }) | null
   shortage: string | null; incompleteData: boolean; alerts: string[]
   policy: { horizon: number; lead: number | null; safety: number; percent: boolean; lag: number; serviceLevel: boolean }
@@ -44,11 +49,12 @@ export const recalculate = async (id: string, version: number) => json<Order>(aw
 export const recalculateStage = async (id: string, section: number, input: { version: number; lead: number | null; safety: number; percent: boolean; lag: number; serviceLevel: boolean }) =>
   json<Order>(await post(`${base}/${id}/etapas/${section}`, input))
 export const finishStage = async (id: string, section: number, version: number) => json<Order>(await post(`${base}/${id}/etapas/${section}/conclusao`, { version }))
-export const saveReview = async (id: string, version: number, quantities: Record<number, number>, approve: boolean) =>
-  json<Order>(await post(`${base}/${id}/revisao`, { version, quantities, approve }))
+export const saveReview = async (id: string, version: number, quantities: Record<number, number>, approve: boolean, keepalive = false) =>
+  json<Order>(await post(`${base}/${id}/revisao`, { version, quantities, approve }, undefined, keepalive))
 export const adjust = async (id: string, itemId: number, version: number, approved: number, reason: string) =>
   json<Order>(await post(`${base}/${id}/itens/${itemId}/ajuste`, { version, approved, reason }))
 export const classify = async (id: string, itemId: number, version: number, section: number) =>
   json<Order>(await post(`${base}/${id}/itens/${itemId}/etapa`, { version, section }))
+export const applyConfiguration = async (id: string, version: number) => json<Order>(await post(`${base}/${id}/configuracao`, { version }))
 export const verify = async (id: string, itemId: number, input: { version: number; pack: number | null; minimum: number; ordersChecked: boolean; stockChecked: boolean; receipts: Receipt[] }) =>
   json<Order>(await post(`${base}/${id}/itens/${itemId}/conferencia`, { ...input, pack: input.pack ?? undefined, receipts: input.receipts.map(r => ({ ...r, due: r.due ?? undefined })) }))

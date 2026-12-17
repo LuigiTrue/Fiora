@@ -4,6 +4,7 @@ import { LoaderCircle, Search } from 'lucide-react'
 import { searchProducts, type ProductHit } from '@/api/products'
 import { Input } from '@/components/ui/input'
 import { productHref } from '@/modules'
+import './product-search.css'
 
 type Result = { term: string; hits?: ProductHit[]; error?: boolean }
 
