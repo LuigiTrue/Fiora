@@ -26,3 +26,21 @@ export async function register(data: FormData | Data['ManualInvoice']): Promise<
 export const review = (id: number,data: Review) => post(`/api/acompanhamento/${id}/revisar`,data)
 export const configure = (data: Panel['options']) => post('/api/acompanhamento/opcoes',data)
 export const saveReference = (key: string,pdf: string) => post('/api/acompanhamento/referencia',{key,pdf})
+
+export type InvoiceProducts = Data['InvoiceProductList']
+export type InvoiceProduct = Data['InvoiceProductView']
+export type OrderOption = Data['OrderOption']
+/** Registro de Produtos do card: o que chegou nesta NF, com a OC quando houver. */
+export async function invoiceProducts(id: number, signal?: AbortSignal): Promise<InvoiceProducts> {
+  return (await request(`/api/acompanhamento/${id}/produtos`,{signal})).json()
+}
+export async function addInvoiceProduct(id: number, data: Data['InvoiceProductInput']): Promise<InvoiceProducts> {
+  return (await post(`/api/acompanhamento/${id}/produtos`,data)).json()
+}
+export async function removeInvoiceProduct(id: number, productId: number): Promise<InvoiceProducts> {
+  return (await post(`/api/acompanhamento/${id}/produtos/${productId}/exclusao`)).json()
+}
+/** OCs registradas do produto, com o que as NFs já registraram contra cada uma. */
+export async function productOrders(itemId: number, signal?: AbortSignal): Promise<OrderOption[]> {
+  return (await request(`/api/acompanhamento/ocs/${itemId}`,{signal})).json()
+}

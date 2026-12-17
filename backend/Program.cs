@@ -97,6 +97,7 @@ builder.Services.AddSingleton<SyncGate>();
 builder.Services.AddSingleton<TrackingClock>();
 builder.Services.AddScoped<InvoiceRules>();
 builder.Services.AddScoped<InvoiceRegister>();
+builder.Services.AddScoped<InvoiceProducts>();
 builder.Services.AddScoped<TrackingBridge>();
 builder.Services.AddScoped<InvoiceDocuments>();
 builder.Services.AddScoped<TrackingDashboard>();

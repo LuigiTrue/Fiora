@@ -27,7 +27,7 @@ public sealed class InvoiceFile { public required IFormFile Xml { get; init; } p
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(409), ProducesResponseType<ProblemDetails>(503)]
 public sealed class InvoiceTrackingController(InvoiceRegister register, TrackingDashboard dashboard, InvoiceSync sync,
-    TrackingCache cache, InvoiceDocuments documents) : ControllerBase
+    TrackingCache cache, InvoiceDocuments documents, InvoiceProducts products) : ControllerBase
 {
     private string Actor => User.Identity!.Name!;
 
@@ -82,6 +82,22 @@ public sealed class InvoiceTrackingController(InvoiceRegister register, Tracking
         await register.Refresh(input.Key,input.Pdf,ct);
         return NoContent();
     }, true);
+
+    /// <summary>Registro de Produtos: o que chegou nesta NF. Alimenta o acompanhamento de chegadas do pedido de compras.</summary>
+    [HttpGet("{id:int}/produtos"), ProducesResponseType<InvoiceProductList>(200), ProducesResponseType<ProblemDetails>(404)]
+    public Task<IActionResult> Products(int id, CancellationToken ct) => Handle(async () => Ok(await products.ReadAsync(id, ct)));
+
+    [HttpPost("{id:int}/produtos"), ProducesResponseType<InvoiceProductList>(200), ProducesResponseType<ProblemDetails>(404)]
+    public Task<IActionResult> AddProduct(int id, InvoiceProductInput input, CancellationToken ct) =>
+        Handle(async () => Ok(await products.AddAsync(id, input, Actor, ct)));
+
+    [HttpPost("{id:int}/produtos/{productId:int}/exclusao"), ProducesResponseType<InvoiceProductList>(200), ProducesResponseType<ProblemDetails>(404)]
+    public Task<IActionResult> RemoveProduct(int id, int productId, CancellationToken ct) =>
+        Handle(async () => Ok(await products.RemoveAsync(id, productId, ct)));
+
+    /// <summary>OCs registradas do produto, para escolher a OC da entrega no Registro de Produtos.</summary>
+    [HttpGet("ocs/{itemId:int}"), ProducesResponseType<OrderOption[]>(200)]
+    public Task<IActionResult> ProductOrders(int itemId, CancellationToken ct) => Handle(async () => Ok(await products.OrdersAsync(itemId, ct)));
 
     [HttpPost("{id:int}/revisar"), ProducesResponseType(204)]
     public Task<IActionResult> Review(int id, ReviewInvoice input, CancellationToken ct) => Handle(async () =>

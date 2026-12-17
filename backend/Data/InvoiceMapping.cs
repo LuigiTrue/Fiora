@@ -26,6 +26,15 @@ internal static class InvoiceMapping
         var events = model.Entity<InvoiceEvent>().ToTable("invoice_events");
         events.HasIndex(x => new { x.DanfeId, x.ExternalId }).IsUnique();
         events.HasIndex(x => new { x.Kind, x.Day });
+        var products = model.Entity<InvoiceProduct>();
+        products.ToTable("invoice_products", t => t.HasCheckConstraint("CK_invoice_products_quantity", "\"Quantity\" > 0"));
+        products.Property(x => x.Quantity).HasPrecision(18, 3);
+        products.Property(x => x.OrderNumber).HasMaxLength(50);
+        products.Property(x => x.CreatedBy).HasMaxLength(256).IsRequired();
+        products.HasIndex(x => x.DanfeId);
+        products.HasIndex(x => new { x.ItemId, x.ReceivedOn });
+        products.HasOne<Danfe>().WithMany().HasForeignKey(x => x.DanfeId).OnDelete(DeleteBehavior.Cascade);
+        products.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
         var options = model.Entity<InvoiceSettings>().ToTable("invoice_settings");
         options.Property(x => x.Id).ValueGeneratedNever();
         options.Property(x => x.Revision).IsConcurrencyToken();

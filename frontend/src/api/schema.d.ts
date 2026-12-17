@@ -5551,6 +5551,58 @@ export interface components {
             /** Format: date */
             due: string;
         };
+        InvoiceProductInput: {
+            /** Format: int32 */
+            itemId: number;
+            /** Format: double */
+            quantity: number;
+            /** Format: date */
+            receivedOn: string;
+            orderNumber?: string | null;
+        };
+        InvoiceProductView: {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            /** Format: double */
+            quantity: number;
+            /** Format: date */
+            receivedOn: string;
+            orderNumber?: string | null;
+            /** Format: int32 */
+            orderId?: number | null;
+            orderSupplier?: string | null;
+            /** Format: double */
+            orderQuantity?: number | null;
+            /** Format: date */
+            promisedOn?: string | null;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        InvoiceProductList: {
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            issued?: string | null;
+            rows: components["schemas"]["InvoiceProductView"][];
+        };
+        OrderOption: {
+            /** Format: int32 */
+            id: number;
+            number: string;
+            supplier: string;
+            /** Format: double */
+            quantity: number;
+            /** Format: double */
+            registered: number;
+            /** Format: date */
+            promisedOn: string;
+        };
         InvoiceDetail: {
             /** Format: int32 */
             id: number;

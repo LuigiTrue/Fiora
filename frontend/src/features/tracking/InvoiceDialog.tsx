@@ -6,9 +6,10 @@ import { detail, review, type Detail } from '@/api/tracking'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PageTabList } from '@/components/ui/PageTabList'
+import { InvoiceProducts } from './InvoiceProducts'
 import { date, Loading, Modal, money, problem } from './shared'
 
-const tabs=[{id:'Pendências',label:'O que falta'},{id:'Dados da nota',label:'Dados do XML'}]
+const tabs=[{id:'Pendências',label:'O que falta'},{id:'Produtos',label:'Registro de Produtos'},{id:'Dados da nota',label:'Dados do XML'}]
 
 // Só o que veio da nota. IDs internos, etapas e rastros de sincronização ficam fora: não ajudam a corrigir nada.
 function Facts({n}:{n:Detail}) {
@@ -117,6 +118,7 @@ export function InvoiceDialog({id,refresh,close,username}:{id:number;username:st
           </form>}
         </li>)}</ul>}
       </Tabs.Content>
+      <Tabs.Content value="Produtos"><InvoiceProducts id={n.id}/></Tabs.Content>
       <Tabs.Content value="Dados da nota"><Facts n={n}/></Tabs.Content>
     </Tabs.Root>}
   </Modal>

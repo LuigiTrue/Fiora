@@ -140,6 +140,10 @@ Prefixo `/api/acompanhamento`. Todos os recursos exigem HTTPS, Identity e polít
 | POST `/xml` | Multipart com um campo `xml` de até 8 MiB e `cardId` opcional. Com `cardId`, o XML só completa a ficha criada por esse cartão e retorna 409 se a NF não corresponder. Retorna `Registration` com `id` e `existing`. |
 | POST `/manual` | `ManualInvoice` com fornecedor, CNPJ, número, série, emissão e total. Retorna `Registration`. |
 | POST `/referencia` | Chave e nome do PDF local, sem caminho. HTTP 204. |
+| GET `/{id}/produtos` | `InvoiceProductList`: `today`, emissão da NF (`issued`) e `rows` do Registro de Produtos (produto, quantidade, `receivedOn`, `orderNumber`, autor e hora). Quando a OC está registrada no Fiora para o mesmo produto, traz `orderId`, `orderSupplier`, `orderQuantity` e `promisedOn`. 404 sem nota. |
+| POST `/{id}/produtos` | `InvoiceProductInput` com `itemId`, `quantity` (> 0, até 3 casas), `receivedOn` (não pode estar no futuro) e `orderNumber` opcional (até 50 caracteres, sem espaços nas pontas). Retorna a lista atualizada. 400 para entrada inválida, 404 sem nota. |
+| POST `/{id}/produtos/{productId}/exclusao` | Remove um registro da própria nota e retorna a lista. 404 se o registro já saiu ou é de outra nota. |
+| GET `/ocs/{itemId}` | `OrderOption[]`: OCs não canceladas do produto no último ano, com `registered` (soma registrada nas NFs com o mesmo número), as que ainda esperam entrega primeiro. |
 | POST `/{id}/revisar` | `ReviewInvoice` com revisão atual, ação, justificativa e dados específicos da operação. HTTP 204. Ações manuais de pagamento, pagamento de parcela, devolução e encaminhamento retornam 400. |
 | POST `/sincronizar` | Objeto com `id` opcional. Sem `id`, também cria fichas para os cartões da lista de origem que ainda não têm nota. Retorna contadores `updated`, `failed` e `message`. Verifique falhas mesmo em HTTP 200. |
 | GET `/listas` | Apenas Admin. Lista de IDs e nomes do quadro configurado. |

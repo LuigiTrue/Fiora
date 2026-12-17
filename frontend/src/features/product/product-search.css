@@ -1,0 +1,17 @@
+/* Busca de produto (combobox). Fica com o componente para servir também fora da ficha, como no card da NF. */
+.pd-search { position: relative; width: min(100%, 30rem); }
+.pd-search .stk-search { position: relative; display: block; max-width: none; }
+/* Repete o essencial de .stk-search (stock.css) para a busca funcionar em telas que não carregam o estoque. */
+.pd-search .stk-search svg { position: absolute; top: 50%; left: .7rem; transform: translateY(-50%); pointer-events: none; color: var(--muted-foreground); }
+.pd-search .stk-search input { padding-left: 2.3rem; }
+.pd-search input { height: 40px; }
+.pd-spin { animation: pd-spin 900ms linear infinite; }
+@keyframes pd-spin { to { transform: translateY(-50%) rotate(360deg); } }
+.pd-search-popup { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; max-height: min(26rem, 60vh); overflow-y: auto; background: var(--card); border: 1px solid var(--foreground); border-radius: 2px; box-shadow: var(--floating-shadow); }
+.pd-search-popup ul { margin: 0; padding: 4px; list-style: none; }
+.pd-search-popup li { display: grid; gap: 3px; padding: 9px 11px; border-radius: 2px; cursor: pointer; }
+.pd-search-popup li[aria-selected=true] { background: var(--muted); box-shadow: inset 3px 0 0 var(--primary); }
+.pd-hit-name { font-size: 13px; font-weight: 600; color: var(--foreground); }
+.pd-hit-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 11px; color: var(--muted-foreground); }
+.pd-search-note { margin: 0; padding: 14px; font-size: 12px; line-height: 1.55; color: var(--muted-foreground); }
+@media (prefers-reduced-motion: reduce) { .pd-spin { animation: none; } }
