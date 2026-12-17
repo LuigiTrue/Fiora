@@ -21,6 +21,8 @@ export type Calculation = {
   stock: number | null; incoming: number | null; net: number | null; packs: number | null; suggested: number | null; expired: number | null
   kits: { exchange: number; recomposition: number; types: string[]; lots: { location: string; batch: string }[] } | null
   position: Schema['PositionContext'] | null
+  /** Nome atual de cada estoque dos lotes (Configurações → Estoques). */
+  stockNames?: Record<string, string> | null
   protection: (Omit<Required<Schema['Protection']>, 'pattern' | 'reserve'> & { pattern: Required<Schema['DemandProfile']>; reserve: number | null }) | null
   shortage: string | null; incompleteData: boolean; alerts: string[]
   policy: { horizon: number; lead: number | null; safety: number; percent: boolean; lag: number; serviceLevel: boolean }

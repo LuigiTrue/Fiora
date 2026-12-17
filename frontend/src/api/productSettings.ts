@@ -10,12 +10,34 @@ export async function loadProductSettings(signal?: AbortSignal): Promise<Catalog
   return (await request('/api/estoque/configuracoes', { signal })).json()
 }
 export type PurchaseRole = Schema['PurchaseStockRole']
-// Papel do estoque no pedido de compras; vazio volta ao padrão (8 estoques do pedido e 3 de setor).
-export const purchaseRoles: { value: PurchaseRole; label: string }[] = [
-  { value: 0, label: 'Conta no pedido' }, { value: 1, label: 'Setor: Nutrição' }, { value: 2, label: 'Setor: CME' },
-  { value: 3, label: 'Setor: Hemodiálise' }, { value: 4, label: 'Carrinho, maleta ou kit' }, { value: 5, label: 'Outro estoque de setor' },
+export type StockSite = Catalog['locations'][number]
+/**
+ * Papel do estoque no pedido de compras, sempre escolhido à mão desde 17/12/2026. Sem papel, o estoque fica pendente e
+ * fora do saldo. 1, 2 e 3 são os setores da configuração antiga: aparecem, mas não podem ser escolhidos de novo.
+ */
+export const purchaseRoles: { value: PurchaseRole; label: string; hint: string }[] = [
+  { value: 0, label: 'Sim', hint: 'O saldo entra no pedido de compras.' },
+  { value: 4, label: 'Não: carrinho, maleta ou kit', hint: 'Abastecido pelo estoque central, fora do saldo.' },
+  { value: 5, label: 'Não: outro estoque', hint: 'Estoque de setor que consome, fora do saldo.' },
 ]
+const legacyRoles: Partial<Record<PurchaseRole, string>> = { 1: 'Nutrição', 2: 'CME', 3: 'Hemodiálise' }
+export const legacySector = (role: PurchaseRole | null | undefined) => role == null ? undefined : legacyRoles[role]
+export const roleLabel = (role: PurchaseRole | null | undefined) => role == null ? 'Pendente'
+  : purchaseRoles.find(r => r.value === role)?.label ?? `Não: setor ${legacySector(role)} (configuração antiga)`
+const suggestions: Partial<Record<PurchaseRole, string>> = { 0: 'Sim, entra no pedido', 4: 'Não, é carrinho, maleta ou kit', 5: 'Não, é outro estoque' }
+export const suggestionLabel = (role: PurchaseRole | null | undefined) => role == null ? '' : suggestions[role] ?? roleLabel(role)
 export const savePurchaseRole = (id: number, role: PurchaseRole | null) =>
   post(`/api/estoque/configuracoes/estoques/${id}/pedido`, { role })
+export const saveStockName = (id: number, name: string) =>
+  post(`/api/estoque/configuracoes/estoques/${id}/nome`, { name })
+
+export type StockProduct = Required<Omit<Schema['StockProduct'], 'hint'>> & { hint?: string | null }
+export type StockProducts = Required<Omit<Schema['StockProducts'], 'products' | 'role'>> & { role: PurchaseRole | null; products: StockProduct[] }
+export async function loadStockProducts(id: number, signal?: AbortSignal): Promise<StockProducts> {
+  return (await request(`/api/estoque/configuracoes/estoques/${id}/produtos`, { signal })).json()
+}
+/** Vincula ou desvincula; <c>sectorOrder</c> marca o produto como pedido pelo setor (fora do pedido de compras). */
+export const saveStockProduct = (id: number, itemId: number, linked: boolean, sectorOrder?: boolean) =>
+  post(`/api/estoque/configuracoes/estoques/${id}/produtos/${itemId}`, { linked, sectorOrder: sectorOrder ?? null })
 export const saveProductSettings = (id: number, settings: ExportSettings) =>
   post(`/api/estoque/configuracoes/${id}`, settings)

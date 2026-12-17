@@ -773,6 +773,9 @@ namespace Fiora.Migrations
                     b.Property<int>("LocationId")
                         .HasColumnType("integer");
 
+                    b.Property<bool?>("SectorOrder")
+                        .HasColumnType("boolean");
+
                     b.HasKey("ItemId", "LocationId");
 
                     b.HasIndex("LocationId");

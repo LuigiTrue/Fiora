@@ -11,6 +11,14 @@ namespace Fiora.Consumption.Tests;
 /// </summary>
 public class PurchaseSectorScopeTests(ConsumptionDatabase database) : IClassFixture<ConsumptionDatabase>
 {
+    /// <summary>A configuração que vinha pronta até 17/12/2026, agora salva à mão: oito estoques no pedido e três de setor.</summary>
+    private static readonly PurchaseScope Configured = new(PurchaseScope.FormerPurchaseCodes
+        .ToDictionary(c => c, _ => (PurchaseStockRole?)PurchaseStockRole.Purchase)
+        .Concat(new Dictionary<string, PurchaseStockRole?>
+        {
+            ["1137"] = PurchaseStockRole.Nutrition, ["1055"] = PurchaseStockRole.Sterilization, ["2390"] = PurchaseStockRole.Hemodialysis,
+        }).ToDictionary(p => p.Key, p => p.Value));
+
     [Fact]
     public void SectorsHaveTheirOwnCodesAndLegacyCmeStageBecomesTheCmeSector()
     {
@@ -31,18 +39,22 @@ public class PurchaseSectorScopeTests(ConsumptionDatabase database) : IClassFixt
         Assert.Equal(Sections.Hemodialysis, Sections.Resolve(Sections.Hemodialysis, ItemType.Material));
         Assert.Equal(1, Sections.Resolve(null, ItemType.Material));
         Assert.Equal(1, Sections.Resolve(99, ItemType.Material));
-        Assert.True(PurchaseScope.Default.Counts(" 1458 "));
-        Assert.False(PurchaseScope.Default.Counts("1137"));
+        // Sem configuração, nenhum estoque conta: nem os que entravam no pedido até 17/12/2026.
+        Assert.False(PurchaseScope.Default.Counts(" 1458 "));
+        Assert.True(PurchaseScope.Default.Pending("996"));
+        Assert.True(Configured.Counts(" 1458 "));
+        Assert.False(Configured.Counts("1137"));
     }
 
     [Fact]
     public void StockSuggestsASectorOnlyForProductsOutsideThePurchaseStocks()
     {
-        Assert.Equal(Sections.Sterilization, PurchaseScope.Default.SectorOf([("1055", 4), ("1121", 9)]));
-        Assert.Null(PurchaseScope.Default.SectorOf([("1055", 4), ("996", 1)]));
-        Assert.Null(PurchaseScope.Default.SectorOf([("1121", 9)]));
-        Assert.Null(PurchaseScope.Default.SectorOf([("1055", 0)]));
-        Assert.Equal(Sections.Nutrition, PurchaseScope.Default.SectorOf([("1055", 2), ("1137", 5)]));
+        Assert.Equal(Sections.Sterilization, Configured.SectorOf([("1055", 4), ("1121", 9)]));
+        Assert.Null(Configured.SectorOf([("1055", 4), ("996", 1)]));
+        Assert.Null(Configured.SectorOf([("1121", 9)]));
+        Assert.Null(Configured.SectorOf([("1055", 0)]));
+        Assert.Equal(Sections.Nutrition, Configured.SectorOf([("1055", 2), ("1137", 5)]));
+        Assert.Null(PurchaseScope.Default.SectorOf([("1055", 4)]));
         // Saldo contrário ao tipo pede confirmação; a favor do tipo, vai direto; escolha manual prevalece.
         Assert.Equal(Sections.Unclassified, Sections.Resolve(null, ItemType.Material, Sections.Sterilization));
         Assert.Equal(Sections.Sterilization, Sections.Resolve(null, ItemType.SterilizationAndProcessControl, Sections.Sterilization));
@@ -51,7 +63,7 @@ public class PurchaseSectorScopeTests(ConsumptionDatabase database) : IClassFixt
     }
 
     [Fact]
-    public void SavedRolesOverrideTheDefaultsAndUnknownStocksStayPending()
+    public void OnlySavedRolesCountAndUnknownStocksStayPending()
     {
         var scope = new PurchaseScope(new Dictionary<string, PurchaseStockRole?>
         {
@@ -59,10 +71,11 @@ public class PurchaseSectorScopeTests(ConsumptionDatabase database) : IClassFixt
         });
         Assert.True(scope.Counts("1234"));
         Assert.False(scope.Counts("997"));
-        Assert.True(scope.Counts("996"));
+        Assert.False(scope.Counts("996"));
+        Assert.True(scope.Pending("996"));
         Assert.True(scope.Pending("4321"));
         Assert.False(scope.Counts("4321"));
-        Assert.Equal(PurchaseStockRole.Hemodialysis, scope.Role("2390"));
+        Assert.Null(scope.Role("2390"));
         Assert.Equal(Sections.Sterilization, scope.SectorOf([("1121", 3)]));
         // Saldo num estoque pendente não indica setor nem conta no pedido.
         Assert.Null(scope.SectorOf([("4321", 3)]));
@@ -77,8 +90,8 @@ public class PurchaseSectorScopeTests(ConsumptionDatabase database) : IClassFixt
         var created = DateTime.UtcNow;
         await using var db = database.CreateDbContext();
         // A limpeza da base não remove os estoques: reaproveita os que já existirem.
-        var cme = await db.Locations.SingleOrDefaultAsync(l => l.Code == "1055") ?? new Location { Code = "1055", Name = "CME" };
-        var warehouse = await db.Locations.SingleOrDefaultAsync(l => l.Code == "996") ?? new Location { Code = "996", Name = "Almoxarifado" };
+        var cme = await db.Locations.SingleOrDefaultAsync(l => l.Code == "1055") ?? new Location { Code = "1055", Name = "CME", PurchaseRole = PurchaseStockRole.Sterilization };
+        var warehouse = await db.Locations.SingleOrDefaultAsync(l => l.Code == "996") ?? new Location { Code = "996", Name = "Almoxarifado", PurchaseRole = PurchaseStockRole.Purchase };
         Item New(string code) => new() { Code = code, Name = code, Unit = "UN", ItemType = ItemType.Material, CreatedAt = created };
         var onlyCme = New("EST-CME");
         var shared = New("EST-COMP");
@@ -117,7 +130,7 @@ public class PurchaseSectorScopeTests(ConsumptionDatabase database) : IClassFixt
         db.AddRange(items);
         await db.SaveChangesAsync();
         db.Add(new PurchaseProduct { ItemId = legacy.Id, Section = 4 });
-        db.Add(new StockBalance { Item = glove, Location = await db.Locations.SingleOrDefaultAsync(l => l.Code == "996") ?? new Location { Code = "996", Name = "Almoxarifado" },
+        db.Add(new StockBalance { Item = glove, Location = await db.Locations.SingleOrDefaultAsync(l => l.Code == "996") ?? new Location { Code = "996", Name = "Almoxarifado", PurchaseRole = PurchaseStockRole.Purchase },
             Batch = new Batch { Item = glove, BatchNumber = "L1", Validity = created.AddYears(1), CreatedAt = created },
             Quantity = 5, UpdatedAt = created });
         db.AddRange(items.Select(i => new DailyConsumption { ItemId = i.Id, Date = reference.AddDays(-1), Quantity = 2 }));

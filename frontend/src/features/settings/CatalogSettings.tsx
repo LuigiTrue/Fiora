@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { loadProductSettings, purchaseRoles, savePurchaseRole, type Catalog, type Product, type PurchaseRole } from '@/api/productSettings'
+import { loadProductSettings, roleLabel, suggestionLabel, type Catalog, type Product, type StockSite } from '@/api/productSettings'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useNotifications } from '@/components/layout/Notifications'
@@ -11,6 +11,7 @@ import { brl, qty } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { RuleForm } from './ProductRuleForm'
 import { SettingsLoading } from './SettingsLoading'
+import { StockEditor } from './StockSheet'
 import { Entry, matches, SearchField } from './SettingsParts'
 
 function ProductEditor({ product, catalog, saved }: { product: Product; catalog: Catalog; saved: () => Promise<void> }) {
@@ -60,40 +61,47 @@ function Products({ catalog, reload }: { catalog: Catalog; reload: () => Promise
   </section>
 }
 
-const roleLabel = (role: PurchaseRole | null) => purchaseRoles.find(r => r.value === role)?.label ?? 'Pendente'
+const stockFilters = [
+  { value: 'all', label: 'Todos os estoques' }, { value: 'pending', label: 'Pendentes' },
+  { value: 'included', label: 'No pedido de compras' }, { value: 'out', label: 'Fora do pedido' },
+]
+const showStock = (filter: string, s: StockSite) => filter === 'all' || (filter === 'pending' ? s.purchaseRole == null
+  : filter === 'included' ? s.purchaseRole === 0 : s.purchaseRole != null && s.purchaseRole !== 0)
 
 function Stores({ catalog, reload }: { catalog: Catalog; reload: () => Promise<void> }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
-  const [busy, setBusy] = useState<number>()
-  const { notify } = useNotifications()
+  const [open, setOpen] = useState<number>()
+  const [dirty, setDirty] = useState(false)
   const pending = catalog.locations.filter(s => s.purchaseRole == null)
-  const records = catalog.locations.filter(s => matches(query, s.name, s.code) && (filter === 'all' || s.purchaseRole == null))
-  async function change(id: number, value: string) {
-    setBusy(id)
-    try {
-      await savePurchaseRole(id, value === 'default' ? null : Number(value) as PurchaseRole)
-      notify('Papel do estoque salvo. Recalcule os pedidos em revisão para usar a nova regra.')
-      await reload()
-    } catch (error) { notify(error instanceof Error ? error.message : 'O papel do estoque não foi salvo. Tente de novo.') }
-    finally { setBusy(undefined) }
+  const records = catalog.locations.filter(s => matches(query, s.name, s.code) && showStock(filter, s))
+  function changed(now: boolean) {
+    if (now) void reload()
+    else setDirty(true)
+  }
+  function toggle(id: number, value: boolean) {
+    setOpen(value ? id : undefined)
+    if (!value && dirty) { setDirty(false); void reload() }
   }
   return <section className="cfg-panel cfg-stores"><header className="cfg-table-head"><div><h2>Cadastro de estoques</h2>
     <p className="cfg-meta" role="status">{records.length} {records.length === 1 ? 'estoque' : 'estoques'} · {pending.length} {pending.length === 1 ? 'pendente' : 'pendentes'}</p>
-    <p className="cfg-meta">O papel define como o saldo entra no pedido de compras. Só os estoques que contam no pedido entram no saldo; os de setor indicam quem pede o produto. Estoque novo no espelho fica pendente, fora do saldo, até ser classificado.</p></div>
+    <p className="cfg-meta">Cada estoque tem nome, produtos vinculados e a escolha de entrar ou não no pedido de compras. Só o saldo dos estoques com <strong>Sim</strong> conta no pedido e no Início.</p></div>
     <div className="cfg-filters"><SearchField label="Buscar estoque por nome ou código" value={query} change={setQuery} />
-      <StockSelect label="Mostrar estoques" value={filter} onChange={setFilter}
-        options={[{ value: 'all', label: 'Todos os estoques' }, { value: 'pending', label: 'Pendentes' }]} /></div></header>
-    <div className="cfg-columns" aria-hidden="true"><span>Estoque</span><span>Papel no pedido</span><span /></div>
-    <ul className="cfg-list">{records.map(s => <li key={s.id}><div className="cfg-entry cfg-static"><span className="cfg-name"><strong>{s.name}</strong>
-      <small>{s.code} · {s.products} {s.products === 1 ? 'produto com saldo' : 'produtos com saldo'}{!s.roleSaved && s.purchaseRole != null && ' · padrão'}</small>
-      {s.suggestedRole != null && <small className="cfg-suggestion">Sugestão: {roleLabel(s.suggestedRole).toLowerCase()}, porque guarda quase os mesmos produtos que {s.similar?.join(', ')}.
-        {catalog.editable && <> <button type="button" className="cfg-text-button" disabled={busy === s.id} onClick={() => void change(s.id, String(s.suggestedRole))}>Aceitar sugestão</button></>}</small>}</span>
-      {catalog.editable ? <span aria-busy={busy === s.id}><StockSelect label={'Papel do estoque ' + s.name} value={s.roleSaved ? String(s.purchaseRole) : 'default'}
-        onChange={value => { if (s.roleSaved || value !== 'default') void change(s.id, value) }}
-        options={[{ value: 'default', label: s.roleSaved ? 'Voltar ao padrão' : s.purchaseRole == null ? 'Pendente' : roleLabel(s.purchaseRole) + ' (padrão)' },
-          ...purchaseRoles.map(r => ({ value: String(r.value), label: r.label }))]} /></span>
-        : <span>{roleLabel(s.purchaseRole)}</span>}<span /></div></li>)}</ul>
+      <StockSelect label="Mostrar estoques" value={filter} onChange={setFilter} options={stockFilters} /></div></header>
+    {pending.length > 0 && <Alert className="cfg-alert cfg-stores-alert"><TriangleAlert aria-hidden="true" />
+      <AlertTitle>{pending.length === 1 ? '1 estoque pendente' : `${pending.length} estoques pendentes`}</AlertTitle>
+      <AlertDescription>O saldo de estoque pendente fica fora do pedido de compras e do Início. Abra cada um e responda se ele entra no pedido.
+        {filter !== 'pending' && <> <button type="button" className="cfg-text-button" onClick={() => setFilter('pending')}>Mostrar pendentes</button></>}</AlertDescription>
+    </Alert>}
+    <div className="cfg-columns" aria-hidden="true"><span>Estoque</span><span>Pedido de compras</span><span>Produtos vinculados</span><span /></div>
+    <ul className="cfg-list">{records.map(s => <Entry key={s.id} name={s.name} code={s.code} description="Estoque"
+      open={open === s.id} onOpenChange={value => toggle(s.id, value)}
+      details={<><span className="cfg-role"><span className={s.purchaseRole === 0 ? 'cfg-class' : undefined}>{roleLabel(s.purchaseRole)}</span>
+        {s.purchaseRole == null && s.suggestedRole != null && <small>Sugestão: {suggestionLabel(s.suggestedRole)}</small>}</span>
+        <span className="cfg-linked">{s.linked === 0 ? 'Nenhum' : s.linked}{s.purchaseRole === 0 && s.sectorOrders > 0 && <small> · {s.sectorOrders} do setor</small>}
+          <small className="cfg-balance">{s.products} com saldo</small></span></>}>
+      {() => <StockEditor site={s} catalog={catalog} changed={changed} />}
+    </Entry>)}</ul>
     {!records.length && <p className="cfg-empty">{catalog.locations.length ? <>Nada com esse nome. Confere o código, que zero à esquerda conta. <button onClick={() => { setQuery(''); setFilter('all') }}>Limpar busca</button></> : 'Nenhum estoque cadastrado.'}</p>}
   </section>
 }

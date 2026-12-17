@@ -5943,6 +5943,9 @@ export interface components {
             /** Format: double */
             expired?: number | null;
             kits?: components["schemas"]["KitNeed"] | null;
+            stockNames?: {
+                [key: string]: string;
+            } | null;
             protection?: components["schemas"]["Protection"] | null;
             projection?: components["schemas"]["ProjectedDay"][];
             /** Format: date */
@@ -6532,6 +6535,40 @@ export interface components {
             products?: number;
             suggestedRole?: components["schemas"]["PurchaseStockRole"] | null;
             similar?: string[] | null;
+            /** Format: int32 */
+            linked?: number;
+            /** Format: int32 */
+            sectorOrders?: number;
+            suggestionReason?: string | null;
+        };
+        StockProduct: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            linked?: boolean;
+            isDefault?: boolean;
+            sectorOrder?: boolean;
+            inherited?: boolean;
+            /** Format: double */
+            balance?: number;
+            hint?: string | null;
+        };
+        StockProducts: {
+            /** Format: int32 */
+            id?: number;
+            code?: string;
+            name?: string;
+            role?: components["schemas"]["PurchaseStockRole"] | null;
+            products?: components["schemas"]["StockProduct"][];
+        };
+        StockProductInput: {
+            linked?: boolean;
+            sectorOrder?: boolean | null;
+        };
+        StockNameInput: {
+            name?: string | null;
         };
         KitStock: {
             /** Format: int32 */
@@ -6691,6 +6728,7 @@ export interface components {
             mirror: number | null;
             /** Format: double */
             difference: number;
+            stockName?: string | null;
         };
         PositionStock: {
             code: string;
@@ -6700,6 +6738,7 @@ export interface components {
             value: number;
             /** Format: int32 */
             differences: number;
+            name?: string | null;
         };
         PositionReference: {
             code: string;

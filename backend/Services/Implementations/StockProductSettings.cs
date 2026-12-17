@@ -46,13 +46,24 @@ public sealed record ExportSettings(int Version, string? SourceUnit, string? Tar
 public sealed record ConfiguredProduct(int Id, string Code, string Name, string Unit, decimal Balance, decimal? StockValue,
     ExportSettings Settings, List<string> Issues);
 /// <summary>
-/// Estoque ativo. <c>PurchaseRole</c> é o papel no pedido de compras (salvo ou padrão); vazio quando pendente.
-/// <c>Products</c> conta os produtos com saldo positivo no estoque.
+/// Estoque ativo. <c>PurchaseRole</c> é o papel no pedido de compras, sempre configurado à mão; vazio quando pendente.
+/// <c>Products</c> conta os produtos com saldo positivo no estoque; <c>Linked</c>, os vinculados (padrão incluído);
+/// <c>SectorOrders</c>, os vinculados que o setor do estoque pede por conta própria.
 /// </summary>
-/// <param name="SuggestedRole">Para estoque pendente: carrinho, maleta ou kit quando ele guarda quase os mesmos produtos que outros estoques fora do saldo (P3b).</param>
-/// <param name="Similar">Códigos dos estoques parecidos que sustentam a sugestão.</param>
+/// <param name="SuggestedRole">Para estoque pendente: incluir no pedido, quando estava na lista fixa usada até 17/12/2026, ou carrinho, maleta ou kit, quando ele guarda quase os mesmos produtos que outros estoques fora do saldo (P3b).</param>
+/// <param name="Similar">Códigos dos estoques parecidos que sustentam a sugestão de carrinho, maleta ou kit.</param>
+/// <param name="SuggestionReason">Motivo da sugestão, em texto para a tela.</param>
 public sealed record StockSite(int Id, string Name, string Code, PurchaseStockRole? PurchaseRole = null, bool RoleSaved = false, int Products = 0,
-    PurchaseStockRole? SuggestedRole = null, string[]? Similar = null);
+    PurchaseStockRole? SuggestedRole = null, string[]? Similar = null, int Linked = 0, int SectorOrders = 0, string? SuggestionReason = null);
+/// <summary>Produto na tela do estoque: vinculado, ou com saldo aqui ou escolha antiga para o setor, ainda sem vínculo.</summary>
+/// <param name="SectorOrder">Pedido pelo setor do estoque, fora do cálculo do pedido de compras.</param>
+/// <param name="Inherited">A marcação vem da escolha antiga da aba "Quem pede"; ninguém gravou outra aqui.</param>
+/// <param name="Hint">Para produto sem vínculo: por que ele aparece na lista.</param>
+public sealed record StockProduct(int ItemId, string Code, string Name, string Unit, bool Linked, bool IsDefault, bool SectorOrder,
+    bool Inherited, decimal Balance, string? Hint);
+public sealed record StockProducts(int Id, string Code, string Name, PurchaseStockRole? Role, StockProduct[] Products);
+public sealed record StockProductInput(bool Linked, bool? SectorOrder);
+public enum StockProductResult { Saved, NotFound, Inactive, NotIncluded, IsDefault }
 public sealed record StockSettingsCatalog(ConfiguredProduct[] Products, StockSite[] Locations, bool Editable);
 
 public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
@@ -64,17 +75,24 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
         await using var db = await factory.CreateDbContextAsync(token);
         var sites = await db.Locations.Where(l => l.IsActive).OrderBy(l => l.Name)
             .Select(l => new StockSite(l.Id, l.Name, l.Code, l.PurchaseRole, l.PurchaseRole != null,
-                l.StockBalances.Where(b => b.Quantity > 0).Select(b => b.ItemId).Distinct().Count(), null, null)).ToArrayAsync(token);
+                l.StockBalances.Where(b => b.Quantity > 0).Select(b => b.ItemId).Distinct().Count(), null, null, 0, 0, null)).ToArrayAsync(token);
         var scope = new PurchaseScope(sites.ToDictionary(s => s.Code, s => s.PurchaseRole));
         sites = sites.Select(s => s with { PurchaseRole = scope.Role(s.Code) }).ToArray();
         // Um estoque pendente que guarda quase o mesmo conjunto de produtos que outros pendentes ou kits é sugerido
         // como carrinho, maleta ou kit. Estoques do pedido e de setor ficam fora da comparação.
-        var pool = sites.Where(s => s.PurchaseRole is null or PurchaseStockRole.Kit).Select(s => s.Id).ToArray();
+        // Estoques da antiga lista fixa (do pedido ou dos setores) ficam fora da comparação de carrinhos.
+        var former = PurchaseScope.FormerPurchaseCodes.Concat(PurchaseScope.LegacySectorCodes.Values).ToHashSet();
+        var pool = sites.Where(s => s.PurchaseRole is null or PurchaseStockRole.Kit && !former.Contains(s.Code)).Select(s => s.Id).ToArray();
         var sets = (await db.StockBalances.AsNoTracking().Where(b => pool.Contains(b.LocationId) && b.Quantity > 0)
                 .Select(b => new { b.LocationId, b.ItemId }).Distinct().ToListAsync(token))
             .GroupBy(b => b.LocationId).ToDictionary(g => sites.Single(s => s.Id == g.Key).Code, g => (IReadOnlySet<int>)g.Select(b => b.ItemId).ToHashSet());
         sites = sites.Select(s => s.PurchaseRole == null && sets.ContainsKey(s.Code) && KitGrouping.Similar(s.Code, sets) is { Count: > 0 } similar
-            ? s with { SuggestedRole = PurchaseStockRole.Kit, Similar = similar.ToArray() } : s with { Similar = [] }).ToArray();
+            ? s with { SuggestedRole = PurchaseStockRole.Kit, Similar = similar.ToArray(),
+                SuggestionReason = "guarda quase os mesmos produtos que " + string.Join(", ", similar) }
+            : s.PurchaseRole == null && PurchaseScope.FormerPurchaseCodes.Contains(s.Code)
+                ? s with { SuggestedRole = PurchaseStockRole.Purchase, Similar = [],
+                    SuggestionReason = "estava na lista fixa de estoques do pedido usada até 17/12/2026" }
+                : s with { Similar = [] }).ToArray();
         var items = await db.Items.AsNoTracking().OrderBy(i => i.Name).ThenBy(i => i.Code)
             .Select(i => new { i.Id, i.Code, i.Name, i.Unit, Max = i.CatalogSettings!.MaximumStock,
                 LegacyMinimum = db.Set<PurchaseProduct>().Where(p => p.ItemId == i.Id && p.Minimum > 0).Select(p => (decimal?)p.Minimum).SingleOrDefault(),
@@ -82,7 +100,12 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
                 DefaultStock = db.Locations.Where(l => (int?)l.Id == i.CatalogSettings!.DefaultLocationId).Select(l => l.Code).SingleOrDefault(),
                 Volume = i.CatalogSettings!.MillilitersPerPackage }).ToListAsync(token);
         var rules = await db.Set<StockExportRule>().AsNoTracking().ToDictionaryAsync(r => r.ItemId, token);
-        var links = (await StockLinks.ReadAsync(db, token)).ToLookup(l => l.ItemId);
+        var allLinks = await StockLinks.ReadAsync(db, token);
+        var links = allLinks.ToLookup(l => l.ItemId);
+        var linkedBySite = allLinks.GroupBy(l => l.LocationId).ToDictionary(g => g.Key, g => g.Count());
+        var ordered = (await StockLinks.SectorOrdersAsync(db, token)).Values.SelectMany(v => v).GroupBy(v => v.Code)
+            .ToDictionary(g => g.Key, g => g.Count());
+        sites = sites.Select(s => s with { Linked = linkedBySite.GetValueOrDefault(s.Id), SectorOrders = ordered.GetValueOrDefault(s.Code) }).ToArray();
         var balances = (await db.StockBalances.GroupBy(b => new { b.ItemId, b.LocationId })
             .Select(g => new { g.Key.ItemId, g.Key.LocationId, Quantity = g.Sum(b => b.Quantity) }).ToArrayAsync(token)).ToLookup(b => b.ItemId);
         var today = Fiora.Services.Import.ReportCalendar.Today(clock);
@@ -144,12 +167,89 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
         return new(products, sites, editable);
     }
 
-    /// <summary>Grava o papel do estoque no pedido de compras. Vazio volta ao padrão.</summary>
+    /// <summary>Grava o papel do estoque no pedido de compras. Vazio deixa o estoque pendente, fora do saldo.</summary>
     public async Task<bool> SavePurchaseRoleAsync(int id, PurchaseStockRole? role, CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);
         return await db.Locations.Where(l => l.Id == id)
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.PurchaseRole, role), token) == 1;
+    }
+
+    /// <summary>Nome do estoque mostrado nas telas. O código continua vindo do espelho.</summary>
+    public async Task<bool> SaveNameAsync(int id, string name, CancellationToken token)
+    {
+        await using var db = await factory.CreateDbContextAsync(token);
+        return await db.Locations.Where(l => l.Id == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.Name, name.Trim()), token) == 1;
+    }
+
+    /// <summary>
+    /// Produtos do estoque: os vinculados (o padrão conta como vínculo) e, sem vínculo, os que têm saldo aqui ou que a aba
+    /// "Quem pede" mandava para o setor deste estoque.
+    /// </summary>
+    public async Task<StockProducts?> StockProductsAsync(int id, CancellationToken token)
+    {
+        await using var db = await factory.CreateDbContextAsync(token);
+        var site = await db.Locations.AsNoTracking().SingleOrDefaultAsync(l => l.Id == id, token);
+        if (site == null) return null;
+        var links = (await StockLinks.ReadAsync(db, token)).Where(l => l.LocationId == id).ToDictionary(l => l.ItemId);
+        var balances = await db.StockBalances.Where(b => b.LocationId == id && b.Quantity > 0).GroupBy(b => b.ItemId)
+            .Select(g => new { ItemId = g.Key, Quantity = g.Sum(b => b.Quantity) }).ToDictionaryAsync(b => b.ItemId, b => b.Quantity, token);
+        var sectors = PurchaseScope.LegacySectorCodes.Where(p => p.Value == site.Code).Select(p => (int?)p.Key).ToArray();
+        var legacy = await db.Set<PurchaseProduct>().AsNoTracking().Where(p => p.Section != null)
+            .Select(p => new { p.ItemId, p.Section }).ToDictionaryAsync(p => p.ItemId, p => p.Section, token);
+        var chosen = legacy.Where(p => sectors.Contains(p.Value)).Select(p => p.Key).ToHashSet();
+        var ids = links.Keys.Concat(balances.Keys).Concat(chosen).Distinct().ToArray();
+        var items = await db.Items.AsNoTracking().Where(i => ids.Contains(i.Id))
+            .Select(i => new { i.Id, i.Code, i.Name, i.Unit }).ToListAsync(token);
+        var included = site.PurchaseRole == PurchaseStockRole.Purchase;
+        var products = items.Select(i =>
+        {
+            var linked = links.TryGetValue(i.Id, out var link);
+            var inherited = linked && link!.SectorOrder == null && StockLinks.Inherited(legacy.GetValueOrDefault(i.Id), site.Code);
+            var hint = linked ? null : chosen.Contains(i.Id) ? "A aba Quem pede mandava este produto para o setor deste estoque."
+                : "Tem saldo neste estoque.";
+            return new StockProduct(i.Id, i.Code, i.Name, i.Unit, linked, linked && link!.IsDefault,
+                included && linked && (link!.SectorOrder ?? inherited), included && inherited, balances.GetValueOrDefault(i.Id), hint);
+        }).OrderByDescending(p => p.Linked).ThenBy(p => p.Name, StringComparer.Create(Pt, true)).ThenBy(p => p.Code, StringComparer.Ordinal).ToArray();
+        return new(site.Id, site.Code, site.Name, site.PurchaseRole, products);
+    }
+
+    /// <summary>
+    /// Vincula ou desvincula o produto do estoque e marca se o setor do estoque o pede. O padrão do produto não sai daqui:
+    /// é trocado na tela do produto. A marcação só vale em estoque incluído no pedido de compras.
+    /// </summary>
+    public async Task<StockProductResult> SaveStockProductAsync(int id, int itemId, StockProductInput input, CancellationToken token)
+    {
+        await using var db = await factory.CreateDbContextAsync(token);
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)", token);
+        var site = await db.Locations.SingleOrDefaultAsync(l => l.Id == id, token);
+        var item = await db.Items.Include(i => i.CatalogSettings).SingleOrDefaultAsync(i => i.Id == itemId, token);
+        if (site == null || item == null) return StockProductResult.NotFound;
+        var row = await db.ItemStockLinks.SingleOrDefaultAsync(l => l.ItemId == itemId && l.LocationId == id, token);
+        var isDefault = item.CatalogSettings?.DefaultLocationId == id;
+        var changed = false;
+        if (!input.Linked)
+        {
+            if (isDefault) return StockProductResult.IsDefault;
+            if (row != null) { db.ItemStockLinks.Remove(row); changed = true; }
+        }
+        else
+        {
+            if (!site.IsActive && row == null && !isDefault) return StockProductResult.Inactive;
+            if (input.SectorOrder != null && site.PurchaseRole != PurchaseStockRole.Purchase) return StockProductResult.NotIncluded;
+            if (row == null) { row = new ItemStockLink { ItemId = itemId, LocationId = id }; db.ItemStockLinks.Add(row); changed = !isDefault; }
+            if (input.SectorOrder is bool mark && row.SectorOrder != mark) { row.SectorOrder = mark; changed = true; }
+        }
+        if (changed)
+        {
+            item.CatalogSettings ??= new ItemCatalogSettings { LocationOnly = true };
+            item.CatalogSettings.Version++;
+        }
+        await db.SaveChangesAsync(token);
+        await tx.CommitAsync(token);
+        return StockProductResult.Saved;
     }
 
     public async Task<int> SaveAsync(int id, ExportSettings input, CancellationToken token)

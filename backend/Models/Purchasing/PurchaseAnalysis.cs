@@ -54,26 +54,30 @@ public static class Sections
 }
 
 /// <summary>
-/// Papel de cada estoque no pedido. Vale o papel salvo nas configurações; sem ele, o padrão decidido em 14/12/2026:
-/// os 8 estoques do pedido e os 3 dos setores com pedido próprio. Os demais ficam pendentes e fora do saldo.
+/// Papel de cada estoque no pedido, sempre configurado à mão em Configurações → Estoques (decisão de 17/12/2026).
+/// Estoque sem papel fica pendente e fora do saldo. Não há mais lista fixa de estoques do pedido.
 /// </summary>
 public sealed class PurchaseScope
 {
-    public static readonly string[] PurchaseCodes = ["996", "997", "998", "999", "1059", "1103", "1765", "1458"];
-    public static readonly IReadOnlyDictionary<string, PurchaseStockRole> Defaults =
-        PurchaseCodes.ToDictionary(c => c, _ => PurchaseStockRole.Purchase)
-            .Concat(new Dictionary<string, PurchaseStockRole>
-            {
-                ["1137"] = PurchaseStockRole.Nutrition, ["1055"] = PurchaseStockRole.Sterilization, ["2390"] = PurchaseStockRole.Hemodialysis,
-            }).ToDictionary(p => p.Key, p => p.Value);
+    /// <summary>
+    /// Estoques que entravam no pedido sem configuração até 17/12/2026. Hoje servem só de sugestão na tela de estoques.
+    /// </summary>
+    public static readonly string[] FormerPurchaseCodes = ["996", "997", "998", "999", "1059", "1103", "1765", "1458"];
+    /// <summary>
+    /// Estoque de cada setor no padrão antigo. Lê as escolhas gravadas na aba "Quem pede" (seções −2, −3, −4 e a etapa
+    /// CME antiga): o produto vinculado a esse estoque aparece como pedido pelo setor, até alguém mudar a marcação.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, string> LegacySectorCodes = new Dictionary<int, string>
+    {
+        [Sections.Nutrition] = "1137", [Sections.Sterilization] = "1055", [Sections.Hemodialysis] = "2390", [4] = "1055",
+    };
     public static readonly PurchaseScope Default = new(new Dictionary<string, PurchaseStockRole?>());
 
     private readonly IReadOnlyDictionary<string, PurchaseStockRole?> saved;
     public PurchaseScope(IReadOnlyDictionary<string, PurchaseStockRole?> saved) =>
         this.saved = saved.ToDictionary(p => p.Key.Trim(), p => p.Value);
 
-    public PurchaseStockRole? Role(string code) =>
-        saved.GetValueOrDefault(code.Trim()) ?? (Defaults.TryGetValue(code.Trim(), out var role) ? role : null);
+    public PurchaseStockRole? Role(string code) => saved.GetValueOrDefault(code.Trim());
     public bool Pending(string code) => Role(code) is null;
     public bool Counts(string code) => Role(code) == PurchaseStockRole.Purchase;
 
@@ -252,6 +256,8 @@ public sealed class PurchaseCalculation
     /// nem no registro da geração.
     /// </summary>
     public Fiora.Services.Import.PositionContext? Position { get; set; }
+    /// <summary>Nome atual de cada estoque dos lotes, lido ao abrir a memória (Configurações → Estoques).</summary>
+    public Dictionary<string, string>? StockNames { get; set; }
     public List<ProjectedDay> Projection { get; set; } = [];
     public DateOnly? Shortage => Projection.FirstOrDefault(p => p.Unmet > 0)?.Date;
     public bool IncompleteData { get; set; }

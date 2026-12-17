@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Input } from '@/components/ui/input'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { StockSelect } from '@/features/stock/StockSelect'
-import { brl, date, expiry, period, qty, Table } from '@/features/stock/presentation'
+import { brl, date, expiry, period, qty, StockName, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 
 type Run = (action: () => Promise<Order>) => Promise<boolean>
@@ -75,7 +75,7 @@ function Lots({ calc }: { calc: Calculation }) {
       {outside.length > 0 && ` ${outside.length} ${outside.length === 1 ? 'lote ficou' : 'lotes ficaram'} fora (${qty(outside.reduce((s, l) => s + l.quantity, 0))}).`}
       {(calc.expired ?? 0) > 0 && ` Dos lotes no saldo, ${qty(calc.expired)} vencem antes do uso e entram de novo na necessidade.`}</p>
     <Table title="Lotes no último espelho" columns={['Estoque', 'Lote', 'Validade', 'Quantidade', 'Uso no pedido']}>
-      {calc.lots.map(l => <tr key={l.location + l.batch}><th scope="row">{l.location}</th><td data-label="Lote">{l.batch}</td>
+      {calc.lots.map(l => <tr key={l.location + l.batch}><th scope="row"><StockName code={l.location} name={calc.stockNames?.[l.location]} /></th><td data-label="Lote">{l.batch}</td>
         <td data-label="Validade">{expiry(l.expiry)}</td><td data-label="Quantidade">{qty(l.quantity)}</td>
         <td data-label="Uso no pedido">{lotUse(l, calc)}</td></tr>)}
     </Table>

@@ -310,6 +310,17 @@ Cada estoque (`locations`) ganhou o campo opcional `PurchaseRole`, criado pela m
 - **Aviso no pedido.** Quando algum estoque pendente tem saldo, a revisão do pedido lista esses estoques (`OrderDto.pendingStocks`) e leva a Configurações → Estoques. O pedido não muda sozinho: depois de classificar, é preciso recalcular.
 - **Sugestão de carrinho, maleta ou kit.** Feita na P3b (abaixo).
 
+#### Configuração manual dos estoques (17/12/2026)
+
+Decisão do usuário: "Retire os estoques pré definidos. Eles devem ser configurados manualmente na tela de configuração". A tabela acima vale só para ler a história.
+
+- **Sem padrão no código.** `PurchaseScope` só lê o papel gravado. Estoque sem papel fica pendente e fora do saldo do pedido e do Início, inclusive 996 a 1458. A lista antiga ficou em `PurchaseScope.FormerPurchaseCodes` e serve apenas de sugestão ("Sim, entra no pedido") para estoque pendente.
+- **Papéis que se gravam.** Sim (0), carrinho/maleta/kit (4) e outro estoque (5). Os setores 1, 2 e 3 continuam legíveis, mas a API recusa gravar: o setor agora é marcado por produto.
+- **Nome.** Editável no painel do estoque. As telas que mostravam só o código (lotes da conferência, posição de estoque) mostram também o nome.
+- **Produtos vinculados.** Os vínculos são os de `item_stock_links` (vínculo múltiplo) mais o estoque padrão. O painel busca em todos os produtos do catálogo e lista, sem vínculo, os que têm saldo no estoque e os que a aba Quem pede mandava para o setor dele.
+- **Pedido pelo setor.** Coluna anulável `item_stock_links.SectorOrder` (migration `MarkSectorOrderedProducts`). Vale só em estoque incluído no pedido. Sem marcação gravada, herda a escolha antiga da aba Quem pede quando o estoque é o daquele setor no padrão antigo (Nutrição 1137, CME 1055 e a antiga etapa CME, Hemodiálise 2390): `StockLinks.SectorOrdersAsync`. Um produto pode ser do setor em mais de um estoque. O uso dessa marcação no pedido é a Etapa 2 (abaixo, quando feita).
+- **Incerteza registrada.** Um estoque de setor com Sim passa a ter o saldo contado no pedido. Os produtos marcados como do setor saem do cálculo; os demais produtos daquele estoque são calculados pela equipe, como pediu o usuário ("nem todos os produtos dos estoques que fazem os pedidos são pedidos por eles").
+
 ### P8. Painel de acurácia (15/12/2026)
 
 A aba **Acurácia** fica em Análise de estoque (link direto: `/StockAnalysis?aba=acuracia`).

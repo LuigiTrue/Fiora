@@ -15,7 +15,7 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
         await using var db = database.CreateDbContext();
         var item = new Item { Code = "TRF", Name = "Produto", Unit = "UN", ItemType = ItemType.Material, CreatedAt = imported };
         db.Add(new StockBalance { Item = item, Quantity = 1, UpdatedAt = imported,
-            Location = await db.Locations.SingleOrDefaultAsync(l => l.Code == "998") ?? new Location { Code = "998", Name = "Farmácia" },
+            Location = await db.Locations.SingleOrDefaultAsync(l => l.Code == "998") ?? new Location { Code = "998", Name = "Farmácia", PurchaseRole = PurchaseStockRole.Purchase },
             Batch = new Batch { Item = item, BatchNumber = "T", Validity = imported.AddYears(1), CreatedAt = imported } });
         await db.SaveChangesAsync();
         var latest = await db.StockBalances.MaxAsync(b => b.UpdatedAt);
@@ -46,7 +46,7 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
     }
 
     [PostgresFact]
-    public async Task GenerationAndRecalculationCountOnlyTheEightPurchaseLocationsRegardlessOfUpdateDate()
+    public async Task GenerationAndRecalculationCountOnlyIncludedStocksRegardlessOfUpdateDate()
     {
         var reference = new DateOnly(2026, 10, 20);
         var before = new DateTime(2026, 10, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -55,13 +55,15 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
         var item = new Item { Code = "EST", Name = "Produto", Unit = "UN", ItemType = ItemType.Material, CreatedAt = before };
         var valid = new Batch { Item = item, BatchNumber = "A", Validity = after.AddMonths(1), CreatedAt = before };
         var expired = new Batch { Item = item, BatchNumber = "B", Validity = before, CreatedAt = before };
-        var pharmacy = new Location { Code = "997", Name = "Farmácia Central" };
+        // Desde 17/12/2026 nenhum estoque entra no pedido sem configuração: os quatro do pedido estão marcados como "Sim".
+        const PurchaseStockRole included = PurchaseStockRole.Purchase;
+        var pharmacy = new Location { Code = "997", Name = "Farmácia Central", PurchaseRole = included };
         var balances = new[]
         {
-            Balance(new() { Code = "996", Name = "Almoxarifado" }, valid, 8, after),
+            Balance(new() { Code = "996", Name = "Almoxarifado", PurchaseRole = included }, valid, 8, after),
             Balance(pharmacy, valid, 20, before),
-            Balance(new() { Code = "1059", Name = "Fracionamento" }, valid, 19, after),
-            Balance(new() { Code = "999", Name = "CAF" }, valid, 4, before),
+            Balance(new() { Code = "1059", Name = "Fracionamento", PurchaseRole = included }, valid, 19, after),
+            Balance(new() { Code = "999", Name = "CAF", PurchaseRole = included }, valid, 4, before),
             Balance(new() { Code = "1234", Name = "Outro estoque" }, valid, 1, after),
             Balance(pharmacy, expired, 50, before)
         };
@@ -81,12 +83,13 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
         Assert.Equal(60, line.Demand);
         Assert.Equal(9, line.Suggested);
         var snapshot = await service.DetailAsync(header.Id, item.Id, view.Header.Version);
+        Assert.Equal(("Outro estoque", "Fracionamento"), (snapshot.StockNames!["1234"], snapshot.StockNames["1059"]));
         Assert.All(snapshot.Lots.Where(lot => lot.Location != "1234"), lot => Assert.True(lot.Eligible));
-        // Um estoque fora dos oito do pedido aparece no detalhe, mas não entra no saldo.
+        // Um estoque pendente aparece no detalhe, mas não entra no saldo.
         Assert.False(Assert.Single(snapshot.Lots, lot => lot.Location == "1234").Eligible);
         Assert.Contains(snapshot.Lots, lot => lot.Location == "1059" && lot.Updated > reference);
 
-        // Os papéis salvos nas configurações substituem a lista padrão: 1234 passa a contar e 997 sai do saldo.
+        // Mudar a configuração muda o saldo: 1234 passa a contar e 997 sai.
         var reloaded = await service.OpenAsync(header.Id);
         Assert.Equal(["1234"], reloaded.PendingStocks.Select(p => p.Code));
         var settings = new Fiora.Services.Implementatios.StockProductSettings(database, TimeProvider.System);
@@ -100,10 +103,12 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
         Assert.Equal(8 + 19 + 4 + 1, Assert.Single(configured.Lines).Stock);
         var sites = (await settings.ReadAsync(true, CancellationToken.None)).Locations;
         Assert.Contains(sites, s => s.Code == "1234" && s.PurchaseRole == PurchaseStockRole.Purchase && s.RoleSaved);
-        Assert.Contains(sites, s => s.Code == "996" && s.PurchaseRole == PurchaseStockRole.Purchase && !s.RoleSaved && s.Products == 1);
-        // Voltar ao padrão.
+        Assert.Contains(sites, s => s.Code == "996" && s.PurchaseRole == PurchaseStockRole.Purchase && s.RoleSaved && s.Products == 1);
+        // Sem papel, o estoque volta a ficar pendente e fora do saldo.
         Assert.True(await settings.SavePurchaseRoleAsync(other.Id, null, CancellationToken.None));
-        Assert.True(await settings.SavePurchaseRoleAsync(pharmacy.Id, null, CancellationToken.None));
+        Assert.True(await settings.SavePurchaseRoleAsync(pharmacy.Id, included, CancellationToken.None));
+        Assert.Contains((await settings.ReadAsync(true, CancellationToken.None)).Locations,
+            s => s.Code == "1234" && s.PurchaseRole == null && !s.RoleSaved);
         view = await service.OpenAsync(header.Id);
 
         var fractionation = balances.Single(b => b.Location.Code == "1059");

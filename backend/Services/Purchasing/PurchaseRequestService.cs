@@ -208,6 +208,8 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         var family = (await StockPositionService.FamiliesAsync(db, [item])).GetValueOrDefault(item);
         var reference = await StockPositionService.ReferenceAsync(db, item);
         calculation.Position = family == null && reference == null ? null : new(family, reference);
+        var codes = calculation.Lots.Select(l => l.Location).Concat(calculation.Kits?.Lots.Select(l => l.Location) ?? []).Distinct().ToArray();
+        calculation.StockNames = await db.Locations.AsNoTracking().Where(l => codes.Contains(l.Code)).ToDictionaryAsync(l => l.Code, l => l.Name);
         return calculation;
     }
 

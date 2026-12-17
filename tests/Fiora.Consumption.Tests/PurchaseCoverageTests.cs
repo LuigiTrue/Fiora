@@ -49,7 +49,7 @@ public class PurchaseCoverageTests(ConsumptionDatabase database) : IClassFixture
             var withStock = New("INT");
             var noStock = New("OUT");
             db.Items.AddRange(withStock, noStock);
-            var location = new Location { Code = "997", Name = "Farmácia Central" };
+            var location = new Location { Code = "997", Name = "Farmácia Central", PurchaseRole = PurchaseStockRole.Purchase };
             db.StockBalances.Add(new() { Item = withStock, Location = location, Quantity = 5, UpdatedAt = DateTime.UtcNow,
                 Batch = new() { Item = withStock, BatchNumber = "L1", Validity = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc), CreatedAt = DateTime.UtcNow } });
             for (var month = 1; month <= 6; month++)

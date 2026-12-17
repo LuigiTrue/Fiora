@@ -21,8 +21,10 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
 
     private static readonly DashboardLocation[] Locations =
     [
-        new("996", "ALMOXARIFADO", null), new("997", "FARMACIA", null), new("999", "CAF", null), new("1059", "CENTRAL", null),
-        new("1055", "CME", null), new("2390", "HEMODIALISE", null), new("1137", "NUTRICAO", null),
+        new("996", "ALMOXARIFADO", PurchaseStockRole.Purchase), new("997", "FARMACIA", PurchaseStockRole.Purchase),
+        new("999", "CAF", PurchaseStockRole.Purchase), new("1059", "CENTRAL", PurchaseStockRole.Purchase),
+        new("1055", "CME", PurchaseStockRole.Sterilization), new("2390", "HEMODIALISE", PurchaseStockRole.Hemodialysis),
+        new("1137", "NUTRICAO", PurchaseStockRole.Nutrition),
     ];
 
     /// <summary>
@@ -185,9 +187,9 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         int master;
         await using (var db = database.CreateDbContext())
         {
-            var pharmacy = new Location { Code = "997", Name = "FARMACIA" };
-            var caf = new Location { Code = "999", Name = "CAF" };
-            var dialysis = new Location { Code = "2390", Name = "HEMODIALISE" };
+            var pharmacy = new Location { Code = "997", Name = "FARMACIA", PurchaseRole = PurchaseStockRole.Purchase };
+            var caf = new Location { Code = "999", Name = "CAF", PurchaseRole = PurchaseStockRole.Purchase };
+            var dialysis = new Location { Code = "2390", Name = "HEMODIALISE", PurchaseRole = PurchaseStockRole.Hemodialysis };
             db.AddRange(pharmacy, caf, dialysis);
             Item New(string code, string name, ItemType type = ItemType.MedicationsAndPharmaceuticalSolutions) =>
                 new() { Code = code, Name = name, Unit = "AMP", ItemType = type, CreatedAt = DateTime.UtcNow };
