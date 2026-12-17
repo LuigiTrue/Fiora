@@ -50,10 +50,156 @@ export const panel = {
   ],
 }
 
+// Ficha do produto com dados sintéticos: família de teste (mestre 000123 e dois filhos), números inventados.
+const plus = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
+const members = [
+  { itemId: 1, code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', active: true, isMaster: true },
+  { itemId: 12, code: '000124', name: 'Ampola de teste 10 mg/2 mL fabricante A', unit: 'AMP', active: true, isMaster: false },
+  { itemId: 13, code: '000125', name: 'Ampola de teste 10 mg/2 mL fabricante B', unit: 'AMP', active: false, isMaster: false },
+]
+/** Simulação igual à do servidor (FEFO, chegadas no dia, vencimento no dia seguinte à validade) só para a curva ficar coerente. */
+function simulate(today, lots, arrivals, rate, horizon = 180) {
+  const stock = lots.map((l) => ({ ...l }))
+  const points = []
+  const events = []
+  let rupture = null
+  for (let i = 0; i < horizon; i++) {
+    const date = plus(today, i)
+    for (const a of arrivals.filter((x) => x.date === date)) {
+      stock.push({ quantity: a.quantity, expiry: '9999-12-31' })
+      events.push({ date, kind: 'Chegada', quantity: a.quantity, reference: a.reference })
+    }
+    stock.sort((a, b) => a.expiry.localeCompare(b.expiry))
+    const lost = stock.filter((l) => l.expiry < date).reduce((sum, l) => sum + l.quantity, 0)
+    if (lost > 0) events.push({ date, kind: 'Vencimento', quantity: Math.round(lost * 10) / 10, reference: null })
+    let need = rate
+    for (const lot of stock.filter((l) => l.expiry >= date)) {
+      const take = Math.min(lot.quantity, need)
+      lot.quantity -= take
+      need -= take
+    }
+    for (let j = stock.length - 1; j >= 0; j--) if (stock[j].quantity <= 0 || stock[j].expiry < date) stock.splice(j, 1)
+    if (need > 0 && !rupture) {
+      rupture = date
+      events.push({ date, kind: 'Ruptura', quantity: Math.round(need * 10) / 10, reference: null })
+    }
+    points.push({ date, stock: Math.round(stock.reduce((sum, l) => sum + l.quantity, 0) * 10) / 10 })
+  }
+  return { points, events, rupture }
+}
+
+export function productSheet(highlight = null) {
+  const today = '2026-01-31'
+  const lots = [
+    { code: '000124', batch: 'T-0001', location: '999', locationName: 'Estoque de teste 999', quantity: 25, expiry: '2026-02-02' },
+    { code: '000123', batch: 'T-0002', location: '997', locationName: 'Farmácia de teste 997', quantity: 40, expiry: '2026-02-20' },
+    { code: '000124', batch: 'T-0003', location: '999', locationName: 'Estoque de teste 999', quantity: 10, expiry: '2026-12-31' },
+    { code: '000123', batch: 'T-0004', location: '997', locationName: 'Farmácia de teste 997', quantity: 20, expiry: '2027-06-30' },
+  ]
+  const rate = 7.4
+  const projection = simulate(today, lots, [
+    { date: '2026-02-06', quantity: 100, reference: 'OC-0007' },
+    { date: '2026-04-15', quantity: 150, reference: 'OC-0011' },
+  ], rate)
+  const lotRows = [...lots.map((l) => {
+    const days = Math.round((Date.parse(l.expiry) - Date.parse(today)) / 864e5)
+    return { ...l, days, state: days < 0 ? 'Vencido' : days <= 90 ? 'VenceEmBreve' : 'Valido', atRisk: l.batch === 'T-0001' ? 10 : 0 }
+  }), { code: '000123', batch: 'T-0099', location: '996', locationName: 'Estoque de teste 996', quantity: 3, expiry: '2026-01-10', days: -21, state: 'Vencido', atRisk: 0 },
+  { code: '000123', batch: 'SEM LOTE', location: '3001', locationName: 'Carrinho de teste', quantity: 5, expiry: null, days: null, state: 'SemValidade', atRisk: 0 }]
+  const monthly = [182, 190, null, 201, 196, 210, 205, 214, 220, 0, 231, 118]
+  return {
+    today,
+    product: { itemId: 1, code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', category: 'Controlados', active: true, abc: 'A', xyz: 0, hasChildren: true },
+    highlight,
+    status: 'Critico',
+    rules: { defaultStock: '997', defaultStockName: 'Farmácia de teste 997', directTo997: true, minimum: 120, minimumStock: '997', maximum: 600, pack: 50,
+      section: 'Medicamentos', sourceUnit: 'CX', targetUnit: 'AMP', factor: 50, milliliters: 2 },
+    kpis: { total: 100, usable: 95, average90: 7, average30: 7.4, rate, monthlyBasis: false, coverage: 13.57, ruptureOn: projection.rupture, value: 232.5,
+      partialValue: true, lastPurchase: { unitPrice: 2.6, on: '2026-01-21', code: '000124', supplier: 'Fornecedor de teste A', unit: 'AMP' } },
+    family: {
+      members: [
+        { ...members[0], stock: 65, usable: 60, consumption: 315, share: 0.5, lastPurchase: { unitPrice: 2.4, on: '2025-11-03', code: '000123', supplier: 'Fornecedor de teste B', unit: 'AMP' } },
+        { ...members[1], stock: 35, usable: 35, consumption: 220.5, share: 0.35, lastPurchase: { unitPrice: 2.6, on: '2026-01-21', code: '000124', supplier: 'Fornecedor de teste A', unit: 'AMP' } },
+        { ...members[2], stock: 0, usable: 0, consumption: 94.5, share: 0.15, lastPurchase: null },
+      ],
+      shareDays: 90, shareMonthly: false,
+      suggestions: [{ itemId: 14, code: '000126', name: 'Ampola de teste 10 mg/2 mL fabricante C', unit: 'AMP', masterItemId: 1, masterCode: '000123',
+        masterName: 'Ampola de teste 10 mg/2 mL (M)', high: true, evidence: 'Mesma descrição sem o (M), mesma dose e mesma unidade.' }],
+    },
+    locations: [
+      { code: '997', name: 'Farmácia de teste 997', role: 'Compras', counts: true, quantity: 60, expired: 0 },
+      { code: '999', name: 'Estoque de teste 999', role: 'Compras', counts: true, quantity: 35, expired: 0 },
+      { code: '3001', name: 'Carrinho de teste', role: null, counts: false, quantity: 5, expired: 0 },
+      { code: '996', name: 'Estoque de teste 996', role: 'Compras', counts: true, quantity: 0, expired: 3 },
+    ],
+    lots: lotRows.sort((a, b) => (a.expiry ?? '9999').localeCompare(b.expiry ?? '9999')),
+    consumption: {
+      months: monthly.map((quantity, i) => ({ month: i < 11 ? `2025-${String(i + 2).padStart(2, '0')}-01` : '2026-01-01', quantity, complete: i < 11 })),
+      monthlyAverage: 184.9,
+      trend: { direction: 'Alta', slope: 4.1, percent: 0.021, from: '2025-02-01', fromValue: 180.2, to: '2025-12-01', toValue: 221.3 },
+      days: Array.from({ length: 60 }, (_, i) => ({ date: plus('2025-12-02', i), quantity: i % 13 === 6 ? null : [6, 8, 7, 9, 5, 11, 7, 6, 8][i % 9] })),
+      dailyAverage: 7.3,
+      sectors: [
+        { code: '1201', name: 'UTI de teste', quantity: 610, share: 0.55 },
+        { code: '1202', name: 'Centro cirúrgico de teste', quantity: 300, share: 0.27 },
+        { code: '1203', name: 'Pronto atendimento de teste', quantity: 140, share: 0.13 },
+        { code: '1204', name: 'Enfermaria de teste', quantity: 56, share: 0.05 },
+      ],
+      sectorFrom: '2025-08-01', sectorTo: '2026-01-01',
+    },
+    projection: { available: true, rate, level: Math.round(rate * 15 * 10) / 10, ruptureOn: projection.rupture, points: projection.points, events: projection.events },
+    purchases: {
+      orders: [
+        { number: 'OC-0003', code: '000124', supplier: 'Fornecedor de teste A', quantity: 80, received: 50, remaining: 30, promisedOn: '2026-01-20', late: true },
+        { number: 'OC-0007', code: '000123', supplier: 'Fornecedor de teste B', quantity: 100, received: 0, remaining: 100, promisedOn: '2026-02-06', late: false },
+        { number: 'OC-0011', code: '000123', supplier: 'Fornecedor de teste B', quantity: 150, received: 0, remaining: 150, promisedOn: '2026-04-15', late: false },
+      ],
+      requests: [
+        { request: 'PED-0042', reference: '2026-01-15', code: '000123', quantity: 200, state: 'AprovadoSemOc' },
+        { request: 'PED-0045', reference: '2026-01-29', code: '000124', quantity: null, state: 'EmElaboracao' },
+      ],
+      entries: [
+        { date: '2026-01-21', code: '000124', supplier: 'Fornecedor de teste A', invoice: '100234', quantity: 50, unit: 'AMP', unitPrice: 2.6, total: 130 },
+        { date: '2025-12-12', code: '000124', supplier: 'Fornecedor de teste A', invoice: '100101', quantity: 2, unit: 'CX', unitPrice: 120, total: 240 },
+        { date: '2025-11-03', code: '000123', supplier: 'Fornecedor de teste B', invoice: '99871', quantity: 200, unit: 'AMP', unitPrice: 2.4, total: 480 },
+        { date: '2025-08-19', code: '000123', supplier: 'Fornecedor de teste B', invoice: '99010', quantity: 150, unit: 'AMP', unitPrice: 2.35, total: 352.5 },
+      ],
+      prices: { average: 2.45, last: 2.6, lastOn: '2026-01-21', previous: 2.4, previousOn: '2025-11-03', variation: 0.0612, entries: 3 },
+    },
+    alerts: [
+      { kind: 'Cobertura', level: 'Critico', quantity: 13.6, value: null, date: projection.rupture, count: null, reference: null, target: null, detail: null },
+      { kind: 'EntregaVencida', level: 'Atencao', quantity: 30, value: null, date: '2026-01-20', count: 1, reference: 'OC-0003', target: null, detail: null },
+      { kind: 'Transferencia', level: 'Atencao', quantity: 35, value: null, date: null, count: null, reference: '999', target: '997 · Farmácia de teste 997', detail: 'Medicamento controlado: a guarda fica no 997.' },
+      { kind: 'Validade', level: 'Atencao', quantity: 10, value: 24, date: '2026-02-02', count: 1, reference: null, target: null, detail: null },
+      { kind: 'LoteVencido', level: 'Atencao', quantity: 3, value: null, date: null, count: 1, reference: null, target: null, detail: null },
+      { kind: 'UnidadeEntrada', level: 'Informativo', quantity: null, value: null, date: '2025-12-12', count: null, reference: 'CX', target: null, detail: 'AMP' },
+      { kind: 'ValorParcial', level: 'Informativo', quantity: null, value: null, date: null, count: null, reference: null, target: null, detail: null },
+      { kind: 'Sugestoes', level: 'Informativo', quantity: null, value: null, date: null, count: 1, reference: null, target: null, detail: null },
+    ],
+    thresholds: panel.rules,
+    freshness: panel.freshness,
+    editable: true,
+  }
+}
+export const productHits = [...members, { itemId: 14, code: '000126', name: 'Ampola de teste 10 mg/2 mL fabricante C', unit: 'AMP', active: true },
+  { itemId: 2, code: '000456', name: 'Solução de teste 0,9% bolsa 500 mL', unit: 'FR', active: true }]
+  .map((m) => ({ itemId: m.itemId, code: m.code, name: m.name, unit: m.unit, active: m.active,
+    masterCode: m.isMaster === false ? '000123' : null, masterName: m.isMaster === false ? members[0].name : null }))
+
 export async function mockServices(page) {
   await page.route(/\/api\//, (route) => {
-    const path = new URL(route.request().url()).pathname
+    const url = new URL(route.request().url())
+    const path = url.pathname
     if (!path.startsWith('/api/')) return route.continue()
+    if (path === '/api/estoque/produtos') {
+      const term = (url.searchParams.get('busca') ?? '').toLowerCase()
+      return route.fulfill({ json: productHits.filter((h) => h.code.includes(term) || h.name.toLowerCase().includes(term)) })
+    }
+    if (path.startsWith('/api/estoque/produtos/')) {
+      const code = decodeURIComponent(path.split('/').pop())
+      if (!members.some((m) => m.code === code)) return route.fulfill({ status: 404, json: { title: 'Produto não encontrado.', status: 404 } })
+      return route.fulfill({ json: productSheet(code === '000123' ? null : code) })
+    }
     const data = {
       '/api/auth/csrf': { token: 'local' },
       '/api/acompanhamento/painel': {

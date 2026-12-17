@@ -4,6 +4,112 @@
  */
 
 export interface paths {
+    "/api/estoque/produtos/{codigo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    codigo: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProductSheet"];
+                        "application/json": components["schemas"]["ProductSheet"];
+                        "text/json": components["schemas"]["ProductSheet"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/produtos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    busca?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProductHit"][];
+                        "application/json": components["schemas"]["ProductHit"][];
+                        "text/json": components["schemas"]["ProductHit"][];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inicio/painel": {
         parameters: {
             query?: never;
@@ -4958,6 +5064,10 @@ export interface components {
             approved?: number;
             reason?: string;
         };
+        /** @enum {string} */
+        AlertKind: "Cobertura" | "Ruptura" | "EntregaVencida" | "UnidadeConsumo" | "Transferencia" | "BaixoGiro" | "Validade" | "LoteVencido" | "SaldoNegativo" | "ValidadeImplausivel" | "UnidadeEntrada" | "PrecoAusente" | "ValorParcial" | "CategoriaPendente" | "MediaMensal" | "Sugestoes";
+        /** @enum {string} */
+        AlertLevel: "Critico" | "Atencao" | "Informativo";
         /**
          * Format: int32
          * @enum {integer}
@@ -5524,6 +5634,8 @@ export interface components {
             updated?: string;
             eligible?: boolean;
         };
+        /** @enum {string} */
+        LotState: "Vencido" | "VenceEmBreve" | "Valido" | "SemValidade";
         ManualInvoice: {
             number?: string;
             series?: string;
@@ -5742,6 +5854,35 @@ export interface components {
             lastDecision?: string;
             lastDecidedBy?: string;
         };
+        ProductHit: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            active?: boolean;
+            masterCode?: string | null;
+            masterName?: string | null;
+        };
+        ProductSheet: {
+            /** Format: date */
+            today?: string;
+            product?: components["schemas"]["SheetProduct"];
+            highlight?: string | null;
+            status?: components["schemas"]["SheetStatus"];
+            rules?: components["schemas"]["SheetRules"];
+            kpis?: components["schemas"]["SheetKpis"];
+            family?: components["schemas"]["SheetFamily"];
+            locations?: components["schemas"]["SheetLocation"][];
+            lots?: components["schemas"]["SheetLot"][];
+            consumption?: components["schemas"]["SheetConsumption"];
+            projection?: components["schemas"]["SheetProjection"];
+            purchases?: components["schemas"]["SheetPurchases"];
+            alerts?: components["schemas"]["SheetAlert"][];
+            thresholds?: components["schemas"]["DashboardRules"];
+            freshness?: components["schemas"]["DashboardFreshness"];
+            editable?: boolean;
+        };
         ProjectedDay: {
             /** Format: date */
             date?: string;
@@ -5758,6 +5899,8 @@ export interface components {
             /** Format: double */
             simulatedUnmet?: number | null;
         };
+        /** @enum {string} */
+        ProjectionEventKind: "Chegada" | "Vencimento" | "Ruptura";
         PurchaseCalculation: {
             /** Format: date-time */
             generated?: string;
@@ -5853,6 +5996,8 @@ export interface components {
             /** Format: int64 */
             totalCount?: number;
         };
+        /** @enum {string} */
+        RequestState: "AprovadoSemOc" | "EmElaboracao";
         Responsible: {
             field: string;
             name: string;
@@ -5946,6 +6091,281 @@ export interface components {
             name: string;
             roles: string[];
             canReadModules: boolean;
+        };
+        SheetAlert: {
+            kind?: components["schemas"]["AlertKind"];
+            level?: components["schemas"]["AlertLevel"];
+            /** Format: double */
+            quantity?: number | null;
+            /** Format: double */
+            value?: number | null;
+            /** Format: date */
+            date?: string | null;
+            /** Format: int32 */
+            count?: number | null;
+            reference?: string | null;
+            target?: string | null;
+            detail?: string | null;
+        };
+        SheetConsumption: {
+            months?: components["schemas"]["SheetMonth"][];
+            /** Format: double */
+            monthlyAverage?: number | null;
+            trend?: components["schemas"]["SheetTrend"];
+            days?: components["schemas"]["SheetDay"][];
+            /** Format: double */
+            dailyAverage?: number | null;
+            sectors?: components["schemas"]["SheetSector"][];
+            /** Format: date */
+            sectorFrom?: string | null;
+            /** Format: date */
+            sectorTo?: string | null;
+        };
+        SheetDay: {
+            /** Format: date */
+            date?: string;
+            /** Format: double */
+            quantity?: number | null;
+        };
+        SheetEntry: {
+            /** Format: date */
+            date?: string;
+            code?: string;
+            supplier?: string;
+            invoice?: string | null;
+            /** Format: double */
+            quantity?: number;
+            unit?: string;
+            /** Format: double */
+            unitPrice?: number;
+            /** Format: double */
+            total?: number;
+        };
+        SheetEvent: {
+            /** Format: date */
+            date?: string;
+            kind?: components["schemas"]["ProjectionEventKind"];
+            /** Format: double */
+            quantity?: number;
+            reference?: string | null;
+        };
+        SheetFamily: {
+            members?: components["schemas"]["SheetMember"][];
+            /** Format: int32 */
+            shareDays?: number;
+            shareMonthly?: boolean;
+            suggestions?: components["schemas"]["SheetSuggestion"][];
+        };
+        SheetKpis: {
+            /** Format: double */
+            total?: number;
+            /** Format: double */
+            usable?: number;
+            /** Format: double */
+            average90?: number;
+            /** Format: double */
+            average30?: number;
+            /** Format: double */
+            rate?: number;
+            monthlyBasis?: boolean;
+            /** Format: double */
+            coverage?: number | null;
+            /** Format: date */
+            ruptureOn?: string | null;
+            /** Format: double */
+            value?: number | null;
+            partialValue?: boolean;
+            lastPurchase?: components["schemas"]["SheetPrice"];
+        };
+        SheetLocation: {
+            code?: string;
+            name?: string;
+            role?: string | null;
+            counts?: boolean;
+            /** Format: double */
+            quantity?: number;
+            /** Format: double */
+            expired?: number;
+        };
+        SheetLot: {
+            code?: string;
+            batch?: string;
+            location?: string;
+            locationName?: string;
+            /** Format: double */
+            quantity?: number;
+            /** Format: date */
+            expiry?: string | null;
+            /** Format: int32 */
+            days?: number | null;
+            state?: components["schemas"]["LotState"];
+            /** Format: double */
+            atRisk?: number;
+        };
+        SheetMember: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            active?: boolean;
+            isMaster?: boolean;
+            /** Format: double */
+            stock?: number;
+            /** Format: double */
+            usable?: number;
+            /** Format: double */
+            consumption?: number;
+            /** Format: double */
+            share?: number | null;
+            lastPurchase?: components["schemas"]["SheetPrice"];
+        };
+        SheetMonth: {
+            /** Format: date */
+            month?: string;
+            /** Format: double */
+            quantity?: number | null;
+            complete?: boolean;
+        };
+        SheetOrder: {
+            number?: string;
+            code?: string;
+            supplier?: string;
+            /** Format: double */
+            quantity?: number;
+            /** Format: double */
+            received?: number;
+            /** Format: double */
+            remaining?: number;
+            /** Format: date */
+            promisedOn?: string;
+            late?: boolean;
+        };
+        SheetPoint: {
+            /** Format: date */
+            date?: string;
+            /** Format: double */
+            stock?: number;
+        };
+        SheetPrice: {
+            /** Format: double */
+            unitPrice?: number;
+            /** Format: date */
+            on?: string;
+            code?: string;
+            supplier?: string;
+            unit?: string;
+        };
+        SheetPrices: {
+            /** Format: double */
+            average?: number | null;
+            /** Format: double */
+            last?: number | null;
+            /** Format: date */
+            lastOn?: string | null;
+            /** Format: double */
+            previous?: number | null;
+            /** Format: date */
+            previousOn?: string | null;
+            /** Format: double */
+            variation?: number | null;
+            /** Format: int32 */
+            entries?: number;
+        };
+        SheetProduct: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            category?: string;
+            active?: boolean;
+            abc?: string | null;
+            xyz?: components["schemas"]["XyzCriticality"];
+            hasChildren?: boolean;
+        };
+        SheetProjection: {
+            available?: boolean;
+            /** Format: double */
+            rate?: number;
+            /** Format: double */
+            level?: number;
+            /** Format: date */
+            ruptureOn?: string | null;
+            points?: components["schemas"]["SheetPoint"][];
+            events?: components["schemas"]["SheetEvent"][];
+        };
+        SheetPurchases: {
+            orders?: components["schemas"]["SheetOrder"][];
+            requests?: components["schemas"]["SheetRequest"][];
+            entries?: components["schemas"]["SheetEntry"][];
+            prices?: components["schemas"]["SheetPrices"];
+        };
+        SheetRequest: {
+            request?: string;
+            /** Format: date */
+            reference?: string;
+            code?: string;
+            /** Format: double */
+            quantity?: number | null;
+            state?: components["schemas"]["RequestState"];
+        };
+        SheetRules: {
+            defaultStock?: string | null;
+            defaultStockName?: string | null;
+            directTo997?: boolean;
+            /** Format: double */
+            minimum?: number | null;
+            minimumStock?: string | null;
+            /** Format: double */
+            maximum?: number | null;
+            /** Format: double */
+            pack?: number | null;
+            section?: string;
+            sourceUnit?: string | null;
+            targetUnit?: string | null;
+            /** Format: double */
+            factor?: number;
+            /** Format: double */
+            milliliters?: number | null;
+        };
+        SheetSector: {
+            code?: string;
+            name?: string;
+            /** Format: double */
+            quantity?: number;
+            /** Format: double */
+            share?: number;
+        };
+        /** @enum {string} */
+        SheetStatus: "Urgente" | "Critico" | "Regular" | "Excesso" | "SemConsumo" | "SemMovimento" | "UnidadeDivergente";
+        SheetSuggestion: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            /** Format: int32 */
+            masterItemId?: number;
+            masterCode?: string;
+            masterName?: string;
+            high?: boolean;
+            evidence?: string;
+        };
+        SheetTrend: {
+            direction?: components["schemas"]["TrendDirection"];
+            /** Format: double */
+            slope?: number;
+            /** Format: double */
+            percent?: number | null;
+            /** Format: date */
+            from?: string;
+            /** Format: double */
+            fromValue?: number;
+            /** Format: date */
+            to?: string;
+            /** Format: double */
+            toValue?: number;
         };
         SignatureReceipt: {
             person: components["schemas"]["Responsible"];
@@ -6716,6 +7136,8 @@ export interface components {
             members: components["schemas"]["TrelloMember"][];
             customFields: components["schemas"]["TrelloCustomField"][];
         };
+        /** @enum {string} */
+        TrendDirection: "Alta" | "Estavel" | "Queda";
         UpdateItemCriticalityDto: {
             /** Format: int32 */
             expectedVersion?: number | null;

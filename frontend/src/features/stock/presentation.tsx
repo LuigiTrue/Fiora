@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { CalendarDays, type LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { productHref } from '@/modules'
 import type { Criticality } from './contracts'
 import './stock.css'
 
@@ -62,6 +64,12 @@ export function Table({ title, columns, numeric = [], children }: { title: strin
     <caption className="sr-only">{title}</caption><thead><tr>{columns.map((col, i) => <th scope="col" key={i} className={numeric.includes(i) ? 'numeric' : undefined}>{col}</th>)}</tr></thead><tbody>{children}</tbody>
   </table></div>
 }
-export function ItemName({ name, code }: { name: string; code: string }) {
-  return <><strong>{name}</strong><small className="stk-code">{code}</small></>
+/**
+ * Nome e código do produto. O nome abre a ficha do produto (/Estoque/Produto/:codigo), que mostra o mestre da família.
+ * `detail` vai depois do código (unidade); `link={false}` para código que não é do cadastro (produto de nota ainda não lançado).
+ */
+export function ItemName({ name, code, detail, link = true }: { name: string; code: string; detail?: string; link?: boolean }) {
+  const label = <strong>{name}</strong>
+  return <>{link && code ? <Link className="item-link" to={productHref(code)}>{label}</Link> : label}
+    <small className="stk-code">{detail ? code + ' · ' + detail : code}</small></>
 }

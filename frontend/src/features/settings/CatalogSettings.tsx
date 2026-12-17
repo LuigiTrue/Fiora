@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { loadProductSettings, purchaseRoles, savePurchaseRole, type Catalog, type Product, type PurchaseRole } from '@/api/productSettings'
 import { Button } from '@/components/ui/button'
 import { useNotifications } from '@/components/layout/Notifications'
 import { StockSelect } from '@/features/stock/StockSelect'
+import { productHref } from '@/modules'
 import { brl, qty } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { RuleForm } from './ProductRuleForm'
@@ -17,7 +19,7 @@ function ProductEditor({ product, catalog, saved }: { product: Product; catalog:
       {product.issues.map(issue => <li className="export-reason" key={issue}>{issue}</li>)}</ul>}
     <RuleForm key={product.settings.version} product={product} catalog={catalog} saved={saved} busy={busy} setBusy={setBusy} />
     <fieldset className="cfg-form" disabled><legend>Classificação e vínculos</legend>
-      <p className="cfg-meta">Criticidade XYZ, meta de acurácia, tipo de produto, inclusão no pedido de compras e produto pai ainda estão indisponíveis: o serviço de configurações não guarda essas regras.</p>
+      <p className="cfg-meta">A família (mestre e filhos) fica na <Link className="item-link" to={productHref(product.code)}>ficha do produto</Link>, aba Família, e a criticidade XYZ na Análise de estoque. Meta de acurácia, tipo de produto e inclusão no pedido de compras ainda estão indisponíveis: o serviço de configurações não guarda essas regras.</p>
     </fieldset>
   </>
 }

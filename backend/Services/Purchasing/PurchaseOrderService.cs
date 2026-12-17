@@ -81,18 +81,24 @@ public sealed class PurchaseOrderService(IDbContextFactory<AppDbContext> factory
                 p?.Deliveries.ToArray() ?? []);
         }).OrderBy(v => v.Cancelled).ThenBy(v => v.Status == "Entregue").ThenByDescending(v => v.Status == "Atrasada")
             .ThenBy(v => v.PromisedOn).ThenBy(v => v.Number).ToArray();
-        // Itens aprovados nos últimos 60 dias que ainda não têm OC registrada para o mesmo pedido.
+        var pending = await PendingAsync(db, today, null, token);
+        return new(today, views, OrderMatching.Suppliers(orders.Select(Ref).ToList(), progress).ToArray(), pending, Reasons, editable);
+    }
+
+    /// <summary>Itens aprovados nos últimos 60 dias que ainda não têm OC registrada para o mesmo pedido.</summary>
+    internal static async Task<ApprovedWithoutOrder[]> PendingAsync(AppDbContext db, DateOnly today, int[]? items, CancellationToken token)
+    {
         var recent = today.AddDays(-60);
-        var withOrder = await db.Set<PurchaseOrder>().Where(o => o.RequestId != null && o.CancelledAt == null).Select(o => new { o.RequestId, o.ItemId }).ToListAsync(token);
+        var withOrder = await db.Set<PurchaseOrder>().Where(o => o.RequestId != null && o.CancelledAt == null && (items == null || items.Contains(o.ItemId)))
+            .Select(o => new { o.RequestId, o.ItemId }).ToListAsync(token);
         var covered = withOrder.Select(o => (o.RequestId!.Value, o.ItemId)).ToHashSet();
-        var pending = (await (from l in db.Set<PurchaseLine>()
-                              join r in db.Set<PurchaseRequest>() on l.RequestId equals r.Id
-                              where r.Complete && r.Reference >= recent && l.Approved > 0
-                              select new { l.RequestId, r.Description, r.Reference, l.ItemId, l.Code, l.Name, l.Unit, Approved = l.Approved!.Value }).ToListAsync(token))
+        return (await (from l in db.Set<PurchaseLine>()
+                       join r in db.Set<PurchaseRequest>() on l.RequestId equals r.Id
+                       where r.Complete && r.Reference >= recent && l.Approved > 0 && (items == null || items.Contains(l.ItemId))
+                       select new { l.RequestId, r.Description, r.Reference, l.ItemId, l.Code, l.Name, l.Unit, Approved = l.Approved!.Value }).ToListAsync(token))
             .Where(l => !covered.Contains((l.RequestId, l.ItemId)))
             .OrderByDescending(l => l.Reference).ThenBy(l => l.Name)
             .Select(l => new ApprovedWithoutOrder(l.RequestId, l.Description, l.Reference, l.ItemId, l.Code, l.Name, l.Unit, l.Approved)).ToArray();
-        return new(today, views, OrderMatching.Suppliers(orders.Select(Ref).ToList(), progress).ToArray(), pending, Reasons, editable);
     }
 
     public async Task<int> RegisterAsync(OrderInput input, string by, CancellationToken token)

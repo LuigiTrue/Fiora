@@ -3,7 +3,7 @@ import type { components } from './schema'
 
 type Schema = components['schemas']
 /** Campos obrigatórios na resposta; os listados em `Nullable` podem vir nulos (o OpenAPI perde o nulo de enum opcional). */
-type Fields<T, Nullable extends keyof T = never> = { [K in keyof T]-?: K extends Nullable ? Exclude<T[K], undefined> | null : NonNullable<T[K]> }
+export type Fields<T, Nullable extends keyof T = never> = { [K in keyof T]-?: K extends Nullable ? Exclude<T[K], undefined> | null : NonNullable<T[K]> }
 
 export type Xyz = Schema['XyzCriticality']
 export type CriticalProduct = Fields<Schema['CriticalProduct'], 'ruptureOn' | 'nextDelivery' | 'abc' | 'xyz'>

@@ -1,0 +1,32 @@
+/* Gráficos SVG de uma série (ColumnChart e a projeção da ficha do produto). Só tokens: traço primário, eixo e grade recessivos, rótulo direto. */
+.chart-frame { min-width: 0; }
+.chart-surface { position: relative; border-radius: 2px; }
+.chart-surface:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+.chart-surface > svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.chart-surface > svg text { fill: var(--muted-foreground); font: 11px var(--font-operational); font-variant-numeric: tabular-nums; }
+.chart-grid line { stroke: var(--border); stroke-dasharray: 3 4; }
+.chart-axis { stroke: var(--input); }
+.chart-column { fill: var(--chart-1); }
+.chart-column[data-partial] { fill: color-mix(in srgb, var(--chart-1) 28%, var(--card)); stroke: var(--chart-1); stroke-width: 1; stroke-dasharray: 3 2; }
+.chart-gap { fill: color-mix(in srgb, var(--muted) 75%, transparent); }
+.chart-active { fill: color-mix(in srgb, var(--muted) 55%, transparent); }
+.chart-reference line { stroke: var(--muted-foreground); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart-trend line { stroke: var(--chart-3); stroke-width: 2; }
+.chart-surface > svg .chart-label { fill: var(--foreground); font-weight: 600; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
+.chart-tooltip { position: absolute; top: 0; z-index: 2; display: grid; gap: 1px; transform: translate(-50%, -100%); padding: 6px 9px; background: var(--card); color: var(--foreground); border: 1px solid var(--foreground); border-radius: 2px; box-shadow: var(--shadow-brutal-sm); font-size: 12px; white-space: nowrap; pointer-events: none; }
+.chart-tooltip > span { color: var(--muted-foreground); font-size: 11px; }
+.chart-tooltip strong { font-variant-numeric: tabular-nums; }
+.chart-tooltip small { color: var(--muted-foreground); font-size: 11px; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 11px; color: var(--muted-foreground); }
+.chart-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.chart-key { display: inline-block; width: 14px; height: 10px; border-radius: 2px; background: var(--chart-1); }
+.chart-key[data-partial] { background: color-mix(in srgb, var(--chart-1) 28%, var(--card)); border: 1px dashed var(--chart-1); }
+.chart-key[data-gap] { background: color-mix(in srgb, var(--muted) 75%, transparent); border: 1px solid var(--border); }
+.chart-key[data-line] { height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--muted-foreground); }
+.chart-key[data-line=trend] { border-top: 2px solid var(--chart-3); }
+.chart-values { margin-top: 10px; font-size: 12px; color: var(--muted-foreground); }
+.chart-values summary { width: fit-content; min-height: 32px; display: flex; align-items: center; cursor: pointer; color: var(--action-ink); text-decoration: underline; text-underline-offset: .18em; }
+.chart-values dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 4px 20px; margin: 8px 0 0; }
+.chart-values dl > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--border); }
+.chart-values dd { margin: 0; color: var(--foreground); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+@media (pointer: coarse) { .chart-values summary { min-height: 44px; } }

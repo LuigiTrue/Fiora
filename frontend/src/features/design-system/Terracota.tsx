@@ -36,6 +36,7 @@ import { PageTabList } from '@/components/ui/PageTabList'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Marker } from '@/components/ui/marker'
 import { BarList } from '@/components/shared/BarList'
+import { ColumnChart } from '@/components/shared/ColumnChart'
 import { Table, Metric, ItemName } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { Select } from '@/features/tracking/shared'
@@ -199,9 +200,17 @@ function Library() {
                   <td>12</td>
                   <td>Regular</td>
                 </tr>
+                <tr>
+                  <td>
+                    <ItemName name="Produto de nota sem cadastro" code="NF-0002" detail="CX" link={false} />
+                  </td>
+                  <td>3</td>
+                  <td>Sem link para a ficha</td>
+                </tr>
               </Table>
             </SectionPanel>
             <CatalogBars />
+            <CatalogColumns />
             <SectionPanel title="Navegação e feedback">
               <div className="grid min-w-0 gap-4 p-5 pt-0">
                 <Tabs.Root defaultValue="inventory">
@@ -254,6 +263,23 @@ function Library() {
 }
 
 // Barras de uma série com filtro por linha, como no bloco de ruptura do Início.
+function CatalogColumns() {
+  const months = [120, 140, null, 135, 0, 150, 160, 155, 170, 165, 180, 60].map((value, i) => ({
+    key: String(i), label: 'M' + (i + 1), title: 'Mês ' + (i + 1) + ' de teste', value, partial: i === 11,
+  }))
+  const days = Array.from({ length: 28 }, (_, i) => ({ key: String(i), label: 'D' + (i + 1), title: 'Dia ' + (i + 1), value: i % 9 === 4 ? null : (i * 7) % 11 }))
+  return <SectionPanel id="colunas" title="Colunas de uma série"
+    description="ColumnChart: eixo do zero, média e tendência rotuladas, mês em andamento claro e faixa de sem registro diferente de zero. Setas do teclado percorrem as colunas.">
+    <div className="grid gap-6 px-5 pb-5" data-testid="columns">
+      <ColumnChart label="Exemplo mensal" columns={months} format={v => v + ' un.'}
+        references={[{ key: 'media', label: 'Média 143 un.', value: 143 }]}
+        trend={{ from: 0, fromValue: 125, to: 10, toValue: 178, label: 'Tendência de alta' }} />
+      <ColumnChart label="Exemplo diário" columns={days} format={v => v + ' un.'} every={7} height={150}
+        references={[{ key: 'media', label: 'Média 5 un.', value: 5 }]} />
+    </div>
+  </SectionPanel>
+}
+
 function CatalogBars() {
   const [selected, setSelected] = useState<string | null>(null)
   const bars = [['1', 4], ['2', 9], ['3', 0], ['4', 2]].map(([key, value]) => ({

@@ -19,7 +19,7 @@ export function PendingProducts({ username }: { username: string }) {
     <p className="stk-caption">Confirme cada produto depois de lançá-lo no sistema do hospital.</p>
     <ProductSearch value={query} onChange={setQuery} />
     {visible.length ? <Table title="Produtos não lançados no sistema" columns={['Produto', 'Quantidade', 'Nota / Fornecedor', 'Lançamento']}>
-      {visible.map(({ invoice, line }) => <tr key={invoice.id + '/' + line.code}><th scope="row"><ItemName {...line} /></th>
+      {visible.map(({ invoice, line }) => <tr key={invoice.id + '/' + line.code}><th scope="row"><ItemName name={line.name} code={line.code} link={false} /></th>
         <td data-label="Quantidade">{qty(line.quantity, line.unit)}</td>
         <td data-label="Nota / Fornecedor">{invoice.number}<small className="stk-code">{invoice.supplier}</small></td>
         <td><Button variant="outline" size="sm" disabled={store.busy} aria-label={'Confirmar lançamento de ' + line.name + ' da nota ' + invoice.number}

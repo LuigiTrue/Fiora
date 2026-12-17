@@ -23,10 +23,12 @@ O Fiora-Design usa TanStack Start/Router, Vite 8.1.7, React ^19.2, TypeScript ^5
 | PageHeader, StatCard e SectionPanel | components/fiora/shared | Valores da API, descrições opcionais e texto longo. StatCard aceita `href` (cartão-atalho), `unit` e `tone`; SectionPanel aceita `id` (região nomeada com título focável) |
 | ConnectionHelp | features/home-dashboard (Sobre os dados) | Explica as regras de cobertura, ruptura, baixo giro e transferência e a atualidade de cada base |
 | Barras de uma série | components/shared/BarList | Barra fina na primária com o valor na ponta; com `onSelect`, cada linha filtra a tabela ao lado, que é a versão acessível |
+| Colunas de uma série | components/shared/ColumnChart (estilos em chart.css) | Colunas na primária a partir do zero, média e tendência rotuladas na ponta, período em andamento claro e "sem registro" como faixa, tooltip pelo ponteiro e pelas setas, tabela de valores recolhível |
+| Ficha do produto | pages/ProductPage e features/product | Cabeçalho com estado (ícone e texto), seis StatCards, regras do cadastro, abas PageTabList, projeção em linha com nível e ruptura rotulados, combobox de busca e gestão da família |
 | OperationalPage | pages/ModulePage, components/ui/PageTabList e módulos | Mantém abas Radix, formulários, atalhos e estados de carregamento existentes |
 | Button, Card, Input, Badge, Dialog | components/ui | Variantes shadcn, tamanhos compactos adicionais e contratos de slots existentes |
 | Select e filtros | features/stock/StockSelect e features/tracking/shared | Seleção Radix e nativa, conforme a tela |
-| Tabelas e estados | features/stock/presentation, features/tracking e inventory-dashboard | Mantém ordenação, rolagem, exportações e classificação do serviço |
+| Tabelas e estados | features/stock/presentation, features/tracking e inventory-dashboard | Mantém ordenação, rolagem, exportações e classificação do serviço. `ItemName` leva o nome do produto à ficha (`link={false}` para código fora do cadastro) |
 | EmptyState e DataNotice | Estados de vazio e falha de cada módulo | Mensagens reais de serviço substituem os avisos da integração pendente do protótipo |
 
 ## Especificação visual

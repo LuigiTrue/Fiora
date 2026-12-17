@@ -112,6 +112,36 @@ test('Painel do Início: atalhos e filtros', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
 })
 
+test('Ficha do produto: link, busca, filho e abas', async ({ page }) => {
+  await page.goto('/Home')
+  await page.getByRole('region', { name: 'Produtos com cobertura abaixo de 15 dias' }).getByRole('link', { name: 'Ampola de teste 10 mg/2 mL (M)' }).click()
+  await expect(page).toHaveURL(/\/Estoque\/Produto\/000123$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Ampola de teste 10 mg/2 mL (M)' })).toBeVisible()
+  await expect(page.locator('.pd-status')).toContainText('Crítico')
+  await expect(page.getByRole('listitem').filter({ hasText: 'Ruptura prevista' })).toContainText('25/02/2026')
+  const search = page.getByRole('combobox', { name: 'Buscar produto pelo código ou nome' })
+  await search.fill('fabricante')
+  await expect(page.getByRole('option')).toHaveCount(3)
+  await search.press('ArrowDown')
+  await search.press('Enter')
+  await expect(page).toHaveURL(/\/Estoque\/Produto\/000124$/)
+  await expect(page.getByText(/filho deste mestre/)).toBeVisible()
+  await page.getByRole('button', { name: 'Ver família' }).click()
+  await expect(page.getByRole('tab', { name: 'Família' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('tr[data-highlight]')).toContainText('000124')
+  for (const tab of ['Consumo', 'Estoque e lotes', 'Compras']) {
+    await page.getByRole('tab', { name: tab }).click()
+    await expect(page.getByRole('tabpanel')).toBeVisible()
+  }
+  await expect(page.getByRole('region', { name: 'Pedidos em aberto' }).locator('tbody tr')).toHaveCount(3)
+  await page.goto('/Estoque/Produto/999999')
+  await expect(page.getByRole('heading', { name: 'Produto não encontrado' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/Estoque/Produto/000123')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
+})
+
 test('Indicadores e filtros no acompanhamento', async ({ page }) => {
   await page.goto('/NotasFiscais/Acompanhamento')
   await expect(page.getByText(/Sem novidade: nenhum cartão na lista/)).toBeVisible()
