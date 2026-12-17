@@ -87,4 +87,70 @@ public sealed class ReplenishmentTests
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.ReadAsync("996", default));
     }
+
+    [Fact]
+    public async Task LinkedStocksListTheProductButOnlyTheDefaultCarriesConsumption()
+    {
+        var factory = new Factory();
+        var today = Fiora.Services.Import.ReportCalendar.Today(TimeProvider.System);
+        await using var db = factory.CreateDbContext();
+        var pharmacy = new Location { Code = "997" };
+        var store = new Location { Code = "998" };
+        var hub = new Location { Code = "1059" };
+        var ward = new Location { Code = "1102", Name = "Hemodiálise" };
+        db.AddRange(pharmacy, store, hub, ward);
+        await db.SaveChangesAsync();
+        Item Product(string code, Location home, params Location[] others)
+        {
+            var product = new Item { Code = code, Unit = "UN", Name = code, ItemType = ItemType.Material,
+                CatalogSettings = new() { DefaultLocationId = home.Id } };
+            db.Add(product);
+            db.SaveChanges();
+            foreach (var site in others.Prepend(home))
+                db.Add(new ItemStockLink { ItemId = product.Id, LocationId = site.Id });
+            return product;
+        }
+        // Soro: padrão 997, também no 998 com mínimo de 20. Gaze: padrão 997, também no 998, sem mínimo.
+        // Filtro: padrão na Hemodiálise (fora da reposição), também no 998.
+        var serum = Product("1001", pharmacy, store);
+        var gauze = Product("1002", pharmacy, store);
+        var filter = Product("1003", ward, store);
+        db.Add(new StockExportRule { ItemId = serum.Id, Minimum = 20, MinimumLocationId = store.Id });
+        void Lot(Item p, Location site, string batch, int days, decimal amount) =>
+            db.Add(new StockBalance { Item = p, Location = site, Batch = new() { Item = p, BatchNumber = batch,
+                Validity = today.AddDays(days).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) }, Quantity = amount, UpdatedAt = DateTime.UtcNow });
+        Lot(serum, hub, "H1", 60, 40);
+        Lot(serum, store, "S1", 90, 5);
+        Lot(gauze, store, "G1", 90, 3);
+        Lot(filter, store, "F1", 90, 2);
+        foreach (var p in new[] { serum, gauze, filter })
+        {
+            db.Add(new DailyConsumption { Item = p, Date = today, Quantity = 5 });
+            db.Add(new MonthlyConsumption { Item = p, Year = today.Year, Month = today.Month, ReportUnit = "UN" });
+        }
+        await db.SaveChangesAsync();
+        var service = new ReplenishmentService(factory, TimeProvider.System);
+
+        // No padrão, a necessidade vem do consumo, como antes; o saldo no 998 vinculado não gera aviso de local.
+        var main = Assert.Single((await service.ReadAsync("997", default)).Items, r => r.Code == "1001");
+        Assert.Equal((5m, 5m, "Transferir do 1059"), (main.Daily!.Value, main.Need!.Value, main.Status));
+        Assert.Equal(["997", "998"], main.Stocks);
+        Assert.DoesNotContain(main.Warnings, w => w.Kind == "LOCAL");
+        Assert.DoesNotContain((await service.ReadAsync("997", default)).Items, r => r.Code == "1003");
+
+        // No 998 vinculado, sem consumo próprio, a reposição segue só o mínimo do estoque: 20 - 5.
+        var linked = (await service.ReadAsync("998", default)).Items;
+        var second = Assert.Single(linked, r => r.Code == "1001");
+        Assert.Equal((15m, 15m, "Transferir do 1059"), (second.Need!.Value, second.Suggested!.Value, second.Status));
+        Assert.Equal("997", second.DefaultStock);
+        var plain = Assert.Single(linked, r => r.Code == "1002");
+        Assert.Equal(("Consumo no estoque padrão", (decimal?)null), (plain.Status, plain.Need));
+        var outside = Assert.Single(linked, r => r.Code == "1003");
+        Assert.Equal(("1102", "Consumo no estoque padrão"), (outside.DefaultStock, outside.Status));
+        Assert.Null(outside.Daily);
+
+        // No 1059: 5 por dia para o 997 (sem saldo lá) e, no fim da semana, o mínimo do 998. 35 + 15 - 40 em estoque.
+        var weekly = Assert.Single((await service.ReadAsync("1059", default)).Items, r => r.Code == "1001");
+        Assert.Equal(10m, weekly.Need);
+    }
 }

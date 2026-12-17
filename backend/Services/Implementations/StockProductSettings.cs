@@ -8,12 +8,27 @@ using Fiora.Models.Purchasing;
 namespace Fiora.Services.Implementatios;
 
 public sealed record ExportSettings(int Version, string? SourceUnit, string? TargetUnit, decimal Factor,
-    decimal? Minimum, int? MinimumLocationId, decimal PriceFactor = 1m, bool? DirectTo997 = null, string? DefaultStock = null, int? CatalogVersion = null)
+    decimal? Minimum, int? MinimumLocationId, decimal PriceFactor = 1m, bool? DirectTo997 = null, string? DefaultStock = null, int? CatalogVersion = null,
+    string[]? Stocks = null)
 {
+    /// <summary>
+    /// <c>Stocks</c> lista os códigos de todos os estoques vinculados, padrão incluído. Omitido, os vínculos não mudam.
+    /// O padrão recebe o consumo diário, que o relatório não separa por estoque.
+    /// </summary>
     public string? Validate()
     {
         if (DirectTo997 == true && DefaultStock != "997")
             return "Selecione o estoque padrão 997 para o abastecimento direto.";
+        if (Stocks != null)
+        {
+            if (Stocks.Length > 200 || Stocks.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 50) ||
+                Stocks.Distinct(StringComparer.Ordinal).Count() != Stocks.Length)
+                return "Confira os estoques vinculados.";
+            if (DefaultStock != null && !Stocks.Contains(DefaultStock, StringComparer.Ordinal))
+                return "O estoque padrão precisa estar entre os estoques vinculados.";
+            if (DefaultStock == null && Stocks.Length > 0)
+                return "Escolha o estoque padrão entre os vinculados: é ele que recebe o consumo diário.";
+        }
         if (Version < 0 || (SourceUnit == null) != (TargetUnit == null) ||
             SourceUnit != null && (string.IsNullOrWhiteSpace(SourceUnit) || string.IsNullOrWhiteSpace(TargetUnit) ||
             SourceUnit.Length > 100 || TargetUnit!.Length > 100))
@@ -67,6 +82,7 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
                 DefaultStock = db.Locations.Where(l => (int?)l.Id == i.CatalogSettings!.DefaultLocationId).Select(l => l.Code).SingleOrDefault(),
                 Volume = i.CatalogSettings!.MillilitersPerPackage }).ToListAsync(token);
         var rules = await db.Set<StockExportRule>().AsNoTracking().ToDictionaryAsync(r => r.ItemId, token);
+        var links = (await StockLinks.ReadAsync(db, token)).ToLookup(l => l.ItemId);
         var balances = (await db.StockBalances.GroupBy(b => new { b.ItemId, b.LocationId })
             .Select(g => new { g.Key.ItemId, g.Key.LocationId, Quantity = g.Sum(b => b.Quantity) }).ToArrayAsync(token)).ToLookup(b => b.ItemId);
         var today = Fiora.Services.Import.ReportCalendar.Today(clock);
@@ -90,7 +106,8 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
         {
             rules.TryGetValue(i.Id, out var r);
             var settings = new ExportSettings(r?.Version ?? 0, r?.SourceUnit, r?.TargetUnit, r?.Factor ?? 1,
-                r == null ? i.LegacyMinimum : r.Minimum, r?.MinimumLocationId, r?.PriceFactor ?? 1, r?.DirectTo997, i.DefaultStock, i.CatalogVersion);
+                r == null ? i.LegacyMinimum : r.Minimum, r?.MinimumLocationId, r?.PriceFactor ?? 1, r?.DirectTo997, i.DefaultStock, i.CatalogVersion,
+                StockLinks.Order(links[i.Id]));
             var stock = balances[i.Id].Sum(b => b.Quantity);
             var issues = new List<string>();
             if (i.DefaultStock == null) issues.Add("Selecione o estoque padrão para incluir o produto na reposição.");
@@ -160,26 +177,55 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
             var catalog = item.CatalogSettings;
             if ((catalog?.Version ?? 0) != version) return 409;
             var currentId = catalog?.DefaultLocationId;
-            var current = await db.Locations.Where(l => l.Id == currentId)
-                .Select(l => l.Code).SingleOrDefaultAsync(token);
             if (input.DirectTo997 == true && input.DefaultStock != "997") return 400;
-            if (input.DefaultStock != current)
+            var linked = await db.ItemStockLinks.Where(l => l.ItemId == id).ToListAsync(token);
+            var linkedIds = linked.Select(l => l.LocationId).ToHashSet();
+            // Qualquer estoque ativo pode ser vinculado; 997, 998 e 1059 são criados se ainda não existirem.
+            // Estoque desativado só permanece se já estava vinculado.
+            async Task<Location?> Resolve(string code)
             {
-                int? locationId = null;
-                if (input.DefaultStock != null)
+                var site = await db.Locations.SingleOrDefaultAsync(l => l.Code == code, token);
+                if (site == null)
                 {
-                    if (!SupplyLocations.Includes(input.DefaultStock)) return 400;
-                    var site = await db.Locations.SingleOrDefaultAsync(l => l.Code == input.DefaultStock, token);
-                    if (site == null)
-                    {
-                        site = new Location { Code = input.DefaultStock, Name = $"Estoque {input.DefaultStock}" };
-                        db.Locations.Add(site);
-                        await db.SaveChangesAsync(token);
-                    }
-                    locationId = site.Id;
+                    if (!SupplyLocations.Includes(code)) return null;
+                    site = new Location { Code = code, Name = $"Estoque {code}" };
+                    db.Locations.Add(site);
+                    await db.SaveChangesAsync(token);
                 }
+                return site.IsActive || site.Id == currentId || linkedIds.Contains(site.Id) ? site : null;
+            }
+            int? locationId = null;
+            if (input.DefaultStock != null)
+            {
+                if (await Resolve(input.DefaultStock) is not { } site) return 400;
+                locationId = site.Id;
+            }
+            var changed = false;
+            if (locationId != currentId)
+            {
                 item.CatalogSettings ??= new ItemCatalogSettings { LocationOnly = true };
                 item.CatalogSettings.DefaultLocationId = locationId;
+                changed = true;
+            }
+            if (input.Stocks != null)
+            {
+                var ids = new HashSet<int>();
+                foreach (var code in input.Stocks)
+                {
+                    if (await Resolve(code) is not { } site) return 400;
+                    ids.Add(site.Id);
+                }
+                if (locationId is int main) ids.Add(main);
+                if (!ids.SetEquals(linkedIds))
+                {
+                    db.ItemStockLinks.RemoveRange(linked.Where(l => !ids.Contains(l.LocationId)));
+                    db.ItemStockLinks.AddRange(ids.Where(x => !linkedIds.Contains(x)).Select(x => new ItemStockLink { ItemId = id, LocationId = x }));
+                    changed = true;
+                }
+            }
+            if (changed)
+            {
+                item.CatalogSettings ??= new ItemCatalogSettings { LocationOnly = true };
                 item.CatalogSettings.Version++;
             }
             rule.DirectTo997 = input.DirectTo997;

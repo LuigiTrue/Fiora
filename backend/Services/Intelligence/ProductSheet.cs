@@ -9,6 +9,8 @@ using Fiora.Models.Purchasing;
 using Fiora.Services.Import;
 using Fiora.Services.Purchasing;
 
+using Fiora.Services.Implementatios;
+
 namespace Fiora.Services.Intelligence;
 
 // Ficha do produto (docs/ficha-produto.md): tudo resolvido pelo mestre da família e com as regras do painel do Início,
@@ -46,7 +48,12 @@ public sealed record SheetProduct(int ItemId, string Code, string Name, string U
 
 /// <summary>Regras do cadastro do mestre: estoque padrão, mínimo, máximo, embalagem, conversão do espelho e etapa do pedido.</summary>
 public sealed record SheetRules(string? DefaultStock, string? DefaultStockName, bool DirectTo997, decimal? Minimum, string? MinimumStock,
-    decimal? Maximum, decimal? Pack, string Section, string? SourceUnit, string? TargetUnit, decimal Factor, decimal? Milliliters);
+    decimal? Maximum, decimal? Pack, string Section, string? SourceUnit, string? TargetUnit, decimal Factor, decimal? Milliliters)
+{
+    /// <summary>Estoques vinculados ao mestre, o padrão primeiro. Só o padrão recebe o consumo diário.</summary>
+    public SheetStock[] Stocks { get; init; } = [];
+}
+public sealed record SheetStock(string Code, string? Name);
 
 public sealed record SheetPrice(decimal UnitPrice, DateOnly On, string Code, string Supplier, string Unit);
 
@@ -105,7 +112,7 @@ public sealed record ProductSheet(DateOnly Today, SheetProduct Product, string? 
 
 // Entradas do cálculo, já lidas do banco, para testar as regras sem PostgreSQL.
 public sealed record SheetSettings(string? DefaultStock, decimal? Maximum, decimal? Minimum, string? MinimumStock, string? SourceUnit,
-    string? TargetUnit, decimal Factor, decimal? Pack, int? Section);
+    string? TargetUnit, decimal Factor, decimal? Pack, int? Section, string[]? Stocks = null);
 public sealed record SheetLotRow(int ItemId, string Batch, string Location, decimal Quantity, DateOnly Expiry, bool Untracked);
 public sealed record SheetMonthRow(int ItemId, DateOnly Month, decimal Quantity, bool Complete, string? ReportUnit);
 public sealed record SheetDailyRow(int ItemId, DateOnly Date, decimal Quantity);
@@ -273,7 +280,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         return new(home, master, requestedId,
             new(catalog?.DefaultLocationId is int place ? placeCodes.GetValueOrDefault(place) : null, catalog?.MaximumStock, minimum,
                 rule?.MinimumLocationId is int least ? placeCodes.GetValueOrDefault(least) : null, rule?.SourceUnit, rule?.TargetUnit,
-                rule?.Factor ?? 1m, product?.Pack, product?.Section),
+                rule?.Factor ?? 1m, product?.Pack, product?.Section, StockLinks.Order(await StockLinks.ReadAsync(db, token, [master]))),
             lots, history, imported, daily, covered, requests, entries, suggestions, lastClosed, priced);
     }
 
@@ -296,7 +303,11 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         var section = Sections.Resolve(d.Settings.Section, info.Type, scope.SectorOf(state.Valid.Select(b => (b.Location, b.Quantity))));
         var rules = new SheetRules(d.Settings.DefaultStock, d.Settings.DefaultStock is string stock ? names.GetValueOrDefault(stock) : null,
             info.DirectTo997, d.Settings.Minimum, d.Settings.MinimumStock, d.Settings.Maximum, d.Settings.Pack, SectionName(section),
-            d.Settings.SourceUnit, d.Settings.TargetUnit, d.Settings.Factor, info.Milliliters);
+            d.Settings.SourceUnit, d.Settings.TargetUnit, d.Settings.Factor, info.Milliliters)
+        {
+            Stocks = (d.Settings.Stocks ?? (d.Settings.DefaultStock is string only ? [only] : []))
+                .Select(code => new SheetStock(code, names.GetValueOrDefault(code))).ToArray(),
+        };
 
         // Entradas na unidade do cadastro: a média de preço não mistura caixa com unidade.
         var entries = d.Entries.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id).ToList();

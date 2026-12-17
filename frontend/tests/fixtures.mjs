@@ -113,7 +113,7 @@ export function productSheet(highlight = null) {
     highlight,
     status: 'Critico',
     rules: { defaultStock: '997', defaultStockName: 'Farmácia de teste 997', directTo997: true, minimum: 120, minimumStock: '997', maximum: 600, pack: 50,
-      section: 'Medicamentos', sourceUnit: 'CX', targetUnit: 'AMP', factor: 50, milliliters: 2 },
+      section: 'Medicamentos', sourceUnit: 'CX', targetUnit: 'AMP', factor: 50, milliliters: 2, stocks: [{ code: '997', name: 'Farmácia de teste 997' }] },
     kpis: { total: 100, usable: 95, average90: 7, average30: 7.4, rate, monthlyBasis: false, coverage: 13.57, ruptureOn: projection.rupture, value: 232.5,
       partialValue: true, lastPurchase: { unitPrice: 2.6, on: '2026-01-21', code: '000124', supplier: 'Fornecedor de teste A', unit: 'AMP' } },
     family: {

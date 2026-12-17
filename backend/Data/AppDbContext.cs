@@ -27,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<StockEntryImport> StockEntryImports => Set<StockEntryImport>();
     public DbSet<StockSnapshot> StockSnapshots => Set<StockSnapshot>();
     public DbSet<ItemFamilyLink> ItemFamilyLinks => Set<ItemFamilyLink>();
+    public DbSet<ItemStockLink> ItemStockLinks => Set<ItemStockLink>();
     public DbSet<SectorConsumption> SectorConsumptions => Set<SectorConsumption>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -122,6 +123,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasKey(c => new { c.KitTypeId, c.ItemId });
             e.Property(c => c.Quantity).HasPrecision(18, 3);
             e.HasOne<Item>().WithMany().HasForeignKey(c => c.ItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ItemStockLink>(e =>
+        {
+            // Estoques vinculados ao produto; o padrão continua em item_catalog_settings.
+            e.ToTable("item_stock_links");
+            e.HasKey(l => new { l.ItemId, l.LocationId });
+            e.HasIndex(l => l.LocationId);
+            e.HasOne<Item>().WithMany().HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Location>().WithMany().HasForeignKey(l => l.LocationId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<ItemFamilyLink>(e =>
         {

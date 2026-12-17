@@ -118,6 +118,7 @@ function Rules({ sheet: { rules: r, product } }: { sheet: ProductSheet }) {
   const none = <span className="hd-muted">não definido</span>
   return <dl className="pd-rules" aria-label="Regras do cadastro">
     <div><dt>Estoque padrão</dt><dd>{r.defaultStock ? `${r.defaultStock}${r.defaultStockName ? ' · ' + r.defaultStockName : ''}` : none}</dd></div>
+    {r.stocks.length > 1 && <div><dt>Também em</dt><dd>{r.stocks.filter(s => s.code !== r.defaultStock).map(s => s.name ? `${s.code} · ${s.name}` : s.code).join('; ')}</dd></div>}
     <div><dt>Etapa do pedido</dt><dd>{r.section}</dd></div>
     <div><dt>Mínimo</dt><dd>{r.minimum != null ? quantity(r.minimum, product.unit) + (r.minimumStock ? ' no ' + r.minimumStock : '') : none}</dd></div>
     <div><dt>Máximo</dt><dd>{r.maximum != null ? quantity(r.maximum, product.unit) : none}</dd></div>

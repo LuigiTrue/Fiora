@@ -9,7 +9,11 @@ public sealed record SupplyLot(string Batch, DateOnly Expiry, decimal Quantity);
 public sealed record SupplyWarning(string Kind, string Stock, string Message);
 public sealed record SupplyItem(int Id, string Code, string Name, string Unit, string DefaultStock, decimal Balance, decimal Usable,
     decimal? Daily, int RecordedDays, DateOnly? Through, decimal? Need, decimal? Suggested, string Status,
-    SupplyLot? DispenseFirst, List<SupplyLot> TransferLots, List<SupplyWarning> Warnings, decimal? Accuracy, int Checks);
+    SupplyLot? DispenseFirst, List<SupplyLot> TransferLots, List<SupplyWarning> Warnings, decimal? Accuracy, int Checks)
+{
+    /// <summary>Estoques de reposição (997, 998, 1059) vinculados ao produto, o padrão primeiro.</summary>
+    public string[] Stocks { get; init; } = [];
+}
 public sealed record SupplyPlan(string Stock, DateOnly Today, DateOnly From, DateTime? StockUpdated,
     List<SupplyItem> Items);
 public sealed record PhysicalCheck(Guid Id, int ItemId, decimal Expected, decimal Counted, string Unit);
@@ -21,7 +25,7 @@ public sealed class ReplenishmentService(IDbContextFactory<AppDbContext> factory
     private const int HistoryDays = 28;
     private const decimal AccuracyTarget = 95;
     private sealed record Product(int Id, string Code, string Name, string Unit, ItemType Type, bool? Direct,
-        string? MinimumSite, decimal? Minimum, string? MinimumUnit, string DefaultSite);
+        string? MinimumSite, decimal? Minimum, string? MinimumUnit, string DefaultSite, string[] Linked);
     private sealed record Balance(int ItemId, string Site, SupplyLot Lot, DateTime At);
     private sealed record Diary(int ItemId, string Site, int Days, decimal Net, bool Positive, bool Compatible, DateOnly Through);
     private sealed record Check(int ItemId, string Site, int Total, int Matches);
@@ -38,31 +42,39 @@ public sealed class ReplenishmentService(IDbContextFactory<AppDbContext> factory
         var balances = await db.StockBalances.AsNoTracking().Where(b => Sites.Contains(b.Location.Code))
             .Select(b => new Balance(b.ItemId, b.Location.Code, new SupplyLot(b.Batch.BatchNumber,
                 DateOnly.FromDateTime(b.Batch.Validity), b.Quantity), b.UpdatedAt)).ToListAsync(token);
-        var assigned = from i in db.Items.AsNoTracking()
-                       join l in db.Locations on i.CatalogSettings!.DefaultLocationId equals (int?)l.Id
-                       where Sites.Contains(l.Code) && (stock == Hub || l.Code == stock)
-                       select new { Item = i, Site = l.Code };
-        var history = await (from d in db.DailyConsumptions
-            join a in assigned on d.ItemId equals a.Item.Id
+        // O produto entra no estoque em que está vinculado (o 1059 planeja todos os vinculados à reposição). Só o
+        // estoque padrão recebe o consumo diário, porque o relatório de consumo não informa o estoque.
+        var assigned = (await StockLinks.ReadAsync(db, token)).GroupBy(l => l.ItemId)
+            .Select(g => (ItemId: g.Key, Default: g.FirstOrDefault(l => l.IsDefault)?.Code,
+                Linked: StockLinks.Order(g.Where(l => Sites.Contains(l.Code)))))
+            .Where(a => a.Default != null && (stock == Hub ? a.Linked.Length > 0 : a.Linked.Contains(stock)))
+            .ToDictionary(a => a.ItemId);
+        var ids = assigned.Keys.ToArray();
+        var consuming = assigned.Values.Where(a => Sites.Contains(a.Default)).Select(a => a.ItemId).ToArray();
+        var history = (await (from d in db.DailyConsumptions
+            join i in db.Items on d.ItemId equals i.Id
             join m in db.MonthlyConsumptions on new { d.ItemId, d.Date.Year, d.Date.Month } equals new { m.ItemId, m.Year, m.Month } into months
             from m in months.DefaultIfEmpty()
-            where d.Date >= start && d.Date <= today
-            group new { d, a.Item.Unit, Report = m.ReportUnit } by new { d.ItemId, a.Site } into g
-            select new Diary(g.Key.ItemId, g.Key.Site, g.Count(), g.Sum(x => x.d.Quantity),
-                g.Any(x => x.d.Quantity > 0), g.All(x => x.Report != null && x.Report.Trim().ToUpper() == x.Unit.Trim().ToUpper()),
-                g.Max(x => x.d.Date))).ToListAsync(token);
+            where consuming.Contains(d.ItemId) && d.Date >= start && d.Date <= today
+            group new { d, i.Unit, Report = m.ReportUnit } by d.ItemId into g
+            select new { ItemId = g.Key, Days = g.Count(), Net = g.Sum(x => x.d.Quantity), Positive = g.Any(x => x.d.Quantity > 0),
+                Compatible = g.All(x => x.Report != null && x.Report.Trim().ToUpper() == x.Unit.Trim().ToUpper()),
+                Through = g.Max(x => x.d.Date) }).ToListAsync(token))
+            .Select(h => new Diary(h.ItemId, assigned[h.ItemId].Default!, h.Days, h.Net, h.Positive, h.Compatible, h.Through)).ToList();
         var checks = await db.Set<LocationStockCheck>().Where(c => Sites.Contains(c.StockCode) && c.Day >= start && c.Day <= today)
             .GroupBy(c => new { c.ItemId, c.StockCode }).Select(g => new Check(g.Key.ItemId, g.Key.StockCode,
                 g.Count(), g.Count(c => c.Book == c.Counted))).ToListAsync(token);
-        var products = await (from a in assigned
-            let i = a.Item
+        var products = (await (from i in db.Items.AsNoTracking()
+            where ids.Contains(i.Id)
             join r in db.Set<StockExportRule>() on i.Id equals r.ItemId into rules
             from rule in rules.DefaultIfEmpty()
             join l in db.Locations on rule.MinimumLocationId equals (int?)l.Id into mins
             from min in mins.DefaultIfEmpty()
             orderby i.Name, i.Code
-            select new Product(i.Id, i.Code, i.Name, i.Unit, i.ItemType, rule.DirectTo997, min.Code, rule.Minimum,
-                rule.TargetUnit, a.Site)).ToListAsync(token);
+            select new { i.Id, i.Code, i.Name, i.Unit, i.ItemType, rule.DirectTo997, MinimumSite = min.Code, rule.Minimum, rule.TargetUnit })
+            .ToListAsync(token))
+            .Select(x => new Product(x.Id, x.Code, x.Name, x.Unit, x.ItemType, x.DirectTo997, x.MinimumSite, x.Minimum, x.TargetUnit,
+                assigned[x.Id].Default!, assigned[x.Id].Linked)).ToList();
         if (tx != null) await tx.CommitAsync(token);
         var lots = balances.ToLookup(b => b.ItemId);
         var days = history.ToLookup(d => d.ItemId);
@@ -93,10 +105,11 @@ public sealed class ReplenishmentService(IDbContextFactory<AppDbContext> factory
         if (previous != null)
             return previous.Actor == actor && previous.ItemId == input.ItemId && previous.StockCode == site &&
                 previous.Book == input.Expected && previous.Unit == input.Unit && previous.Counted == input.Counted ? 204 : 409;
-        var unit = await (from i in db.Items
-            join l in db.Locations on i.CatalogSettings!.DefaultLocationId equals (int?)l.Id
-            where i.Id == input.ItemId && Sites.Contains(l.Code) && (site == Hub || l.Code == site)
-            select i.Unit).SingleOrDefaultAsync(token);
+        // Conta-se o produto nos estoques de reposição a que ele está vinculado (no 1059, em qualquer um deles).
+        var links = await StockLinks.ReadAsync(db, token, [input.ItemId]);
+        var linked = links.Where(l => Sites.Contains(l.Code)).Select(l => l.Code).ToArray();
+        if (!links.Any(l => l.IsDefault) || (site == Hub ? linked.Length == 0 : !linked.Contains(site))) return 404;
+        var unit = await db.Items.Where(i => i.Id == input.ItemId).Select(i => i.Unit).SingleOrDefaultAsync(token);
         if (unit == null) return 404;
         var book = await db.StockBalances.Where(b => b.ItemId == input.ItemId && b.Location.Code == site)
             .SumAsync(b => b.Quantity, token);
@@ -111,6 +124,8 @@ public sealed class ReplenishmentService(IDbContextFactory<AppDbContext> factory
     private sealed class SiteState
     {
         public string Site { get; }
+        /// <summary>Estoque vinculado ao produto (o padrão ou outro).</summary>
+        public bool Linked { get; }
         public List<SupplyLot> Lots { get; }
         public decimal Balance { get; }
         public decimal Usable => Lots.Sum(l => l.Quantity);
@@ -125,6 +140,7 @@ public sealed class ReplenishmentService(IDbContextFactory<AppDbContext> factory
             IEnumerable<Diary> history, IEnumerable<Check> checks)
         {
             Site = site;
+            Linked = product.Linked.Contains(site);
             History = history.SingleOrDefault(d => d.Site == site);
             Counts = checks.SingleOrDefault(c => c.Site == site);
             var raw = balances.Where(b => b.Site == site).Select(b => b.Lot).ToList();
@@ -148,7 +164,7 @@ public sealed class ReplenishmentService(IDbContextFactory<AppDbContext> factory
     {
         var hub = sites.Single(s => s.Site == Hub);
         var wards = sites.Where(s => s.Site != Hub).ToArray();
-        foreach (var ward in wards.Where(w => w.Site == p.DefaultSite && p.Direct != true))
+        foreach (var ward in wards.Where(w => w.Linked && p.Direct != true))
         {
             var earlier = hub.Lots.FirstOrDefault();
             if (earlier == null) continue;
@@ -179,8 +195,10 @@ public sealed class ReplenishmentService(IDbContextFactory<AppDbContext> factory
                 status = need > 0 ? "Abastecer na semana" : "Semana coberta";
             }
         }
-        else if (local.Rate == null) status = "Sem consumo local utilizável";
-        else if (local.History?.Positive != true) status = "Sem dispensação no período";
+        // Estoque vinculado que não é o padrão: sem consumo próprio, a reposição segue só o mínimo deste estoque.
+        else if (local.Site != p.DefaultSite && local.Minimum == null) status = "Consumo no estoque padrão";
+        else if (local.Site == p.DefaultSite && local.Rate == null) status = "Sem consumo local utilizável";
+        else if (local.Site == p.DefaultSite && local.History?.Positive != true) status = "Sem dispensação no período";
         else
         {
             var source = hub.Lots.ToList();
@@ -190,14 +208,18 @@ public sealed class ReplenishmentService(IDbContextFactory<AppDbContext> factory
             status = need == 0 ? "Abastecido" : suggested == 0 ? "Sem saldo no 1059" :
                 suggested < need ? "Reposição parcial" : "Transferir do 1059";
         }
-        foreach (var ward in wards.Where(s => s.Site != p.DefaultSite && s.Balance > 0 && !restricted))
-            ward.Warn("LOCAL", $"Saldo fora do estoque padrão {p.DefaultSite} e do abastecedor 1059.");
+        var linkedWards = p.Linked.Where(c => c != Hub).ToArray();
+        var place = linkedWards is [var only] && only == p.DefaultSite ? $"do estoque padrão {only}"
+            : linkedWards.Length == 0 ? "dos estoques vinculados" : $"dos estoques vinculados ({string.Join(", ", linkedWards)})";
+        foreach (var ward in wards.Where(s => !s.Linked && s.Balance > 0 && !restricted))
+            ward.Warn("LOCAL", $"Saldo fora {place} e do abastecedor 1059.");
         var warnings = sites.SelectMany(s => s.Warnings).ToList();
-        var consumption = sites.Single(s => s.Site == p.DefaultSite);
+        // O consumo é o do estoque padrão; padrão fora da reposição (um setor, por exemplo) não traz consumo aqui.
+        var consumption = sites.SingleOrDefault(s => s.Site == p.DefaultSite);
         var dispense = restricted && local.Site != "997" ? null : local.Lots.FirstOrDefault();
-        return new(p.Id, p.Code, p.Name, p.Unit, p.DefaultSite, local.Balance, local.Usable, consumption.Rate, consumption.History?.Days ?? 0,
-            consumption.History?.Through, need, suggested, status, dispense, local.Allocated, warnings,
-            local.Accuracy, local.Counts?.Total ?? 0);
+        return new(p.Id, p.Code, p.Name, p.Unit, p.DefaultSite, local.Balance, local.Usable, consumption?.Rate, consumption?.History?.Days ?? 0,
+            consumption?.History?.Through, need, suggested, status, dispense, local.Allocated, warnings,
+            local.Accuracy, local.Counts?.Total ?? 0) { Stocks = p.Linked };
     }
 
     private static decimal Ceiling(decimal value) => decimal.Ceiling(value * 1000) / 1000;
@@ -211,7 +233,8 @@ public sealed class ReplenishmentService(IDbContextFactory<AppDbContext> factory
             var date = today.AddDays(day);
             central.RemoveAll(l => l.Expiry < date);
             var demand = hub.Rate ?? 0;
-            foreach (var ward in wards.Where(s => s.History is { Compatible: true, Positive: true }))
+            // Estoque vinculado sem consumo próprio entra só com o mínimo, no fim da semana.
+            foreach (var ward in wards.Where(s => s.History is { Compatible: true, Positive: true } || s.Linked && s.History == null && s.Minimum != null))
             {
                 var stock = local[ward.Site];
                 stock.RemoveAll(l => l.Expiry < date);
