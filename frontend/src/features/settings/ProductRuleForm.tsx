@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { saveProductSettings, type Catalog, type Product } from '@/api/productSettings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { StockLinkField, stockOptions } from './StockLinkField'
 
 export function RuleForm({ product, catalog, saved, busy, setBusy }: {
   product: Product; catalog: Catalog; saved: () => Promise<void>; busy: boolean; setBusy: (busy: boolean) => void
@@ -16,6 +17,16 @@ export function RuleForm({ product, catalog, saved, busy, setBusy }: {
   const [minimum, setMinimum] = useState(rule.minimum?.toString() ?? '')
   const [site, setSite] = useState(rule.minimumLocationId?.toString() ?? '')
   const [defaultStock, setDefaultStock] = useState(rule.defaultStock ?? '')
+  const [linked, setLinked] = useState(() => rule.stocks ?? (rule.defaultStock ? [rule.defaultStock] : []))
+  const [options] = useState(() => stockOptions(catalog, linked))
+  const label = (code: string) => options.find(o => o.code === code)?.name ?? `Estoque ${code}`
+  // O padrão é sempre um dos vinculados: o primeiro marcado assume; desmarcar o padrão passa ao seguinte.
+  function toggle(code: string, checked: boolean) {
+    const next = checked ? [...linked, code] : linked.filter(c => c !== code)
+    setLinked(next)
+    if (checked && !defaultStock) setDefaultStock(code)
+    if (!checked && code === defaultStock) setDefaultStock(next[0] ?? '')
+  }
   const [direct, setDirect] = useState(rule.directTo997 == null ? '' : rule.directTo997 ? 'direct' : 'transfer')
   const [message, setMessage] = useState('')
   async function submit(event: FormEvent) {
@@ -23,7 +34,7 @@ export function RuleForm({ product, catalog, saved, busy, setBusy }: {
     setBusy(true)
     setMessage('')
     try {
-      await saveProductSettings(product.id, { version: rule.version, defaultStock: defaultStock || null,
+      await saveProductSettings(product.id, { version: rule.version, defaultStock: defaultStock || null, stocks: linked,
         catalogVersion: rule.catalogVersion, directTo997: direct === '' ? null : direct === 'direct', sourceUnit: correct ? source.trim() : null,
         targetUnit: correct ? target.trim() : null, factor: correct ? Number(factor) : 1,
         priceFactor: correct ? Number(priceFactor) : 1, minimum: useMinimum ? Number(minimum) : null, minimumLocationId: useMinimum && site ? Number(site) : null })
@@ -32,17 +43,20 @@ export function RuleForm({ product, catalog, saved, busy, setBusy }: {
     finally { setBusy(false) }
   }
   return <form onSubmit={submit} className="cfg-form export-form">
-    <fieldset disabled={busy || !catalog.editable}><legend>Reposição</legend>
-      <div className="export-fields"><label className="cfg-field">Estoque padrão<select aria-label="Estoque padrão" value={defaultStock} required={direct === 'direct'}
-        onChange={e => setDefaultStock(e.target.value)}><option value="">Sem vínculo</option>
-        {rule.defaultStock && !['997','998','1059'].includes(rule.defaultStock) && <option value={rule.defaultStock}>{rule.defaultStock} · fora da reposição</option>}
-        {['997','998','1059'].map(code => <option key={code} value={code} disabled={direct === 'direct' && code !== '997'}>{code}</option>)}</select></label>
+    <fieldset className="cfg-span" disabled={busy || !catalog.editable}><legend>Estoques e reposição</legend>
+      <p className="cfg-meta">Marque todos os estoques onde o produto fica. O consumo diário entra só no estoque padrão; nos outros estoques de reposição, a reposição segue o estoque mínimo aplicado a eles.</p>
+      <StockLinkField options={options} linked={linked} home={defaultStock} toggle={toggle} />
+      <div className="export-fields"><label className="cfg-field">Estoque padrão<select aria-label="Estoque padrão" value={defaultStock} required={linked.length > 0 || direct === 'direct'}
+        onChange={e => setDefaultStock(e.target.value)}>{linked.length === 0 ? <option value="">Sem vínculo</option> : !defaultStock && <option value="">Escolha entre os vinculados</option>}
+        {linked.map(code => <option key={code} value={code} disabled={direct === 'direct' && code !== '997'}>{label(code)} · {code}</option>)}</select></label>
         <label className="cfg-field">Forma de abastecimento<select aria-label="Forma de abastecimento" value={direct} onChange={e => {
           setDirect(e.target.value)
-          if (e.target.value === 'direct') setDefaultStock('997')
+          if (e.target.value === 'direct') {
+            if (!linked.includes('997')) setLinked([...linked, '997'])
+            setDefaultStock('997')
+          }
         }}><option value="">Usar classificação do catálogo</option><option value="transfer">Reposição permitida</option>
           <option value="direct">Direto no 997 (inclui psicotrópicos)</option></select></label></div>
-      <p className="cfg-meta">O consumo diário do produto pertence ao estoque padrão selecionado.</p>
     </fieldset>
     <fieldset disabled={busy || !catalog.editable}>
       <legend>Interpretação do espelho</legend>

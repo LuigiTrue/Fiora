@@ -24,6 +24,7 @@ export type SheetOrder = Fields<Schema['SheetOrder']>
 export type SheetRequest = Fields<Schema['SheetRequest'], 'quantity'>
 export type SheetEntry = Fields<Schema['SheetEntry'], 'invoice'>
 export type SheetAlert = Fields<Schema['SheetAlert'], 'quantity' | 'value' | 'date' | 'count' | 'reference' | 'target' | 'detail'>
+export type SheetStock = Fields<Schema['SheetStock'], 'name'>
 export type SheetPrices = Fields<Schema['SheetPrices'], 'average' | 'last' | 'lastOn' | 'previous' | 'previousOn' | 'variation'>
 
 export type ProductSheet = {
@@ -31,7 +32,7 @@ export type ProductSheet = {
   product: Fields<Schema['SheetProduct'], 'abc' | 'xyz'>
   highlight: string | null
   status: SheetStatus
-  rules: Fields<Schema['SheetRules'], 'defaultStock' | 'defaultStockName' | 'minimum' | 'minimumStock' | 'maximum' | 'pack' | 'sourceUnit' | 'targetUnit' | 'milliliters'>
+  rules: Omit<Fields<Schema['SheetRules'], 'defaultStock' | 'defaultStockName' | 'minimum' | 'minimumStock' | 'maximum' | 'pack' | 'sourceUnit' | 'targetUnit' | 'milliliters'>, 'stocks'> & { stocks: SheetStock[] }
   kpis: Omit<Fields<Schema['SheetKpis'], 'coverage' | 'ruptureOn' | 'value'>, 'lastPurchase'> & { lastPurchase: SheetPrice | null }
   family: { members: SheetMember[]; shareDays: number; shareMonthly: boolean; suggestions: SheetSuggestion[] }
   locations: SheetLocation[]

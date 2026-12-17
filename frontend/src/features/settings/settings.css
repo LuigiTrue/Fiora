@@ -85,7 +85,25 @@
 .export-reason { display: block; font-size: .875rem; margin-top: .2rem; }
 @media(max-width:48rem) { .export-form { grid-template-columns: 1fr; } .export-actions button { width: 100%; } }
 .cfg-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
-.cfg-issues { list-style: none; margin: .6rem 0 0; padding: 0; }
+.cfg-issues { list-style: disc; margin: .3rem 0 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+/* Alertas do produto no painel: mesmo par de tokens de atenção da ficha do produto. */
+.cfg-alert { margin-block: .9rem 1.3rem; border-color: var(--status-warning); background: var(--status-warning-background); color: var(--foreground); }
+.cfg-alert > svg { color: var(--status-warning); }
+.cfg-alert [data-slot=alert-title] { font-weight: 600; }
+.cfg-alert [data-slot=alert-description] { color: var(--foreground); text-wrap: pretty; overflow-wrap: anywhere; }
+/* Estoques do produto: lista marcável de todos os estoques, com filtro quando passa de oito. */
+.cfg-span { grid-column: 1/-1; }
+.cfg-span .export-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); }
+.cfg-stocks { display: grid; gap: .5rem; }
+.cfg-stocks-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; }
+.cfg-stocks-head .cfg-meta { margin: 0; }
+.cfg-stock-list { list-style: none; margin: 0; padding: .25rem .1rem; max-height: 15rem; overflow: auto; overscroll-behavior: contain; border-block: 1px solid var(--border);
+  display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,13rem),1fr)); gap: 0 1rem; }
+.cfg-stock-list .cfg-check { align-items: flex-start; padding-block: .4rem; min-height: 44px; box-sizing: border-box; }
+.cfg-stock-list .cfg-check input { margin-top: .1rem; }
+.cfg-stock-list .cfg-check > span { min-width: 0; }
+.cfg-stock-name { display: block; overflow-wrap: anywhere; }
+.cfg-stock-list small { display: block; margin-top: .1rem; font-size: .76rem; color: var(--muted-foreground); }
 .cfg-entry.cfg-static:hover { background: transparent; }
 @media (max-width: 40rem) { .cfg-filters { width: 100%; } }
 .export-fields > * { min-width: 0; }

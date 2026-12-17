@@ -5440,6 +5440,7 @@ export interface components {
             defaultStock?: string | null;
             /** Format: int32 */
             catalogVersion?: number | null;
+            stocks?: string[] | null;
         };
         FamilyLinkInput: {
             /** Format: int32 */
@@ -6310,6 +6311,10 @@ export interface components {
             quantity?: number | null;
             state?: components["schemas"]["RequestState"];
         };
+        SheetStock: {
+            code?: string;
+            name?: string | null;
+        };
         SheetRules: {
             defaultStock?: string | null;
             defaultStockName?: string | null;
@@ -6328,6 +6333,7 @@ export interface components {
             factor?: number;
             /** Format: double */
             milliliters?: number | null;
+            stocks?: components["schemas"]["SheetStock"][];
         };
         SheetSector: {
             code?: string;
@@ -6914,6 +6920,7 @@ export interface components {
             accuracy?: number | null;
             /** Format: int32 */
             checks?: number;
+            stocks?: string[];
         };
         SupplyLot: {
             batch?: string;

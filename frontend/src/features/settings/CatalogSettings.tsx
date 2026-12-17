@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { loadProductSettings, purchaseRoles, savePurchaseRole, type Catalog, type Product, type PurchaseRole } from '@/api/productSettings'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useNotifications } from '@/components/layout/Notifications'
 import { StockSelect } from '@/features/stock/StockSelect'
@@ -13,16 +15,22 @@ import { Entry, matches, SearchField } from './SettingsParts'
 
 function ProductEditor({ product, catalog, saved }: { product: Product; catalog: Catalog; saved: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
+  const title = useId()
+  const count = product.issues.length
   return <>
     <p className="cfg-meta">Saldo atual · {qty(product.balance, product.unit)} · {brl(product.stockValue)}</p>
-    {product.issues.length > 0 && <ul className="cfg-issues" aria-label="Inconsistências do produto">
-      {product.issues.map(issue => <li className="export-reason" key={issue}>{issue}</li>)}</ul>}
+    {count > 0 && <Alert className="cfg-alert" role="group" aria-labelledby={title}><TriangleAlert aria-hidden="true" />
+      <AlertTitle id={title}>{count === 1 ? '1 alerta para revisar' : `${count} alertas para revisar`}</AlertTitle>
+      <AlertDescription><ul className="cfg-issues">{product.issues.map(issue => <li key={issue}>{issue}</li>)}</ul></AlertDescription>
+    </Alert>}
     <RuleForm key={product.settings.version} product={product} catalog={catalog} saved={saved} busy={busy} setBusy={setBusy} />
     <fieldset className="cfg-form" disabled><legend>Classificação e vínculos</legend>
       <p className="cfg-meta">A família (mestre e filhos) fica na <Link className="item-link" to={productHref(product.code)}>ficha do produto</Link>, aba Família, e a criticidade XYZ na Análise de estoque. Meta de acurácia, tipo de produto e inclusão no pedido de compras ainda estão indisponíveis: o serviço de configurações não guarda essas regras.</p>
     </fieldset>
   </>
 }
+
+const others = (p: Product) => (p.settings.stocks ?? []).filter(code => code !== p.settings.defaultStock).length
 
 function Products({ catalog, reload }: { catalog: Catalog; reload: () => Promise<void> }) {
   const [query, setQuery] = useState('')
@@ -39,7 +47,7 @@ function Products({ catalog, reload }: { catalog: Catalog; reload: () => Promise
     <div className="cfg-columns" aria-hidden="true"><span>Produto</span><span>Estoque padrão</span><span>Estoque mínimo</span><span /></div>
     <ul className="cfg-list">{records.map(p => <Entry key={p.id} name={p.name} code={p.code} description="Produto"
       open={open === p.id} onOpenChange={value => setOpen(value ? p.id : undefined)}
-      details={<><span className="cfg-class">{p.settings.defaultStock ?? 'Sem vínculo'}{p.issues.length > 0 && <small> · {p.issues.length} {p.issues.length === 1 ? 'alerta' : 'alertas'}</small>}</span>
+      details={<><span className="cfg-class">{p.settings.defaultStock ?? 'Sem vínculo'}{others(p) > 0 && <small> +{others(p)} {others(p) === 1 ? 'estoque' : 'estoques'}</small>}{p.issues.length > 0 && <small> · {p.issues.length} {p.issues.length === 1 ? 'alerta' : 'alertas'}</small>}</span>
         <span className="cfg-min">{p.settings.minimum == null ? 'Sem mínimo' : qty(p.settings.minimum, p.settings.targetUnit ?? p.unit)}</span></>}>
       {() => <ProductEditor product={p} catalog={catalog} saved={async () => {
         setOpen(undefined)

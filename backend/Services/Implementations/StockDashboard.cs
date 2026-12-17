@@ -61,7 +61,12 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
         });
         var scope = db.StockBalances.Select(b => new { b.ItemId, b.LocationId })
             .Union(db.Items.Where(i => i.IsActive && i.CatalogSettings!.DefaultLocationId.HasValue)
-                .Select(i => new { ItemId = i.Id, LocationId = i.CatalogSettings!.DefaultLocationId!.Value }));
+                .Select(i => new { ItemId = i.Id, LocationId = i.CatalogSettings!.DefaultLocationId!.Value }))
+            // Estoques vinculados aparecem mesmo zerados; a demanda continua só no padrão (Assigned).
+            .Union(from link in db.ItemStockLinks
+                   join i in db.Items on link.ItemId equals i.Id
+                   where i.IsActive
+                   select new { link.ItemId, link.LocationId });
         var balances = db.StockBalances.Where(b => b.Quantity > 0 && b.Batch.Validity >= midnight)
             .GroupBy(b => new { b.ItemId, b.LocationId }).Select(g => new { g.Key.ItemId, g.Key.LocationId, Usable = g.Sum(b => b.Quantity) });
         var source = await (from key in scope

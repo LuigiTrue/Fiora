@@ -765,6 +765,21 @@ namespace Fiora.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemStockLink", b =>
+                {
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ItemId", "LocationId");
+
+                    b.HasIndex("LocationId");
+
+                    b.ToTable("item_stock_links", (string)null);
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.KitComponent", b =>
                 {
                     b.Property<int>("KitTypeId")
@@ -1912,6 +1927,21 @@ namespace Fiora.Migrations
                         .WithMany()
                         .HasForeignKey("MasterItemId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemStockLink", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fiora.Domain.Entities.Location", null)
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

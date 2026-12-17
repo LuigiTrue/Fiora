@@ -48,10 +48,10 @@ function SupplyRows({ rows, site, editable, saved }: { rows: SupplyRow[]; site: 
       <label>Mostrar<select aria-label="Mostrar" value={filter} onChange={e => { setFilter(e.target.value); setLimit(40) }}>
         <option value="all">Todos os produtos</option><option value="needed">Com necessidade</option><option value="warnings">Com avisos</option></select></label></div>
     {visible.length === 0 ? <p role="status">{rows.length ? 'Nenhum produto com esses filtros. Tira algum e tenta de novo.' :
-      'Nenhum produto vinculado. Selecione o estoque padrão em Configurações → Produtos.'}</p> :
+      'Nenhum produto vinculado a este estoque. Vincule em Configurações → Produtos.'}</p> :
     <Table title={'Reposição do estoque ' + site} columns={['Produto', 'Saldo utilizável', 'Consumo médio/dia', 'Necessidade', 'Sugestão', 'Separação e conferência']}>
       {visible.slice(0,limit).map(r => <tr key={r.id}><th scope="row"><ItemName name={r.name} code={r.code} />
-        {site === '1059' && <small className="stk-code">Estoque padrão {r.defaultStock}</small>}</th>
+        {(site === '1059' || r.defaultStock !== site) && <small className="stk-code">Estoque padrão {r.defaultStock}{r.stocks.length > 1 ? ' · também em ' + r.stocks.filter(c => c !== r.defaultStock).join(', ') : ''}</small>}</th>
         <td data-label="Saldo utilizável">{qty(r.usable, r.unit)}</td>
         <td data-label="Consumo médio/dia">{qty(r.daily, r.unit)}{r.through && <small className="stk-code">{r.recordedDays} dias · até {date(r.through)}</small>}</td>
         <td data-label="Necessidade">{qty(r.need, r.unit)}</td>
