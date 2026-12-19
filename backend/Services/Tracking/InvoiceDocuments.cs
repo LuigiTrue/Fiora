@@ -14,9 +14,18 @@ public sealed record CardFolder([property:Required] string CardId, string? Key,
     [property:Required] string Supplier,[property:Required] string Number,
     [property:Required] TrelloAttachment[] Attachments, [property:Required] bool CanReadSigned);
 
+public sealed record ReplaceResult([property:Required] string[] Removed, [property:Required] string[] Kept);
+public sealed record CardPayment([property:Required] string CardId, string? Current,
+    [property:Required] PaymentDetailsView Suggested);
+
 public sealed class InvoiceDocuments(IDbContextFactory<AppDbContext> factory, ITrelloService trello,
-    SigningStore store, IConfiguration config)
+    SigningStore store, IConfiguration config, InvoiceRegister? register = null)
 {
+    // "<base>.pdf" sem assinatura e "<base> - ASSINADA <hash>.pdf" assinado, como gravados pela captura.
+    private static readonly Regex SignedName = new(@"^(?<base>.+?) - ASSINADA(?: [0-9a-f]{16})?\.pdf$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+    private static bool Same(string a, string b) => a.Normalize().Equals(b.Normalize(), StringComparison.OrdinalIgnoreCase);
+
     public async Task<string> Source(CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
@@ -144,5 +153,81 @@ public sealed class InvoiceDocuments(IDbContextFactory<AppDbContext> factory, IT
         }
         await trello.AttachAsync(id,name,data,mime,ct);
         return true;
+    }
+
+    /// <summary>
+    /// Depois que a versão assinada está no cartão, remove as anteriores do mesmo documento: o original sem assinatura
+    /// e versões assinadas mais antigas. Só toca anexos enviados por upload com o número da NF no nome.
+    /// </summary>
+    public async Task<ReplaceResult> Replace(string owner, string id, string key, string name, CancellationToken ct)
+    {
+        if (!Regex.IsMatch(id,"^[a-f0-9]{24}$")) throw new TrelloException(400,"Cartão inválido.");
+        var match = name.Length <= 240 ? SignedName.Match(name) : Match.Empty;
+        if (!match.Success) throw new TrelloException(400,"Informe o nome de um PDF assinado.");
+        using var guard = store.Lock("anexos-"+id);
+        var folder = (await Folders(owner,id,null,ct)).SingleOrDefault();
+        if (folder == null || folder.Key != key)
+            throw new TrelloException(409,"O cartão mudou de lista ou não corresponde à NF.");
+        var baseName = match.Groups["base"].Value.Trim();
+        if (!Regex.IsMatch(baseName, @"(?<!\d)0*" + Regex.Escape(folder.Number) + @"(?!\d)"))
+            throw new TrelloException(400,"O documento não pertence a esta NF.");
+        var current = folder.Attachments.FirstOrDefault(a => a.IsUpload && Same(a.Name, name) && a.Bytes > 0)
+            ?? throw new TrelloException(409,"Anexe a versão assinada antes de substituir as anteriores.");
+        var older = folder.Attachments.Where(a => a.IsUpload && a.Id != current.Id && (Same(a.Name, baseName + ".pdf") ||
+            SignedName.Match(a.Name) is { Success: true } m && Same(m.Groups["base"].Value.Trim(), baseName))).ToList();
+        var removed = new List<string>();
+        var kept = new List<string>();
+        foreach (var attachment in older)
+        {
+            if (kept.Count > 0) { kept.Add(attachment.Name); continue; }
+            try
+            {
+                await trello.DeleteAttachmentAsync(id, attachment.Id, ct);
+                removed.Add(attachment.Name);
+            }
+            catch (TrelloException ex) when (ex.Rejected) { kept.Add(attachment.Name); }
+        }
+        return new(removed.ToArray(), kept.ToArray());
+    }
+
+    private async Task<(Danfe Note, TrackingCard Card)> LinkedCard(int invoiceId, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var note = await db.Danfes.AsNoTracking().SingleOrDefaultAsync(n => n.Id == invoiceId, ct)
+            ?? throw new TrelloException(404,"Nota não encontrada.");
+        if (note.TrelloId == null) throw new TrelloException(409,"Esta nota ainda não tem cartão vinculado.");
+        if (note.TrelloStage is TrelloFlow.Analysis or TrelloFlow.Paid || note.Paid != null)
+            throw new TrelloException(409,"Nota já encaminhada ou paga. O cartão não é mais alterado pelo Fiora.");
+        var board = await trello.BoardAsync(ct);
+        var card = await trello.TrackedCardAsync(board.Board.Id, note.TrelloId, ct);
+        if (card == null || card.Closed) throw new TrelloException(409,"Cartão vinculado arquivado ou inacessível.");
+        return (note, card);
+    }
+
+    private static string? CurrentBlock(string description)
+    {
+        var text = description.Replace("\r","");
+        var start = text.IndexOf(PaymentDetails.Start, StringComparison.Ordinal);
+        var end = start < 0 ? -1 : text.IndexOf(PaymentDetails.End, start, StringComparison.Ordinal);
+        return start >= 0 && end > start ? text[(start + PaymentDetails.Start.Length)..end].Trim() : null;
+    }
+
+    /// <summary>Bloco atual do cartão e a sugestão lida nas informações complementares da NF.</summary>
+    public async Task<CardPayment> Payment(int invoiceId, CancellationToken ct)
+    {
+        var (note, card) = await LinkedCard(invoiceId, ct);
+        var facts = register?.Facts(note);
+        return new(card.Id, CurrentBlock(card.Description), PaymentDetails.Parse(facts?.Text));
+    }
+
+    public async Task<CardPayment> SavePayment(int invoiceId, string? block, CancellationToken ct)
+    {
+        var content = PaymentDetails.Validate(block);
+        var (note, card) = await LinkedCard(invoiceId, ct);
+        using var guard = store.Lock("anexos-"+card.Id);
+        var description = PaymentDetails.Apply(card.Description, content);
+        if (description.Length > 16000) throw new TrelloException(422,"A descrição do cartão ficaria longa demais.");
+        if (description != card.Description.Replace("\r","")) await trello.UpdateDescriptionAsync(card.Id, description, ct);
+        return new(card.Id, content.Length == 0 ? null : content, PaymentDetails.Parse(register?.Facts(note)?.Text));
     }
 }

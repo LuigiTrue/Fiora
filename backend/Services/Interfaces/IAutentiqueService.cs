@@ -10,4 +10,8 @@ public interface IAutentiqueService
     SigningReceipt? Registered(string owner, string key);
     Task<SigningReceipt> SendAsync(string owner, SigningRequest input, byte[] pdf, CancellationToken token);
     Task<SigningReceipt> CheckAsync(string owner, SigningLookup lookup, CancellationToken token);
+    Task<SigningReceipt> SendSupportingAsync(string owner, SupportingSigningRequest input, byte[] pdf, StampRegion region, CancellationToken token);
+    SigningReceipt? RegisteredSupporting(string owner, string kind, string key);
+    Task<SigningReceipt> CheckSupportingAsync(string owner, string kind, SigningLookup lookup, CancellationToken token);
+    Task<byte[]?> LatestSupportingAsync(string owner, string kind, string key, CancellationToken token);
 }

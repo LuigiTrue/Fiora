@@ -53,6 +53,8 @@ public sealed class SigningStore(IConfiguration config, IDataProtectionProvider 
         catch (IOException) { throw new SigningException(409, "Já existe uma operação em andamento. Aguarde e confira o envio."); }
     }
 
+    public void Delete(string id) => File.Delete(Path.Combine(Root, id + ".bin"));
+
     public void Write<T>(string id, T item)
     {
         var file = Path.Combine(Root, id + ".bin");

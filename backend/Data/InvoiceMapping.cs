@@ -35,6 +35,17 @@ internal static class InvoiceMapping
         products.HasIndex(x => new { x.ItemId, x.ReceivedOn });
         products.HasOne<Danfe>().WithMany().HasForeignKey(x => x.DanfeId).OnDelete(DeleteBehavior.Cascade);
         products.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+        var drive = model.Entity<QuotationDriveLink>().ToTable("quotation_drive_links");
+        drive.Property(x => x.FolderId).HasMaxLength(128).IsRequired();
+        drive.Property(x => x.FolderName).HasMaxLength(255).IsRequired();
+        drive.Property(x => x.FolderPath).HasMaxLength(1024).IsRequired();
+        drive.Property(x => x.ReportFileId).HasMaxLength(128);
+        drive.Property(x => x.ReportFileName).HasMaxLength(255);
+        drive.Property(x => x.Source).HasMaxLength(20).IsRequired();
+        drive.Property(x => x.ConfirmedBy).HasMaxLength(256);
+        drive.HasIndex(x => x.QuotationId).IsUnique();
+        drive.HasIndex(x => x.FolderId);
+        drive.HasOne<Quotation>().WithMany().HasForeignKey(x => x.QuotationId).OnDelete(DeleteBehavior.Cascade);
         var options = model.Entity<InvoiceSettings>().ToTable("invoice_settings");
         options.Property(x => x.Id).ValueGeneratedNever();
         options.Property(x => x.Revision).IsConcurrencyToken();

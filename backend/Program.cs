@@ -11,6 +11,7 @@ using Fiora.Infrastructure.Identity;
 using Fiora.Services.Implementatios;
 using Fiora.Services.Import;
 using Fiora.Infrastructure.Json;
+using Fiora.Models;
 using Fiora.Services.Import.Interfaces;
 using Fiora.Services.Interfaces;
 
@@ -121,6 +122,17 @@ builder.Services.AddHttpClient<IAutentiqueService, AutentiqueService>(client =>
     client.Timeout = TimeSpan.FromSeconds(22);
     client.MaxResponseContentBufferSize = 20 * 1024 * 1024;
 }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.Configure<GoogleDriveOptions>(builder.Configuration.GetSection("GoogleDrive"));
+builder.Services.AddSingleton<Fiora.Services.Drive.DriveState>();
+builder.Services.AddHttpClient<Fiora.Services.Drive.GoogleDriveService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+    client.MaxResponseContentBufferSize = 25 * 1024 * 1024;
+}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddScoped<Fiora.Services.Drive.DriveIndex>();
+builder.Services.AddScoped<Fiora.Services.Drive.QuotationLocator>();
+builder.Services.AddHostedService<Fiora.Services.Drive.DriveIndexWorker>();
+builder.Services.AddScoped<Fiora.Services.Documents.SupportingPdf>();
 builder.Services.AddSingleton<PortalDanfeLimit>();
 builder.Services.AddHttpClient<IPortalDanfeService, PortalDanfeService>(client =>
 {
