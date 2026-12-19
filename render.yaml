@@ -54,10 +54,11 @@ services:
       # Integrações.
       - key: PortalDanfe__Enabled
         value: "true"
+      # Definidas no painel do Render. Com sync: false, a sincronização do Blueprint não sobrescreve o valor.
       - key: Autentique__Enabled
-        value: "true"
+        sync: false
       - key: Autentique__Sandbox
-        value: "true"
+        sync: false
       - key: Autentique__ApiToken
         sync: false
       - key: Trello__ApiKey
