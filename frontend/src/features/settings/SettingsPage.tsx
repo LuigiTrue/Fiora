@@ -14,6 +14,7 @@ import './settings.css'
 const TrelloSettings = lazy(() => import('./TrelloSettings'))
 const FolderSettings = lazy(() => import('./FolderSettings'))
 const DocumentSettings = lazy(() => import('./DocumentSettings'))
+const DriveSettings = lazy(() => import('./DriveSettings'))
 
 export default function SettingsPage({ user }: { user: Session }) {
   const admin = user.roles.includes('Admin')
@@ -28,7 +29,8 @@ export default function SettingsPage({ user }: { user: Session }) {
     ] : []),
     ...(canCapture(user.roles) ? [{ id: 'documents', label: 'Integrações documentais', content:
       <div className="grid gap-5"><FolderSettings username={user.username} />{admin && <DocumentSettings />}</div> }] : []),
-    ...(admin ? [{ id: 'trello', label: 'Trello', content: <TrelloSettings /> }] : []),
+    ...(admin ? [{ id: 'trello', label: 'Trello', content: <TrelloSettings /> },
+      { id: 'drive', label: 'Google Drive', content: <DriveSettings /> }] : []),
     { id: 'account', label: 'Conta', content: <AccountSettings user={user} /> },
   ]
   return <div className="cfg-page">

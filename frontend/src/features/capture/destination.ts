@@ -20,7 +20,8 @@ export async function permitted(directory: Destination) {
 }
 
 // O navegador persiste somente a referência, separada por conta nesta origem.
-export async function destination(username: string, save?: Destination): Promise<Destination | undefined> {
+// 'direta' guarda a pasta das notas; 'entradas' guarda a pasta onde o navegador salva os comprovantes de entrada.
+export async function destination(username: string, save?: Destination, kind: 'direta' | 'entradas' = 'direta'): Promise<Destination | undefined> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const open = indexedDB.open('fiora-captura', 1)
     open.onupgradeneeded = () => open.result.createObjectStore('pastas')
@@ -31,7 +32,7 @@ export async function destination(username: string, save?: Destination): Promise
     return await new Promise<Destination | undefined>((resolve, reject) => {
       const tx = db.transaction('pastas', save ? 'readwrite' : 'readonly')
       const store = tx.objectStore('pastas')
-      const request = save ? store.put(save, 'direta:' + username) : store.get('direta:' + username)
+      const request = save ? store.put(save, kind + ':' + username) : store.get(kind + ':' + username)
       tx.oncomplete = () => resolve(save ?? request.result)
       tx.onabort = tx.onerror = () => reject(tx.error)
     })

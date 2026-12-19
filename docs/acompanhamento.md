@@ -23,7 +23,7 @@ O controlador `backend/Api/InvoiceTrackingController.cs` usa os serviços de `ba
 | Navegador | Após gravar localmente, informa o nome do PDF. O nome não garante que o arquivo ainda exista. O registro fiscal pode existir antes da gravação local. |
 | Autentique | Recupera o identificador e o ambiente do recibo local do envio confirmado. Quando disponível, o link do documento é restrito ao titular do recibo. Não consulta assinaturas nem presume conclusão. |
 | Trello | ID da lista de origem, cartão, movimentos, checklist, anexos, data de vencimento e dados da descrição estruturada do Fiora quando disponíveis. O navegador também sincroniza documentos da pasta autorizada. |
-| Cotações | Várias notas podem compartilhar uma cotação. A situação do documento é conferida por nota. A integração com Google Drive continua pendente. |
+| Cotações | Várias notas podem compartilhar uma cotação. A situação do documento é conferida por nota. Quando a pasta da cotação é encontrada no Google Drive (vínculo automático ou escolhido na captura), a situação passa a Localizada e a ficha mostra o link da pasta. Veja [Google Drive](google-drive.md). |
 
 ### Banco e privacidade
 

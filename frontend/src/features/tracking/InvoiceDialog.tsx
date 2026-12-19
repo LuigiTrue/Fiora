@@ -7,16 +7,17 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { InvoiceProducts } from './InvoiceProducts'
+import { PaymentEditor } from './PaymentEditor'
 import { date, Loading, Modal, money, problem } from './shared'
 
 const tabs=[{id:'Pendências',label:'O que falta'},{id:'Produtos',label:'Registro de Produtos'},{id:'Dados da nota',label:'Dados do XML'}]
 
 // Só o que veio da nota. IDs internos, etapas e rastros de sincronização ficam fora: não ajudam a corrigir nada.
-function Facts({n}:{n:Detail}) {
+function Facts({n,payment}:{n:Detail;payment:boolean}) {
   const facts=n.facts
   const fields=[
     ['Número e série',n.number+(n.series?' / '+n.series:'')],['CNPJ',n.cnpj],['Emissão',n.issued && date(n.issued)],['Valor',money(n.total)],
-    ['Contrato na nota',n.contract ?? (facts?'Não encontrado':null)],['Cotação',n.quote],['Pagamento',n.mode],
+    ['Contrato na nota',n.contract ?? (facts?'Não encontrado':null)],['Cotação',n.quote],['Situação da cotação',n.quoteState],['Pagamento',n.mode],
     ['Banco',facts?.bank],['Agência',facts?.branch],['Conta',facts?.account],['Pix',facts?.pix],
   ].filter(([,value])=>value)
   return <div className="grid gap-4">
@@ -24,12 +25,20 @@ function Facts({n}:{n:Detail}) {
     <dl className="grid gap-3 sm:grid-cols-3">{fields.map(([title,value])=><div key={title}>
       <dt className="text-muted-foreground">{title}</dt><dd className="font-medium wrap-anywhere">{value}</dd></div>)}</dl>
     {n.key && <div><span className="text-muted-foreground">Chave de acesso</span><span className="block font-medium wrap-anywhere">{n.key}</span></div>}
+    {n.drive && <div className="grid gap-1">
+      <span className="text-muted-foreground">Pasta da cotação {n.drive.quotation} no Google Drive</span>
+      <span className="font-medium wrap-anywhere">{n.drive.folderName}</span>
+      <span className="text-xs text-muted-foreground wrap-anywhere">{n.drive.folderPath} · vínculo {n.drive.source.toLowerCase()}</span>
+      <Button variant="outline" size="sm" className="justify-self-start" asChild>
+        <a href={n.drive.folderUrl} target="_blank" rel="noopener noreferrer"><ExternalLink/>Abrir pasta no Drive</a></Button>
+    </div>}
     {n.parts.length>0 && <><h3>Parcelas</h3>
       {n.parts.map(p=><div className="flex flex-wrap justify-between gap-2" key={p.id}>
         <span>{date(p.due)} · {p.amount==null?'Valor não informado':money(p.amount)}</span><span>{n.paid?'Baixa presumida':p.paid?'Paga em '+date(p.paid):'Em aberto'}</span>
       </div>)}</>}
     {facts?.text && <><h3>Informações complementares</h3><span className="whitespace-pre-wrap wrap-anywhere">{facts.text}</span></>}
     {(facts?.bank || facts?.pix) && <p className="text-muted-foreground">Dado bancário lido do XML é pista, não ordem de pagamento. Confere com fonte autorizada.</p>}
+    {payment && <PaymentEditor id={n.id}/>}
     {n.documentUrl && <Button variant="outline" asChild><a href={n.documentUrl} target="_blank" rel="noopener noreferrer"><ExternalLink/>Ver documento no Autentique</a></Button>}
   </div>
 }
@@ -119,7 +128,7 @@ export function InvoiceDialog({id,refresh,close,username}:{id:number;username:st
         </li>)}</ul>}
       </Tabs.Content>
       <Tabs.Content value="Produtos"><InvoiceProducts id={n.id}/></Tabs.Content>
-      <Tabs.Content value="Dados da nota"><Facts n={n}/></Tabs.Content>
+      <Tabs.Content value="Dados da nota"><Facts n={n} payment={!!n.cardId && !outside && !n.paid}/></Tabs.Content>
     </Tabs.Root>}
   </Modal>
 }

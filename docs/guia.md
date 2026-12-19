@@ -276,6 +276,18 @@ No Firefox, confira o PDF e o XML em Downloads. A confirmação dos atestos baix
 
 Veja [configuração segura e validação do Sandbox](autentique.md).
 
+#### Cotação e comprovante de entrada
+
+Depois do envio, a captura abre **Cotação e comprovante de entrada** (Etapa 4 de 5). Os documentos vão para a pasta da NF e para o cartão; no Autentique, cada um recebe só a assinatura do responsável pelo recebimento.
+
+1. Confira o número da cotação e clique em **Buscar no Drive**. Com uma só pasta compatível, ela abre sozinha; com várias, escolha a certa.
+2. Revise os documentos marcados (Diário Oficial, pedido, ata, banco de preços, relatório). O Fiora sugere a página do fornecedor da NF pelo CNPJ. Marque outras páginas, se o fornecedor ocupar mais de uma, e ajuste a área da assinatura abaixo do subtotal.
+3. Clique em **Salvar e enviar para assinatura**, ou em **Só salvar na pasta**.
+4. No comprovante de entrada, o Fiora procura o PDF na pasta das entradas definida em **Configurações → Integrações documentais**. Se o navegador pedir, clique em **Autorizar e procurar**. Confira os dados e a área acima de "Responsável pela entrada" e envie.
+5. **Continuar para o cartão** segue para a etapa 5. **Pular etapa** também segue, e o botão **Cotação e entrada** no resultado reabre a etapa depois.
+
+Configuração do Drive e detalhes em [Google Drive](google-drive.md).
+
 #### Criar cartão de pagamento
 
 **Nota já enviada** — informe a chave de acesso ou clique em **Retomar da pasta** e selecione a subpasta da NF. Com um envio confirmado no Fiora pela mesma conta e no ambiente atual, a prévia do cartão abre diretamente. Pela chave, o sistema abre diretamente a subpasta memorizada e compara a chave do XML. Se os originais estiverem indisponíveis, o fluxo de captura permite obtê-los novamente. **Ver envio** recupera o recibo. Se a situação estiver incerta, use **Conferir envio**. Um cartão já criado é exibido sem criar uma segunda cópia.

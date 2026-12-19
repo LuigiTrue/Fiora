@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, Columns3, ExternalLink, Plus, RefreshCw } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { completeChecklist, createCard, prepareCard, type CardPlan } from '@/api/trello'
+import { paymentMarkers, paymentSuggestion } from '@/api/tracking'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -87,6 +88,12 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
         const fresh = preview(result, chosen, dates)
         const same = draft && draft.templateId === fresh.templateId && draft.taskIds.join() === fresh.taskIds.join()
         const next = same ? { ...draft } : fresh
+        // Dados bancários das informações complementares, quando a NF trouxer. O operador revisa na descrição.
+        if (!same && result.additionalInfo) {
+          const payment = await paymentSuggestion(result.additionalInfo, signal).catch(() => undefined)
+          const section = payment?.block ? '\n\n' + paymentMarkers.start + '\n' + payment.block + '\n' + paymentMarkers.end : ''
+          if (section && next.description.length + section.length <= 3000) next.description += section
+        }
         if (response.lists.length === 1) next.listId = response.lists[0].id
         else if (!response.lists.some(l => l.id === next.listId)) next.listId = ''
         next.labelIds = next.labelIds?.filter(id => response.labels.some(l => l.id === id)) ?? []

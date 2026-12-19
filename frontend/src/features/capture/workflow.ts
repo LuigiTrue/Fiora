@@ -13,7 +13,7 @@ import type { generate, openPdf } from './attestation/pdf'
 
 export const stages = {
   capture: 'Captura da NF', attest: 'Geração dos atestos', sign: 'Envio para assinatura',
-  quotes: 'Recuperação das cotações', card: 'Criação do card',
+  quotes: 'Cotação e entrada', card: 'Criação do card',
 }
 export type Stage = keyof typeof stages
 export type Status = 'pending' | 'running' | 'waiting' | 'done' | 'error' | 'skipped' | 'unavailable'
@@ -48,7 +48,7 @@ export function start(key: string, invoice: Result['invoice'], files: Documents,
   const additionalInfo = xml.getElementsByTagNameNS('*', 'infCpl')[0]?.textContent?.trim()
   return { key, invoice, files, name, additionalInfo, steps: {
     capture: { status: 'waiting' }, attest: { status: 'pending' }, sign: { status: 'pending' },
-    quotes: { status: 'unavailable' }, card: { status: 'pending' },
+    quotes: { status: 'pending' }, card: { status: 'pending' },
   } }
 }
 
@@ -59,7 +59,10 @@ export function transition(item: Result, stage: Stage, status: Status, error?: s
 function signingState(item: Result, status: Status, error?: string) {
   const next = transition(item, 'sign', status, error)
   next.steps.sign.externalId = item.receipt?.documentId ?? undefined
-  if (item.receipt?.status === 'sent') next.steps.card = { status: 'waiting' }
+  if (item.receipt?.status === 'sent') {
+    if (!['done', 'skipped'].includes(next.steps.quotes.status)) next.steps.quotes = { status: 'waiting' }
+    next.steps.card = { status: 'waiting' }
+  }
   return next
 }
 
@@ -67,7 +70,7 @@ type Editor = Awaited<ReturnType<typeof openPdf>> & { module: typeof import('./a
 
 export function useWorkflow(username: string) {
   const [result, setResult] = useState<Result>()
-  const [dialog, setDialog] = useState<'sign' | 'card'>()
+  const [dialog, setDialog] = useState<'sign' | 'quotes' | 'card'>()
   const [editor, setEditor] = useState<Editor>()
   const [operation, setOperation] = useState('')
   const [problem, setProblem] = useState('')
@@ -128,7 +131,7 @@ export function useWorkflow(username: string) {
     setProblem('')
     setResult(signingState({ ...previous, uncertain: !sent }, sent ? 'done' : 'error',
       sent ? undefined : 'Envio ainda não confirmado. Confira o registro antes de prosseguir.'))
-    if (sent) setDialog('card')
+    if (sent) setDialog(item.card ? 'card' : 'quotes')
   }
 
   function cancel(draft?: Layout) {
@@ -173,7 +176,12 @@ export function useWorkflow(username: string) {
       if (!current?.processed || current.receipt?.status === 'sent') return current
       return signingState({ ...current, signing: draft, receipt, uncertain }, status, error)
     })
-    if (receipt?.status === 'sent') setDialog('card')
+    if (receipt?.status === 'sent') setDialog('quotes')
+  }
+
+  // Etapa 4: cotação e comprovante de entrada. Pular não bloqueia o cartão.
+  function quotes(status: Status, patch: Partial<Pick<Result, 'quotationNumber' | 'destination'>> = {}, error?: string) {
+    setResult(current => current && transition({ ...current, ...patch }, 'quotes', status, error))
   }
 
   function card(status: Status, draft: PaymentDraft | undefined, link?: CardLink, error?: string) {
@@ -190,5 +198,6 @@ export function useWorkflow(username: string) {
   }
 
   return { result, setResult, editor, operation, problem, edit, captured, cancel, confirm,
-    dialog, openSigning: () => setDialog('sign'), signing, finishSigning, card, openCard: () => setDialog('card') }
+    dialog, openSigning: () => setDialog('sign'), signing, finishSigning, card, openCard: () => setDialog('card'),
+    quotes, openQuotes: () => setDialog('quotes') }
 }

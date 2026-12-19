@@ -7,6 +7,7 @@ import { Shell } from './components/layout/Shell'
 import { LoginPage } from './pages/LoginPage'
 import { ModulePage } from './pages/ModulePage'
 import { ProductPage } from './pages/ProductPage'
+import { AboutPage, PrivacyPage } from './pages/PublicPages'
 import { modules, pageForPath, productPath } from './modules'
 
 
@@ -22,6 +23,8 @@ export default function App() {
   return <BrowserRouter><PageTitle /><SessionProvider><Routes>
     <Route path="/" element={<Navigate replace to="/Home" />} />
     <Route path="/Login" element={<LoginPage />} />
+    <Route path="/sobre" element={<AboutPage />} />
+    <Route path="/privacidade" element={<PrivacyPage />} />
     <Route element={<Shell />}>
       <Route path="/Home" element={<HomePage />} />
       {modules.flatMap(m => [m.path, ...m.aliases].map(path =>

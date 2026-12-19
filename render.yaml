@@ -66,6 +66,14 @@ services:
         sync: false
       - key: Trello__BoardId
         sync: false
+      # Google Drive (leitura das cotações). Cliente OAuth do tipo "Aplicativo da Web" no Google Cloud;
+      # o URI de redirecionamento aparece em Configurações → Google Drive. O token vem da conexão feita no Fiora.
+      - key: GoogleDrive__ClientId
+        sync: false
+      - key: GoogleDrive__ClientSecret
+        sync: false
+      - key: GoogleDrive__RootFolderId
+        sync: false
       - key: Tracking__TimeZone
         value: America/Sao_Paulo
 

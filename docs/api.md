@@ -137,7 +137,7 @@ Prefixo `/api/acompanhamento`. Todos os recursos exigem HTTPS, Identity e polít
 | Método e caminho | Entrada e resultado |
 | --- | --- |
 | POST `/painel` | `TrackingFilter` com filtros, métrica, período, ordenação e página. Retorna `TrackingResult` com 25 itens por página, indicadores e gráficos. `text=true` inclui o texto de todas as pendências filtradas. Cada linha traz `problems` (rótulo curto do que falta e `unverified` quando o Fiora não conseguiu conferir) e `cardUrl`; `issues` mantém as categorias para filtros e gráficos. `total` é nulo nas fichas criadas por cartão do Trello sem valor conhecido. |
-| GET `/{id}` | `InvoiceDetail` com evidências, dados complementares, vínculos, parcelas e histórico. Cada pendência traz `label`, o mesmo rótulo curto do painel. `total` segue a mesma regra do painel. |
+| GET `/{id}` | `InvoiceDetail` com evidências, dados complementares, vínculos, parcelas e histórico. Cada pendência traz `label`, o mesmo rótulo curto do painel. `total` segue a mesma regra do painel. `drive` traz o vínculo da cotação com a pasta do Google Drive, quando houver. |
 | POST `/xml` | Multipart com um campo `xml` de até 8 MiB e `cardId` opcional. Com `cardId`, o XML só completa a ficha criada por esse cartão e retorna 409 se a NF não corresponder. Retorna `Registration` com `id` e `existing`. |
 | POST `/manual` | `ManualInvoice` com fornecedor, CNPJ, número, série, emissão e total. Retorna `Registration`. |
 | POST `/referencia` | Chave e nome do PDF local, sem caminho. HTTP 204. |
@@ -146,6 +146,10 @@ Prefixo `/api/acompanhamento`. Todos os recursos exigem HTTPS, Identity e polít
 | POST `/{id}/produtos/{productId}/exclusao` | Remove um registro da própria nota e retorna a lista. 404 se o registro já saiu ou é de outra nota. |
 | GET `/ocs/{itemId}` | `OrderOption[]`: OCs não canceladas do produto no último ano, com `registered` (soma registrada nas NFs com o mesmo número), as que ainda esperam entrega primeiro. |
 | POST `/{id}/revisar` | `ReviewInvoice` com revisão atual, ação, justificativa e dados específicos da operação. HTTP 204. Ações manuais de pagamento, pagamento de parcela, devolução e encaminhamento retornam 400. |
+| POST `/anexos/substituir` | `ReplaceInput` com `cardId`, `key` e `name` do PDF assinado já anexado (`<base> - ASSINADA <hash>.pdf`). Remove do cartão `<base>.pdf` e as assinaturas anteriores do mesmo documento. Retorna `ReplaceResult` com `removed` e `kept` (anexos mantidos porque o Trello recusou a exclusão). 409 se o cartão mudou ou a versão assinada ainda não está anexada. |
+| POST `/pagamento/dados` | `PaymentText` com o texto das informações complementares (até 20 mil caracteres). Retorna `PaymentDetailsView` com `lines` reconhecidas (banco, agência, conta, operação, favorecido, Pix) e `block`. Não grava nada. |
+| GET `/{id}/pagamento` | `CardPayment` do cartão vinculado: `current` (bloco entre os marcadores na descrição) e `suggested` (leitura das informações complementares). 409 para nota sem cartão, encaminhada ou paga. |
+| POST `/{id}/pagamento` | `PaymentBlock` com `block` (até 600 caracteres, sem os marcadores). Troca só o trecho entre `--- Dados para pagamento ---` e `--- Fim dos dados para pagamento ---`; vazio remove o trecho. Retorna `CardPayment`. |
 | POST `/sincronizar` | Objeto com `id` opcional. Sem `id`, também cria fichas para os cartões da lista de origem que ainda não têm nota. Retorna contadores `updated`, `failed` e `message`. Verifique falhas mesmo em HTTP 200. |
 | GET `/listas` | Apenas Admin. Lista de IDs e nomes do quadro configurado. |
 | POST `/opcoes` | Apenas Admin. `TrackingOptions` com limites, uma única entrada em `lists` com ID da lista e valor `Origem`, e revisão. HTTP 204. |
@@ -161,3 +165,36 @@ Os três POSTs exigem HTTPS, usuário de operações e antifalsificação. As re
 | `/api/acompanhamento/pastas` | Com corpo vazio em JSON ou filtro por id da nota ou cardId, lista os vínculos ativos e os metadados dos anexos. `key` é nulo nas fichas criadas pelo cartão que aguardam o XML. |
 | `/api/acompanhamento/anexo` | Multipart com CardId, Key e File. Confere vínculo, lista, formato e duplicidade antes do envio. Retorna verdadeiro para um novo anexo. |
 | `/api/autentique/versao` | Recebe chave. Recupera o PDF com assinaturas disponíveis para a conta autora ou retorna 204 se ainda não há assinatura. |
+
+## Google Drive
+
+Prefixo `/api/google-drive`, política `EditOperations` e respostas sem cache. Rotas marcadas com Admin exigem esse perfil. Os POST exigem o token CSRF. Veja [configuração e operação](google-drive.md).
+
+| Método e rota | Contrato |
+| --- | --- |
+| GET `/status` | `DriveStatus`: cliente e pasta configurados, conexão, origem do token, conta, data da conexão, URI de redirecionamento e situação do índice (`DriveIndexStatus`). Sem chamada ao Google. |
+| GET `/conectar` | Admin. Redireciona (302) ao consentimento do Google com PKCE e `state`. Exige HTTPS fora do desenvolvimento. |
+| GET `/retorno` | Admin. Recebe o código do Google, guarda o refresh token criptografado e volta para `/Configuracoes?aba=drive&drive=conectado`, ou `drive=erro&motivo=<código>`. |
+| POST `/teste` | Admin. Renova o acesso e lê a pasta raiz. Retorna `DriveConnection`. |
+| POST `/desconectar` | Admin. Revoga o token no Google e apaga o registro local. 204. |
+| POST `/indice` | Reconstrói o índice de pastas (uma vez por minuto). Retorna `DriveIndexStatus`. |
+| POST `/cotacoes/busca` | `DriveSearch` com `quotation` (7 dígitos). Retorna `DriveQuotationResult` com as pastas candidatas (`strong` para "ID <número>") e o vínculo salvo. |
+| POST `/cotacoes/arquivos` | `DriveFolderQuery` com `folderId` e `quotation` opcional. Lista os arquivos da pasta e das subpastas (`DriveFileView` com tipo do documento e `signable` para o relatório de produtos confirmados). A pasta precisa estar no índice. |
+| POST `/cotacoes/vinculo` | `QuotationLinkInput` com `quotation` e `folderId`. Grava o vínculo manual e marca a cotação como Localizada nas notas pendentes. Retorna `QuotationLinkView`. |
+| POST `/arquivo` | `DriveFileQuery` com `fileId` de uma pasta indexada. Retorna o conteúdo (até 20 MiB; documentos do Google em PDF) e o nome em `X-Drive-Name`, codificado como URI. |
+
+Erros: 400 para entrada inválida, 401/403 para sessão, perfil ou acesso recusado pelo Google, 404 para pasta ou arquivo fora do índice, 409 para índice ainda não montado ou em construção, 413 para arquivo grande demais, 429 para limite do Google ou nova reconstrução manual antes de um minuto, 502 para resposta inválida do Google, 503 para configuração ausente ou Drive desconectado e 504 para tempo esgotado.
+
+## Documentos de apoio
+
+Prefixo `/api/documentos-apoio`, política `EditOperations`, respostas sem cache e CSRF nos POST. A análise e a separação de páginas funcionam sem HTTPS; envio, registro, conferência e versão exigem HTTPS, como o Autentique.
+
+| Rota | Contrato |
+| --- | --- |
+| `/cotacao/analise` | Multipart com `pdf` (até 20 MiB) e `metadata` JSON com `cnpj`, `supplier` e `quotation`. Retorna `QuotationAnalysis`: páginas, páginas sugeridas, critério (`CNPJ`, `Nome` ou `Nenhuma`), dados de cada página e a área sugerida da assinatura (`SupportingBox`, em pontos a partir do canto superior esquerdo). |
+| `/entrada/analise` | Multipart com `pdf` e `metadata` com `number` e `cnpj`. Retorna `EntryAnalysis` com número, fornecedor, CNPJ, total, conferência com a NF e a área acima de "Responsável pela entrada" na última página. |
+| `/paginas` | Multipart com `pdf` e `metadata` com `pages` (1 a 50 páginas). Retorna um PDF só com essas páginas, em ordem crescente. |
+| `/envios` | Multipart com `pdf` e `metadata` com `kind` (`cotacao` ou `entrada`), `key` (chave da NF), `title`, `sandbox`, `signer` (campo RECEBIMENTO) e `box`. Envia ao Autentique com um só signatário. Retorna `SigningReceipt` (200 registrado, 202 incerto); 422 se o documento já tem outro envio. |
+| `/registro` | `SupportingKey` com `kind` e `key`. Recibo local ou 204. |
+| `/conferir` | `SupportingLookup` com `kind`, `key` e `sandbox`. Confere um envio incerto. |
+| `/versao` | `SupportingKey`. PDF assinado ou 204 enquanto não houver assinatura. |
