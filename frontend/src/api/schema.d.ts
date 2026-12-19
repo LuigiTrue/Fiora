@@ -8577,6 +8577,9 @@ export interface components {
             linked?: boolean;
             sectorOrder?: boolean | null;
         };
+        StockLinksInput: {
+            itemIds?: number[] | null;
+        };
         StockNameInput: {
             name?: string | null;
         };

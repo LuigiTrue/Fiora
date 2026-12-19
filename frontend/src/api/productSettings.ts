@@ -39,5 +39,9 @@ export async function loadStockProducts(id: number, signal?: AbortSignal): Promi
 /** Vincula ou desvincula; <c>sectorOrder</c> marca o produto como pedido pelo setor (fora do pedido de compras). */
 export const saveStockProduct = (id: number, itemId: number, linked: boolean, sectorOrder?: boolean) =>
   post(`/api/estoque/configuracoes/estoques/${id}/produtos/${itemId}`, { linked, sectorOrder: sectorOrder ?? null })
+/** Vincula de uma vez os produtos informados; os já vinculados ficam como estão. Devolve quantos ganharam vínculo agora. */
+export async function linkStockProducts(id: number, itemIds: number[]): Promise<{ linked: number }> {
+  return (await post(`/api/estoque/configuracoes/estoques/${id}/produtos/vinculos`, { itemIds })).json()
+}
 export const saveProductSettings = (id: number, settings: ExportSettings) =>
   post(`/api/estoque/configuracoes/${id}`, settings)

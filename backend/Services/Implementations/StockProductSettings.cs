@@ -64,6 +64,10 @@ public sealed record StockProduct(int ItemId, string Code, string Name, string U
 public sealed record StockProducts(int Id, string Code, string Name, PurchaseStockRole? Role, StockProduct[] Products);
 public sealed record StockProductInput(bool Linked, bool? SectorOrder);
 public enum StockProductResult { Saved, NotFound, Inactive, NotIncluded, IsDefault }
+/// <summary>Produtos a vincular de uma vez ao estoque, como "Vincular todos" na tela do estoque.</summary>
+public sealed record StockLinksInput(int[]? ItemIds);
+/// <summary>Resultado do vínculo em lote: <c>Linked</c> conta os produtos que ganharam vínculo agora.</summary>
+public sealed record StockLinksResult(StockProductResult Result, int Linked = 0);
 public sealed record StockSettingsCatalog(ConfiguredProduct[] Products, StockSite[] Locations, bool Editable);
 
 public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
@@ -250,6 +254,36 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
         await db.SaveChangesAsync(token);
         await tx.CommitAsync(token);
         return StockProductResult.Saved;
+    }
+
+    /// <summary>
+    /// Vincula vários produtos ao estoque numa só transação, sem mexer na marcação de setor. Produto já vinculado ou
+    /// inexistente é ignorado; estoque desativado recusa tudo. Cada produto que ganha vínculo muda a versão do seu catálogo.
+    /// </summary>
+    public async Task<StockLinksResult> LinkStockProductsAsync(int id, IReadOnlyCollection<int> itemIds, CancellationToken token)
+    {
+        await using var db = await factory.CreateDbContextAsync(token);
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)", token);
+        var site = await db.Locations.SingleOrDefaultAsync(l => l.Id == id, token);
+        if (site == null) return new(StockProductResult.NotFound);
+        var ids = itemIds.Distinct().ToArray();
+        var existing = await db.ItemStockLinks.Where(l => l.LocationId == id && ids.Contains(l.ItemId)).Select(l => l.ItemId).ToListAsync(token);
+        var items = await db.Items.Include(i => i.CatalogSettings).Where(i => ids.Contains(i.Id) && !existing.Contains(i.Id)).ToListAsync(token);
+        if (items.Count == 0) return new(StockProductResult.Saved);
+        if (!site.IsActive && items.Any(i => i.CatalogSettings?.DefaultLocationId != id)) return new(StockProductResult.Inactive);
+        var linked = 0;
+        foreach (var item in items)
+        {
+            db.ItemStockLinks.Add(new ItemStockLink { ItemId = item.Id, LocationId = id });
+            if (item.CatalogSettings?.DefaultLocationId == id) continue;
+            item.CatalogSettings ??= new ItemCatalogSettings { LocationOnly = true };
+            item.CatalogSettings.Version++;
+            linked++;
+        }
+        await db.SaveChangesAsync(token);
+        await tx.CommitAsync(token);
+        return new(StockProductResult.Saved, linked);
     }
 
     public async Task<int> SaveAsync(int id, ExportSettings input, CancellationToken token)

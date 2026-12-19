@@ -83,6 +83,51 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
     /// estoque incluído no pedido de compras. Sem marcação gravada, herda a escolha antiga da aba "Quem pede".
     /// </summary>
     [PostgresFact]
+    public async Task LinksManyProductsAtOnceWithoutTouchingSectorMarks()
+    {
+        await database.ClearAsync();
+        await using var db = database.CreateDbContext();
+        var ward = await db.Locations.SingleOrDefaultAsync(l => l.Code == "1765") ?? new Location { Code = "1765", Name = "Higienização" };
+        ward.PurchaseRole = PurchaseStockRole.Purchase;
+        var closed = new Location { Code = "2212", Name = "Carrinho desativado", IsActive = false };
+        Item New(string code, string name) => new() { Code = code, Name = name, Unit = "UN", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+        var (soap, glove, mop, bucket) = (New("0201", "Sabonete líquido"), New("0202", "Luva de borracha"), New("0203", "Mop"), New("0204", "Balde"));
+        db.AddRange(ward, closed, soap, glove, mop, bucket);
+        await db.SaveChangesAsync();
+        db.Add(new ItemCatalogSettings { ItemId = bucket.Id, LocationOnly = true, DefaultLocationId = ward.Id });
+        await db.SaveChangesAsync();
+        var settings = new StockProductSettings(database, TimeProvider.System);
+        var token = CancellationToken.None;
+        Assert.Equal(StockProductResult.Saved, await settings.SaveStockProductAsync(ward.Id, glove.Id, new(true, true), token));
+
+        // A luva já vinculada fica como está, com a marcação do setor; o código inexistente é ignorado.
+        var saved = await settings.LinkStockProductsAsync(ward.Id, [soap.Id, glove.Id, mop.Id, mop.Id, -1], token);
+        Assert.Equal(new StockLinksResult(StockProductResult.Saved, 2), saved);
+        var sheet = (await settings.StockProductsAsync(ward.Id, token))!;
+        Assert.All(sheet.Products, p => Assert.True(p.Linked));
+        Assert.True(Assert.Single(sheet.Products, p => p.ItemId == glove.Id).SectorOrder);
+        Assert.False(Assert.Single(sheet.Products, p => p.ItemId == soap.Id).SectorOrder);
+        Assert.Equal(1, await CatalogVersion(soap.Id));
+        Assert.Equal(1, await CatalogVersion(glove.Id));
+
+        // O padrão vira vínculo sem mudar a versão do catálogo; repetir não grava nada.
+        Assert.Equal(new StockLinksResult(StockProductResult.Saved, 0), await settings.LinkStockProductsAsync(ward.Id, [bucket.Id], token));
+        Assert.Equal(0, await CatalogVersion(bucket.Id));
+        Assert.Equal(new StockLinksResult(StockProductResult.Saved, 0), await settings.LinkStockProductsAsync(ward.Id, [soap.Id, mop.Id], token));
+        Assert.Equal(1, await CatalogVersion(mop.Id));
+
+        // Estoque desativado não recebe vínculo novo; estoque inexistente é 404.
+        Assert.Equal(StockProductResult.Inactive, (await settings.LinkStockProductsAsync(closed.Id, [soap.Id], token)).Result);
+        Assert.Equal(StockProductResult.NotFound, (await settings.LinkStockProductsAsync(-1, [soap.Id], token)).Result);
+
+        async Task<int> CatalogVersion(int id)
+        {
+            await using var read = database.CreateDbContext();
+            return await read.Set<ItemCatalogSettings>().Where(c => c.ItemId == id).Select(c => c.Version).SingleAsync();
+        }
+    }
+
+    [PostgresFact]
     public async Task StockSheetRenamesLinksAndMarksProductsOrderedByTheSector()
     {
         await database.ClearAsync();

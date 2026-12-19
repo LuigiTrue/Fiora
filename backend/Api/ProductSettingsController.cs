@@ -57,6 +57,20 @@ public sealed class ProductSettingsController(StockProductSettings settings, IAu
             _ => NotFound(),
         };
 
+    /// <summary>Vincula de uma vez os produtos informados (até 5.000), como "Vincular todos" na tela do estoque.</summary>
+    [HttpPost("estoques/{id:int}/produtos/vinculos"), Authorize(Policy = Access.EditOperations)]
+    public async Task<IActionResult> LinkStockProducts(int id, StockLinksInput input, CancellationToken token)
+    {
+        if (input.ItemIds is not { Length: > 0 and <= 5000 } ids) return Problem(statusCode: 400, title: "Informe de 1 a 5.000 produtos para vincular.");
+        var saved = await settings.LinkStockProductsAsync(id, ids, token);
+        return saved.Result switch
+        {
+            StockProductResult.Saved => Ok(new { linked = saved.Linked }),
+            StockProductResult.Inactive => Problem(statusCode: 400, title: "Este estoque está desativado."),
+            _ => NotFound(),
+        };
+    }
+
     /// <summary>Carrinhos, maletas e kits: tipos confirmados, grupos sugeridos e lotes que vencem em 90 dias (P3b).</summary>
     [HttpGet("carrinhos")]
     public async Task<KitOverview> Kits([FromServices] KitService kits, CancellationToken token) =>
