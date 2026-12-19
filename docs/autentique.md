@@ -11,6 +11,8 @@ O Fiora abre **Enviar para assinatura** depois que o usuário confirma os atesto
 | `Autentique__ApiToken` | Segredo exclusivo do backend. Use o cofre de variáveis da hospedagem ou User Secrets no desenvolvimento. |
 | `Autentique__StoragePath` | Caminho absoluto, privado e persistente para registros e responsáveis. Obrigatório fora do ambiente Development. |
 
+No Render, `Autentique__Enabled` e `Autentique__Sandbox` ficam com `sync: false` no `render.yaml`: o valor é definido no painel do serviço e a sincronização do Blueprint não o sobrescreve. Sem a variável, vale o padrão de `appsettings.json` (habilitado, em sandbox).
+
 No desenvolvimento local, o projeto já possui UserSecretsId. Na raiz do repositório, o comando abaixo solicita a chave sem eco no terminal e encaminha JSON por entrada padrão. O arquivo de segredos fica fora do repositório. Restrinja as permissões à conta do serviço. Não copie o valor para appsettings, arquivos do frontend ou relatórios.
 
 ```bash
