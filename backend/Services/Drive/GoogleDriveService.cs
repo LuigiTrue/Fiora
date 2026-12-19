@@ -174,6 +174,13 @@ public sealed class GoogleDriveService(HttpClient http, IOptions<GoogleDriveOpti
         state.AccessExpires = clock.GetUtcNow().AddSeconds(Math.Clamp(seconds, 60, 7200) - 60);
     }
 
+    /// <summary>Código de erro do Google reduzido a letras, números e sublinhado, seguro para log.</summary>
+    public static string SafeCode(string? value)
+    {
+        var clean = new string((value ?? "").Where(c => char.IsAsciiLetterOrDigit(c) || c == '_').Take(40).ToArray());
+        return clean.Length == 0 ? "desconhecido" : clean;
+    }
+
     private static string Fingerprint(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     private async Task<JsonElement> Token(Dictionary<string, string> form, CancellationToken token)
@@ -198,7 +205,7 @@ public sealed class GoogleDriveService(HttpClient http, IOptions<GoogleDriveOpti
                     "O Google recusou o cliente OAuth. Confira o ID e a chave secreta configurados no servidor.", "config"),
                 "redirect_uri_mismatch" => new DriveException(400,
                     "O endereço de retorno não está autorizado no cliente OAuth. Cadastre o endereço mostrado em Configurações.", "config"),
-                _ => new DriveException(502, "O Google recusou a autorização. Tente novamente.", "token")
+                var other => new DriveException(502, $"O Google recusou a autorização ({SafeCode(other)}). Tente novamente.", "token")
             };
         }
     }
@@ -261,7 +268,7 @@ public sealed class GoogleDriveService(HttpClient http, IOptions<GoogleDriveOpti
                     new DriveException(429, "Limite de consultas ao Google Drive atingido. Aguarde alguns minutos."),
                 HttpStatusCode.Forbidden when reason.Contains("accessNotConfigured", StringComparison.OrdinalIgnoreCase)
                     || reason.Contains("SERVICE_DISABLED", StringComparison.Ordinal) =>
-                    new DriveException(503, "A Google Drive API não está ativada no projeto do Google Cloud."),
+                    new DriveException(503, "A Google Drive API não está ativada no projeto do Google Cloud.", "api"),
                 HttpStatusCode.Forbidden when reason.Contains("cannotDownloadFile", StringComparison.OrdinalIgnoreCase)
                     || reason.Contains("downloadQuota", StringComparison.OrdinalIgnoreCase) =>
                     new DriveException(403, "O Google Drive não permite baixar este arquivo com a conta conectada."),

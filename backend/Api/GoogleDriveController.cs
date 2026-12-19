@@ -53,15 +53,27 @@ public sealed class GoogleDriveController(GoogleDriveService drive, DriveIndex i
     public async Task<IActionResult> Return([FromQuery] string? code, [FromQuery] string? state, [FromQuery] string? error,
         CancellationToken token)
     {
-        if (!string.IsNullOrEmpty(error)) return Back("erro", error == "access_denied" ? "negado" : "google");
-        if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state) || state.Length > 128) return Back("erro", "estado");
+        if (!string.IsNullOrEmpty(error))
+        {
+            log.LogWarning("Google Drive: o Google devolveu o erro {Error} na autorização de {User}.", GoogleDriveService.SafeCode(error), Actor);
+            return Back("erro", error == "access_denied" ? "negado" : "google");
+        }
+        if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state) || state.Length > 128)
+        {
+            log.LogWarning("Google Drive: retorno sem código ou estado para {User}.", Actor);
+            return Back("erro", "estado");
+        }
         try
         {
             await drive.CompleteAsync(Actor, state, code, token);
             log.LogInformation("Google Drive conectado por {User}.", Actor);
             return Back("conectado", null);
         }
-        catch (DriveException ex) { return Back("erro", ex.Code); }
+        catch (DriveException ex)
+        {
+            log.LogWarning("Google Drive: a conexão de {User} falhou ({Code}): {Message}", Actor, ex.Code, ex.Message);
+            return Back("erro", ex.Code);
+        }
     }
 
     private RedirectResult Back(string result, string? reason) =>
