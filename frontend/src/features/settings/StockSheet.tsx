@@ -1,7 +1,7 @@
 import { useCallback, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  legacySector, loadStockProducts, purchaseRoles, roleLabel, suggestionLabel, savePurchaseRole, saveStockName, saveStockProduct,
+  legacySector, linkStockProducts, loadStockProducts, purchaseRoles, roleLabel, suggestionLabel, savePurchaseRole, saveStockName, saveStockProduct,
   type Catalog, type PurchaseRole, type StockProduct, type StockProducts, type StockSite,
 } from '@/api/productSettings'
 import { Button } from '@/components/ui/button'
@@ -119,6 +119,7 @@ function ProductsField({ sheet, catalog, saved, notify }: { sheet: StockProducts
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState<number>()
+  const [bulk, setBulk] = useState<'confirm' | 'saving'>()
   const help = useId()
   const included = sheet.role === 0
   const editable = catalog.editable
@@ -140,6 +141,17 @@ function ProductsField({ sheet, catalog, saved, notify }: { sheet: StockProducts
     } catch (error) { notify(failure(error, 'O vínculo não foi salvo. Tenta de novo em alguns segundos.')) }
     finally { setBusy(undefined) }
   }
+  async function linkAll() {
+    setBulk('saving')
+    try {
+      const { linked: count } = await linkStockProducts(sheet.id, loose.map(p => p.itemId))
+      notify(count === 0 ? `Esses produtos já estavam vinculados a ${sheet.name}.`
+        : `${plural(count, 'produto vinculado', 'produtos vinculados')} a ${sheet.name}.`)
+      await saved()
+    } catch (error) { notify(failure(error, 'Os vínculos não foram salvos. Tenta de novo em alguns segundos.')) }
+    finally { setBulk(undefined) }
+  }
+  const locked = bulk === 'saving'
   return <fieldset className="cfg-stock-products"><legend>Produtos vinculados</legend>
     <p className="cfg-meta" role="status">{linked.length === 0 ? 'Nenhum produto vinculado' : plural(linked.length, 'produto vinculado', 'produtos vinculados')}
       {included && linked.length > 0 && ` · ${plural(ordered, 'pedido pelo setor', 'pedidos pelo setor')}`}</p>
@@ -165,11 +177,23 @@ function ProductsField({ sheet, catalog, saved, notify }: { sheet: StockProducts
       : <p className="cfg-meta">Nenhum vinculado com esse nome. <button type="button" className="cfg-text-button" onClick={() => setFilter('')}>Limpar filtro</button></p>)}
 
     {loose.length > 0 && <>
-      <h3 className="cfg-subhead">Sem vínculo, mas ligados a este estoque</h3>
-      <ul className="cfg-product-list" aria-label="Produtos sem vínculo ligados a este estoque">{loose.map(p =>
-        <ProductRow key={p.itemId} name={p.name} busy={busy === p.itemId}
+      <div className="cfg-subhead-row">
+        <h3 className="cfg-subhead">Sem vínculo, mas ligados a este estoque</h3>
+        {editable && loose.length > 1 && bulk !== 'confirm' &&
+          <Button type="button" size="sm" variant="outline" disabled={locked || busy != null} aria-busy={locked}
+            onClick={() => setBulk('confirm')}>{locked ? 'Vinculando…' : `Vincular todos (${loose.length})`}</Button>}
+      </div>
+      {bulk === 'confirm' && <div className="cfg-bulk-confirm" role="group" aria-label="Confirmar vínculo de todos">
+        <p className="cfg-meta">Vincular os {loose.length} produtos abaixo a {sheet.name}? Para desfazer depois, é um por um.</p>
+        <div className="cfg-bulk-actions">
+          <Button type="button" size="sm" autoFocus onClick={() => void linkAll()}>Vincular {loose.length}</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setBulk(undefined)}>Cancelar</Button>
+        </div>
+      </div>}
+      <ul className="cfg-product-list" aria-label="Produtos sem vínculo ligados a este estoque" aria-busy={locked}>{loose.map(p =>
+        <ProductRow key={p.itemId} name={p.name} busy={busy === p.itemId || locked}
           detail={[p.code, p.balance > 0 ? qty(p.balance, p.unit) + ' aqui' : null, p.hint].filter(Boolean).join(' · ')}
-          action={editable && <Button type="button" size="sm" variant="outline" disabled={busy === p.itemId} aria-label={'Vincular ' + p.name}
+          action={editable && <Button type="button" size="sm" variant="outline" disabled={busy === p.itemId || locked} aria-label={'Vincular ' + p.name}
             onClick={() => void save(p, true)}>Vincular</Button>} />)}</ul>
     </>}
   </fieldset>

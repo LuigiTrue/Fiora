@@ -144,6 +144,11 @@
 .cfg-default-link:hover { text-decoration: underline; color: var(--action-ink); }
 .cfg-inherited { display: block; margin-top: .18rem; font-size: .76rem; color: var(--action-ink); }
 .cfg-subhead { font-size: .9rem; font-weight: 600; margin: .6rem 0 0; }
+.cfg-subhead-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .9rem; margin-top: .6rem; }
+.cfg-subhead-row .cfg-subhead { margin: 0; }
+.cfg-bulk-confirm { display: grid; gap: .5rem; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted); }
+.cfg-bulk-confirm .cfg-meta { margin: 0; }
+.cfg-bulk-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .cfg-products-loading .cfg-sk-row { padding: .9rem 0; }
 @media (max-width: 30rem) {
   .cfg-product:has(.cfg-sector, .cfg-default-link) { grid-template-columns: minmax(0,1fr); }
