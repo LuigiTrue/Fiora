@@ -16,6 +16,8 @@ const reasons: Record<string, string> = {
   escopo: 'A permissão de leitura do Google Drive ficou desmarcada. Conecte de novo e marque a permissão.',
   https: 'A conexão com o Google exige o Fiora em HTTPS.',
   google: 'O Google devolveu um erro na autorização. Conecte de novo.',
+  api: 'A Google Drive API está desativada no projeto do Google Cloud. Ative-a em APIs e serviços → Biblioteca e conecte de novo.',
+  falha: 'O Google autorizou, mas o Fiora não conseguiu ler o Drive com essa conta. Confira se a Google Drive API está ativada e conecte de novo.',
 }
 
 const date = (value?: string | null) => value ? new Date(value).toLocaleString('pt-BR') : ''
