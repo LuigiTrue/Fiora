@@ -75,9 +75,9 @@ function About({ sheet: { thresholds: t } }: { sheet: ProductSheet }) {
       <DialogDescription>As mesmas regras do painel do Início, com os filhos somados no mestre.</DialogDescription></DialogHeader>
       <div className="connection-details"><Database size={30} aria-hidden="true" />
         <dl>
-          <div><dt>Estoque e cobertura</dt><dd>Estoque total soma os lotes válidos de todos os locais. Utilizável é a parte nos estoques do pedido de compras;
-            a cobertura divide o utilizável pela média diária de {t.windowDays} dias, com dia sem registro contando como zero. Abaixo de {t.criticalDays} dias é crítico;
-            abaixo de {t.urgentDays}, urgente.</dd></div>
+          <div><dt>Estoque e cobertura</dt><dd>Estoque total soma os lotes válidos de todos os locais, onde quer que estejam guardados;
+            a cobertura divide esse total pela média diária de {t.windowDays} dias, com dia sem registro contando como zero. Abaixo de {t.criticalDays} dias é crítico;
+            abaixo de {t.urgentDays}, urgente. Utilizável é a parte nos estoques do pedido de compras, só para referência.</dd></div>
           <div><dt>Projeção</dt><dd>Simulação dia a dia por {t.horizonDays} dias: o consumo segue a maior média entre 30 e {t.windowDays} dias, os lotes vencem na
             validade e os pedidos no prazo entram na data prevista. Pedido com entrega vencida fica de fora.</dd></div>
           <div><dt>Valor e preço</dt><dd>Valor em estoque usa o último preço de cada produto. O preço médio pondera pela quantidade as notas de 12 meses
@@ -180,7 +180,7 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
           <div className="pd-panel-body"><AlertList sheet={sheet} onFamily={() => open('familia')} /></div>
         </SectionPanel>
         <SectionPanel className="hd-block" title={`Estoque projetado em ${Math.round(sheet.thresholds.horizonDays / 30)} meses`}
-          description="Saldo no fim de cada dia nos estoques do pedido: consumo médio, lotes vencendo na validade e pedidos no prazo entrando na data prevista.">
+          description="Saldo no fim de cada dia em todos os locais: consumo médio, lotes vencendo na validade e pedidos no prazo entrando na data prevista.">
           <div className="hd-chart">{sheet.projection.available && sheet.projection.points.length
             ? <ProjectionChart projection={sheet.projection} unit={product.unit} criticalDays={sheet.thresholds.criticalDays} />
             : <Empty icon={CalendarClock} title="Sem projeção para este produto">

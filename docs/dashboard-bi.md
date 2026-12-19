@@ -39,9 +39,9 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 | | |
 | --- | --- |
 | Pergunta | Que produtos acabam antes de uma compra normal chegar? |
-| Métrica | Cobertura = estoque utilizável ÷ média diária de 90 dias |
+| Métrica | Cobertura = estoque válido em todos os locais ÷ média diária de 90 dias |
 | Regra | Cobertura abaixo de 15 dias, com média positiva. Faixas: abaixo de 7 dias **urgente** (perigo), de 7 a 14 **atenção**. A data de ruptura prevista sai da mesma projeção do bloco 3 |
-| Colunas | Produto (nome e código), estoque utilizável, média/dia, cobertura com faixa, ruptura prevista, pedido em aberto (no prazo, próxima entrega e entrega vencida), ABC · XYZ |
+| Colunas | Produto (nome e código), estoque (todos os locais), média/dia, cobertura com faixa, ruptura prevista, pedido em aberto (no prazo, próxima entrega e entrega vencida), ABC · XYZ |
 | Corte | Busca por código ou nome, categoria e faixa |
 | Ordem | Menor cobertura primeiro (servidor) |
 | Ação esperada | Cobrar entrega vencida, pedir reposição urgente ou remanejar estoque. Exporta Excel e PDF com o recorte filtrado |
@@ -52,7 +52,7 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 | --- | --- |
 | Pergunta | O que vai faltar se nada mudar, mesmo com os pedidos que já existem? |
 | Métrica | Data da ruptura projetada e a janela de 30 dias em que cai |
-| Regra | Simulação dia a dia por 180 dias (`HomeDashboardService.Project`): o estoque utilizável é consumido em ordem de validade (FEFO), o lote que vence sai do saldo, os pedidos entram na data prevista e o consumo diário é o maior entre as médias de 30 e de 90 dias (tendência conservadora; o histórico começa em 2026 e não permite sazonalidade). A ruptura é o primeiro dia sem saldo para o consumo. Produtos críticos ficam só no bloco 2 |
+| Regra | Simulação dia a dia por 180 dias (`HomeDashboardService.Project`): o estoque válido de todos os locais é consumido em ordem de validade (FEFO), o lote que vence sai do saldo, os pedidos entram na data prevista e o consumo diário é o maior entre as médias de 30 e de 90 dias (tendência conservadora; o histórico começa em 2026 e não permite sazonalidade). A ruptura é o primeiro dia sem saldo para o consumo. Produtos críticos ficam só no bloco 2 |
 | Visual | Barras horizontais com a quantidade de produtos por mês (1 a 6); cada barra filtra a tabela |
 | Colunas | Produto, estoque utilizável, consumo previsto/dia, ruptura prevista (data, dias e mês), pedido em aberto, ABC · XYZ |
 | Corte | Mês escolhido nas barras e busca |

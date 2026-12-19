@@ -19,7 +19,7 @@ export function RuptureBlock({ panel }: { panel: HomePanel }) {
   const months = Math.round(rules.horizonDays / 30)
   const title = `O que pode faltar nos próximos ${months} meses?`
   return <SectionPanel id="ruptura" className="hd-block" title={title}
-    description={`Projeção dia a dia: estoque utilizável + pedidos com entrega prevista − consumo esperado (a maior média entre 30 e ${rules.windowDays} dias). Pedido com entrega vencida não entra. Os críticos ficam no quadro acima.`}
+    description={`Projeção dia a dia: estoque de todos os locais + pedidos com entrega prevista − consumo esperado (a maior média entre 30 e ${rules.windowDays} dias). Pedido com entrega vencida não entra. Os críticos ficam no quadro acima.`}
     action={rupture.length > 0 && <span className="hd-summary">{plural(rupture.length, 'produto')}<small>em {months} meses</small></span>}>
     {rupture.length ? <>
       <div className="hd-chart">
@@ -37,10 +37,10 @@ export function RuptureBlock({ panel }: { panel: HomePanel }) {
           <button type="button" className="stk-disclosure" onClick={() => { setMonth(null); paged.reset() }}>Ver os {months} meses</button></p>}
       </div>
       <Table title={`Produtos com ruptura prevista em ${months} meses`} numeric={[1, 2]}
-        columns={['Produto', 'Estoque utilizável', 'Consumo previsto/dia', 'Ruptura prevista', 'Pedido em aberto', 'ABC · XYZ']}>
+        columns={['Produto', 'Estoque', 'Consumo previsto/dia', 'Ruptura prevista', 'Pedido em aberto', 'ABC · XYZ']}>
         {paged.rows.map(r => <tr key={r.itemId}>
           <th scope="row"><ItemName name={r.name} code={r.code} /></th>
-          <td className="numeric" data-label="Estoque utilizável">{quantity(r.stock, r.unit)}</td>
+          <td className="numeric" data-label="Estoque">{quantity(r.stock, r.unit)}</td>
           <td className="numeric" data-label="Consumo previsto/dia">{rate(r.dailyRate, r.unit)}</td>
           <td data-label="Ruptura prevista"><span className="hd-cell">{day(r.ruptureOn)}<small>em {plural(r.days, 'dia')} · mês {r.month}</small></span></td>
           <td data-label="Pedido em aberto"><OpenOrders incoming={r.incoming} late={r.lateQuantity} unit={r.unit} /></td>
@@ -53,7 +53,7 @@ export function RuptureBlock({ panel }: { panel: HomePanel }) {
           filename: 'ruptura-' + today, title, sheet: 'Ruptura', reference: reference(panel),
           columns: [
             { header: 'Código', width: 12 }, { header: 'Produto', width: 48 }, { header: 'Categoria', width: 30 }, { header: 'Unidade', width: 10 },
-            { header: 'Estoque utilizável', width: 18 }, { header: 'Consumo previsto/dia', width: 20, format: v => rate(v) },
+            { header: 'Estoque', width: 18 }, { header: 'Consumo previsto/dia', width: 20, format: v => rate(v) },
             { header: 'Ruptura prevista', width: 16 }, { header: 'Dias até a ruptura', width: 18 }, { header: 'Mês', width: 6 },
             { header: 'Pedido no prazo', width: 16 }, { header: 'Entrega vencida', width: 16 }, { header: 'ABC', width: 6 }, { header: 'XYZ', width: 6 },
           ],

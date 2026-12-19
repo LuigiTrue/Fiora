@@ -57,7 +57,7 @@ public sealed record SheetStock(string Code, string? Name);
 
 public sealed record SheetPrice(decimal UnitPrice, DateOnly On, string Code, string Supplier, string Unit);
 
-/// <summary>Números do topo. <c>Total</c> soma todos os locais com lote válido; <c>Usable</c>, os estoques do pedido (base da cobertura).</summary>
+/// <summary>Números do topo. <c>Total</c> soma todos os locais com lote válido (base da cobertura e da ruptura); <c>Usable</c>, os estoques do pedido.</summary>
 public sealed record SheetKpis(decimal Total, decimal Usable, decimal Average90, decimal Average30, decimal Rate, bool MonthlyBasis,
     decimal? Coverage, DateOnly? RuptureOn, decimal? Value, bool PartialValue, SheetPrice? LastPurchase);
 
@@ -453,7 +453,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         var level = Round(state.Rate * StockRules.CriticalCoverageDays);
         if (state.Average90 <= 0 || !state.CompatibleUnit) return new(false, Round(state.Rate), level, null, [], []);
         var today = d.Home.Today;
-        var (rupture, days) = HomeDashboardService.Simulate(state.Usable.Select(b => (b.Quantity, b.Expiry)),
+        var (rupture, days) = HomeDashboardService.Simulate(state.Valid.Select(b => (b.Quantity, b.Expiry)),
             state.Incoming.Select(o => (o.Remaining, o.PromisedOn)), state.Rate, today, StockRules.RuptureHorizonDays);
         var end = today.AddDays(StockRules.RuptureHorizonDays);
         var events = state.Incoming.Where(o => o.PromisedOn < end).OrderBy(o => o.PromisedOn)

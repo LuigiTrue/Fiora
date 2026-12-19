@@ -22,7 +22,7 @@ export function CriticalBlock({ panel }: { panel: HomePanel }) {
   const urgent = critical.filter(r => r.coverage < rules.urgentDays).length
   const title = `O que acaba nos próximos ${rules.criticalDays} dias?`
   return <SectionPanel id="criticos" className="hd-block" title={title}
-    description={`Estoque utilizável (lotes válidos nos estoques do pedido de compras) dividido pela média diária de ${rules.windowDays} dias. Menor cobertura primeiro.`}
+    description={`Estoque (lotes válidos em todos os locais) dividido pela média diária de ${rules.windowDays} dias. Menor cobertura primeiro.`}
     action={critical.length > 0 && <span className="hd-summary">{plural(critical.length, 'produto')}<small>{plural(urgent, 'urgente')}</small></span>}>
     {critical.length ? <>
       <div className="hd-tools">
@@ -35,10 +35,10 @@ export function CriticalBlock({ panel }: { panel: HomePanel }) {
       </div>
       <BandLegend rules={rules} />
       <Table title={`Produtos com cobertura abaixo de ${rules.criticalDays} dias`} numeric={[1, 2]}
-        columns={['Produto', 'Estoque utilizável', 'Média/dia', 'Cobertura', 'Ruptura prevista', 'Pedido em aberto', 'ABC · XYZ']}>
+        columns={['Produto', 'Estoque', 'Média/dia', 'Cobertura', 'Ruptura prevista', 'Pedido em aberto', 'ABC · XYZ']}>
         {paged.rows.map(r => <tr key={r.itemId}>
           <th scope="row"><ItemName name={r.name} code={r.code} />{r.monthlyBasis && <small className="hd-note">Média pelos meses fechados</small>}</th>
-          <td className="numeric" data-label="Estoque utilizável">{quantity(r.stock, r.unit)}</td>
+          <td className="numeric" data-label="Estoque">{quantity(r.stock, r.unit)}</td>
           <td className="numeric" data-label="Média/dia">{rate(r.dailyAverage, r.unit)}</td>
           <td data-label="Cobertura"><Coverage value={r.coverage} rules={rules} /></td>
           <td data-label="Ruptura prevista">{r.ruptureOn
@@ -54,7 +54,7 @@ export function CriticalBlock({ panel }: { panel: HomePanel }) {
           filename: 'criticos-' + today, title, sheet: 'Críticos', reference: reference(panel),
           columns: [
             { header: 'Código', width: 12 }, { header: 'Produto', width: 48 }, { header: 'Categoria', width: 30 }, { header: 'Unidade', width: 10 },
-            { header: 'Estoque utilizável', width: 18 }, { header: 'Média/dia', width: 12, format: v => rate(v) },
+            { header: 'Estoque', width: 18 }, { header: 'Média/dia', width: 12, format: v => rate(v) },
             { header: 'Cobertura (dias)', width: 16, format: v => days(v) }, { header: 'Ruptura prevista', width: 16 },
             { header: 'Pedido no prazo', width: 16 }, { header: 'Próxima entrega', width: 16 }, { header: 'Entrega vencida', width: 16 },
             { header: 'ABC', width: 6 }, { header: 'XYZ', width: 6 },
@@ -64,7 +64,7 @@ export function CriticalBlock({ panel }: { panel: HomePanel }) {
         })} />
       </TableFooter>
     </> : <Empty icon={ShieldCheck} title={`Nada acaba nos próximos ${rules.criticalDays} dias`}>
-      Nenhum produto com cobertura abaixo de {rules.criticalDays} dias nos estoques do pedido de compras.</Empty>}
+      Nenhum produto com cobertura abaixo de {rules.criticalDays} dias.</Empty>}
   </SectionPanel>
 }
 

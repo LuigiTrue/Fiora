@@ -163,6 +163,43 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
     }
 
     [Fact]
+    public void CoverageCountsStockInEveryLocationNotOnlyThePurchaseStocks()
+    {
+        // Dieta enteral guardada só na nutrição (fora do pedido de compras) e num estoque sem marcação: 94.000 mL válidos,
+        // 392,8 mL/dia. Antes a cobertura dava 0 dia e a ruptura, hoje; agora 94.000 ÷ 392,8 = 239,3 dias.
+        var data = Scenario() with
+        {
+            Items = [.. Scenario().Items, Item(12, "DIETA ENTERAL RENAL 2KCAL/ML", "ML", ItemType.ClinicalNutritionAndFormulas)],
+            Locations = [.. Locations, new DashboardLocation("4000", "ESTOQUE SEM MARCACAO", null)],
+            Balances = [.. Scenario().Balances, new DashboardBalance(12, "1137", 90000, Far), new DashboardBalance(12, "4000", 4000, Far),
+                new DashboardBalance(12, "1137", 500, Today.AddDays(-1))],
+            Usage = [.. Scenario().Usage, new DashboardUsage(12, 35352, 11784, 70704, Today.AddDays(-1))],
+        };
+        var state = HomeDashboardService.Evaluate(data, 12);
+        Assert.Equal((0m, 94000m), (state.Stock, state.Total));
+        Assert.Equal(239.308m, Math.Round(state.Coverage!.Value, 3));
+        // A ruptura passa do horizonte de 180 dias: sem data prevista.
+        Assert.Null(state.RuptureOn);
+        var panel = HomeDashboardService.Build(data);
+        Assert.DoesNotContain(panel.Critical, c => c.Code == "10012");
+        Assert.DoesNotContain(panel.Rupture, r => r.Code == "10012");
+    }
+
+    [Fact]
+    public void CriticalStockShowsEveryLocation()
+    {
+        // 20 AMP na hemodiálise (fora do pedido) somam aos 20 do 996: 40 ÷ 5 = 8 dias, crítico com o estoque de todos os locais.
+        var data = Scenario() with
+        {
+            Items = [.. Scenario().Items, Item(12, "HEPARINA 5000UI/ML", "AMP", ItemType.MedicationsAndPharmaceuticalSolutions)],
+            Balances = [.. Scenario().Balances, new DashboardBalance(12, "996", 20, Far), new DashboardBalance(12, "2390", 20, Far)],
+            Usage = [.. Scenario().Usage, new DashboardUsage(12, 450, 150, 900, Today.AddDays(-1))],
+        };
+        var heparin = HomeDashboardService.Build(data).Critical.Single(c => c.Code == "10012");
+        Assert.Equal((40m, 5m, 8m), (heparin.Stock, heparin.DailyAverage, heparin.Coverage));
+    }
+
+    [Fact]
     public void IncompatibleReportUnitStaysOutOfCoverageAndIsCounted()
     {
         var panel = HomeDashboardService.Build(Scenario());
