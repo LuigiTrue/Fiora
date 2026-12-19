@@ -143,7 +143,21 @@ public sealed class GoogleDriveService(HttpClient http, IOptions<GoogleDriveOpti
         if (string.IsNullOrEmpty(refresh))
             throw new DriveException(502, "O Google não devolveu a autorização permanente. Remova o acesso do Fiora na conta Google e conecte novamente.", "token");
         Remember(data, refresh);
-        var account = await AccountAsync(token);
+        // A leitura da conta usa a credencial gravada; sem ela, AccessAsync recusaria o acesso recém-obtido.
+        var previous = Stored();
+        using (store.Lock(TokenId))
+            store.Write(TokenId, new DriveToken(refresh, "Conta Google", clock.GetUtcNow(), user));
+        string account;
+        try { account = await AccountAsync(token); }
+        catch
+        {
+            using (store.Lock(TokenId))
+            {
+                if (previous != null) store.Write(TokenId, previous);
+                else store.Delete(TokenId);
+            }
+            throw;
+        }
         using (store.Lock(TokenId))
             store.Write(TokenId, new DriveToken(refresh, account, clock.GetUtcNow(), user));
     }
