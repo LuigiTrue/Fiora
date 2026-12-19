@@ -381,7 +381,9 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
             case "Pagamento": case "Pagamento de parcela": case "Encaminhamento": case "Devolução":
                 throw new TrackingException("O fluxo de pagamento é atualizado exclusivamente pelo Trello.");
             case "Cartão" when Regex.IsMatch(value, "^[a-fA-F0-9]{24}$"):
-                if (n.TrelloStage is TrelloFlow.Analysis or TrelloFlow.Paid or TrelloFlow.Returned or TrelloFlow.InList)
+                // Cartão excluído ou levado para outro quadro: a troca fica liberada para não prender a nota no erro.
+                if (n.TrelloStage is TrelloFlow.Analysis or TrelloFlow.Paid or TrelloFlow.Returned or TrelloFlow.InList
+                    && n.SyncError != TrelloFlow.CardNotFound)
                     throw new TrackingException("Esta nota já está vinculada à lista acompanhada.");
                 detail = $"{n.TrelloId} → {value}";
                 n.TrelloId = value.ToLowerInvariant();

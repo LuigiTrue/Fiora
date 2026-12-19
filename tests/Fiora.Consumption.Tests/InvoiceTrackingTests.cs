@@ -39,6 +39,7 @@ public sealed class InvoiceTrackingTests : IDisposable
     private const string Board = "100000000000000000000001";
     private const string Source = "100000000000000000000004";
     private const string Id = "100000000000000000000002";
+    private const string NewId = "100000000000000000000005";
     private sealed class Transport : HttpMessageHandler
     {
         public bool Fail;
@@ -48,6 +49,8 @@ public sealed class InvoiceTrackingTests : IDisposable
         public bool Away;
         public bool Archived;
         public bool Returned;
+        public bool Replaced;
+        public bool Gone;
         public HttpStatusCode? DirectFailure;
         public object[]? Attachments;
         public readonly List<string> Deleted = [];
@@ -86,7 +89,8 @@ public sealed class InvoiceTrackingTests : IDisposable
                     lists = new[] { new { id = "end",name = "Destino",closed = false }, new {id = Source, name = "Origem", closed = false} },
                     members = Array.Empty<object>(), labels = Array.Empty<object>(), customFields = Array.Empty<object>() },
                 "/1/cards/"+Id => Card(Id),
-                "/1/lists/"+Source+"/cards" => Away ? Array.Empty<object>() : Ambiguous ? new[] { Card(Id),Card("100000000000000000000003") } : new[] { Card(Id) },
+                "/1/lists/"+Source+"/cards" => Gone ? Array.Empty<object>() : Replaced ? new[] { Card(NewId) } : Away ? Array.Empty<object>() : Ambiguous ? new[] { Card(Id),Card("100000000000000000000003") } : new[] { Card(Id) },
+                "/1/cards/"+NewId+"/actions" => Array.Empty<object>(),
                 "/1/cards/"+Id+"/actions" => Returned ? new[] {Move(1,Source,"end"),Move(2,"end",Source)} : Away ? new[] {Move(1,Source,"end")} : Array.Empty<object>(),
                 _ => throw new InvalidOperationException()
             };
@@ -223,6 +227,37 @@ public sealed class InvoiceTrackingTests : IDisposable
         Assert.Equal(x.Facts!.Text,second.Facts!.Text);
         var duplicate=await Assert.ThrowsAsync<TrackingException>(()=>register.Import(x with {Key=null},"user","Manual",default));
         Assert.Equal(409,duplicate.Status);
+    }
+
+    [Fact]
+    public async Task DeletedCardIsRelinkedToTheNewCardOfTheSameInvoice()
+    {
+        var item=await register.Import(Input(),"user","XML",default);
+        await sync.Run(null,default);
+        Assert.Equal(Id,(await register.Detail(item.Id,default)).CardId);
+        transport.Replaced=true;
+        transport.DirectFailure=HttpStatusCode.NotFound;
+        var result=await sync.Run(null,default);
+        var detail=await register.Detail(item.Id,default);
+        Assert.Equal(0,result.Failed);
+        Assert.Equal(NewId,detail.CardId);
+        Assert.Null(detail.Error);
+    }
+
+    [Fact]
+    public async Task MissingCardStaysOnTheInvoiceAndBoardReadStillCounts()
+    {
+        var item=await register.Import(Input(),"user","XML",default);
+        await sync.Run(null,default);
+        var before=(await Query()).Success;
+        transport.Gone=true;
+        transport.DirectFailure=HttpStatusCode.NotFound;
+        var result=await sync.Run(null,default);
+        Assert.Equal(1,result.Failed);
+        Assert.Equal(TrelloFlow.CardNotFound,(await register.Detail(item.Id,default)).Error);
+        var panel=await Query();
+        Assert.True(panel.Success > before);
+        Assert.StartsWith("1 nota com problema",panel.Failure);
     }
 
     [Fact]

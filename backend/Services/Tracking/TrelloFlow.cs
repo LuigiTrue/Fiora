@@ -14,12 +14,15 @@ public static class TrelloFlow
         JsonSerializer.Deserialize<Dictionary<string,string>>(settings.ListStages)?
             .FirstOrDefault(x => x.Value == "Origem").Key;
 
+    public const string CardNotFound =
+        "O cartão vinculado não foi encontrado no Trello (excluído ou movido para outro quadro). Se a NF tiver outro cartão na lista de origem, o vínculo é refeito na próxima leitura.";
+
     public static string Marker(string list, string card) => $"origem/{list}/{card}";
 
     public static void Missing(Danfe n, TrackingClock clock)
     {
         if (n.TrelloStage != Analysis)
-            throw new TrelloException(404,"Cartão inacessível sem passagem por análise. Confira o vínculo no Trello.");
+            throw new TrelloException(404,CardNotFound);
         n.TrelloStage = n.Operation = Paid;
         n.Paid = clock.Today;
         clock.Log(n, Paid, "Cartão em análise ficou inacessível. Data da detecção, sem confirmação bancária.",

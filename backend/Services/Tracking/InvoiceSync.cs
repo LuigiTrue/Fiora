@@ -118,6 +118,7 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
         var errors = 0;
         var updated = 0;
         var ignored = 0;
+        var boardFailed = false;
         string? failure = null;
         try
         {
@@ -176,6 +177,22 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
                     }
                     if (card == null && known)
                         card = await Retry(() => trello.TrackedCardAsync(board.Board.Id,n.TrelloId!,ct),ct);
+                    if (card == null && known && n.TrelloStage != TrelloFlow.Analysis)
+                    {
+                        // Cartão vinculado excluído, recriado ou levado para outro quadro: procura um único cartão
+                        // da mesma NF na lista de origem, ainda sem outra ficha, e refaz o vínculo.
+                        var old = n.TrelloId;
+                        n.TrelloId = null;
+                        var other = index.Match(n);
+                        n.TrelloId = old;
+                        if (other is { Ambiguous: false, Card: { } replacement } && replacement.Id != old &&
+                            !batch.Any(b => b != n && b.TrelloId == replacement.Id) &&
+                            !await db.Danfes.AnyAsync(o => o.Id != n.Id && o.TrelloId == replacement.Id, ct))
+                        {
+                            clock.Log(n,"Vínculo refeito",$"Cartão {old} não encontrado. Novo cartão {replacement.Id} na lista de origem.","Fiora","Trello");
+                            card = replacement;
+                        }
+                    }
                     if (card == null) TrelloFlow.Missing(n,clock);
                     else
                     {
@@ -192,7 +209,7 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
                 {
                     n.SyncError = failure = ex.Message;
                     errors++;
-                    if (ex.Status is 429 or 503 or 504) break;
+                    if (ex.Status is 429 or 503 or 504) { boardFailed = true; failure = ex.Message; break; }
                 }
             }
         }
@@ -200,10 +217,15 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
         {
             failure = ex.Message;
             errors++;
+            boardFailed = true;
         }
+        // Falha de uma nota fica na própria nota; o quadro foi lido e a leitura conta como feita.
+        if (!boardFailed && errors > 0)
+            failure = errors == 1 ? "1 nota com problema no cartão do Trello. Abra a nota para ver o motivo."
+                : $"{errors} notas com problema no cartão do Trello. Abra cada nota para ver o motivo.";
         settings.LastTry = clock.Now;
         settings.Failure = failure;
-        if (errors == 0) settings.Success = clock.Now;
+        if (!boardFailed) settings.Success = clock.Now;
         settings.Revision++;
         await db.SaveChangesAsync(ct);
         var skipped = ignored == 0 ? null : ignored == 1
