@@ -87,3 +87,11 @@ Registro das escolhas feitas sem consulta, conforme o [prompt](../PROMPT_FIORA_N
 
   Ficam no código físico, por decisão: importadores, reposição do Operacional, kits, transferências físicas por lote, custo de inventário, configurações do produto, saúde dos dados e ordens de compra, listadas pelo código comprado.
 - **Achados fora do escopo.** Ficaram listados como pendências no `PROGRESSO-NOITE.md`, sem mudança.
+
+## Preço de produto em mL (19/12/2026)
+
+- **Problema.** Estoque e consumo dos produtos em mL ficam em mililitros, mas a nota de entrada vem por embalagem ("FR 500ML", "BOLSA 1000 ML"). O valor usava o preço do frasco em cada mL: R$ 58 por mL em vez de R$ 0,12. Nenhum produto tinha volume por embalagem cadastrado, e o mês mais recente (só com notas, sem financeiro) era o que valia.
+- **Regra.** `PackagePricing` leva todo preço para a unidade do cadastro antes do valor (`InventoryCosts`, ABC e ficha). Unidade igual vale 1 (MILILITROS, ML e mL são a mesma unidade); litro vale 1.000 mL; embalagem vale o volume escrito na unidade da nota, senão o volume cadastrado, senão o único volume da descrição ("... 500ML"). A média do mês pondera pelos mL, não por frascos. Concentração ("2KCAL/ML", "/5ML") não conta como volume.
+- **Sem conversão segura, sem preço.** Nota por embalagem sem volume conhecido fica fora da média; o valor cai no financeiro ou aparece como indisponível, nunca como o preço do frasco. Fora do mL o comportamento não mudou.
+- **Pendência de dado.** Nota lançada em MILILITROS com preço de frasco (ex.: tinta para carimbo, 40 mL a R$ 12,50) não tem como ser detectada pela unidade: conferir na nota.
+

@@ -33,7 +33,7 @@ public sealed class StockExpiryRiskService(IDbContextFactory<AppDbContext> facto
         var risk = await ReadAsync(db, today, today.AddDays(90), category, token);
         var codes = risk.Lots.Select(l => l.Code).Distinct().ToArray();
         var costs = await InventoryCosts.ReadAsync(db, codes, today, token);
-        var lots = risk.Lots.Select(lot => new ValuedRiskLot(lot, costs.UnitPrice(lot.Code, today, lot.MillilitersPerPackage))).ToArray();
+        var lots = risk.Lots.Select(lot => new ValuedRiskLot(lot, costs.UnitPrice(lot.Code, today))).ToArray();
         return new(today, updated, lots);
     }
 

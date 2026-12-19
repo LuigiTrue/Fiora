@@ -316,7 +316,13 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
 
         // Entradas na unidade do cadastro: a média de preço não mistura caixa com unidade.
         var entries = d.Entries.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id).ToList();
-        var comparable = entries.Where(e => e.Quantity > 0 && e.UnitPrice > 0 && FamilyMatching.SameUnit(e.Unit, unitOf[e.ItemId])).ToList();
+        // Nota em embalagem ("FR 500ML") vale para produto em mL quando o volume é conhecido: a ficha mostra a nota como veio,
+        // e a média de preço usa a nota convertida para a unidade do cadastro.
+        // Fora do mL a ficha segue só com a mesma unidade, como antes: caixa não vira ampola.
+        decimal? Factor(SheetEntryRow e) => FamilyMatching.SameUnit(e.Unit, unitOf[e.ItemId]) ? 1m
+            : PackagePricing.IsMilliliter(unitOf[e.ItemId]) ? PackagePricing.Factor(e.Unit, unitOf[e.ItemId], byId[e.ItemId].Name, byId[e.ItemId].Milliliters) : null;
+        var comparable = entries.Where(e => e.Quantity > 0 && e.UnitPrice > 0 && Factor(e) is > 0).ToList();
+        var converted = comparable.Select(e => Factor(e) is decimal f && f != 1 ? e with { Quantity = e.Quantity * f, UnitPrice = e.UnitPrice / f } : e).ToList();
         SheetPrice? Purchase(SheetEntryRow? e) => e is null ? null : new(e.UnitPrice, e.Date, codeOf[e.ItemId], e.Supplier, e.Unit);
         var kpis = new SheetKpis(Round(state.Total), Round(state.Stock), Round(state.Average90), Round(state.Average30), Round(state.Rate),
             state.MonthlyBasis, state.Coverage is decimal c ? Round(c) : null, state.RuptureOn, state.Value, state.PartialValue,
@@ -341,7 +347,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
 
         var consumption = Consumption(d, state);
         var projection = Projection(d, state);
-        var purchases = Purchases(d, state, entries, comparable, codeOf);
+        var purchases = Purchases(d, state, entries, converted, codeOf);
         var status = Status(state);
         var alerts = Alerts(d, state, info, family, lots, purchases, entries, names);
         return new(today, product, highlight, status, rules, kpis, family, locations, lots, consumption, projection, purchases, alerts,
@@ -533,7 +539,9 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         var implausible = lots.Count(l => l.Expiry is DateOnly e && (e.Year < 2000 || e > limit));
         if (implausible > 0) alerts.Add(new(AlertKind.ValidadeImplausivel, AlertLevel.Informativo, Count: implausible));
         var units = entries.Where(e => e.Date >= today.AddDays(-DataHealthService.EntryWindowDays)
-                && !DataHealthService.SameUnit(e.Unit, d.Home.Items.First(i => i.Id == e.ItemId).Unit)).ToList();
+                && d.Home.Items.First(i => i.Id == e.ItemId) is var item && !DataHealthService.SameUnit(e.Unit, item.Unit)
+                // Nota por embalagem com volume conhecido em produto de mL já é convertida: não é dado a corrigir.
+                && !(PackagePricing.IsMilliliter(item.Unit) && PackagePricing.Factor(e.Unit, item.Unit, item.Name, item.Milliliters) is > 0)).ToList();
         if (units.Count > 0)
             alerts.Add(new(AlertKind.UnidadeEntrada, AlertLevel.Informativo, Date: units.Max(e => e.Date),
                 Reference: string.Join(", ", units.Select(e => e.Unit.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)), Detail: info.Unit));
