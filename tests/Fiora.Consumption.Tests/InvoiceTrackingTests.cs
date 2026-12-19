@@ -51,6 +51,7 @@ public sealed class InvoiceTrackingTests : IDisposable
         public bool Returned;
         public bool Replaced;
         public bool Gone;
+        public bool Other;
         public HttpStatusCode? DirectFailure;
         public object[]? Attachments;
         public readonly List<string> Deleted = [];
@@ -75,6 +76,9 @@ public sealed class InvoiceTrackingTests : IDisposable
             }
             Assert.Equal(HttpMethod.Get,req.Method);
             if (Fail) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+            object OtherCard() => new { id = "100000000000000000000009", name = "NF 9999 - OUTRO FORNECEDOR", idBoard = Board,
+                shortUrl = "https://trello.com/c/efgh5678", desc = "", idList = Source, closed = false, isTemplate = false,
+                checklists = Array.Empty<object>(), attachments = Array.Empty<object>() };
             object Card(string id) => new { id, name = "NF 2849 - TESTE", idBoard = Board, shortUrl = "https://trello.com/c/abcd1234",
                 desc = "Fornecedor: TESTE\nNF-e 2849 · Série 1", idList = Away ? "end" : Source, closed = Archived, isTemplate = false,
                 checklists = new[] { new { name = "Documentos",checkItems = new[] { new { id = "item",name = "NF assinada",state = Checked ? "complete" : "incomplete" } } } },
@@ -89,6 +93,8 @@ public sealed class InvoiceTrackingTests : IDisposable
                     lists = new[] { new { id = "end",name = "Destino",closed = false }, new {id = Source, name = "Origem", closed = false} },
                     members = Array.Empty<object>(), labels = Array.Empty<object>(), customFields = Array.Empty<object>() },
                 "/1/cards/"+Id => Card(Id),
+                "/1/lists/"+Source+"/cards" when Other => Away ? new[] { OtherCard() } : new[] { Card(Id), OtherCard() },
+                "/1/cards/100000000000000000000009/actions" => Array.Empty<object>(),
                 "/1/lists/"+Source+"/cards" => Gone ? Array.Empty<object>() : Replaced ? new[] { Card(NewId) } : Away ? Array.Empty<object>() : Ambiguous ? new[] { Card(Id),Card("100000000000000000000003") } : new[] { Card(Id) },
                 "/1/cards/"+NewId+"/actions" => Array.Empty<object>(),
                 "/1/cards/"+Id+"/actions" => Returned ? new[] {Move(1,Source,"end"),Move(2,"end",Source)} : Away ? new[] {Move(1,Source,"end")} : Array.Empty<object>(),
@@ -245,17 +251,19 @@ public sealed class InvoiceTrackingTests : IDisposable
     }
 
     [Fact]
-    public async Task MissingCardStaysOnTheInvoiceAndBoardReadStillCounts()
+    public async Task EmptySourceListNeverInfersPaymentAndBoardReadStillCounts()
     {
         var item=await register.Import(Input(),"user","XML",default);
         await sync.Run(null,default);
         var before=(await Query()).Success;
         transport.Gone=true;
-        transport.DirectFailure=HttpStatusCode.NotFound;
         var result=await sync.Run(null,default);
         Assert.Equal(1,result.Failed);
-        Assert.Equal(TrelloFlow.CardNotFound,(await register.Detail(item.Id,default)).Error);
+        var detail=await register.Detail(item.Id,default);
+        Assert.Equal(TrelloFlow.EmptyList,detail.Error);
+        Assert.Null(detail.Paid);
         var panel=await Query();
+        Assert.Single(panel.Rows);
         Assert.True(panel.Success > before);
         Assert.StartsWith("1 nota com problema",panel.Failure);
     }
@@ -411,41 +419,38 @@ public sealed class InvoiceTrackingTests : IDisposable
         Assert.Contains("NF assinada",Assert.Single((await Query()).Rows).Issues);
     }
 
-    [Fact]
-    public async Task OnlyLossAfterAnalysisInfersPaymentAndReturnReopens()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CardOutOfTheSourceListLeavesThePanelAsPaidAndReturnReopens(bool archived)
     {
+        // O painel é uma cópia da lista de origem: cartão movido ou arquivado tira a nota da tela como paga.
+        transport.Other=true;
         var entry=await register.Import(Input(),"operator","XML",default);
         await sync.Run(null,default);
-        Assert.Contains("NF assinada", Assert.Single((await Query()).Rows).Issues);
-        transport.Away=true;
-        transport.DirectFailure=HttpStatusCode.NotFound;
-        Assert.Equal(1,(await sync.Run(null,default)).Failed);
-        Assert.Null((await register.Detail(entry.Id,default)).Paid);
-        transport.DirectFailure=null;
+        Assert.Contains("NF assinada", (await Query()).Rows.Single(r=>r.Number=="2849").Issues);
+        if (archived) transport.Archived=true; else transport.Away=true;
+        var result=await sync.Run(null,default);
+        Assert.Equal(0,result.Failed);
+        Assert.Equal("1 nota saiu da lista de origem e foi dada como paga.",result.Message);
+        Assert.DoesNotContain((await Query()).Rows,r=>r.Number=="2849");
+        Assert.Equal("2849",Assert.Single((await Query(new() { Operation=TrelloFlow.Paid })).Rows).Number);
+        var paid=await register.Detail(entry.Id,default);
+        Assert.Equal(clock.Today,paid.Paid);
+        Assert.Null(paid.Error);
+        Assert.Single(paid.Events,e=>e.Kind=="Encaminhamento");
+        Assert.Single(paid.Events,e=>e.Kind==TrelloFlow.Paid);
+        // Sincronizar de novo não repete a baixa.
         await sync.Run(null,default);
-        var away=Assert.Single((await Query()).Rows);
-        Assert.Equal(TrelloFlow.Analysis,away.Operation);
-        Assert.Empty(away.Issues);
-        transport.Archived=true;
-        Assert.Equal(1,(await sync.Run(null,default)).Failed);
-        transport.Archived=false;
-        transport.DirectFailure=HttpStatusCode.Unauthorized;
-        Assert.Equal(1,(await sync.Run(null,default)).Failed);
-        Assert.Null((await register.Detail(entry.Id,default)).Paid);
-        transport.DirectFailure=HttpStatusCode.NotFound;
-        await sync.Run(null,default);
-        await sync.Run(null,default);
-        Assert.Empty((await Query()).Rows);
-        Assert.Single((await Query(new() { Operation=TrelloFlow.Paid })).Rows);
-        Assert.Equal(clock.Today,(await register.Detail(entry.Id,default)).Paid);
-        transport.Away=false;
+        Assert.Single((await register.Detail(entry.Id,default)).Events,e=>e.Kind==TrelloFlow.Paid);
+
+        transport.Archived=transport.Away=false;
         transport.Returned=true;
         await sync.Run(null,default);
         var restored=await register.Detail(entry.Id,default);
         Assert.Null(restored.Paid);
-        Assert.Single(restored.Events,e=>e.Kind==TrelloFlow.Paid);
         Assert.Single(restored.Events,e=>e.Kind=="Reabertura");
-        Assert.Equal(TrelloFlow.Returned,Assert.Single((await Query()).Rows).Operation);
+        Assert.Equal(TrelloFlow.Returned,(await Query()).Rows.Single(r=>r.Number=="2849").Operation);
     }
 
     [Theory]
