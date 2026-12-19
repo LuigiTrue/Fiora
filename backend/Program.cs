@@ -159,6 +159,7 @@ builder.Services.AddScoped<Fiora.Services.Purchasing.ArrivalTracking>();
 builder.Services.AddScoped<Fiora.Services.Import.StockPositionService>();
 builder.Services.AddScoped<Fiora.Services.Purchasing.AccuracyService>();
 builder.Services.AddScoped<ReplenishmentService>();
+builder.Services.AddScoped<Fiora.Services.Replenishment.ProductTypeService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.DataHealthService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.AbcXyzService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.ProductFamilyService>();

@@ -738,6 +738,30 @@ namespace Fiora.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemClassification", b =>
+                {
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Species")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("ItemId");
+
+                    b.ToTable("item_classifications", (string)null);
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.ItemCriticalityChange", b =>
                 {
                     b.Property<int>("ItemId")
@@ -2025,6 +2049,15 @@ namespace Fiora.Migrations
                     b.HasOne("Fiora.Domain.Entities.Item", null)
                         .WithOne("CatalogSettings")
                         .HasForeignKey("Fiora.Domain.Entities.ItemCatalogSettings", "ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemClassification", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
+                        .WithOne()
+                        .HasForeignKey("Fiora.Domain.Entities.ItemClassification", "ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

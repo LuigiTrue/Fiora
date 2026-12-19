@@ -186,6 +186,26 @@ export const productHits = [...members, { itemId: 14, code: '000126', name: 'Amp
   .map((m) => ({ itemId: m.itemId, code: m.code, name: m.name, unit: m.unit, active: m.active,
     masterCode: m.isMaster === false ? '000123' : null, masterName: m.isMaster === false ? members[0].name : null }))
 
+// Tipos de produto com dados sintéticos: nomes inventados, um de cada situação (sugestão pelo nome, gravado, controlado…).
+const typeRow = (itemId, code, name, unit, kind, basis, stocks, extra = {}) => {
+  const suggestion = { kind, species: extra.species ?? null, basis: basis === 'Saved' ? 'Species' : basis, review: basis === 'Name' || basis === 'None' }
+  return { itemId, code, name, unit, kind, species: null, basis, review: basis === 'Name' || basis === 'None', suggestion, stocks,
+    directTo997: false, family: null, updatedBy: null, updatedAt: null, ...extra }
+}
+export const productTypes = {
+  editable: true,
+  products: [
+    typeRow(31, '003010', 'Ampola de teste controlada 10 mg', 'AMP', 'Medication', 'Name', ['997'], { species: 'Controlled' }),
+    typeRow(32, '003020', 'Ampola de teste direta no 997', 'AMP', 'Medication', 'Species', ['997'], { directTo997: true, family: 'MEDICAMENTOS' }),
+    typeRow(33, '003030', 'Avental de teste descartável', 'UN', 'Material', 'Catalog', ['2210']),
+    typeRow(34, '003040', 'Comprimido de teste 500 mg', 'CP', 'Medication', 'Species', ['997', '1059'], { family: 'MEDICAMENTOS' }),
+    typeRow(35, '003050', 'Frasco de teste 250 mL', 'FR', 'Medication', 'Saved', ['997'], { updatedBy: 'outra', updatedAt: '2026-01-20T14:00:00Z' }),
+    typeRow(36, '003060', 'Luva de teste tamanho M', 'UN', 'Material', 'Catalog', ['998', '1059']),
+    typeRow(37, '003070', 'Produto de teste sem tipo', 'UN', null, 'None', ['1059']),
+    typeRow(38, '003080', 'Solução de teste 0,9% bolsa 500 mL', 'FR', 'Solution', 'Name', ['997', '998', '1059'], { family: 'MEDICAMENTOS' }),
+  ],
+}
+
 export async function mockServices(page) {
   await page.route(/\/api\//, (route) => {
     const url = new URL(route.request().url())
@@ -200,8 +220,12 @@ export async function mockServices(page) {
       if (!members.some((m) => m.code === code)) return route.fulfill({ status: 404, json: { title: 'Produto não encontrado.', status: 404 } })
       return route.fulfill({ json: productSheet(code === '000123' ? null : code) })
     }
+    if (path === '/api/estoque/configuracoes/tipos/confirmacao')
+      return route.fulfill({ json: { confirmed: JSON.parse(route.request().postData() ?? '{}').itemIds?.length ?? 0 } })
+    if (path.startsWith('/api/estoque/configuracoes/tipos/')) return route.fulfill({ status: 204, body: '' })
     const data = {
       '/api/auth/csrf': { token: 'local' },
+      '/api/estoque/configuracoes/tipos': productTypes,
       '/api/acompanhamento/painel': {
         metrics: ['all', 'open', 'late', 'urgent', 'sent', 'sentValue', 'openValue', 'review', 'slip', 'contract'].map(
           (id) => ({ id, label: id, value: 0, currency: id.endsWith('Value') }),

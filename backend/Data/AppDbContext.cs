@@ -29,6 +29,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<ItemFamilyLink> ItemFamilyLinks => Set<ItemFamilyLink>();
     public DbSet<ItemStockLink> ItemStockLinks => Set<ItemStockLink>();
     public DbSet<SectorConsumption> SectorConsumptions => Set<SectorConsumption>();
+    public DbSet<ItemClassification> ItemClassifications => Set<ItemClassification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -133,6 +134,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(l => l.LocationId);
             e.HasOne<Item>().WithMany().HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Location>().WithMany().HasForeignKey(l => l.LocationId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ItemClassification>(e =>
+        {
+            // Tipo (medicamento, soro, material) e espécie definidos em Configurações → Tipos de produto.
+            e.ToTable("item_classifications");
+            e.HasKey(c => c.ItemId);
+            e.Property(c => c.UpdatedBy).HasMaxLength(256);
+            e.HasOne<Item>().WithOne().HasForeignKey<ItemClassification>(c => c.ItemId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<ItemFamilyLink>(e =>
         {

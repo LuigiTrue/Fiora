@@ -37,6 +37,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Marker } from '@/components/ui/marker'
 import { BarList } from '@/components/shared/BarList'
 import { ColumnChart } from '@/components/shared/ColumnChart'
+import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Table, Metric, ItemName } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { Select } from '@/features/tracking/shared'
@@ -211,6 +212,7 @@ function Library() {
             </SectionPanel>
             <CatalogBars />
             <CatalogColumns />
+            <CatalogChoice />
             <SectionPanel title="Navegação e feedback">
               <div className="grid min-w-0 gap-4 p-5 pt-0">
                 <Tabs.Root defaultValue="inventory">
@@ -276,6 +278,21 @@ function CatalogColumns() {
         trend={{ from: 0, fromValue: 125, to: 10, toValue: 178, label: 'Tendência de alta' }} />
       <ColumnChart label="Exemplo diário" columns={days} format={v => v + ' un.'} every={7} height={150}
         references={[{ key: 'media', label: 'Média 5 un.', value: 5 }]} />
+    </div>
+  </SectionPanel>
+}
+
+// Escolha única entre poucas opções visíveis, como o tipo do produto em Configurações.
+function CatalogChoice() {
+  const [kind, setKind] = useState<string | null>('solution')
+  const [loose, setLoose] = useState<string | null>(null)
+  const options = [{ value: 'medication', label: 'Medicamento' }, { value: 'solution', label: 'Soro' }, { value: 'material', label: 'Material' }]
+  return <SectionPanel id="escolha" title="Escolha segmentada"
+    description="SegmentedChoice: botões de opção nativos com Tab para entrar e setas para trocar. Sem valor, nada fica marcado; abaixo de 640 px as opções dividem a largura.">
+    <div className="flex flex-wrap items-end gap-6 px-5 pb-5" data-testid="choice">
+      <SegmentedChoice legend="Tipo do produto" value={kind} options={options} onChange={setKind} />
+      <SegmentedChoice legend="Compacta, sem valor" size="sm" value={loose} options={options} onChange={setLoose} />
+      <SegmentedChoice legend="Desabilitada" size="sm" value="medication" options={options} onChange={() => undefined} disabled />
     </div>
   </SectionPanel>
 }

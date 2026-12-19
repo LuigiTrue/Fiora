@@ -15,6 +15,7 @@ const TrelloSettings = lazy(() => import('./TrelloSettings'))
 const FolderSettings = lazy(() => import('./FolderSettings'))
 const DocumentSettings = lazy(() => import('./DocumentSettings'))
 const DriveSettings = lazy(() => import('./DriveSettings'))
+const ProductTypes = lazy(() => import('./ProductTypes'))
 
 export default function SettingsPage({ user }: { user: Session }) {
   const admin = user.roles.includes('Admin')
@@ -26,6 +27,7 @@ export default function SettingsPage({ user }: { user: Session }) {
     ...(user.canReadModules ? [
       { id: 'products', label: 'Produtos', content: <CatalogSettings kind="products" /> },
       { id: 'stores', label: 'Estoques', content: <CatalogSettings kind="stores" /> },
+      { id: 'types', label: 'Tipos de produto', content: <ProductTypes username={user.username} /> },
     ] : []),
     ...(canCapture(user.roles) ? [{ id: 'documents', label: 'Integrações documentais', content:
       <div className="grid gap-5"><FolderSettings username={user.username} />{admin && <DocumentSettings />}</div> }] : []),

@@ -155,3 +155,33 @@ test('Indicadores e filtros no acompanhamento', async ({ page }) => {
   // O menu lateral recolhe logo após o redimensionamento; mede depois que o layout assenta.
   await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
 })
+
+test('Tipos de produto: fila a confirmar, gravação e confirmação em lote', async ({ page }) => {
+  await page.goto('/Configuracoes?aba=types')
+  await expect(page.getByRole('heading', { name: 'Tipos de produto' })).toBeVisible()
+  const list = page.getByRole('list', { name: 'Produtos e tipos' })
+  // Fila inicial: só os produtos dos estoques da reposição com sugestão pelo nome ou sem sugestão.
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  const loose = list.getByRole('listitem').filter({ hasText: 'Produto de teste sem tipo' })
+  await expect(loose.getByRole('combobox', { name: 'Espécie de Produto de teste sem tipo' })).toBeDisabled()
+  await loose.getByRole('radio', { name: 'Material' }).click()
+  await expect(loose).toContainText('Gravado por você')
+  await expect(loose.getByRole('radio', { name: 'Material' })).toBeChecked()
+  // Quem acabou de mudar continua na fila; a confirmação em lote leva só os que ainda têm sugestão a confirmar.
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Confirmar sugestões (2)' }).click()
+  await page.getByRole('button', { name: 'Gravar 2' }).click()
+  await expect(page.getByText('2 tipos gravados. Menos labuta na reposição.', { exact: true })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Mostrar produtos' }).click()
+  await page.getByRole('option', { name: 'Fora da reposição' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await expect(list).toContainText('Controlado: fora da reposição')
+  await expect(list).toContainText('Abastecimento direto no 997: fora da reposição')
+  await page.getByRole('combobox', { name: 'Mostrar produtos' }).click()
+  await page.getByRole('option', { name: 'Todos' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(7)
+  await page.getByRole('button', { name: 'Só os da reposição' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(8)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
+})

@@ -26,7 +26,7 @@ function ProductEditor({ product, catalog, saved }: { product: Product; catalog:
     </Alert>}
     <RuleForm key={product.settings.version} product={product} catalog={catalog} saved={saved} busy={busy} setBusy={setBusy} />
     <fieldset className="cfg-form" disabled><legend>Classificação e vínculos</legend>
-      <p className="cfg-meta">A família (mestre e filhos) fica na <Link className="item-link" to={productHref(product.code)}>ficha do produto</Link>, aba Família, e a criticidade XYZ na Análise de estoque. Meta de acurácia, tipo de produto e inclusão no pedido de compras ainda estão indisponíveis: o serviço de configurações não guarda essas regras.</p>
+      <p className="cfg-meta">A família (mestre e filhos) fica na <Link className="item-link" to={productHref(product.code)}>ficha do produto</Link>, aba Família, e a criticidade XYZ na Análise de estoque. O tipo usado na reposição (medicamento, soro ou material) fica na aba Tipos de produto. Meta de acurácia e inclusão no pedido de compras ainda estão indisponíveis: o serviço de configurações não guarda essas regras.</p>
     </fieldset>
   </>
 }

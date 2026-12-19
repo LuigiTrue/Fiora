@@ -6934,6 +6934,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/estoque/configuracoes/tipos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProductTypeCatalog"];
+                        "application/json": components["schemas"]["ProductTypeCatalog"];
+                        "text/json": components["schemas"]["ProductTypeCatalog"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/tipos/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    itemId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ProductTypeInput"];
+                    "text/json": components["schemas"]["ProductTypeInput"];
+                    "application/*+json": components["schemas"]["ProductTypeInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/tipos/confirmacao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ProductTypeConfirmation"];
+                    "text/json": components["schemas"]["ProductTypeConfirmation"];
+                    "application/*+json": components["schemas"]["ProductTypeConfirmation"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7875,6 +8054,7 @@ export interface components {
             masterCode?: string | null;
             masterName?: string | null;
         };
+        ProductKind: "Medication" | "Solution" | "Material";
         ProductSheet: {
             /** Format: date */
             today?: string;
@@ -7893,6 +8073,42 @@ export interface components {
             thresholds?: components["schemas"]["DashboardRules"];
             freshness?: components["schemas"]["DashboardFreshness"];
             editable?: boolean;
+        };
+        ProductSpecies: "Controlled" | "Antibiotic" | "Antifungal" | "Antiviral" | "HighAlert";
+        ProductTypeCatalog: {
+            products?: components["schemas"]["ProductTypeRow"][];
+            editable?: boolean;
+        };
+        ProductTypeConfirmation: {
+            itemIds?: number[] | null;
+        };
+        ProductTypeInput: {
+            kind?: components["schemas"]["ProductKind"];
+            species?: components["schemas"]["ProductSpecies"];
+        };
+        ProductTypeRow: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            kind?: components["schemas"]["ProductKind"];
+            species?: components["schemas"]["ProductSpecies"];
+            basis?: components["schemas"]["TypeBasis"];
+            review?: boolean;
+            suggestion?: components["schemas"]["ProductTypeSuggestion"];
+            stocks?: string[];
+            directTo997?: boolean;
+            family?: string | null;
+            updatedBy?: string | null;
+            /** Format: date-time */
+            updatedAt?: string | null;
+        };
+        ProductTypeSuggestion: {
+            kind?: components["schemas"]["ProductKind"];
+            species?: components["schemas"]["ProductSpecies"];
+            basis?: components["schemas"]["TypeBasis"];
+            readonly review?: boolean;
         };
         ProjectedDay: {
             /** Format: date */
@@ -9297,6 +9513,7 @@ export interface components {
         };
         /** @enum {string} */
         TrendDirection: "Alta" | "Estavel" | "Queda";
+        TypeBasis: "Saved" | "Species" | "Catalog" | "Name" | "None";
         UpdateItemCriticalityDto: {
             /** Format: int32 */
             expectedVersion?: number | null;
