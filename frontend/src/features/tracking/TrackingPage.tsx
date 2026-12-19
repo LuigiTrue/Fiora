@@ -27,7 +27,7 @@ const when=(days?:number|null)=>days==null?'':days===0?'hoje':days<0?'há '+(-da
 // Um olhar basta: o que falta vira etiqueta; sem nada faltando, a linha diz isso e some do caminho.
 function Missing({n}:{n:Row}) {
   if (n.operation==='Movido para análise') return <span className="text-muted-foreground">Saiu da lista · no financeiro</span>
-  if (n.operation==='Pago por inferência do Trello') return <span className="text-muted-foreground">Baixa presumida pelo Trello</span>
+  if (n.operation==='Pago por inferência do Trello') return <span className="text-muted-foreground">Saiu da lista · baixa presumida</span>
   return <div className="track-gaps">
     {n.operation==='Devolvida' && <span className="track-gap" data-tone="back">Devolvida</span>}
     {n.problems.map(p=><span key={p.label} className="track-gap" data-tone={p.unverified?'check':undefined}>{p.label}</span>)}
@@ -202,7 +202,7 @@ export default function TrackingPage({admin,username}:{admin:boolean;username:st
         <label>Até<Input type="date" value={filter.until ?? ''} onChange={e=>change({until:e.target.value||null})}/></label>
         <label>Fornecedor<Input value={filter.supplier ?? ''} onChange={e=>change({supplier:e.target.value})}/></label>
         <Select label="O que falta" options={kinds} value={filter.kind} placeholder="Qualquer coisa" onChange={kind=>change({kind})}/>
-        <Select label="Situação" options={['Na lista','Regularização','Apta','Movido para análise','Devolvida','Pago por inferência do Trello']} value={filter.operation} placeholder="Em acompanhamento" onChange={operation=>change({operation})}/>
+        <Select label="Situação" options={['Na lista','Regularização','Apta','Devolvida','Pago por inferência do Trello']} value={filter.operation} placeholder="Em acompanhamento" onChange={operation=>change({operation})}/>
         <Select label="Prioridade" options={priorities} value={filter.priority} placeholder="Todas" onChange={priority=>change({priority})}/>
       </Card>}
     </div>

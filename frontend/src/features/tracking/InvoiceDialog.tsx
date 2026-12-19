@@ -103,7 +103,7 @@ export function InvoiceDialog({id,refresh,close,username}:{id:number;username:st
             {n.cardUrl && <Button size="sm" asChild><a href={n.cardUrl} target="_blank" rel="noopener noreferrer"><ExternalLink/>Abrir no Trello</a></Button>}
           </div>
         </div>
-        {outside && <p className="text-muted-foreground">{n.paid?'O cartão sumiu depois da análise. A data é de quando o Fiora notou, não do banco.':'O cartão saiu da lista. Se voltar, o Fiora confere tudo de novo.'}</p>}
+        {outside && <p className="text-muted-foreground">{n.paid?'O cartão saiu da lista de origem, então a nota saiu do painel como paga. A data é de quando o Fiora notou, não do banco. Se o cartão voltar, a nota reabre.':'O cartão saiu da lista. Se voltar, o Fiora confere tudo de novo.'}</p>}
         {n.error && <span role="alert">O Trello não respondeu na última leitura: {n.error}</span>}
         {!outside && issues.length>0 && <ul className="track-issues">{issues.map(i=><li key={i.kind}>
           <div className="flex flex-wrap items-start justify-between gap-2">

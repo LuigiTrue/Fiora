@@ -17,15 +17,26 @@ public static class TrelloFlow
     public const string CardNotFound =
         "O cartão vinculado não foi encontrado no Trello (excluído ou movido para outro quadro). Se a NF tiver outro cartão na lista de origem, o vínculo é refeito na próxima leitura.";
 
+    public const string EmptyList =
+        "A lista de origem veio vazia na leitura do Trello. Por segurança, nenhuma nota foi dada como paga; confira o quadro e sincronize de novo.";
+
     public static string Marker(string list, string card) => $"origem/{list}/{card}";
 
-    public static void Missing(Danfe n, TrackingClock clock)
+    /// <summary>
+    /// O painel é uma cópia da lista de origem (decisão de 19/12/2026): cartão que não está mais nela, movido para outra
+    /// lista, arquivado ou excluído, tira a nota do painel como paga. Vale a data da detecção, sem confirmação bancária.
+    /// Se o cartão voltar à lista, <see cref="Observe"/> reabre a nota como devolvida.
+    /// </summary>
+    public static void Departed(Danfe n, TrackingClock clock)
     {
-        if (n.TrelloStage != Analysis)
-            throw new TrelloException(404,CardNotFound);
+        if (n.TrelloStage is InList or Returned)
+        {
+            clock.Log(n, "Encaminhamento", "Cartão saiu da lista de origem", "Fiora", "Trello");
+            InvoiceRegister.Movement(n, "Encaminhamento", clock.Today);
+        }
         n.TrelloStage = n.Operation = Paid;
         n.Paid = clock.Today;
-        clock.Log(n, Paid, "Cartão em análise ficou inacessível. Data da detecção, sem confirmação bancária.",
+        clock.Log(n, Paid, "Cartão fora da lista de origem (movido, arquivado ou excluído). Data da detecção, sem confirmação bancária.",
             "Fiora", "Trello");
     }
 

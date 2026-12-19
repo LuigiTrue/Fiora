@@ -42,8 +42,8 @@ export function Settings({options,close,refresh}:Props & {options:Panel['options
         </select>
       </label>
       {notice && <span role="status">{notice}</span>}
-      <p className="text-muted-foreground">Somente cartões dessa lista entram na fila. Ao sair, passam para análise.
-        Se o cartão em análise ficar inacessível, o Fiora presume o pagamento. O retorno à lista reabre a nota.</p>
+      <p className="text-muted-foreground">O painel é uma cópia dessa lista. Cartão que sai dela (movido, arquivado ou excluído) some da fila e a nota
+        fica como paga. Se o cartão voltar para a lista, a nota reabre.</p>
       {error && <span role="alert">{error}</span>}
       <Button className="justify-self-end" disabled={busy || !origin || !board.some(l=>l.id===origin && !l.closed)}>Salvar configurações</Button>
     </form>

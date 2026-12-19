@@ -119,6 +119,7 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
         var updated = 0;
         var ignored = 0;
         var boardFailed = false;
+        var departed = 0;
         string? failure = null;
         try
         {
@@ -141,6 +142,7 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
             var keys = cards.SelectMany(c => Regex.Matches(c.Description+"\n"+c.Title,@"(?<!\d)\d{44}(?!\d)")
                 .Select(m => m.Value)).Distinct().ToArray();
             var prefix = "origem/" + source + "/";
+            if (id == null && cards.Length > 0) departed = await Departures(db,index,selected,prefix,ct);
             var batch = await InvoiceRegister.Full(db).Where(n => (id == null || n.Id == id) &&
                 (n.TrelloId != null && (selected.Contains(n.TrelloId) || n.Events.Any(e => e.ExternalId == prefix + n.TrelloId)) ||
                  n.TrelloId == null && (numbers.Contains(n.DanfeNumber) || keys.Contains(n.AccessKey!))))
@@ -168,16 +170,9 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
                         throw new TrelloException(409,"Mais de um vínculo possível. Confira o cartão antes de associá-lo.");
                     }
                     var card = match.Card;
-                    if (card == null && known && n.TrelloStage == TrelloFlow.Paid)
-                    {
-                        n.SyncedAt = clock.Now;
-                        n.SyncError = null;
-                        updated++;
-                        continue;
-                    }
+                    // O painel copia a lista de origem: o índice só tem os cartões abertos dela. Cartão vinculado fora
+                    // da lista (movido, arquivado ou excluído) dá baixa na nota, salvo se a NF tiver outro cartão na lista.
                     if (card == null && known)
-                        card = await Retry(() => trello.TrackedCardAsync(board.Board.Id,n.TrelloId!,ct),ct);
-                    if (card == null && known && n.TrelloStage != TrelloFlow.Analysis)
                     {
                         // Cartão vinculado excluído, recriado ou levado para outro quadro: procura um único cartão
                         // da mesma NF na lista de origem, ainda sem outra ficha, e refaz o vínculo.
@@ -193,10 +188,20 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
                             card = replacement;
                         }
                     }
-                    if (card == null) TrelloFlow.Missing(n,clock);
+                    if (card == null && known && n.TrelloStage == TrelloFlow.Paid)
+                    {
+                        n.SyncedAt = clock.Now;
+                        n.SyncError = null;
+                        updated++;
+                        continue;
+                    }
+                    if (card == null)
+                    {
+                        if (cards.Length == 0) throw new TrelloException(409,TrelloFlow.EmptyList);
+                        TrelloFlow.Departed(n,clock);
+                    }
                     else
                     {
-                        if (card.Closed) throw new TrelloException(409,"Cartão arquivado ou modelo. Pagamento não inferido.");
                         var history = await Retry(() => trello.MovesAsync(board.Board.Id,card.Id,ct),ct);
                         TrelloFlow.Observe(n,card,source,board.Lists,history,clock);
                         rules.Evaluate(n,register.Facts(n),card.ListId == source ? card.Tasks : null);
@@ -231,7 +236,35 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
         var skipped = ignored == 0 ? null : ignored == 1
             ? "1 cartão sem NF e fornecedor identificáveis, ou com outra ficha possível, ficou para conferência."
             : $"{ignored} cartões sem NF e fornecedor identificáveis, ou com outra ficha possível, ficaram para conferência.";
-        return new(updated,errors,failure ?? skipped ?? (updated == 0 ? "Nenhuma nota vinculada à lista de origem." : null));
+        var gone = departed == 0 ? null : departed == 1 ? "1 nota saiu da lista de origem e foi dada como paga."
+            : $"{departed} notas saíram da lista de origem e foram dadas como pagas.";
+        return new(updated + departed,errors,failure ?? skipped ?? gone ?? (updated == 0 ? "Nenhuma nota vinculada à lista de origem." : null));
+    }
+
+    /// <summary>
+    /// Baixa de uma vez as notas do painel cujo cartão não está mais na lista de origem, sem esperar o lote de 40 nem
+    /// consultar o cartão. Fica para o lote a nota cuja NF tem outro cartão livre na lista (o vínculo é refeito lá).
+    /// </summary>
+    private async Task<int> Departures(AppDbContext db, BoardIndex index, string[] inList, string prefix, CancellationToken ct)
+    {
+        var gone = await InvoiceRegister.Full(db).Where(n => n.TrelloId != null && n.TrelloStage != null && n.TrelloStage != TrelloFlow.Paid &&
+            !inList.Contains(n.TrelloId) && n.Events.Any(e => e.ExternalId == prefix + n.TrelloId)).ToListAsync(ct);
+        var count = 0;
+        foreach (var n in gone)
+        {
+            var old = n.TrelloId;
+            n.TrelloId = null;
+            var other = index.Match(n);
+            n.TrelloId = old;
+            if (other is { Ambiguous: false, Card: { } replacement } &&
+                !await db.Danfes.AnyAsync(o => o.Id != n.Id && o.TrelloId == replacement.Id, ct)) continue;
+            TrelloFlow.Departed(n,clock);
+            n.Revision++;
+            n.SyncedAt = n.AttemptedAt = clock.Now;
+            n.SyncError = null;
+            count++;
+        }
+        return count;
     }
 }
 
