@@ -24,7 +24,7 @@ export function PurchasesTab({ sheet }: { sheet: ProductSheet }) {
   const open = p.orders.reduce((sum, o) => sum + o.remaining, 0)
   return <div className="pd-stack">
     <SectionPanel className="hd-block" title="Preço de compra"
-      description={`Média ponderada pela quantidade das notas dos últimos 12 meses, só nas entradas em ${unit}. A variação compara o último preço com a média.`}>
+      description={`Média ponderada pela quantidade das notas dos últimos 12 meses, só nas entradas em ${unit} (em produto de mL, a nota por embalagem entra convertida pelo volume). A variação compara o último preço com a média.`}>
       <dl className="pd-facts">
         <div><dt>Preço médio em 12 meses</dt><dd>{money(prices.average)}</dd><small>{plural(prices.entries, 'nota considerada', 'notas consideradas')}</small></div>
         <div><dt>Último preço</dt><dd>{money(prices.last)}</dd><small>{prices.lastOn ? 'Nota de ' + day(prices.lastOn) : 'Sem nota no período'}</small></div>

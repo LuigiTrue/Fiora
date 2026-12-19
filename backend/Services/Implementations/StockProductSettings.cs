@@ -122,7 +122,7 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
             e.DocumentTypeCode == "1" && e.InvoiceNumber != null && e.InvoiceNumber.Trim() != "")
             .GroupBy(e => new { e.ItemId, e.Unit }).Select(g => new { g.Key.ItemId, g.Key.Unit, Quantity = g.Sum(e => e.Quantity) })
             .ToListAsync(token)).ToLookup(e => e.ItemId);
-        var valued = items.Select(i => (i.Id, Value: costs.UnitPrice(i.Code, today, i.Volume) *
+        var valued = items.Select(i => (i.Id, Value: costs.UnitPrice(i.Code, today) *
             balances[i.Id].Sum(b => b.Quantity))).Where(i => i.Value > 0).ToDictionary(i => i.Id, i => i.Value!.Value);
         var totalValue = valued.Values.Sum();
         var products = items.Select(i =>
@@ -141,7 +141,7 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
                 issues.Add($"Valor concentrado: {itemValue.ToString("C", Pt)} ({(itemValue / totalValue).ToString("P0", Pt)} do saldo com preço conhecido).");
             if (i.Max is decimal max && stock > max)
             {
-                var price = costs.UnitPrice(i.Code, today, i.Volume);
+                var price = costs.UnitPrice(i.Code, today);
                 var value = price.HasValue ? $" Valor em estoque {(stock * price.Value).ToString("C", Pt)}." : "";
                 issues.Add($"Saldo {stock.ToString("G29", Pt)} {i.Unit} acima do máximo de {max.ToString("G29", Pt)}.{value}");
             }
@@ -162,7 +162,7 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
                 if (m.TotalQuantity > received * 3 || received > m.TotalQuantity * 3)
                     issues.Add($"Conferir {month:MM/yyyy}: consumo de {m.TotalQuantity.ToString("G29", Pt)} e entradas de {received.ToString("G29", Pt)} {m.ReportUnit}.");
             }
-            return new ConfiguredProduct(i.Id, i.Code, i.Name, i.Unit, stock, stock * costs.UnitPrice(i.Code, today, i.Volume), settings, issues);
+            return new ConfiguredProduct(i.Id, i.Code, i.Name, i.Unit, stock, stock * costs.UnitPrice(i.Code, today), settings, issues);
         }).ToArray();
         return new(products, sites, editable);
     }

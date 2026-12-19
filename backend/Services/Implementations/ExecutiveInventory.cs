@@ -86,10 +86,10 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
             {
                 var p = members[0].First;
                 return new InventoryLine(p.Code, p.Name, p.Category, p.Unit, members.Sum(m => m.Quantity),
-                    p.Minimum, location.HasValue ? null : p.Maximum, costs.UnitPrice(p.Code, month, p.Volume)) { Criticality = p.Criticality };
+                    p.Minimum, location.HasValue ? null : p.Maximum, costs.UnitPrice(p.Code, month)) { Criticality = p.Criticality };
             }
             var quantity = members.Sum(m => m.Quantity);
-            var prices = members.Select(m => (m.Quantity, Price: costs.UnitPrice(m.First.Code, month, m.First.Volume))).ToArray();
+            var prices = members.Select(m => (m.Quantity, Price: costs.UnitPrice(m.First.Code, month))).ToArray();
             decimal? price = prices.Any(m => m.Quantity != 0 && m.Price == null) ? null
                 : quantity != 0 ? prices.Where(m => m.Quantity != 0).Sum(m => m.Quantity * m.Price!.Value) / quantity
                 : prices.Select(m => m.Price).FirstOrDefault(m => m.HasValue);

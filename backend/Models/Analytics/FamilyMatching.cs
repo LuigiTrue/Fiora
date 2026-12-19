@@ -68,7 +68,7 @@ public static partial class FamilyMatching
         ["BOLSA"] = "BOLSA", ["BOL"] = "BOLSA",
         ["ENV"] = "ENV", ["ENVELOPE"] = "ENV",
         ["TB"] = "TB", ["TUBO"] = "TB", ["BISNAGA"] = "TB",
-        ["ML"] = "ML", ["L"] = "L", ["LT"] = "L", ["LITRO"] = "L",
+        ["ML"] = "ML", ["MILILITRO"] = "ML", ["MILILITROS"] = "ML", ["L"] = "L", ["LT"] = "L", ["LITRO"] = "L", ["LITROS"] = "L",
         ["G"] = "G", ["GR"] = "G", ["KG"] = "KG",
         ["RL"] = "RL", ["ROLO"] = "RL",
         ["PAR"] = "PAR", ["GL"] = "GL", ["GALAO"] = "GL",

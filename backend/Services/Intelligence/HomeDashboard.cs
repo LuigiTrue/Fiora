@@ -161,11 +161,10 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var stocked = balances.Select(b => b.ItemId).ToHashSet();
         var codes = items.Where(i => stocked.Contains(i.Id)).Select(i => i.Code).Distinct().ToArray();
         var costs = await InventoryCosts.ReadAsync(db, codes, today, token);
-        var milliliters = items.GroupBy(i => i.Code).ToDictionary(g => g.Key, g => g.First().Milliliters);
         var linked = (await StockLinks.ReadAsync(db, token, only)).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Count());
         return new(today, mirrorAt, through, covered90, covered30, items, families, locations, balances, usage,
             months.Select(m => new DashboardMonth(m.ItemId, new DateOnly(m.Year, m.Month, 1), m.TotalQuantity, m.RecordedDays, m.ReportUnit)).ToList(),
-            orders, sectors, sectorFrom, sectorTo, expiry, abc, code => costs.UnitPrice(code, current, milliliters.GetValueOrDefault(code)), linked);
+            orders, sectors, sectorFrom, sectorTo, expiry, abc, code => costs.UnitPrice(code, current), linked);
     }
 
     private static int Key(DateOnly month) => month.Year * 12 + month.Month;

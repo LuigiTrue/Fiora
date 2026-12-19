@@ -81,7 +81,7 @@ function About({ sheet: { thresholds: t } }: { sheet: ProductSheet }) {
           <div><dt>Projeção</dt><dd>Simulação dia a dia por {t.horizonDays} dias: o consumo segue a maior média entre 30 e {t.windowDays} dias, os lotes vencem na
             validade e os pedidos no prazo entram na data prevista. Pedido com entrega vencida fica de fora.</dd></div>
           <div><dt>Valor e preço</dt><dd>Valor em estoque usa o último preço de cada produto. O preço médio pondera pela quantidade as notas de 12 meses
-            na unidade do cadastro; nota em outra unidade fica de fora.</dd></div>
+            na unidade do cadastro. Em produto de mL, a nota por embalagem (“FR 500ML”) entra convertida pelo volume; sem volume conhecido, fica de fora.</dd></div>
           <div><dt>Família</dt><dd>Filhos confirmados somam no mestre. Lote, validade e reposição continuam no código de cada produto.</dd></div>
         </dl>
         <p>Valor indisponível não é zero: aparece como “Sem preço” ou “Sem registro”.</p>

@@ -150,7 +150,7 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
             }
             if (usage.Length == 0) return (null, "Sem consumo registrado na competência.");
             if (usage.Any(p => p.HasIssues)) return (null, "Consumo parcial ou sem preço na competência.");
-            var values = stock.Select(p => p.Quantity == 0 ? 0m : p.Quantity * costs.UnitPrice(p.Code, p.Month, p.Volume)).ToArray();
+            var values = stock.Select(p => p.Quantity == 0 ? 0m : p.Quantity * costs.UnitPrice(p.Code, p.Month)).ToArray();
             if (values.Any(v => v == null)) return (null, "Há saldo sem preço nos fechamentos.");
             var average = values.Sum() / 2m;
             if (average is not > 0) return (null, "Estoque médio sem valor positivo.");

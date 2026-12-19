@@ -10,6 +10,10 @@ public sealed record AbcMonthSource(string Code, string Name, ItemType Category,
 {
     public XyzCriticality? Criticality { get; init; }
     public decimal? MillilitersPerPackage { get; init; }
+    /// <summary>Unidade do preço financeiro, como veio do relatório.</summary>
+    public string? PriceUnit { get; init; }
+    /// <summary>Descrição do próprio produto (do filho, quando a linha já passou para o mestre), para achar o volume da embalagem.</summary>
+    public string? ItemName { get; init; }
     public IReadOnlyList<AbcPriceReceipt> Receipts { get; init; } = [];
 }
 public sealed record AbcMonthDetail(DateOnly Month, decimal? Quantity, string? Unit, decimal? Price,

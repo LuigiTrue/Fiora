@@ -61,6 +61,8 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
                     {
                         Criticality = m.Item.CriticalityChanges.OrderByDescending(h => h.Version).Select(h => h.Criticality).FirstOrDefault(),
                         MillilitersPerPackage = m.Item.CatalogSettings!.MillilitersPerPackage,
+                        PriceUnit = p.ReportUnit,
+                        ItemName = m.Item.Name,
                         Receipts = receipts.Where(e => e.ItemId == m.ItemId && e.EntryDate.Year == m.Year && e.EntryDate.Month == m.Month
                                 && (p.UnitPurchasePrice == null || p.UnitPurchasePrice <= 0 || p.ReportMonth == null || p.ReportMonth != p.ReferenceMonth))
                             .OrderBy(e => e.EntryDate).ThenBy(e => e.Id)
@@ -156,17 +158,26 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
     {
         var source = AbcPriceSource.Unavailable;
         decimal? price = null;
+        decimal? unitPrice = null;
         string? issue = null;
-        if (row.Price > 0 && row.PriceMonth == row.Month)
+        // Cada preço vai para a unidade do cadastro antes do valor: nota em "FR 500ML" vira preço por mL.
+        decimal? Factor(string? unit) => PackagePricing.Factor(unit, row.ItemUnit, row.ItemName, row.MillilitersPerPackage);
+        var converted = row.Receipts.Select(e => (Receipt: e, Factor: Factor(e.Unit))).Where(x => x.Factor is > 0).ToList();
+        if (row.Price > 0 && row.PriceMonth == row.Month && Factor(row.PriceUnit) is decimal financial)
         {
             source = AbcPriceSource.Financial;
             price = row.Price;
+            unitPrice = price / financial;
         }
-        else if (row.Receipts.Count > 0)
+        else if (converted.Count > 0)
         {
             source = AbcPriceSource.StockEntries;
-            price = row.Receipts.Sum(e => e.Quantity * e.UnitPrice) / row.Receipts.Sum(e => e.Quantity);
+            price = converted.Sum(x => x.Receipt.Quantity * x.Receipt.UnitPrice) / converted.Sum(x => x.Receipt.Quantity);
+            unitPrice = converted.Sum(x => x.Receipt.Quantity * x.Receipt.UnitPrice) / converted.Sum(x => x.Receipt.Quantity * x.Factor!.Value);
+            if (converted.Count < row.Receipts.Count) issue = "Nota em embalagem sem volume conhecido fora da média";
         }
+        else if (row.Receipts.Count > 0)
+            issue = "Nota em embalagem sem volume conhecido · cadastre o volume por embalagem";
         else
         {
             issue = row.Price is null or <= 0 ? "Preço indisponível"
@@ -175,12 +186,11 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
             issue += " · sem entrada elegível no mês";
         }
         if (!row.Complete) issue = issue == null ? "Consumo com cobertura parcial" : issue + " · cobertura parcial";
-        var unitPrice = row.MillilitersPerPackage is decimal volume ? price / volume : price;
-        return new(row.Month, row.Quantity, row.ItemUnit, unitPrice, price.HasValue ? row.Month : null, row.Quantity * unitPrice, issue, source)
+        return new(row.Month, row.Quantity, row.ItemUnit, unitPrice, unitPrice.HasValue ? row.Month : null, row.Quantity * unitPrice, issue, source)
         {
             SourcePrice = price,
             MillilitersPerPackage = row.MillilitersPerPackage,
-            Receipts = source == AbcPriceSource.StockEntries ? row.Receipts : []
+            Receipts = source == AbcPriceSource.StockEntries ? converted.Select(x => x.Receipt).ToList() : []
         };
     }
 }
