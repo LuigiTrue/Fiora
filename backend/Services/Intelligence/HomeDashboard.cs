@@ -67,8 +67,9 @@ public sealed record TransferTarget(string To, string Rule, string Reason);
 
 /// <summary>
 /// Situação de um mestre pelas regras do painel. O Início e a ficha do produto usam o mesmo cálculo, para os números
-/// baterem entre as telas. <c>Stock</c> é o saldo utilizável nos estoques do pedido; <c>Total</c>, o saldo válido em todos
-/// os locais. Cobertura e ruptura ficam vazias sem consumo ou com unidade divergente.
+/// baterem entre as telas. <c>Stock</c> é o saldo utilizável nos estoques do pedido (informativo e base das transferências);
+/// <c>Total</c>, o saldo válido em todos os locais, base da cobertura, da ruptura e do baixo giro. Cobertura e ruptura ficam
+/// vazias sem consumo ou com unidade divergente.
 /// </summary>
 public sealed record ProductState(int MasterId, IReadOnlyList<int> Members, decimal Average90, decimal Average30, decimal Rate,
     bool MonthlyBasis, decimal Sum180, DateOnly? LastPositive, bool CompatibleUnit, IReadOnlyList<DashboardBalance> Valid,
@@ -272,17 +273,20 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var incoming = open.Where(o => o.PromisedOn > d.Today).ToList();
         var late = open.Where(o => o.PromisedOn <= d.Today).ToList();
         var rate = Math.Max(rates.Average30, rates.Average90);
+        // Cobertura e ruptura: estoque válido em todos os locais, onde quer que esteja guardado (decisão de 19/12/2026).
+        // Antes só os estoques do pedido de compras contavam, e produto guardado em setor ou em estoque sem marcação
+        // aparecia com cobertura zero mesmo com saldo.
+        var total = valid.Sum(b => b.Quantity);
         decimal? coverage = null;
         DateOnly? ruptureOn = null;
         if (rates.Average90 > 0 && compatible)
         {
-            coverage = stock / rates.Average90;
-            ruptureOn = Project(usable.Select(b => (b.Quantity, b.Expiry)), incoming.Select(o => (o.Remaining, o.PromisedOn)),
+            coverage = total / rates.Average90;
+            ruptureOn = Project(valid.Select(b => (b.Quantity, b.Expiry)), incoming.Select(o => (o.Remaining, o.PromisedOn)),
                 rate, d.Today, StockRules.RuptureHorizonDays);
         }
 
         // Baixo giro: estoque válido em todos os locais, valorizado pelo preço de cada filho.
-        var total = valid.Sum(b => b.Quantity);
         var idle = rates.Sum180 <= 0 || (rates.Average90 > 0 && total / rates.Average90 > StockRules.SlowCoverageDays);
         decimal value = 0;
         var partial = false;
@@ -321,12 +325,12 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             else if (s.Coverage is decimal coverage)
             {
                 if (coverage < StockRules.CriticalCoverageDays)
-                    critical.Add(new(id, info.Code, info.Name, info.Unit, category, s.Stock, Round(s.Average90), Round(coverage), s.RuptureOn,
+                    critical.Add(new(id, info.Code, info.Name, info.Unit, category, s.Total, Round(s.Average90), Round(coverage), s.RuptureOn,
                         incoming, s.Incoming.Select(o => (DateOnly?)o.PromisedOn).Min(), late, abc, info.Criticality, s.MonthlyBasis));
                 else if (s.RuptureOn is DateOnly on)
                 {
                     var days = on.DayNumber - d.Today.DayNumber;
-                    rupture.Add(new(id, info.Code, info.Name, info.Unit, category, s.Stock, Round(s.Rate), on, days,
+                    rupture.Add(new(id, info.Code, info.Name, info.Unit, category, s.Total, Round(s.Rate), on, days,
                         Math.Min(StockRules.RuptureWindows, days / StockRules.RuptureWindowDays + 1), incoming, late, abc, info.Criticality));
                 }
             }

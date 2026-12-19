@@ -42,7 +42,7 @@ function About({ panel: { rules } }: { panel: HomePanel }) {
       <DialogDescription>Tudo sai do servidor, com os filhos somados no produto mestre.</DialogDescription></DialogHeader>
       <div className="connection-details"><Database size={30} aria-hidden="true" />
         <dl>
-          <div><dt>O que acaba em {rules.criticalDays} dias</dt><dd>Estoque utilizável (lotes válidos nos estoques do pedido de compras) dividido pela média diária
+          <div><dt>O que acaba em {rules.criticalDays} dias</dt><dd>Estoque (lotes válidos em todos os locais) dividido pela média diária
             de {rules.windowDays} dias; dia sem registro conta como zero. Com menos de 30 dias de consumo diário, a média usa os últimos 6 meses fechados.
             Abaixo de {rules.urgentDays} dias é urgente.</dd></div>
           <div><dt>O que pode faltar em {Math.round(rules.horizonDays / 30)} meses</dt><dd>Simulação dia a dia por {rules.horizonDays} dias: lotes vencem na validade,

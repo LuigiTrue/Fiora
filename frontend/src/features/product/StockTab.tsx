@@ -37,17 +37,17 @@ export function StockTab({ sheet }: { sheet: ProductSheet }) {
   const risky = lots.filter(l => l.atRisk > 0).length
   return <div className="pd-stack">
     <SectionPanel className="hd-block" title="Saldo por local"
-      description="Lotes válidos e vencidos em cada local. Só os estoques do pedido de compras entram na cobertura; carrinhos e setores ficam fora."
+      description="Lotes válidos e vencidos em cada local. Todo lote válido entra na cobertura, em qualquer local. “Conta no pedido” indica os estoques do pedido de compras."
       action={<span className="hd-summary">{quantity(valid, unit)}<small>válido em {plural(locations.filter(l => l.quantity > 0).length, 'local', 'locais')}</small></span>}>
       {locations.length
-        ? <Table title="Saldo por local" columns={['Local', 'Entra na cobertura', 'Saldo válido', 'Vencido']} numeric={[2, 3]}>
+        ? <Table title="Saldo por local" columns={['Local', 'Conta no pedido', 'Saldo válido', 'Vencido']} numeric={[2, 3]}>
           {locations.map(l => <tr key={l.code}>
             <th scope="row"><span className="hd-cell"><span>{l.code} · {l.name}</span>{l.role && <small>{l.role}</small>}</span></th>
-            <td data-label="Entra na cobertura">{l.counts ? 'Sim' : 'Não'}</td>
+            <td data-label="Conta no pedido">{l.counts ? 'Sim' : 'Não'}</td>
             <td data-label="Saldo válido" className="numeric">{quantity(l.quantity, unit)}</td>
             <td data-label="Vencido" className="numeric">{l.expired > 0 ? <span className="pd-expired">{quantity(l.expired, unit)}</span> : <span className="hd-muted">—</span>}</td>
           </tr>)}
-          {locations.length > 1 && <tr className="pd-total"><th scope="row">Total</th><td data-label="Entra na cobertura" />
+          {locations.length > 1 && <tr className="pd-total"><th scope="row">Total</th><td data-label="Conta no pedido" />
             <td data-label="Saldo válido" className="numeric">{quantity(valid, unit)}</td>
             <td data-label="Vencido" className="numeric">{expired > 0 ? quantity(expired, unit) : '—'}</td></tr>}
         </Table>

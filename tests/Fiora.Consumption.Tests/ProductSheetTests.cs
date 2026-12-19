@@ -98,8 +98,8 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
     {
         var sheet = ProductSheetService.Build(Scenario());
         Assert.Equal(("10001", "10003", true), (sheet.Product.Code, sheet.Highlight, sheet.Product.HasChildren));
-        // 75 AMP válidos em todos os locais; 70 nos estoques do pedido sustentam a cobertura: 70 ÷ 7 = 10 dias.
-        Assert.Equal((75m, 70m, 7m, 10m), (sheet.Kpis.Total, sheet.Kpis.Usable, sheet.Kpis.Average90, sheet.Kpis.Coverage));
+        // 75 AMP válidos em todos os locais (70 nos estoques do pedido e 5 no carrinho). A cobertura usa todos: 75 ÷ 7 = 10,7 dias.
+        Assert.Equal((75m, 70m, 7m, 10.714m), (sheet.Kpis.Total, sheet.Kpis.Usable, sheet.Kpis.Average90, sheet.Kpis.Coverage));
         Assert.Equal(SheetStatus.Critico, sheet.Status);
         Assert.Equal(("A", "Controlados"), (sheet.Product.Abc, sheet.Product.Category));
         Assert.Equal(40 * 2m + 20 * 2.5m, sheet.Kpis.Value);
@@ -108,7 +108,7 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
 
         // O mesmo cálculo do painel do Início para a mesma família.
         var critical = Assert.Single(HomeDashboardService.Build(Scenario().Home).Critical);
-        Assert.Equal((critical.Stock, critical.Coverage, critical.RuptureOn), (sheet.Kpis.Usable, sheet.Kpis.Coverage, sheet.Kpis.RuptureOn));
+        Assert.Equal((critical.Stock, critical.Coverage, critical.RuptureOn), (sheet.Kpis.Total, sheet.Kpis.Coverage, sheet.Kpis.RuptureOn));
     }
 
     [Fact]
@@ -135,7 +135,8 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         Assert.Equal((7m, 105m), (projection.Rate, projection.Level));
         Assert.Equal(180, projection.Points.Count);
         Assert.Equal(sheet.Kpis.RuptureOn, projection.RuptureOn);
-        Assert.Equal(63m, projection.Points[0].Stock);
+        // 75 AMP de todos os locais, menos 7 do primeiro dia.
+        Assert.Equal(68m, projection.Points[0].Stock);
         var arrival = Assert.Single(projection.Events, e => e.Kind == ProjectionEventKind.Chegada);
         Assert.Equal((Today.AddDays(5), 30m, "OC-7"), (arrival.Date, arrival.Quantity, arrival.Reference));
         Assert.Contains(projection.Events, e => e.Kind == ProjectionEventKind.Ruptura && e.Date == projection.RuptureOn);
@@ -162,7 +163,7 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
     }
 
     [Fact]
-    public void StockByLocationAndLotsFlagExpiryAndTheCartStaysOutOfCoverage()
+    public void StockByLocationAndLotsFlagExpiryAndWhichStocksCountInTheOrder()
     {
         var sheet = ProductSheetService.Build(Scenario());
         Assert.Equal([("997", 60m, true), ("999", 10m, true), ("3001", 5m, false), ("996", 0m, true)],
