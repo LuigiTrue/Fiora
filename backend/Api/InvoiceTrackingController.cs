@@ -47,6 +47,27 @@ public sealed class InvoiceTrackingController(InvoiceRegister register, Tracking
         return Ok(await documents.Upload(Owner,input.CardId,input.Key,input.File.FileName,data.ToArray(),ct));
     });
 
+    public sealed record ReplaceInput(string CardId, string Key, string Name);
+    public sealed record PaymentText(string? Text);
+    public sealed record PaymentBlock(string? Block);
+
+    /// <summary>Remove do cartão o original sem assinatura e versões assinadas anteriores do documento informado.</summary>
+    [HttpPost("anexos/substituir"), ProducesResponseType<ReplaceResult>(200)]
+    public Task<IActionResult> Replace(ReplaceInput input, CancellationToken ct) =>
+        Handle(async () => Ok(await documents.Replace(Owner,input.CardId,input.Key,input.Name,ct)));
+
+    /// <summary>Sugere os dados bancários a partir das informações complementares da NF.</summary>
+    [HttpPost("pagamento/dados"), ProducesResponseType<PaymentDetailsView>(200)]
+    public IActionResult PaymentSuggestion(PaymentText input) =>
+        input.Text is { Length: > 20000 } ? Problem(statusCode: 400, title: "Texto longo demais.") : Ok(PaymentDetails.Parse(input.Text));
+
+    [HttpGet("{id:int}/pagamento"), ProducesResponseType<CardPayment>(200)]
+    public Task<IActionResult> Payment(int id, CancellationToken ct) => Handle(async () => Ok(await documents.Payment(id,ct)));
+
+    [HttpPost("{id:int}/pagamento"), ProducesResponseType<CardPayment>(200)]
+    public Task<IActionResult> SavePayment(int id, PaymentBlock input, CancellationToken ct) =>
+        Handle(async () => Ok(await documents.SavePayment(id,input.Block,ct)));
+
     [HttpPost("painel"), ProducesResponseType<TrackingResult>(200)]
     public Task<IActionResult> Panel(TrackingFilter filter, CancellationToken ct) => Handle(async () => Ok(await dashboard.Query(filter,ct)));
 

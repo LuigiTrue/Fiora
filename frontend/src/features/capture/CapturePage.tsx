@@ -16,6 +16,7 @@ import { CameraScanner } from './CameraScanner'
 import { hasCamera } from './barcode'
 import { TrelloCardDialog } from './TrelloCardDialog'
 import { SigningDialog } from './signing/SigningDialog'
+import { SupportingDialog } from './supporting/SupportingDialog'
 import { CaptureResult, usePdfUrl } from './CaptureResult'
 import { Processing, Steps } from './Processing'
 import { start, useWorkflow, type Result } from './workflow'
@@ -203,6 +204,8 @@ export default function CapturePage({ username }: { username: string }) {
     {!busy && flow.dialog === 'card' && result?.receipt?.status === 'sent' &&
       <TrelloCardDialog result={result} update={flow.card} close={flow.finishSigning} viewReceipt={flow.openSigning} />}
     {!busy && flow.dialog === 'sign' && result && (result.processed || result.receipt?.status === 'sent') && <SigningDialog result={result} processedUrl={processedUrl} update={flow.signing} close={flow.finishSigning} />}
+    {!busy && flow.dialog === 'quotes' && result?.receipt?.status === 'sent' && <SupportingDialog result={result} username={username}
+      update={flow.quotes} close={result.card ? flow.finishSigning : flow.openCard} />}
     {editor && Editor && result
       ? <Editor username={username} result={result} pdf={editor.pdf} pages={editor.pages} operation={operation}
           problem={flow.problem} cancel={flow.cancel} confirm={flow.confirm} />
@@ -284,6 +287,11 @@ export default function CapturePage({ username }: { username: string }) {
         <span className="min-w-0 text-sm wrap-anywhere">{edited.card ? 'Cartão criado no Trello' : edited.steps.card.error || 'Cartão do Trello pendente'}</span>
         {edited.card ? <Button asChild variant="outline"><a href={edited.card.url} target="_blank" rel="noopener noreferrer">Abrir no Trello</a></Button>
           : <Button onClick={flow.openCard}>Retomar cartão</Button>}
+      </div>}
+      {!pending && edited.receipt?.status === 'sent' && <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0 text-sm wrap-anywhere">{edited.steps.quotes.status === 'done' ? 'Cotação e entrada processadas'
+          : edited.steps.quotes.status === 'skipped' ? 'Cotação e entrada puladas' : 'Cotação e comprovante de entrada pendentes'}</span>
+        <Button variant="outline" onClick={flow.openQuotes}>Cotação e entrada</Button>
       </div>}
       {!pending && (edited.processed || edited.receipt) && <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="min-w-0 text-sm wrap-anywhere">{edited.receipt?.status === 'sent'

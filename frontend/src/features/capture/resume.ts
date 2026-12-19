@@ -3,17 +3,30 @@ import type { Result } from './workflow'
 import { containsInvoiceNumber, entries } from './storage'
 import { coordinates, validate, type Field } from './attestation/layout'
 
+// Subpasta da NF que recebe as versões substituídas pelas assinadas (sem exclusão de arquivos).
+export const archiveFolder = 'Substituídos'
+
+async function archived(directory: Destination) {
+  try { return await directory.getDirectoryHandle(archiveFolder) }
+  catch { return undefined }
+}
+
 // Retomada explícita após fechar a tela. Não mantém XML, chave ou PDF no IndexedDB.
 export async function resumeFolder(directory: Destination): Promise<Result> {
   const { start } = await import('./workflow')
   const names = new Set<string>()
   for await (const entry of entries(directory)) if (entry.kind === 'file') names.add(entry.name)
-  const pairs = [...names].filter(name => name.endsWith('.xml') && names.has(name.slice(0,-4) + '.pdf'))
+  // Depois da assinatura, o PDF sem assinatura fica em "Substituídos". O par continua válido.
+  const archive = await archived(directory)
+  const moved = new Set<string>()
+  if (archive) for await (const entry of entries(archive)) if (entry.kind === 'file') moved.add(entry.name)
+  const pairs = [...names].filter(name => name.endsWith('.xml') && (names.has(name.slice(0,-4) + '.pdf') || moved.has(name.slice(0,-4) + '.pdf')))
   if (pairs.length !== 1) throw new Error('Selecione uma pasta com um único par de PDF e XML de mesmo nome.')
   const name = pairs[0].slice(0,-4)
   const invalid = new Error('Selecione a subpasta da nota com o PDF e o XML de mesmo nome.')
   async function read(extension: string) {
-    const file = await (await directory.getFileHandle(name + extension)).getFile()
+    const folder = extension === '.pdf' && !names.has(name + extension) && archive ? archive : directory
+    const file = await (await folder.getFileHandle(name + extension)).getFile()
     if (!file.size || file.size > 20 * 1024 * 1024) throw invalid
     return new Uint8Array(await file.arrayBuffer())
   }

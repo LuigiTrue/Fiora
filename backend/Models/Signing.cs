@@ -20,6 +20,8 @@ public sealed record SigningBox(double X, double Y, double Width, double Height)
 public sealed record StampRegion(string Id, int Page, double PageWidth, double PageHeight, int Rotation,
     string System, double X, double Y, double Width, double Height, SigningBox Signature);
 public sealed record SigningRequest(string Key, string Title, bool? Sandbox, Responsible[] Signers, StampRegion[] Regions);
+/// <summary>Envio de documento de apoio da NF (cotação ou entrada) com um só signatário: o recebimento.</summary>
+public sealed record SupportingSigningRequest(string Kind, string Key, string Title, bool? Sandbox, Responsible Signer);
 public sealed record SigningLookup
 {
     public required string Key { get; init; }

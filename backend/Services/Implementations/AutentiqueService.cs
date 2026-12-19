@@ -76,13 +76,18 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         Check(key, Sandbox);
         var receipt = Registered(owner,key);
         if (receipt?.Status != "sent" || receipt.DocumentId == null) return null;
+        return await Download(receipt.DocumentId, token);
+    }
+
+    private async Task<byte[]?> Download(string documentId, CancellationToken token)
+    {
         const string query = "query($id:UUID!) { document(id:$id) { id sandbox files { signed } signatures { action { name } signed { created_at } } } }";
-        using var request = Request(JsonContent.Create(new { query, variables = new { id = receipt.DocumentId } }),Token!);
+        using var request = Request(JsonContent.Create(new { query, variables = new { id = documentId } }),Token!);
         using var response = await http.SendAsync(request,token);
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(token);
         var doc = Child(Child(body,"data"),"document");
-        if (Value(doc,"id") != receipt.DocumentId || Child(doc,"sandbox").ValueKind != (Sandbox ? JsonValueKind.True : JsonValueKind.False)
+        if (Value(doc,"id") != documentId || Child(doc,"sandbox").ValueKind != (Sandbox ? JsonValueKind.True : JsonValueKind.False)
             || Child(doc,"signatures").ValueKind != JsonValueKind.Array || Child(body,"errors").ValueKind == JsonValueKind.Array)
             throw new SigningException(502,"Não foi possível conferir a versão do documento no Autentique.");
         var signed = Child(doc,"signatures").EnumerateArray().Any(person =>
@@ -125,15 +130,73 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         if (!Text(input.Title, 150)) throw new SigningException(400, "Confira o título do documento.");
         ValidatePeople(input.Signers);
         SignaturePlacement.Validate(pdf, input.Regions);
+        var placements = input.Regions.ToDictionary(f => f.Id, f => SignaturePlacement.Positions(f, config));
+        return await Create(owner, id, input.Key, input.Title, input.Sandbox!.Value, input.Signers, input.Regions, placements,
+            pdf, "atesto.pdf", "Já existe um registro para outra versão desta NF. Confira o documento no Autentique.", token);
+    }
+
+    // Documentos de apoio da NF (cotação e entrada): um único signatário, o responsável pelo recebimento.
+    public static readonly string[] SupportingKinds = ["cotacao", "entrada"];
+
+    private string SupportingId(string kind, string key, bool? sandbox)
+    {
+        if (!SupportingKinds.Contains(kind)) throw new SigningException(400, "Tipo de documento inválido.");
+        return kind + "-" + Check(key, sandbox);
+    }
+
+    public async Task<SigningReceipt> SendSupportingAsync(string owner, SupportingSigningRequest input, byte[] pdf, StampRegion region,
+        CancellationToken token)
+    {
+        var id = SupportingId(input.Kind, input.Key, input.Sandbox);
+        if (!Text(input.Title, 150)) throw new SigningException(400, "Confira o título do documento.");
+        var person = input.Signer;
+        if (person is null || person.Field != "RECEBIMENTO" || !Text(person.Name, 120) || !Text(person.Role, 100) ||
+            !Text(person.Email, 254) || !MailAddress.TryCreate(person.Email, out var email) || email.Address != person.Email ||
+            !email.Host.Contains('.'))
+            throw new SigningException(400, "Confira o nome, a função e o e-mail do responsável pelo recebimento.");
+        if (!pdf.AsSpan().StartsWith("%PDF-"u8) || pdf.Length > 20 * 1024 * 1024 || region.Id != "RECEBIMENTO")
+            throw new SigningException(400, "Envie o PDF de até 20 MiB e o local da assinatura.");
+        var placements = new Dictionary<string, SignaturePosition[]> { ["RECEBIMENTO"] = SignaturePlacement.Positions(region, config) };
+        return await Create(owner, id, input.Key, input.Title, input.Sandbox!.Value, [person], [region], placements,
+            pdf, input.Kind + ".pdf", "Já existe um envio de outra versão deste documento. Confira-o no Autentique.", token);
+    }
+
+    public SigningReceipt? RegisteredSupporting(string owner, string kind, string key)
+    {
+        var sandbox = Sandbox;
+        if (!SupportingKinds.Contains(kind)) throw new SigningException(400, "Tipo de documento inválido.");
+        var entry = store.Read<SigningEntry>(kind + "-" + RegistrationId(key, sandbox));
+        if (entry == null || entry.Receipt.Status == "rejected") return null;
+        EnsureOwner(entry, owner);
+        if (entry.Key != key || entry.Receipt.Sandbox != sandbox ||
+            (entry.Receipt.Status == "sent" && string.IsNullOrWhiteSpace(entry.Receipt.DocumentId)))
+            throw new SigningException(409, "Confira o registro do envio deste documento no Fiora.");
+        return entry.Receipt;
+    }
+
+    public async Task<SigningReceipt> CheckSupportingAsync(string owner, string kind, SigningLookup lookup, CancellationToken token) =>
+        await CheckEntry(owner, SupportingId(kind, lookup.Key, lookup.Sandbox), lookup.Sandbox, token);
+
+    /// <summary>Versão assinada do documento de apoio. Com um só signatário, a primeira assinatura conclui o documento.</summary>
+    public async Task<byte[]?> LatestSupportingAsync(string owner, string kind, string key, CancellationToken token)
+    {
+        SupportingId(kind, key, Sandbox);
+        var receipt = RegisteredSupporting(owner, kind, key);
+        if (receipt?.Status != "sent" || receipt.DocumentId == null) return null;
+        return await Download(receipt.DocumentId, token);
+    }
+
+    private async Task<SigningReceipt> Create(string owner, string id, string key, string title, bool sandbox, Responsible[] signers,
+        StampRegion[] regions, Dictionary<string, SignaturePosition[]> placements, byte[] pdf, string fileName, string conflict,
+        CancellationToken token)
+    {
         var digest = Convert.ToHexString(SHA256.HashData(pdf));
-        var sandbox = input.Sandbox!.Value;
         using var guard = store.Lock(id);
         var old = store.Read<SigningEntry>(id);
         if (old is not null && old.Receipt.Status != "rejected")
         {
             EnsureOwner(old, owner);
-            if (old.Digest != digest)
-                throw new SigningException(422, "Já existe um registro para outra versão desta NF. Confira o documento no Autentique.");
+            if (old.Digest != digest) throw new SigningException(422, conflict);
             return old.Receipt;
         }
 
@@ -141,10 +204,9 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
             mutation Fiora($document: DocumentInput!, $signers: [SignerInput!]!, $file: Upload!) {
               createDocument(document: $document, signers: $signers, file: $file, sandbox:
             """ + (sandbox ? "true" : "false") + ") { " + Selection + " } }";
-        var placements = input.Regions.ToDictionary(f => f.Id, f => SignaturePlacement.Positions(f, config));
         var variables = new {
-            document = new { name = input.Title, sortable = false, new_signature_style = false },
-            signers = input.Signers.Select(s => new {
+            document = new { name = title, sortable = false, new_signature_style = false },
+            signers = signers.Select(s => new {
                 email = s.Email, action = "SIGN",
                 positions = placements[s.Field]
             }).ToArray(), file = (object?)null
@@ -152,12 +214,12 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(JsonSerializer.Serialize(new { query, variables }, Json)), "operations");
         form.Add(new StringContent("""{"0":["variables.file"]}"""), "map");
-        form.Add(new ByteArrayContent(pdf) { Headers = { ContentType = new MediaTypeHeaderValue("application/pdf") } }, "0", "atesto.pdf");
+        form.Add(new ByteArrayContent(pdf) { Headers = { ContentType = new MediaTypeHeaderValue("application/pdf") } }, "0", fileName);
         using var request = Request(form, Token!);
         token.ThrowIfCancellationRequested();
-        var receipt = new SigningReceipt(input.Title, sandbox, "unknown", clock.GetUtcNow(), null, null,
-            input.Signers.Select(s => new SignatureReceipt(s, null, null, "unknown")).ToArray());
-        var entry = new SigningEntry(input.Key, digest, owner, input.Regions, receipt, placements);
+        var receipt = new SigningReceipt(title, sandbox, "unknown", clock.GetUtcNow(), null, null,
+            signers.Select(s => new SignatureReceipt(s, null, null, "unknown")).ToArray());
+        var entry = new SigningEntry(key, digest, owner, regions, receipt, placements);
         store.Write(id, entry);
         // Depois da reserva, a desconexão do navegador não deve descartar uma resposta válida.
         try
@@ -206,7 +268,7 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
             var link = SafeUrl(Value(Child(matches[0], "link"), "short_link"));
             people.Add(new(expected.Person, publicId, link, Value(Child(matches[0], "signed"), "created_at") == null ? "pending" : "signed"));
         }
-        if (people.Select(p => p.PublicId).Distinct().Count() != 3) return result;
+        if (people.Count == 0 || people.Select(p => p.PublicId).Distinct().Count() != pending.Signers.Length) return result;
         return result with { Signers = people.ToArray(), Status = "sent",
             SentAt = DateTimeOffset.TryParse(Value(doc, "created_at"), out var sentAt) ? sentAt : pending.SentAt };
     }
@@ -236,9 +298,11 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         return receipt;
     }
 
-    public async Task<SigningReceipt> CheckAsync(string owner, SigningLookup lookup, CancellationToken token)
+    public Task<SigningReceipt> CheckAsync(string owner, SigningLookup lookup, CancellationToken token) =>
+        CheckEntry(owner, Check(lookup.Key, lookup.Sandbox), lookup.Sandbox, token);
+
+    private async Task<SigningReceipt> CheckEntry(string owner, string id, bool sandbox, CancellationToken token)
     {
-        var id = Check(lookup.Key, lookup.Sandbox);
         using var guard = store.Lock(id);
         var entry = store.Read<SigningEntry>(id);
         if (entry == null || entry.Receipt.Status == "rejected")
@@ -246,7 +310,7 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         EnsureOwner(entry, owner);
         var current = entry.Receipt;
         if (current.Status == "sent") return current;
-        var filter = lookup.Sandbox ? ", onlySandbox: true" : "";
+        var filter = sandbox ? ", onlySandbox: true" : "";
         var query = current.DocumentId is { } known
             ? "query { document(id: " + JsonSerializer.Serialize(known) + ") { " + Selection + " } }"
             : "query { documents(limit: 60, page: 1" + filter + ") { data { " +

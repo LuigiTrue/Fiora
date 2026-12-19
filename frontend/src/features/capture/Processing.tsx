@@ -13,8 +13,7 @@ const states = {
 export function Steps({ result, capture }: { result?: Result; capture?: Status }) {
   return <ol aria-label="Processamento documental" className="nf-steps">
     {(Object.keys(stages) as Stage[]).map(id => {
-      const status = (id === 'capture' && capture) || result?.steps[id].status ||
-        (id !== 'quotes' ? 'pending' : 'unavailable')
+      const status = (id === 'capture' && capture) || result?.steps[id].status || 'pending'
       const [label, Icon] = states[status]
       return <li key={id} data-state={status}><Icon aria-hidden className="size-4" />
         <span>{stages[id]}<small>{label}</small></span></li>

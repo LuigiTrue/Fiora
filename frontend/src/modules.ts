@@ -29,6 +29,8 @@ export function pageForPath(pathname: string) {
   if (path === productPath.toLowerCase() || path.startsWith(productPath.toLowerCase() + '/')) return { path: productPath, name: productTitle }
   if (path === '/acesso-negado') return { path, name: 'Acesso não autorizado' }
   if (path === '/login') return { path, name: 'Entrar' }
+  if (path === '/sobre') return { path, name: 'Sobre' }
+  if (path === '/privacidade') return { path, name: 'Privacidade' }
   return { path, name: 'Página não encontrada' }
 }
 

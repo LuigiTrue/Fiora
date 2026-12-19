@@ -43,7 +43,8 @@ public sealed record InvoiceDetail([property: Required] int Id,
     string? Error,
     [property: Required] PartView[] Parts,
     [property: Required] IssueView[] Issues,
-    [property: Required] EventView[] Events);
+    [property: Required] EventView[] Events,
+    Fiora.Services.Drive.QuotationLinkView? Drive = null);
 
 public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDataProtectionProvider provider,
     SigningStore store, IConfiguration config, TrackingClock clock, InvoiceRules rules)
@@ -117,6 +118,8 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or JsonException or SigningException)
             { /* O registro fiscal independe da disponibilidade do recibo. */ }
         }
+        var drive = n.QuotationId == null || n.Quotation == null ? null
+            : await db.Set<QuotationDriveLink>().AsNoTracking().SingleOrDefaultAsync(l => l.QuotationId == n.QuotationId, ct);
         return new(n.Id, n.Revision, n.AccessKey, n.DanfeNumber, n.Series, n.Supplier.Name, n.Supplier.Cnpj,
             n.Issued, n.ReceivedAt, CardAdoption.UnknownTotal(n.Origin,n.AccessKey,n.Value) ? null : n.Value, n.Origin, n.FiscalState, n.LocalPdf, n.PaymentMode, n.Contract,
             n.Quotation?.QuotationNumber, n.QuoteState, Facts(n), n.TrelloId, n.TrelloUrl, n.TrelloList, n.TrelloStage,
@@ -126,7 +129,8 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
             n.Issues.Select(i => new IssueView(i.Kind,i.Description,i.State,i.Evidence,i.Source,i.Identified,i.Resolved,i.Resolver,i.Notes,
                 InvoiceRules.Label(i.Kind,i.Description,i.State,i.Evidence))).ToArray(),
             n.Events.OrderByDescending(e => e.Created).ThenByDescending(e => e.Id)
-                .Select(e => new EventView(e.Kind,e.Detail,e.Author,e.Source,e.Day,e.Created)).ToArray());
+                .Select(e => new EventView(e.Kind,e.Detail,e.Author,e.Source,e.Day,e.Created)).ToArray(),
+            drive == null ? null : Fiora.Services.Drive.QuotationLocator.View(n.Quotation!.QuotationNumber, drive));
     }
 
     private static TrackingException Missing() => new("Nota não encontrada.", 404);

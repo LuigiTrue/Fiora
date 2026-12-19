@@ -49,8 +49,19 @@ public sealed class InvoiceTrackingTests : IDisposable
         public bool Archived;
         public bool Returned;
         public HttpStatusCode? DirectFailure;
+        public object[]? Attachments;
+        public readonly List<string> Deleted = [];
+        public HttpStatusCode DeleteStatus = HttpStatusCode.OK;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken ct)
         {
+            if (req.Method == HttpMethod.Delete)
+            {
+                const string prefix = "/1/cards/"+Id+"/attachments/";
+                Assert.StartsWith(prefix,req.RequestUri!.AbsolutePath);
+                if (DeleteStatus != HttpStatusCode.OK) return Task.FromResult(new HttpResponseMessage(DeleteStatus));
+                Deleted.Add(req.RequestUri.AbsolutePath[prefix.Length..]);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { limits = new { } }) });
+            }
             if (req.Method == HttpMethod.Post)
             {
                 Assert.Equal("/1/cards/"+Id+"/attachments",req.RequestUri!.AbsolutePath);
@@ -64,7 +75,7 @@ public sealed class InvoiceTrackingTests : IDisposable
             object Card(string id) => new { id, name = "NF 2849 - TESTE", idBoard = Board, shortUrl = "https://trello.com/c/abcd1234",
                 desc = "Fornecedor: TESTE\nNF-e 2849 · Série 1", idList = Away ? "end" : Source, closed = Archived, isTemplate = false,
                 checklists = new[] { new { name = "Documentos",checkItems = new[] { new { id = "item",name = "NF assinada",state = Checked ? "complete" : "incomplete" } } } },
-                attachments = new[] {
+                attachments = Attachments ?? new object[] {
                     new { id = "a",name = "Boleto 2849.pdf",isUpload = true,bytes = 2024,mimeType = "application/pdf" } } };
             object Move(int i, string from, string to) => new { id = "move"+i, date = DateTimeOffset.UtcNow.AddDays(-4+i),
                 data = new { board = new { id = Board },card = new { id = Id },listBefore = new {id = from},listAfter = new {id = to} } };
@@ -315,6 +326,38 @@ public sealed class InvoiceTrackingTests : IDisposable
         await Assert.ThrowsAsync<TrelloException>(()=>documents.Upload("operator",Id,folder.Key,"Nota.pdf",data,default));
         await Assert.ThrowsAsync<TrelloException>(()=>documents.Prior(folder.Key,default));
         Assert.Equal(1,transport.Uploads);
+    }
+
+    [Fact]
+    public async Task SignedVersionReplacesUnsignedAndOlderAttachments()
+    {
+        var entry = await register.Import(Input(),"operator","XML",default);
+        await sync.Run(null,default);
+        var key = Assert.Single(await documents.Folders("operator",null,entry.Id,default)).Key!;
+        object Upload(string id, string name) => new { id, name, isUpload = true, bytes = 10, mimeType = "application/pdf" };
+        const string current = "TESTE 2849 - ASSINADA fedcba9876543210.pdf";
+        transport.Attachments = [Upload("c00000000000000000000001","TESTE 2849.pdf"),
+            Upload("c00000000000000000000002","TESTE 2849 - ASSINADA 0123456789abcdef.pdf"),
+            Upload("c00000000000000000000003",current), Upload("c00000000000000000000004","Boleto 2849.pdf"),
+            Upload("c00000000000000000000005","TESTE 2849 - COTAÇÃO.pdf")];
+
+        var result = await documents.Replace("operator",Id,key,current,default);
+        Assert.Equal(new[] {"TESTE 2849.pdf","TESTE 2849 - ASSINADA 0123456789abcdef.pdf"},result.Removed);
+        Assert.Empty(result.Kept);
+        Assert.Equal(new[] {"c00000000000000000000001","c00000000000000000000002"},transport.Deleted);
+
+        // Token sem permissão de escrita: nada é removido e o resumo informa os anexos mantidos.
+        transport.Deleted.Clear();
+        transport.DeleteStatus = HttpStatusCode.Forbidden;
+        var kept = await documents.Replace("operator",Id,key,current,default);
+        Assert.Empty(kept.Removed);
+        Assert.Equal(2,kept.Kept.Length);
+        Assert.Empty(transport.Deleted);
+
+        Assert.Equal(400,(await Assert.ThrowsAsync<TrelloException>(()=>documents.Replace("operator",Id,key,"TESTE 2849.pdf",default))).Status);
+        Assert.Equal(400,(await Assert.ThrowsAsync<TrelloException>(()=>documents.Replace("operator",Id,key,"OUTRA 1111 - ASSINADA fedcba9876543210.pdf",default))).Status);
+        Assert.Equal(409,(await Assert.ThrowsAsync<TrelloException>(()=>documents.Replace("operator",Id,key,"TESTE 2849 - COTAÇÃO - ASSINADA 0000000000000000.pdf",default))).Status);
+        Assert.Equal(409,(await Assert.ThrowsAsync<TrelloException>(()=>documents.Replace("operator",Id,"wrong",current,default))).Status);
     }
 
     [Fact]

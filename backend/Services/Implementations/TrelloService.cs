@@ -231,6 +231,25 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
         },token,content);
     }
 
+    /// <summary>Remove um anexo enviado pelo Fiora. Recusas do Trello chegam como 422 com <c>Rejected</c>.</summary>
+    public async Task DeleteAttachmentAsync(string cardId, string attachmentId, CancellationToken token)
+    {
+        if (!Id(cardId) || !Id(attachmentId)) throw Invalid();
+        try { await Send($"cards/{cardId}/attachments/{attachmentId}", _ => true, token, null, HttpMethod.Delete); }
+        // A leitura do cartão acabou de funcionar: recusa genérica aqui indica token sem permissão de escrita.
+        // Chave ou token inválidos continuam como erro de configuração.
+        catch (TrelloException ex) when (ex.Status is 502 or 404 && !ex.Message.Contains("chave da API", StringComparison.Ordinal)
+            && !ex.Message.Contains("recusou o token", StringComparison.Ordinal))
+        { throw new TrelloException(422, "O Trello não permitiu remover o anexo anterior. Confira a permissão de escrita do token.", rejected: true); }
+    }
+
+    public async Task UpdateDescriptionAsync(string cardId, string description, CancellationToken token)
+    {
+        if (!Id(cardId) || description.Length > 16384) throw Invalid();
+        await Send($"cards/{cardId}", card => Text(card, "id") == cardId ? true : throw Invalid(), token,
+            JsonContent.Create(new { desc = description }), HttpMethod.Put);
+    }
+
     private const string TrackingFields = "fields=name,idBoard,desc,idList,shortUrl,closed,isTemplate,due" +
         "&attachments=true&attachment_fields=name,mimeType,bytes,isUpload&checklists=all&checkItem_fields=name,state,pos";
 
@@ -377,7 +396,10 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
                     _ => new TrelloException(503, "O Trello está indisponível. Tente novamente mais tarde.")
                 };
             }
-            using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
+            var body = await response.Content.ReadAsByteArrayAsync(token);
+            // DELETE pode responder sem corpo. As leituras de dados recusam o elemento vazio.
+            if (body.Length == 0) return read(default);
+            using var json = JsonDocument.Parse(body);
             return read(json.RootElement);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw Timeout(); }

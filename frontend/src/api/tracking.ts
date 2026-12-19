@@ -44,3 +44,21 @@ export async function removeInvoiceProduct(id: number, productId: number): Promi
 export async function productOrders(itemId: number, signal?: AbortSignal): Promise<OrderOption[]> {
   return (await request(`/api/acompanhamento/ocs/${itemId}`,{signal})).json()
 }
+
+export type PaymentDetails = Data['PaymentDetailsView']
+export type CardPayment = Data['CardPayment']
+export const paymentMarkers = { start: '--- Dados para pagamento ---', end: '--- Fim dos dados para pagamento ---' }
+/** Sugestão de dados bancários a partir das informações complementares da NF. Sem padrão garantido. */
+export async function paymentSuggestion(text: string, signal?: AbortSignal): Promise<PaymentDetails> {
+  return (await post('/api/acompanhamento/pagamento/dados',{text},signal)).json()
+}
+export async function invoicePayment(id: number, signal?: AbortSignal): Promise<CardPayment> {
+  return (await request(`/api/acompanhamento/${id}/pagamento`,{signal})).json()
+}
+export async function saveInvoicePayment(id: number, block: string): Promise<CardPayment> {
+  return (await post(`/api/acompanhamento/${id}/pagamento`,{block})).json()
+}
+/** Remove do cartão as versões sem assinatura (ou assinaturas antigas) do documento mantido. */
+export async function replaceAttachments(cardId: string, key: string, name: string, signal?: AbortSignal): Promise<Data['ReplaceResult']> {
+  return (await post('/api/acompanhamento/anexos/substituir',{cardId,key,name},signal)).json()
+}
