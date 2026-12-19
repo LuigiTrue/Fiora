@@ -13,6 +13,7 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
     : IAutentiqueService
 {
     private const string Defaults = "signers";
+    private static readonly string[] SigningOrder = ["RECEBIMENTO", "ATESTO_1", "ATESTO_2"];
     private const string Selection = """
         id name created_at files { original }
         signatures { public_id email action { name } link { short_link } signed { created_at } }
@@ -131,7 +132,9 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         ValidatePeople(input.Signers);
         SignaturePlacement.Validate(pdf, input.Regions);
         var placements = input.Regions.ToDictionary(f => f.Id, f => SignaturePlacement.Positions(f, config));
-        return await Create(owner, id, input.Key, input.Title, input.Sandbox!.Value, input.Signers, input.Regions, placements,
+        // Ordem do processo: recebimento, gestora e diretor. Com sortable, o Autentique só libera cada assinatura após a anterior.
+        var ordered = input.Signers.OrderBy(s => Array.IndexOf(SigningOrder, s.Field) is var i and >= 0 ? i : int.MaxValue).ToArray();
+        return await Create(owner, id, input.Key, input.Title, input.Sandbox!.Value, ordered, input.Regions, placements,
             pdf, "atesto.pdf", "Já existe um registro para outra versão desta NF. Confira o documento no Autentique.", token);
     }
 
@@ -205,7 +208,7 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
               createDocument(document: $document, signers: $signers, file: $file, sandbox:
             """ + (sandbox ? "true" : "false") + ") { " + Selection + " } }";
         var variables = new {
-            document = new { name = title, sortable = false, new_signature_style = false },
+            document = new { name = title, sortable = signers.Length > 1, new_signature_style = false },
             signers = signers.Select(s => new {
                 email = s.Email, action = "SIGN",
                 positions = placements[s.Field]

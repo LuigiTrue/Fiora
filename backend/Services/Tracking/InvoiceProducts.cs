@@ -6,8 +6,8 @@ using Fiora.Services.Purchasing;
 
 namespace Fiora.Services.Tracking;
 
-public sealed record InvoiceProductInput([property: Required] int ItemId, [property: Required] decimal Quantity,
-    [property: Required] DateOnly ReceivedOn, string? OrderNumber);
+public sealed record InvoiceProductInput([Required] int ItemId, [Required] decimal Quantity,
+    [Required] DateOnly ReceivedOn, string? OrderNumber);
 public sealed record InvoiceProductView([property: Required] int Id, [property: Required] int ItemId,
     [property: Required] string Code, [property: Required] string Name, [property: Required] string Unit,
     [property: Required] decimal Quantity, [property: Required] DateOnly ReceivedOn, string? OrderNumber,

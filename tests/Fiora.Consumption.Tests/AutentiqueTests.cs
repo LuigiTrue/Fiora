@@ -145,7 +145,8 @@ public sealed class AutentiqueTests : IDisposable
     {
         var transport = new Transport();
         var service = Make(transport);
-        var input = new SigningRequest(Key(), "BEE 2849", true, People, fields);
+        // Signatários fora de ordem: o servidor reordena para recebimento, gestora e diretor.
+        var input = new SigningRequest(Key(), "BEE 2849", true, People.Reverse().ToArray(), fields);
         service.Configure(new() { Signers = People });
         Assert.Equal(People, Make(transport).Settings().Signers);
         var sent = await service.SendAsync("user", input, pdf, default);
@@ -155,7 +156,9 @@ public sealed class AutentiqueTests : IDisposable
         Assert.Equal("https://storage.googleapis.com/example.invalid/test.pdf", sent.DocumentUrl);
         Assert.Equal(pdf, transport.Uploaded);
         var values = transport.Operations.GetProperty("variables");
-        Assert.False(values.GetProperty("document").GetProperty("sortable").GetBoolean());
+        Assert.True(values.GetProperty("document").GetProperty("sortable").GetBoolean());
+        Assert.Equal(new[] { "RECEBIMENTO", "ATESTO_1", "ATESTO_2" }, values.GetProperty("signers").EnumerateArray()
+            .Select(p => People.Single(x => x.Email == p.GetProperty("email").GetString()).Field).ToArray());
         Assert.False(values.GetProperty("document").GetProperty("new_signature_style").GetBoolean());
         foreach (var person in values.GetProperty("signers").EnumerateArray())
         {

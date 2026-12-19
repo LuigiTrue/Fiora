@@ -9,8 +9,8 @@ using Fiora.Services.Drive;
 namespace Fiora.Api;
 
 public sealed record QuotationLinkInput(
-    [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.RegularExpression("^[0-9]{7}$")] string Quotation,
-    [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(128)] string FolderId);
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.RegularExpression("^[0-9]{7}$")] string Quotation,
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(128)] string FolderId);
 
 public sealed record DriveQuotationResult(
     [property: System.ComponentModel.DataAnnotations.Required] DriveFolderMatch[] Folders,

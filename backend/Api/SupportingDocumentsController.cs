@@ -20,8 +20,8 @@ public sealed record QuotationAnalysisInput(string? Cnpj, string? Supplier, stri
 public sealed record EntryAnalysisInput(string? Number, string? Cnpj);
 public sealed record PageSelection(int[] Pages);
 public sealed record SupportingSend(string Kind, string Key, string Title, bool? Sandbox, Responsible Signer, SupportingBox Box);
-public sealed record SupportingKey([property: Required] string Kind, [property: Required] string Key);
-public sealed record SupportingLookup([property: Required] string Kind, [property: Required] string Key, [property: Required] bool Sandbox);
+public sealed record SupportingKey([Required] string Kind, [Required] string Key);
+public sealed record SupportingLookup([Required] string Kind, [Required] string Key, bool Sandbox);
 
 /// <summary>
 /// Cotação e comprovante de entrada da NF: leitura do PDF para sugerir página e local da assinatura,
