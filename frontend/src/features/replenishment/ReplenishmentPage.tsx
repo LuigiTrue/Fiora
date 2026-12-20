@@ -3,9 +3,10 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Tabs } from 'radix-ui'
 import type { Session } from '@/api/client'
 import {
-  hubDays, loadDailyPlan, loadHubPlan, loadIndicators, type Destination, type PickView, type ReplenishmentLot,
+  hubDays, loadAlerts, loadDailyPlan, loadHubPlan, loadIndicators, type Destination, type PickView, type ReplenishmentLot,
 } from '@/api/replenishmentPlan'
 import { PageTabList } from '@/components/ui/PageTabList'
+import { AlertsPanel, AlertsSkeleton } from './AlertsPanel'
 import { DailyPanel, PanelError, PanelSkeleton } from './DailyPanel'
 import { HubPanel } from './HubPanel'
 import { IndicatorsPanel, IndicatorsSkeleton } from './IndicatorsPanel'
@@ -15,12 +16,13 @@ import './replenishment.css'
 
 const tabs = [
   { id: 'separar', label: 'Separar' }, { id: 'solicitar', label: 'Solicitar' },
-  { id: 'fracionamento', label: 'Fracionamento' }, { id: 'indicadores', label: 'Indicadores' },
+  { id: 'fracionamento', label: 'Fracionamento' }, { id: 'indicadores', label: 'Indicadores' }, { id: 'avisos', label: 'Avisos' },
 ]
 const hub = '1059'
 const readDaily = (_: undefined, signal: AbortSignal) => loadDailyPlan(signal)
 const readHub = (days: number, signal: AbortSignal) => loadHubPlan(days, signal)
 const readIndicators = (_: undefined, signal: AbortSignal) => loadIndicators(signal)
+const readAlerts = (_: undefined, signal: AbortSignal) => loadAlerts(signal)
 
 /** No celular abre na separação; no computador, na solicitação. `?aba=` escolhe a aba. */
 function initialTab(search: string) {
@@ -48,6 +50,7 @@ export default function ReplenishmentPage({ user }: { user: Session }) {
     'A lista não carregou. Confere a conexão e tenta de novo.')
   const hubPlan = usePlan(readHub, firstDays, visited.has('fracionamento'), 'O pedido do 1059 não carregou. Confere a conexão e tenta de novo.')
   const indicators = usePlan(readIndicators, undefined, visited.has('indicadores'), 'Os indicadores não carregaram. Confere a conexão e tenta de novo.')
+  const alerts = usePlan(readAlerts, undefined, visited.has('avisos'), 'Os avisos não carregaram. Confere a conexão e tenta de novo.')
   const shownDays = hubPlan.plan?.coverageDays
   const focusRequests = useRef(false)
 
@@ -137,6 +140,11 @@ export default function ReplenishmentPage({ user }: { user: Session }) {
           : !indicators.plan ? <IndicatorsSkeleton />
           : <IndicatorsPanel data={indicators.plan} refreshing={indicators.refreshing} refresh={() => void indicators.refresh()}
               open={destination => openRequests(destination)} />}
+      </Tabs.Content>
+      <Tabs.Content value="avisos">
+        {alerts.error ? <PanelError message={alerts.error} retry={alerts.retry} />
+          : !alerts.plan ? <AlertsSkeleton />
+          : <AlertsPanel data={alerts.plan} refreshing={alerts.refreshing} refresh={() => void alerts.refresh()} />}
       </Tabs.Content>
     </Tabs.Root>
     <p className="sr-only" role="status" aria-live="polite">{picks.announcement}</p>

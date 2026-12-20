@@ -94,6 +94,72 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
             ReplenishmentIndicatorRules.History(today, mirrorDays, sites, stock, picks), ReplenishmentIndicatorRules.Priorities(sites));
     }
 
+    /// <summary>
+    /// Avisos do 997, do 998 e do 1059: lotes vencidos, saídas fora de FEFO, lotes que vencem antes de acabar, saldo
+    /// negativo, contagens com erro, saldo no lugar errado e consumo em outra unidade.
+    /// </summary>
+    public async Task<ReplenishmentAlerts> AlertsAsync(CancellationToken token)
+    {
+        var today = ReportCalendar.Today(clock);
+        var since = today.AddDays(-ReplenishmentAlertRules.UsageDays);
+        var counted = today.AddDays(1 - ReplenishmentAlertRules.AccuracyDays);
+        string[] sites = ReplenishmentAlertRules.Sites;
+        await using var db = await factory.CreateDbContextAsync(token);
+        await using var tx = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token) : null;
+        var input = await LoadAsync(db, today, true, token);
+        var items = input.Products.ToDictionary(p => p.ItemId, p => new ReplenishmentAlertRules.Item(p.ItemId, p.Code, p.Name, p.Unit));
+        var ids = items.Keys.ToArray();
+        var codes = await db.Locations.AsNoTracking().Where(l => sites.Contains(l.Code)).ToDictionaryAsync(l => l.Id, l => l.Code, token);
+        var siteIds = codes.Keys.ToArray();
+        var days = await db.StockSnapshots.AsNoTracking().Where(s => s.Day >= since && s.Day <= today)
+            .Select(s => s.Day).Distinct().OrderBy(d => d).ToListAsync(token);
+        var snapshots = (await db.StockSnapshots.AsNoTracking()
+                .Where(s => s.Day >= since && s.Day <= today && siteIds.Contains(s.LocationId) && ids.Contains(s.ItemId))
+                .Select(s => new { s.Day, s.LocationId, s.ItemId, s.BatchNumber, s.Validity, s.Quantity }).ToListAsync(token))
+            .Select(s => new ReplenishmentAlertRules.SnapshotLot(s.Day, codes[s.LocationId], s.ItemId, s.BatchNumber, s.Validity, s.Quantity));
+        var counts = await db.Set<LocationStockCheck>().AsNoTracking()
+            .Where(c => sites.Contains(c.StockCode) && c.Day >= counted && c.Day <= today && ids.Contains(c.ItemId))
+            .GroupBy(c => new { c.StockCode, c.ItemId })
+            .Select(g => new ReplenishmentAlertRules.CountTally(g.Key.StockCode, g.Key.ItemId, g.Count(), g.Count(c => c.Book == c.Counted)))
+            .ToListAsync(token);
+        // Saldo positivo de qualquer produto nos três estoques: inclusive dos que ficaram fora da reposição.
+        var stocked = await db.StockBalances.AsNoTracking().Where(b => b.Quantity > 0 && sites.Contains(b.Location.Code))
+            .Select(b => new { b.ItemId, b.Item.Code, b.Item.Name, b.Item.Unit, Site = b.Location.Code, b.Batch.BatchNumber,
+                b.Batch.Validity, b.Quantity })
+            .ToListAsync(token);
+        var present = stocked.Select(b => b.ItemId).Distinct().ToArray();
+        var links = (await StockLinks.ReadAsync(db, token, present)).ToLookup(l => l.ItemId, l => l.Code);
+        var types = await ProductTypeService.ResolveAsync(db, present, token);
+        if (tx != null) await tx.CommitAsync(token);
+
+        var placements = stocked.GroupBy(b => (b.ItemId, b.Site)).Select(g =>
+        {
+            var row = g.First();
+            var type = types.GetValueOrDefault(g.Key.ItemId);
+            var lots = g.Select(b => (b.BatchNumber, Expiry: DateOnly.FromDateTime(b.Validity), b.Quantity))
+                .OrderBy(l => l.Expiry).ThenBy(l => l.BatchNumber, StringComparer.Ordinal)
+                .Select(l => new ReplenishmentAlertLot(l.BatchNumber, ReplenishmentAlertRules.Dated(l.BatchNumber, l.Expiry) ? l.Expiry : null,
+                    l.Quantity))
+                .ToArray();
+            return new ReplenishmentAlertRules.Placement(new(row.ItemId, row.Code, row.Name, row.Unit), g.Key.Site, g.Sum(b => b.Quantity),
+                lots, type?.Species == ProductSpecies.Controlled, type?.DirectTo997 == true, links[g.Key.ItemId].ToArray());
+        });
+        var alerts = new List<ReplenishmentAlert>();
+        foreach (var product in input.Products)
+        {
+            token.ThrowIfCancellationRequested();
+            alerts.AddRange(ReplenishmentAlertRules.Lots(product, input.Balances[product.ItemId], today));
+            alerts.AddRange(ReplenishmentAlertRules.Units(product));
+        }
+        alerts.AddRange(ReplenishmentAlertRules.FefoOrder(snapshots, days, items));
+        alerts.AddRange(ReplenishmentAlertRules.Accuracy(counts, items));
+        alerts.AddRange(ReplenishmentAlertRules.Placements(placements));
+        return new(today, input.MirrorAt, ReplenishmentAlertRules.UsageDays, days.Count, ReplenishmentAlertRules.ExpiryDays,
+            ReplenishmentAlertRules.AccuracyDays, ReplenishmentAlertRules.AccuracyTarget, input.Products.Count(p => p.Review),
+            ReplenishmentAlertRules.Order(alerts));
+    }
+
     /// <summary>Sugestão de cada destino, já ordenada. Sem espelho, nada é calculado.</summary>
     private static DailySite[] Daily(PlanInput input, DateOnly today, CancellationToken token)
     {

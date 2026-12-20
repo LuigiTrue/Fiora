@@ -59,6 +59,23 @@ export type ReplenishmentIndicators = {
   priorities: PriorityProduct[]
 }
 
+export type AlertKind = NonNullable<Schema['ReplenishmentAlertKind']>
+export type AlertLevel = NonNullable<Schema['ReplenishmentAlertLevel']>
+/** Lote citado num aviso; `left` é o que sobra no vencimento, no consumo atual. */
+export type AlertLot = { batch: string; expiry: string | null; quantity: number; left: number | null }
+/**
+ * Um aviso de um produto num estoque. FEFO: `lots` saíram, `first` devia ter saído antes e `day` é o espelho da saída.
+ * `amount` é o saldo fora do lugar ou o que sobra no vencimento; `rate`, o consumo diário da projeção.
+ */
+export type ReplenishmentAlert = {
+  kind: AlertKind; level: AlertLevel; site: string; itemId: number; code: string; name: string; unit: string; lots: AlertLot[]
+  first: AlertLot | null; day: string | null; amount: number | null; rate: number | null; checks: number | null; matches: number | null
+}
+export type ReplenishmentAlerts = {
+  today: string; mirrorAt: string | null; usageDays: number; mirrorDays: number; expiryDays: number; accuracyDays: number
+  accuracyTarget: number; review: number; alerts: ReplenishmentAlert[]
+}
+
 export async function loadDailyPlan(signal?: AbortSignal): Promise<DailyPlan> {
   const data = await (await request('/api/reposicao/diaria', { signal })).json() as DailyPlan
   if (!Array.isArray(data.sites) || !data.consumption) throw new Error('A sugestão de reposição veio incompleta. Atualize a página.')
@@ -78,6 +95,12 @@ export async function loadIndicators(signal?: AbortSignal): Promise<Replenishmen
   const data = await (await request('/api/reposicao/indicadores', { signal })).json() as ReplenishmentIndicators
   if (!Array.isArray(data.stocks) || !Array.isArray(data.history) || !Array.isArray(data.priorities))
     throw new Error('Os indicadores vieram incompletos. Atualize a página.')
+  return data
+}
+
+export async function loadAlerts(signal?: AbortSignal): Promise<ReplenishmentAlerts> {
+  const data = await (await request('/api/reposicao/avisos', { signal })).json() as ReplenishmentAlerts
+  if (!Array.isArray(data.alerts)) throw new Error('Os avisos vieram incompletos. Atualize a página.')
   return data
 }
 

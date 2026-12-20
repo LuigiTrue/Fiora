@@ -304,6 +304,54 @@ export const indicators = {
       need: p.need, shortfall: p.shortfall })),
 }
 
+// Avisos sintéticos: um de cada tipo nos três estoques, na ordem do servidor (gravidade, tipo, estoque, nome).
+const alertLot = (batch, expiry, quantity, left = null) => ({ batch, expiry, quantity, left })
+const alert = (kind, level, site, itemId, code, name, unit, lots = [], extra = {}) => ({
+  kind, level, site, itemId, code, name, unit, lots, first: null, day: null, amount: null, rate: null, checks: null, matches: null, ...extra,
+})
+export const alerts = {
+  today: '2026-12-19', mirrorAt: '2026-12-19T12:00:00Z', usageDays: 7, mirrorDays: 7, expiryDays: 30, accuracyDays: 28, accuracyTarget: 95,
+  review: 1,
+  alerts: [
+    alert('Expired', 'Critical', '998', 46, '004060', 'Ampola de teste 10 mg/2 mL', 'AMP', [alertLot('L-A00', '2026-12-15', 3)]),
+    alert('Expired', 'Critical', '1059', 43, '004030', 'Comprimido de teste 500 mg', 'CP', [alertLot('C-09', '2026-11-30', 40), alertLot('C-10', '2026-12-10', 12)]),
+    alert('FefoOrder', 'Warning', '997', 46, '004060', 'Ampola de teste 10 mg/2 mL', 'AMP', [alertLot('L-A02', '2027-05-20', 6)],
+      { first: alertLot('L-A01', '2027-02-10', 4), day: '2026-12-18' }),
+    alert('FefoOrder', 'Warning', '1059', 47, '004070', 'Solução de teste 0,9% bolsa 100 mL', 'FR',
+      [alertLot('S-06', '2027-08-31', 20), alertLot('S-07', '2027-09-30', 10)], { first: alertLot('S-05', '2027-04-30', 120), day: '2026-12-19' }),
+    alert('ExpiresUnused', 'Warning', '997', 49, '004090', 'Pomada de teste 30 g', 'TB', [alertLot('P-1', '2027-01-05', 20, 2)], { amount: 2, rate: 1 }),
+    alert('ExpiresUnused', 'Warning', '1059', 46, '004060', 'Ampola de teste 10 mg/2 mL', 'AMP', [alertLot('A-29', '2027-01-10', 200, 39)], { amount: 39, rate: 7 }),
+    alert('ExpiresUnused', 'Warning', '1059', 50, '004100', 'Colírio de teste 5 mL', 'FR', [alertLot('CL-2', '2027-01-12', 5, 5)], { amount: 5 }),
+    alert('NegativeBalance', 'Warning', '997', 44, '004040', 'Luva de teste tamanho M', 'UN', [alertLot('SEM LOTE', null, -12)]),
+    alert('LowAccuracy', 'Warning', '998', 51, '004110', 'Fio de sutura de teste 3-0', 'UN', [], { checks: 6, matches: 4 }),
+    alert('ControlledInHub', 'Warning', '1059', 60, '004200', 'Controlado de teste 10 mg/mL', 'AMP', [alertLot('K-1', '2027-03-31', 30)], { amount: 30 }),
+    alert('DirectInHub', 'Warning', '1059', 61, '004210', 'Insulina de teste 100 UI/mL', 'FA', [alertLot('I-4', '2027-02-28', 4)], { amount: 4 }),
+    alert('UnlinkedBalance', 'Info', '997', 62, '004220', 'Gaze de teste 7,5 cm', 'PCT', [alertLot('G-8', '2028-06-30', 15)], { amount: 15 }),
+    alert('UnitMismatch', 'Info', '998', 52, '004120', 'Solução de teste 0,9% bolsa 500 mL', 'FR'),
+  ],
+}
+
+// Contagens sintéticas do registro de erros de estoque: as gravadas no teste entram na acurácia, como no servidor.
+const countRows = {
+  '997': [
+    { itemId: 46, code: '004060', name: 'Ampola de teste 10 mg/2 mL', unit: 'AMP', balance: 4, checks: 2, matches: 2 },
+    { itemId: 43, code: '004030', name: 'Comprimido de teste 500 mg', unit: 'CP', balance: 10, checks: 4, matches: 3 },
+    { itemId: 44, code: '004040', name: 'Luva de teste tamanho M', unit: 'UN', balance: -12, checks: 0, matches: 0 },
+  ],
+  '998': [{ itemId: 51, code: '004110', name: 'Fio de sutura de teste 3-0', unit: 'UN', balance: 2, checks: 6, matches: 4 }],
+  '1059': [],
+}
+function countSheet(site, saved) {
+  const items = structuredClone(countRows[site] ?? [])
+  for (const check of saved.filter(c => c.site === site)) {
+    const row = items.find(r => r.itemId === check.itemId)
+    if (!row) continue
+    row.checks += 1
+    if (check.expected === check.counted) row.matches += 1
+  }
+  return { stock: site, from: '2026-11-22', today: '2026-12-19', items }
+}
+
 /** As separações feitas na sessão do teste aplicadas aos produtos de um estoque, como o servidor devolveria. */
 function applyPicks(products, destination, picks) {
   for (const product of products) {
@@ -340,6 +388,7 @@ function indicatorsWithPicks(picks) {
 
 export async function mockServices(page) {
   const picks = new Map()
+  const checks = []
   await page.route(/\/api\//, (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
@@ -361,6 +410,16 @@ export async function mockServices(page) {
       return route.fulfill({ json: hubWithPicks(days, picks) })
     }
     if (path === '/api/reposicao/indicadores') return route.fulfill({ json: indicatorsWithPicks(picks) })
+    if (path === '/api/reposicao/avisos') return route.fulfill({ json: alerts })
+    const counting = path.match(/^\/api\/reposicao\/(997|998|1059)\/contagens$/)
+    if (counting) {
+      if (route.request().method() === 'POST') {
+        const input = JSON.parse(route.request().postData() ?? '{}')
+        if (!checks.some(c => c.id === input.id)) checks.push({ ...input, site: counting[1] })
+        return route.fulfill({ status: 204, body: '' })
+      }
+      return route.fulfill({ json: countSheet(counting[1], checks) })
+    }
     if (path === '/api/estoque/produtos') {
       const term = (url.searchParams.get('busca') ?? '').toLowerCase()
       return route.fulfill({ json: productHits.filter((h) => h.code.includes(term) || h.name.toLowerCase().includes(term)) })

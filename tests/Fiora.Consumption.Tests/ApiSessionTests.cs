@@ -258,12 +258,13 @@ public sealed class ApiSessionTests
     }
 
     [Fact]
-    public async Task ReplenishmentHubAcceptsOneToThirtyDaysAndReadersCannotPick()
+    public async Task ReplenishmentHubAcceptsOneToThirtyDaysAndReadersCannotPickOrCount()
     {
         using var app = new TestApp();
         using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
         const string hub = "/api/reposicao/fracionamento";
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(hub)).StatusCode);
+        foreach (var path in new[] { hub, "/api/reposicao/avisos", "/api/reposicao/997/contagens" })
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(path)).StatusCode);
         using (var scope = app.Services.CreateScope())
         {
             var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
@@ -288,8 +289,20 @@ public sealed class ApiSessionTests
         var indicators = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/reposicao/indicadores");
         Assert.Equal(14, indicators.GetProperty("historyDays").GetInt32());
         Assert.Equal(3, indicators.GetProperty("stocks").GetArrayLength());
+        var alerts = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/reposicao/avisos");
+        Assert.Equal((7, 0, 30, 28, 95, 0), (alerts.GetProperty("usageDays").GetInt32(), alerts.GetProperty("mirrorDays").GetInt32(),
+            alerts.GetProperty("expiryDays").GetInt32(), alerts.GetProperty("accuracyDays").GetInt32(), alerts.GetProperty("accuracyTarget").GetInt32(),
+            alerts.GetProperty("alerts").GetArrayLength()));
+        var sheet = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/reposicao/1059/contagens");
+        Assert.Equal(("1059", 0), (sheet.GetProperty("stock").GetString(), sheet.GetProperty("items").GetArrayLength()));
+        var wrong = await client.GetAsync("/api/reposicao/999/contagens");
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        Assert.Contains("997, 998 ou 1059", await wrong.Content.ReadAsStringAsync());
+        // A consulta antiga por estoque saiu junto com a tela Operacional → Reposição.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/reposicao/997")).StatusCode);
         await CsrfAsync(client);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/reposicao/separacoes", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/reposicao/997/contagens", new { })).StatusCode);
     }
 
     [Fact]

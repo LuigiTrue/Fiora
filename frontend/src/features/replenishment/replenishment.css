@@ -1,5 +1,5 @@
-/* Reposição (/Reposicao): sugestão diária do 997 e do 998 (separar no celular, solicitar no computador), pedido do 1059 e
-   indicadores. */
+/* Reposição (/Reposicao): sugestão diária do 997 e do 998 (separar no celular, solicitar no computador), pedido do 1059,
+   indicadores e avisos. */
 .rp-page { font-variant-numeric: tabular-nums; }
 .rp-tab[aria-busy=true] :is(.rp-stats, .rp-panel, .rp-section) { opacity: .6; transition: opacity var(--transition-fast); }
 .rp-header > .rp-context { margin: 0; }
@@ -147,6 +147,19 @@
 .rp-table .rp-col-site { width: 24%; }
 .rp-priorities .rp-critical { margin-top: .3rem; }
 
+/* Avisos: um cartão por tipo, como os grupos de Solicitar, com o que fazer no cabeçalho. */
+.rp-alerts { display: grid; gap: 1.25rem; margin-top: 1.25rem; }
+.rp-alerts .rp-group { margin-top: 0; }
+.rp-alerts-about { grid-column: 1 / -1; margin: 0; max-width: 52rem; color: var(--muted-foreground); font-size: .82rem; line-height: 1.5; }
+.rp-alerts-table .rp-col-site { width: 22%; }
+.rp-alerts-table .rp-col-detail { width: 46%; }
+.rp-alert-detail p { margin: 0; font-size: .86rem; line-height: 1.5; }
+.rp-alert-detail p + p, .rp-alert-detail p + .rp-lots { margin-top: .45rem; }
+.rp-alert-do strong { font-weight: 600; }
+.rp-alert-link { font-size: inherit; }
+/* O lote desce inteiro para a linha seguinte; só quebra por dentro se for maior que a coluna. */
+.rp-batch { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+
 /* Carregamento */
 .rp-loading .fv-skeleton { display: block; height: 1rem; }
 .rp-sk-sites { width: min(22rem, 70%); height: 2rem !important; }
@@ -157,7 +170,7 @@
 .rp-sk-tabs { width: min(16rem, 60%); height: 2.4rem !important; margin-bottom: 1rem; }
 .rp-sk-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 2fr); gap: 1rem; padding: 1rem 0; border-bottom: 1px solid var(--border); }
 .rp-sk-coverage { width: min(26rem, 80%); height: 2.6rem !important; }
-.rp-loading .rp-levels, .rp-loading .rp-history { margin-top: 1.4rem; }
+.rp-loading :is(.rp-levels, .rp-history, .rp-alerts) { margin-top: 1.4rem; }
 .rp-sk-bar { height: .5rem !important; }
 .rp-sk-chart { height: 9rem !important; }
 

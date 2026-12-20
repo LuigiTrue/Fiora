@@ -312,6 +312,116 @@ public class DailyReplenishmentTests(ConsumptionDatabase database) : IClassFixtu
         Assert.Equal(["998:0001", "997:0003", "998:0004"], indicators.Priorities.Select(p => $"{p.Site}:{p.Code}"));
     }
 
+    [PostgresFact]
+    public async Task ReportsAlertsAndCountsInTheThreeStocks()
+    {
+        var mirror = new DateTime(2026, 12, 19, 9, 0, 0, DateTimeKind.Utc);
+        var seeded = await SeedAsync(mirror);
+        int orphan;
+        await using (var db = database.CreateDbContext())
+        {
+            orphan = await db.Items.Where(i => i.Code == "0006").Select(i => i.Id).SingleAsync();
+            var batches = await db.Batches.ToListAsync();
+            void Balance(int item, string site, string batch, DateOnly validity, decimal quantity)
+            {
+                var lot = batches.SingleOrDefault(b => b.ItemId == item && b.BatchNumber == batch);
+                if (lot == null) batches.Add(lot = db.Batches.Add(new Batch { ItemId = item, BatchNumber = batch,
+                    Validity = validity.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) }).Entity);
+                db.StockBalances.Add(new() { ItemId = item, Batch = lot, LocationId = seeded.Sites[site], Quantity = quantity, UpdatedAt = mirror });
+            }
+            DateOnly D1 = new(2027, 3, 1), D2 = new(2027, 6, 1), D0 = Today.AddDays(17);
+            // Soro vencido no 998 e fora do vínculo no 997; luva com saldo negativo; dipirona que vence antes de acabar no 1059;
+            // insulina (abastecimento direto) no 1059; produto sem vínculo no 998 e no 1059.
+            Balance(seeded.Soro, Surgical, "S0", Today.AddDays(-9), 5);
+            Balance(seeded.Soro, Pharmacy, "S2", Today.AddDays(100), 10);
+            Balance(seeded.Luva, Pharmacy, Batch.Untracked, DateOnly.FromDateTime(Batch.NoExpiry), -3);
+            Balance(seeded.Dipirona, Hub, "D0", D0, 200);
+            Balance(seeded.Direto, Hub, "I1", Today.AddDays(45), 4);
+            Balance(seeded.Direto, Pharmacy, "I1", Today.AddDays(45), 10);
+            Balance(orphan, Surgical, "X1", Today.AddDays(200), 2);
+            Balance(orphan, Hub, "X1", Today.AddDays(200), 3);
+            db.MonthlyItemPrices.Add(new() { ProductCode = "0003", ReferenceMonth = new DateOnly(2026, 6, 1), ReportUnit = "CX" });
+            StockSnapshot Photo(int day, string site, string batch, DateOnly validity, decimal quantity) => new()
+            {
+                Day = Today.AddDays(day), LocationId = seeded.Sites[site], ItemId = seeded.Dipirona, BatchNumber = batch,
+                Validity = validity, Quantity = quantity, Unit = "AMP", CapturedAt = mirror,
+            };
+            db.StockSnapshots.AddRange(
+                // 997: o D2 saiu duas vezes enquanto o D1, que vence antes, continuava lá. A foto de 10 dias atrás fica fora.
+                Photo(-10, Pharmacy, "D1", D1, 20), Photo(-10, Pharmacy, "D2", D2, 20),
+                Photo(-2, Pharmacy, "D1", D1, 10), Photo(-2, Pharmacy, "D2", D2, 8),
+                Photo(-1, Pharmacy, "D1", D1, 10), Photo(-1, Pharmacy, "D2", D2, 5), Photo(0, Pharmacy, "D1", D1, 4),
+                // 998: houve quebra, mas o D1 acabou.
+                Photo(-2, Surgical, "D1", D1, 3), Photo(-2, Surgical, "D2", D2, 2), Photo(-1, Surgical, "D1", D1, 3), Photo(-1, Surgical, "D2", D2, 1),
+                // 1059: mandou D2 com D1 no estoque; o D0 chegou hoje.
+                Photo(-2, Hub, "D1", D1, 6), Photo(-2, Hub, "D2", D2, 12), Photo(-1, Hub, "D1", D1, 6), Photo(-1, Hub, "D2", D2, 12),
+                Photo(0, Hub, "D0", D0, 200), Photo(0, Hub, "D1", D1, 6), Photo(0, Hub, "D2", D2, 10));
+            LocationStockCheck Check(int item, string site, int day, decimal book, decimal counted) => new()
+            {
+                Id = Guid.NewGuid(), ItemId = item, StockCode = site, Day = Today.AddDays(day), Book = book, Counted = counted,
+                Unit = "AMP", Actor = "farmacia",
+            };
+            db.AddRange(Check(seeded.Dipirona, Pharmacy, -1, 4, 4), Check(seeded.Dipirona, Pharmacy, -3, 10, 9),
+                Check(seeded.Dipirona, Pharmacy, -5, 10, 10), Check(seeded.Dipirona, Pharmacy, -40, 1, 2),
+                Check(seeded.Morfina, Pharmacy, -1, 0, 1), Check(seeded.Dipirona, Surgical, -2, 0, 0));
+            await db.SaveChangesAsync();
+        }
+        var clock = new MutableClock { Now = new DateTimeOffset(2026, 12, 19, 13, 0, 0, TimeSpan.Zero) };
+        var service = new ReplenishmentPlanService(database, clock);
+        var token = CancellationToken.None;
+
+        var alerts = await service.AlertsAsync(token);
+        Assert.Equal((Today, mirror, 7, 3, 30, 28, 95), (alerts.Today, alerts.MirrorAt!.Value, alerts.UsageDays, alerts.MirrorDays,
+            alerts.ExpiryDays, alerts.AccuracyDays, alerts.AccuracyTarget));
+        Assert.Equal((await service.HubAsync(7, false, token)).Products.Count(p => p.Review), alerts.Review);
+        Assert.Equal([
+            "Expired:998:0004", "FefoOrder:997:0001", "FefoOrder:1059:0001", "ExpiresUnused:1059:0001", "NegativeBalance:997:0003",
+            "LowAccuracy:997:0001", "ControlledInHub:1059:0002", "DirectInHub:1059:0005", "UnlinkedBalance:997:0004",
+            "UnlinkedBalance:998:0006", "UnlinkedBalance:1059:0006", "UnitMismatch:997:0003"],
+            alerts.Alerts.Select(a => $"{a.Kind}:{a.Site}:{a.Code}"));
+        ReplenishmentAlert Find(ReplenishmentAlertKind kind, string site) => alerts.Alerts.Single(a => a.Kind == kind && a.Site == site);
+        string Lots(ReplenishmentAlert alert) =>
+            string.Join(",", alert.Lots.Select(l => $"{l.Batch}={l.Quantity:0.###}{(l.Left is decimal left ? $"/{left:0.###}" : "")}"));
+        Assert.Equal((ReplenishmentAlertLevel.Critical, "S0=5"), (Find(ReplenishmentAlertKind.Expired, Surgical).Level, Lots(Find(ReplenishmentAlertKind.Expired, Surgical))));
+        // A última saída fora de ordem no 997 foi hoje (os 5 do D2); o D1 ainda tem 4.
+        var fefo = Find(ReplenishmentAlertKind.FefoOrder, Pharmacy);
+        Assert.Equal(("D2=5", Today, new ReplenishmentAlertLot("D1", D1Expiry, 4)), (Lots(fefo), fefo.Day!.Value, fefo.First));
+        fefo = Find(ReplenishmentAlertKind.FefoOrder, Hub);
+        Assert.Equal(("D2=2", Today, new ReplenishmentAlertLot("D1", D1Expiry, 6)), (Lots(fefo), fefo.Day!.Value, fefo.First));
+        // 1059: 7 por dia (5 do 997 e 2 do 998) por 18 dias levam 126 do D0; sobram 74.
+        var unused = Find(ReplenishmentAlertKind.ExpiresUnused, Hub);
+        Assert.Equal(("D0=200/74", 74m, 7m), (Lots(unused), unused.Amount!.Value, unused.Rate!.Value));
+        Assert.Equal($"{Batch.Untracked}=-3", Lots(Find(ReplenishmentAlertKind.NegativeBalance, Pharmacy)));
+        var accuracy = Find(ReplenishmentAlertKind.LowAccuracy, Pharmacy);
+        Assert.Equal((3, 2), (accuracy.Checks!.Value, accuracy.Matches!.Value));
+        Assert.Equal((50m, "M1=50"), (Find(ReplenishmentAlertKind.ControlledInHub, Hub).Amount!.Value, Lots(Find(ReplenishmentAlertKind.ControlledInHub, Hub))));
+        Assert.Equal(4m, Find(ReplenishmentAlertKind.DirectInHub, Hub).Amount!.Value);
+        Assert.Equal((10m, "PRODUTO SEM VINCULO"), (Find(ReplenishmentAlertKind.UnlinkedBalance, Pharmacy).Amount!.Value,
+            Find(ReplenishmentAlertKind.UnlinkedBalance, Hub).Name));
+
+        // Contagens: o 997 lista os produtos com estoque padrão vinculados a ele; o 1059, os vinculados a qualquer um dos três.
+        var checks = new StockCheckService(database, clock);
+        var sheet = await checks.SheetAsync(Pharmacy, token);
+        Assert.Equal((Pharmacy, Today.AddDays(-27), Today), (sheet.Stock, sheet.From, sheet.Today));
+        Assert.Equal(["0001:4:3/2", "0005:10:0/0", "0003:-3:0/0", "0002:0:1/0"],
+            sheet.Items.Select(i => $"{i.Code}:{i.Balance:0.###}:{i.Checks}/{i.Matches}"));
+        Assert.Equal(["0001:216", "0005:4", "0003:0", "0002:50", "0004:0"],
+            (await checks.SheetAsync(Hub, token)).Items.Select(i => $"{i.Code}:{i.Balance:0.###}"));
+
+        var id = Guid.NewGuid();
+        Assert.Equal(204, await checks.CountAsync(Pharmacy, new(id, seeded.Dipirona, 4, 4, "AMP"), "farmacia", token));
+        Assert.Equal(204, await checks.CountAsync(Pharmacy, new(id, seeded.Dipirona, 4, 4, "AMP"), "farmacia", token));
+        Assert.Equal(409, await checks.CountAsync(Pharmacy, new(id, seeded.Dipirona, 4, 3, "AMP"), "farmacia", token));
+        Assert.Equal(409, await checks.CountAsync(Pharmacy, new(Guid.NewGuid(), seeded.Dipirona, 5, 4, "AMP"), "farmacia", token));
+        Assert.Equal(409, await checks.CountAsync(Pharmacy, new(Guid.NewGuid(), seeded.Dipirona, 4, 4, "CX"), "farmacia", token));
+        Assert.Equal(404, await checks.CountAsync(Pharmacy, new(Guid.NewGuid(), seeded.Soro, 10, 10, "FR"), "farmacia", token));
+        Assert.Equal(404, await checks.CountAsync(Hub, new(Guid.NewGuid(), orphan, 3, 3, "UN"), "farmacia", token));
+        Assert.Equal(204, await checks.CountAsync(Hub, new(Guid.NewGuid(), seeded.Soro, 0, 0, "FR"), "farmacia", token));
+        Assert.Equal("0001:4:4/3", (await checks.SheetAsync(Pharmacy, token)).Items.Select(i => $"{i.Code}:{i.Balance:0.###}:{i.Checks}/{i.Matches}").First());
+    }
+
+    private static readonly DateOnly D1Expiry = new(2027, 3, 1);
+
     private sealed record Seeded(int Dipirona, int Morfina, int Luva, int Soro, int Direto, Dictionary<string, int> Sites);
 
     /// <summary>

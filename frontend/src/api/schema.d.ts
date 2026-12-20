@@ -4036,7 +4036,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reposicao/{estoque}": {
+    "/api/reposicao/{estoque}/contagens": {
         parameters: {
             query?: never;
             header?: never;
@@ -4060,9 +4060,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["SupplyPlan"];
-                        "application/json": components["schemas"]["SupplyPlan"];
-                        "text/json": components["schemas"]["SupplyPlan"];
+                        "text/plain": components["schemas"]["StockCheckSheet"];
+                        "application/json": components["schemas"]["StockCheckSheet"];
+                        "text/json": components["schemas"]["StockCheckSheet"];
                     };
                 };
                 /** @description Sessão ausente ou inválida */
@@ -4081,22 +4081,6 @@ export interface paths {
                 };
             };
         };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/reposicao/{estoque}/contagens": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
         put?: never;
         post: {
             parameters: {
@@ -7390,6 +7374,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reposicao/avisos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReplenishmentAlerts"];
+                        "application/json": components["schemas"]["ReplenishmentAlerts"];
+                        "text/json": components["schemas"]["ReplenishmentAlerts"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8595,6 +8630,60 @@ export interface components {
          * Format: int32
          * @enum {integer}
          */
+        ReplenishmentAlert: {
+            kind?: components["schemas"]["ReplenishmentAlertKind"];
+            level?: components["schemas"]["ReplenishmentAlertLevel"];
+            site?: string;
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            lots?: components["schemas"]["ReplenishmentAlertLot"][];
+            first?: components["schemas"]["ReplenishmentAlertLot"];
+            /** Format: date */
+            day?: string | null;
+            /** Format: double */
+            amount?: number | null;
+            /** Format: double */
+            rate?: number | null;
+            /** Format: int32 */
+            checks?: number | null;
+            /** Format: int32 */
+            matches?: number | null;
+        };
+        /** @enum {string} */
+        ReplenishmentAlertKind: "Expired" | "FefoOrder" | "ExpiresUnused" | "NegativeBalance" | "LowAccuracy" | "ControlledInHub" | "DirectInHub" | "UnlinkedBalance" | "UnitMismatch";
+        /** @enum {string} */
+        ReplenishmentAlertLevel: "Critical" | "Warning" | "Info";
+        ReplenishmentAlertLot: {
+            batch?: string;
+            /** Format: date */
+            expiry?: string | null;
+            /** Format: double */
+            quantity?: number;
+            /** Format: double */
+            left?: number | null;
+        };
+        ReplenishmentAlerts: {
+            /** Format: date */
+            today?: string;
+            /** Format: date-time */
+            mirrorAt?: string | null;
+            /** Format: int32 */
+            usageDays?: number;
+            /** Format: int32 */
+            mirrorDays?: number;
+            /** Format: int32 */
+            expiryDays?: number;
+            /** Format: int32 */
+            accuracyDays?: number;
+            /** Format: int32 */
+            accuracyTarget?: number;
+            /** Format: int32 */
+            review?: number;
+            alerts?: components["schemas"]["ReplenishmentAlert"][];
+        };
         ReplenishmentIndicators: {
             /** Format: date */
             today?: string;
@@ -9138,6 +9227,27 @@ export interface components {
             /** Format: int32 */
             lag?: number;
             serviceLevel?: boolean;
+        };
+        StockCheckRow: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            /** Format: double */
+            balance?: number;
+            /** Format: int32 */
+            checks?: number;
+            /** Format: int32 */
+            matches?: number;
+        };
+        StockCheckSheet: {
+            stock?: string;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            today?: string;
+            items?: components["schemas"]["StockCheckRow"][];
         };
         StockCoverage: {
             site?: string;
@@ -9715,59 +9825,6 @@ export interface components {
             fromHub?: number;
             /** Format: int32 */
             fromSuppliers?: number;
-        };
-        SupplyItem: {
-            /** Format: int32 */
-            id?: number;
-            code?: string;
-            name?: string;
-            unit?: string;
-            defaultStock?: string;
-            /** Format: double */
-            balance?: number;
-            /** Format: double */
-            usable?: number;
-            /** Format: double */
-            daily?: number | null;
-            /** Format: int32 */
-            recordedDays?: number;
-            /** Format: date */
-            through?: string | null;
-            /** Format: double */
-            need?: number | null;
-            /** Format: double */
-            suggested?: number | null;
-            status?: string;
-            dispenseFirst?: components["schemas"]["SupplyLot"];
-            transferLots?: components["schemas"]["SupplyLot"][];
-            warnings?: components["schemas"]["SupplyWarning"][];
-            /** Format: double */
-            accuracy?: number | null;
-            /** Format: int32 */
-            checks?: number;
-            stocks?: string[];
-        };
-        SupplyLot: {
-            batch?: string;
-            /** Format: date */
-            expiry?: string;
-            /** Format: double */
-            quantity?: number;
-        };
-        SupplyPlan: {
-            stock?: string;
-            /** Format: date */
-            today?: string;
-            /** Format: date */
-            from?: string;
-            /** Format: date-time */
-            stockUpdated?: string | null;
-            items?: components["schemas"]["SupplyItem"][];
-        };
-        SupplyWarning: {
-            kind?: string;
-            stock?: string;
-            message?: string;
         };
         SyncResult: {
             /** Format: int32 */

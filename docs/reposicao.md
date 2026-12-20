@@ -48,7 +48,7 @@ Os nomes dos setores são lidos sem acento e sem pontuação. O centro cirúrgic
 
 ## Pedido do 1059
 
-`GET /api/reposicao/fracionamento?dias=` calcula o pedido do Fracionamento à CAF e ao Almoxarifado. Quem pede escolhe na hora quantos dias o 1059 deve cobrir, de 1 a 30 (o padrão é a semana, 7). Entram os produtos vinculados ao 997, ao 998 ou ao 1059, com as mesmas exclusões da sugestão diária. Como na reposição do Operacional, o 1059 lista também os vinculados só ao 997 ou ao 998.
+`GET /api/reposicao/fracionamento?dias=` calcula o pedido do Fracionamento à CAF e ao Almoxarifado. Quem pede escolhe na hora quantos dias o 1059 deve cobrir, de 1 a 30 (o padrão é a semana, 7). Entram os produtos vinculados ao 997, ao 998 ou ao 1059, com as mesmas exclusões da sugestão diária. O produto vinculado só ao 997 ou ao 998 também entra, porque o 1059 abastece os dois.
 
 **Simulação.** O cálculo percorre a cobertura dia a dia a partir do espelho. A cada dia saem os lotes vencidos do 1059 e dos destinos. Em seguida, o 1059 completa a meta de 2 dias de cada destino, primeiro o mais vazio em relação à meta e com lotes FEFO, e cada destino consome a sua média diária. No último dia, o 1059 completa as metas mais uma vez, para que o 997 e o 998 terminem a cobertura com os 2 dias deles. O que o 1059 não tem em algum dia entra no pedido. Um lote do 1059 que vence antes de sair, portanto, não conta.
 
@@ -91,3 +91,36 @@ A tela mostra uma barra por tipo (medicamentos, soros, materiais e, quando há, 
 **Últimos 14 dias.** Para cada dia e destino, o serviço conta os produtos com meta hoje e quantos deles tinham saldo para essa meta no espelho daquele dia (`stock_snapshots`, só lotes dentro da validade). Dia sem espelho fica sem valor. A meta é a de hoje para todos os dias: o histórico mostra se o saldo de cada dia cobriria a meta atual. O mesmo dia traz quantos produtos foram marcados (data de Brasília), separados do 1059 ou solicitados à CAF ou ao Almoxarifado. Um produto marcado duas vezes no dia, da mesma origem, conta uma vez.
 
 **Repor primeiro.** Os 8 produtos a repor (sem saldo, parcial ou repor) com a menor cobertura no 997 e no 998. O desempate segue a situação, o nome e o estoque.
+
+## Avisos
+
+`GET /api/reposicao/avisos` (`ReplenishmentAlertRules`, em `Services/Replenishment/ReplenishmentAlerts.cs`) confere a cada leitura os lotes e os saldos do 997, do 998 e do 1059. Assim o farmacêutico vê numa lista só o que pede atenção, sem abrir produto por produto. Os avisos de lote, de FEFO, de contagem e de unidade valem para os produtos da reposição: os vinculados, sem os controlados e os de abastecimento direto no 997. Os avisos de saldo fora do lugar olham qualquer produto com saldo nos três estoques.
+
+| Aviso | Nível | Quando |
+| --- | --- | --- |
+| Lote vencido | Crítico | Lote com validade anterior a hoje e saldo no espelho, em qualquer um dos três estoques |
+| FEFO fora de ordem | Atenção | Entre dois espelhos seguidos dos últimos 7 dias, saiu um lote enquanto outro, que vence antes e ainda estava na validade, tinha saldo e continuou com saldo |
+| Vence antes de acabar | Atenção | No consumo atual, um lote que vence nos próximos 30 dias ainda terá saldo no vencimento |
+| Saldo negativo | Atenção | Lote com saldo abaixo de zero no espelho |
+| Contagem com erro | Atenção | Menos de 95% das contagens dos últimos 28 dias bateram com o saldo do sistema |
+| Controlado no 1059 | Atenção | Controlado com saldo no Fracionamento, que não guarda controlados |
+| Abastecimento direto no 1059 | Atenção | Produto de abastecimento direto no 997 com saldo no Fracionamento |
+| Saldo sem vínculo | Informativo | Saldo no 997 ou no 998 sem vínculo do produto com esse estoque, ou no 1059 sem vínculo com nenhum dos três |
+| Unidade do consumo | Informativo | Algum mês de consumo do destino ficou fora da média por causa da unidade |
+
+A lista vem do mais grave ao informativo. Dentro de cada aviso, a ordem é 997, 998 e 1059, depois o nome do produto.
+
+**FEFO fora de ordem.** O serviço compara, dois a dois, os espelhos diários (`stock_snapshots`) dos últimos 7 dias, com o de 7 dias atrás como ponto de partida. Lotes sem controle (SEM LOTE) e sem validade (31/12/9999) ficam de fora. Em cada produto e estoque vale a última saída fora de ordem. O aviso só aparece enquanto o lote que devia sair continua com saldo e na validade no espelho mais recente. A tela mostra o que saiu, de qual lote e em que espelho, além do lote a usar primeiro, com validade e saldo. Com menos de 2 espelhos na janela, não há saída para comparar, e a tela avisa.
+
+**Vence antes de acabar.** Os lotes com validade saem em ordem FEFO, no consumo diário da sugestão (o maior entre a média de 12 meses e a dos 3 meses recentes). Cada lote começa a sair quando o anterior acaba ou vence e sai até o dia do vencimento, inclusive. A sobra é arredondada para baixo, na unidade ou na embalagem, e entra no aviso quando é maior que zero. No 997 e no 998, vale o consumo do próprio destino, e só nos destinos vinculados ao produto. No 1059, vale a soma do consumo dos dois destinos. Sem consumo atribuído, o lote todo sobra. A projeção usa só o saldo do espelho: o que chegar depois não entra.
+
+**Saldo fora do lugar.** Controlados e produtos de abastecimento direto no 997 com saldo no 1059 geram aviso. No 997 e no 998 eles são esperados. Para os demais produtos, o saldo precisa de vínculo: no 997 e no 998, com o próprio estoque; no 1059, com qualquer um dos três, porque o Fracionamento abastece os produtos do 997 e do 998.
+
+**Limites.** Os avisos usam o espelho mais recente e os espelhos diários dos últimos 7 dias. Uma saída fora de ordem também pode ser uma devolução ou um acerto de lote no Soul MV. Por isso o aviso descreve a saída e o lote a usar primeiro, sem dizer que houve erro. A meta de acurácia (95%) e as janelas (7, 30 e 28 dias) estão fixas no código.
+
+## Contagens
+
+`GET /api/reposicao/{estoque}/contagens` e `POST /api/reposicao/{estoque}/contagens` (`StockCheckService`, em `Services/Replenishment/StockChecks.cs`) mantêm o registro de erros de estoque do Operacional para o 997, o 998 e o 1059. A lista traz os produtos que podem ser contados no estoque, com o saldo do sistema (todos os lotes) e as contagens dos últimos 28 dias, incluindo as que bateram. Pode ser contado o produto com estoque padrão e vinculado ao estoque. No 1059, basta o vínculo com o 997, o 998 ou o 1059. A lista inclui os controlados, que também são contados.
+
+A contagem grava em `location_stock_checks` o saldo do sistema, a quantidade física, a unidade, o autor e o dia. O cliente envia o saldo que mostrou. Se o saldo mudou, ou a unidade do produto mudou, a API recusa com 409 e a tela pede para atualizar a lista. O mesmo identificador enviado de novo com os mesmos dados é aceito uma vez só. A acurácia é a parte das contagens em que o físico bateu com o sistema, e abaixo de 95% vira o aviso **Contagem com erro**.
+

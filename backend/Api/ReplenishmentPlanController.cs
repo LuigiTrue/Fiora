@@ -35,6 +35,13 @@ public sealed class ReplenishmentPlanController(ReplenishmentPlanService plans, 
     public Task<ReplenishmentIndicators> Indicators(CancellationToken token) => plans.IndicatorsAsync(token);
 
     /// <summary>
+    /// Avisos do 997, do 998 e do 1059: lotes vencidos, lotes que saíram fora da ordem FEFO nos últimos espelhos, lotes que
+    /// vencem antes de acabar, saldo negativo, contagens com erro, saldo no lugar errado e consumo em outra unidade.
+    /// </summary>
+    [HttpGet("avisos")]
+    public Task<ReplenishmentAlerts> Alerts(CancellationToken token) => plans.AlertsAsync(token);
+
+    /// <summary>
     /// Marca a parte de uma origem como separada, com os lotes. Ela sai da lista de separação até a próxima importação do
     /// espelho. Repetir o envio com o mesmo Id não duplica.
     /// </summary>
