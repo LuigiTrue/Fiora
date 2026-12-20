@@ -258,6 +258,41 @@ public sealed class ApiSessionTests
     }
 
     [Fact]
+    public async Task ReplenishmentHubAcceptsOneToThirtyDaysAndReadersCannotPick()
+    {
+        using var app = new TestApp();
+        using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
+        const string hub = "/api/reposicao/fracionamento";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(hub)).StatusCode);
+        using (var scope = app.Services.CreateScope())
+        {
+            var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = new ApplicationUser { UserName = "leitura", Name = "Conta de leitura", Email = "leitura@example.invalid" };
+            Assert.True((await users.CreateAsync(user, "Synthetic123!")).Succeeded);
+            Assert.True((await roles.CreateAsync(new(AuthRoles.Consulta))).Succeeded);
+            Assert.True((await users.AddToRoleAsync(user, AuthRoles.Consulta)).Succeeded);
+        }
+        await CsrfAsync(client);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("leitura", "Synthetic123!", false))).StatusCode);
+
+        foreach (var days in new[] { 0, 31 })
+        {
+            var refused = await client.GetAsync($"{hub}?dias={days}");
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("de 1 a 30 dias", await refused.Content.ReadAsStringAsync());
+        }
+        var plan = await client.GetFromJsonAsync<System.Text.Json.JsonElement>(hub);
+        Assert.Equal((7, false), (plan.GetProperty("coverageDays").GetInt32(), plan.GetProperty("editable").GetBoolean()));
+        Assert.Equal(10, (await client.GetFromJsonAsync<System.Text.Json.JsonElement>($"{hub}?dias=10")).GetProperty("coverageDays").GetInt32());
+        var indicators = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/reposicao/indicadores");
+        Assert.Equal(14, indicators.GetProperty("historyDays").GetInt32());
+        Assert.Equal(3, indicators.GetProperty("stocks").GetArrayLength());
+        await CsrfAsync(client);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/reposicao/separacoes", new { })).StatusCode);
+    }
+
+    [Fact]
     public async Task FiveWrongPasswordsLockAccountAndApiMissesReturn404()
     {
         using var app = new TestApp();

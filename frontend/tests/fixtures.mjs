@@ -241,18 +241,99 @@ export const dailyPlan = {
     ] },
   ],
 }
-/** A sugestão com as separações feitas na sessão do teste, como o servidor devolveria. */
-function withPicks(plan, picks) {
-  const copy = structuredClone(plan)
-  for (const site of copy.sites) for (const product of site.products) {
+// Pedido do 1059 com dados sintéticos: a necessidade acompanha a cobertura pedida (`dias`), como no servidor.
+const hubItem = (itemId, code, name, unit, kind, usable, rate, source, supply = [], extra = {}) => (days) => {
+  const target = rate == null ? 0 : rate * days
+  const need = Math.max(0, target - usable)
+  let left = need
+  const lots = []
+  for (const [batch, expiry, available] of supply) {
+    if (left <= 0) break
+    const take = Math.min(left, available)
+    lots.push(lot(batch, expiry, take))
+    left -= take
+  }
+  const lines = need === 0 ? [] : source === null ? [line(null, [], null, need)] : lots.length ? [line(source, lots)] : []
+  const shortfall = source === null ? 0 : left
+  const status = rate == null ? 'NoConsumption' : need === 0 ? 'Stocked' : shortfall === 0 ? 'Replenish' : lots.length ? 'Partial' : 'NoStock'
+  return daily(itemId, code, name, unit, kind, status, [usable, rate, need], lines, { target, shortfall, review: source === null, ...extra })
+}
+const hubItems = [
+  hubItem(43, '004030', 'Comprimido de teste 500 mg', 'CP', 'Medication', 40, 30, '999', [['C-12', '2027-03-01', 120], ['C-13', '2027-06-15', 400]]),
+  hubItem(46, '004060', 'Ampola de teste 10 mg/2 mL', 'AMP', 'Medication', 6, 7, '999', [['A-31', '2027-01-31', 25]], { expiresBy: '2026-12-22' }),
+  hubItem(41, '004010', 'Frasco de teste 250 mL', 'FR', 'Medication', 0, 3, '999'),
+  hubItem(47, '004070', 'Solução de teste 0,9% bolsa 100 mL', 'FR', 'Solution', 30, 14, '999', [['S-05', '2027-04-30', 600]]),
+  hubItem(44, '004040', 'Luva de teste tamanho M', 'UN', 'Material', 100, 40, '996', [['SEM LOTE', '9999-12-31', 5000]]),
+  hubItem(42, '004020', 'Seringa de teste 10 mL', 'UN', 'Material', 60, 50, '996', [['SR-2', '2027-10-01', 5000]]),
+  hubItem(45, '004050', 'Produto de teste sem tipo', 'UN', null, 0, 5, null),
+  hubItem(49, '004090', 'Pomada de teste 30 g', 'TB', 'Medication', 20, 1, '999'),
+  hubItem(50, '004100', 'Colírio de teste 5 mL', 'FR', 'Medication', 3, null, '999'),
+]
+export const hubPlan = (days = 7) => ({
+  today: '2026-12-19', mirrorAt: '2026-12-19T12:00:00Z', coverageDays: days, consumption: dailyPlan.consumption,
+  controlled: 2, direct: 1, editable: true, products: hubItems.map(item => item(days)),
+})
+
+// Indicadores sintéticos: faixas por tipo nos três estoques, 14 dias de espelho (um sem espelho) e as prioridades da lista do dia.
+const bands = (kind, empty, critical, attention, regular, noConsumption) => ({ kind, empty, critical, attention, regular, noConsumption })
+const historyDays = Array.from({ length: 14 }, (_, i) => `2026-12-${String(6 + i).padStart(2, '0')}`)
+const series = {
+  '997': { products: 68, stocked: [50, 52, 49, 54, 55, null, 53, 57, 51, 56, 58, 55, 57, 56], hub: [6, 8, 5, 7, 9, 3, 7, 6, 8, 7, 5, 9, 6, 0],
+    suppliers: [2, 3, 1, 2, 4, 0, 2, 3, 1, 2, 3, 2, 4, 0] },
+  '998': { products: 20, stocked: [15, 16, 14, 16, 17, null, 16, 17, 15, 16, 18, 17, 16, 16], hub: [1, 2, 1, 0, 2, 0, 1, 2, 1, 1, 0, 2, 1, 0],
+    suppliers: [1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0] },
+}
+const rank = { NoStock: 0, Partial: 1, Replenish: 2 }
+export const indicators = {
+  today: '2026-12-19', mirrorAt: '2026-12-19T12:00:00Z', historyDays: 14,
+  stocks: [
+    { site: '997', criticalBelow: 1, regularFrom: 2, kinds: [bands('Medication', 1, 2, 3, 30, 5), bands('Solution', 0, 1, 1, 8, 0), bands('Material', 1, 1, 2, 18, 1)] },
+    { site: '998', criticalBelow: 1, regularFrom: 2, kinds: [bands('Medication', 0, 1, 1, 6, 0), bands('Solution', 0, 0, 0, 4, 1), bands('Material', 0, 1, 1, 6, 0)] },
+    { site: '1059', criticalBelow: 2, regularFrom: 7, kinds: [bands('Medication', 2, 3, 5, 30, 4), bands('Solution', 0, 1, 1, 9, 0),
+      bands('Material', 1, 2, 3, 25, 2), bands(null, 0, 0, 1, 0, 0)] },
+  ],
+  history: historyDays.flatMap((day, i) => ['997', '998'].map(site => {
+    const s = series[site]
+    return { day, site, products: s.stocked[i] == null ? null : s.products, stocked: s.stocked[i], fromHub: s.hub[i], fromSuppliers: s.suppliers[i] }
+  })),
+  priorities: dailyPlan.sites.flatMap(site => site.products.filter(p => p.status in rank).map(p => ({ site: site.code, product: p })))
+    .sort((a, b) => (a.product.coverage ?? Infinity) - (b.product.coverage ?? Infinity) || rank[a.product.status] - rank[b.product.status]
+      || a.product.name.localeCompare(b.product.name, 'pt-BR') || a.site.localeCompare(b.site))
+    .slice(0, 8)
+    .map(({ site, product: p }) => ({ site, itemId: p.itemId, code: p.code, name: p.name, unit: p.unit, coverage: p.coverage, status: p.status,
+      need: p.need, shortfall: p.shortfall })),
+}
+
+/** As separações feitas na sessão do teste aplicadas aos produtos de um estoque, como o servidor devolveria. */
+function applyPicks(products, destination, picks) {
+  for (const product of products) {
     for (const l of product.lines) {
-      const pick = [...picks.values()].find(p => p.destination === site.code && p.itemId === product.itemId && p.source === l.source)
+      const pick = [...picks.values()].find(p => p.destination === destination && p.itemId === product.itemId && p.source === l.source)
       if (!pick) continue
       l.pick = { id: pick.id, at: '2026-12-19T13:00:00Z', actor: 'teste' }
       l.lots = pick.lots.map(x => ({ batch: x.batch, expiry: l.lots.find(o => o.batch === x.batch)?.expiry ?? null, quantity: x.quantity }))
       l.quantity = pick.lots.reduce((sum, x) => sum + x.quantity, 0)
     }
     if (product.lines.length && product.shortfall === 0 && product.lines.every(l => l.pick)) product.status = 'Separated'
+  }
+}
+function withPicks(plan, picks) {
+  const copy = structuredClone(plan)
+  for (const site of copy.sites) applyPicks(site.products, site.code, picks)
+  return copy
+}
+function hubWithPicks(days, picks) {
+  const plan = hubPlan(days)
+  applyPicks(plan.products, '1059', picks)
+  return plan
+}
+/** Os indicadores contam hoje os produtos marcados para o 997 e o 998, por origem. */
+function indicatorsWithPicks(picks) {
+  const copy = structuredClone(indicators)
+  for (const day of copy.history.filter(d => d.day === copy.today)) {
+    const mine = [...picks.values()].filter(p => p.destination === day.site)
+    day.fromHub += new Set(mine.filter(p => p.source === '1059').map(p => p.itemId)).size
+    day.fromSuppliers += new Set(mine.filter(p => p.source !== '1059').map(p => p.itemId)).size
   }
   return copy
 }
@@ -273,6 +354,13 @@ export async function mockServices(page) {
       return route.fulfill({ status: 204, body: '' })
     }
     if (path === '/api/reposicao/diaria') return route.fulfill({ json: withPicks(dailyPlan, picks) })
+    if (path === '/api/reposicao/fracionamento') {
+      const days = Number(url.searchParams.get('dias') ?? 7)
+      if (!Number.isInteger(days) || days < 1 || days > 30)
+        return route.fulfill({ status: 400, json: { title: 'Informe a cobertura do 1059 de 1 a 30 dias.', status: 400 } })
+      return route.fulfill({ json: hubWithPicks(days, picks) })
+    }
+    if (path === '/api/reposicao/indicadores') return route.fulfill({ json: indicatorsWithPicks(picks) })
     if (path === '/api/estoque/produtos') {
       const term = (url.searchParams.get('busca') ?? '').toLowerCase()
       return route.fulfill({ json: productHits.filter((h) => h.code.includes(term) || h.name.toLowerCase().includes(term)) })

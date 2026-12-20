@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Copy, Printer } from 'lucide-react'
 import { doneLabel, siteLabel, sourceOrder, type DailyProduct, type ReplenishmentLine } from '@/api/replenishmentPlan'
@@ -8,8 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { quantity } from '@/lib/format'
 import { date, ItemName, noExpiry } from '@/features/stock/presentation'
-import type { Mark, Undo } from './PickList'
 import { kindOrder, kindTitle, lineKey, Lots, pickedText, plural, shortfallText } from './parts'
+import type { Mark, MarkAll, Undo } from './usePlan'
 
 type Row = { product: DailyProduct; line: ReplenishmentLine }
 type Group = { id: string; source: string | null; kind: ProductKind | null; rows: Row[] }
@@ -45,9 +45,9 @@ function print(target: HTMLElement | null) {
   setTimeout(clear, 1000)
 }
 
-function RequestLine({ product, line, editable, me, working, action, mark, undo }: {
-  product: DailyProduct; line: ReplenishmentLine; editable: boolean; me: string; working: boolean; action: string
-  mark: Mark; undo: Undo
+function RequestLine({ product, line, site, editable, me, working, action, mark, undo, detail }: {
+  product: DailyProduct; line: ReplenishmentLine; site: string; editable: boolean; me: string; working: boolean; action: string
+  mark: Mark; undo: Undo; detail?: (product: DailyProduct) => string | null
 }) {
   const cell = useRef<HTMLTableCellElement>(null)
   // Marcar troca o botão pelo "Desfazer" (e vice-versa): o foco passa para o botão novo da mesma linha.
@@ -58,10 +58,12 @@ function RequestLine({ product, line, editable, me, working, action, mark, undo 
     cell.current?.querySelector<HTMLElement>('button')?.focus()
   }, [line.pick, working])
   const others = product.lines.filter(l => l !== line && l.source)
+  const extra = detail?.(product)
   return <tr data-done={line.pick ? true : undefined}>
     <th scope="row"><ItemName name={product.name} code={product.code} detail={product.unit} />
+      {extra && <small className="stk-code">{extra}</small>}
       {others.length > 0 && <small className="stk-code">Também: {others.map(l => `${quantity(l.quantity, product.unit)} ${l.source === '999' ? 'da' : 'do'} ${siteLabel(l.source!)}`).join(' + ')}</small>}
-      {product.shortfall > 0 && <small className="rp-critical">{shortfallText(product)}</small>}</th>
+      {product.shortfall > 0 && <small className="rp-critical">{shortfallText(product, site)}</small>}</th>
     <td data-label="Quantidade" className="numeric rp-qty">{quantity(line.quantity, product.unit)}</td>
     <td data-label="Lotes" className="rp-cell-lots">{line.lots.length ? <Lots lots={line.lots} unit={product.unit} className="rp-lots-compact" />
       : <span className="stk-code">Lotes depois de classificar</span>}</td>
@@ -77,9 +79,9 @@ function RequestLine({ product, line, editable, me, working, action, mark, undo 
   </tr>
 }
 
-function RequestGroup({ group, index, site, editable, me, busy, mark, undo, markAll }: {
+function RequestGroup({ group, index, site, editable, me, busy, mark, undo, markAll, detail }: {
   group: Group; index: number; site: string; editable: boolean; me: string; busy: ReadonlySet<string>
-  mark: Mark; undo: Undo; markAll: (rows: Row[]) => Promise<void>
+  mark: Mark; undo: Undo; markAll: MarkAll; detail?: (product: DailyProduct) => string | null
 }) {
   const { notify } = useNotifications()
   const [confirming, setConfirming] = useState(false)
@@ -96,6 +98,7 @@ function RequestGroup({ group, index, site, editable, me, busy, mark, undo, mark
   const pending = group.rows.filter(r => !r.line.pick && r.line.source)
   const title = group.source ? `${siteLabel(group.source)} · ${kindTitle(group.kind)}` : 'Sem tipo: classifique para pedir'
   const action = doneLabel(group.source)
+  const id = `rp-group-${site}-${group.id}`
   async function copy() {
     try {
       await navigator.clipboard.writeText(tsv(group.rows))
@@ -104,12 +107,12 @@ function RequestGroup({ group, index, site, editable, me, busy, mark, undo, mark
       notify('Não deu pra copiar daqui. Selecione a tabela e use Ctrl+C.', 'error')
     }
   }
-  return <Card className="rp-group" ref={setElement} role="region" aria-labelledby={`rp-group-${group.id}`}>
+  return <Card className="rp-group" ref={setElement} role="region" aria-labelledby={id}>
     <header className="rp-group-head" ref={head}>
       <span className="rp-group-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
       <div className="min-w-0">
         <p className="eyebrow">{group.source ? `SOLICITAR NO SOUL MV · PARA O ${site}` : 'ANTES DE PEDIR'}</p>
-        <h3 id={`rp-group-${group.id}`} ref={heading} tabIndex={-1}>{title}</h3>
+        <h3 id={id} ref={heading} tabIndex={-1}>{title}</h3>
       </div>
       <p className="rp-group-meta"><strong>{group.rows.length}</strong> {group.rows.length === 1 ? 'produto' : 'produtos'}</p>
       <div className="rp-group-actions rp-no-print">
@@ -134,18 +137,18 @@ function RequestGroup({ group, index, site, editable, me, busy, mark, undo, mark
       </tr></thead>
       <tbody>{group.rows.map(({ product, line }) => {
         const key = lineKey(site, product.itemId, line.source)
-        return <RequestLine key={key} product={product} line={line} editable={editable} me={me} working={busy.has(key)}
-          action={action} mark={mark} undo={undo} />
+        return <RequestLine key={key} product={product} line={line} site={site} editable={editable} me={me} working={busy.has(key)}
+          action={action} mark={mark} undo={undo} detail={detail} />
       })}</tbody>
     </table>
   </Card>
 }
 
 function Shortage({ products, site }: { products: DailyProduct[]; site: string }) {
-  return <Card className="rp-group" data-tone="critical" role="region" aria-labelledby="rp-group-shortage">
+  return <Card className="rp-group" data-tone="critical" role="region" aria-labelledby={`rp-group-shortage-${site}`}>
     <header className="rp-group-head">
       <span className="rp-group-index" aria-hidden="true">!</span>
-      <div className="min-w-0"><p className="eyebrow">SEM SALDO NAS ORIGENS</p><h3 id="rp-group-shortage">Produtos que faltam para o {site}</h3></div>
+      <div className="min-w-0"><p className="eyebrow">SEM SALDO NAS ORIGENS</p><h3 id={`rp-group-shortage-${site}`}>Produtos que faltam para o {site}</h3></div>
       <p className="rp-group-meta"><strong>{products.length}</strong> {products.length === 1 ? 'produto' : 'produtos'}</p>
     </header>
     <table className="stk-table data-table rp-table">
@@ -156,33 +159,38 @@ function Shortage({ products, site }: { products: DailyProduct[]; site: string }
         <th scope="row"><ItemName name={p.name} code={p.code} detail={p.unit} /></th>
         <td data-label="Precisa" className="numeric">{quantity(p.need, p.unit)}</td>
         <td data-label="Falta" className="numeric rp-qty">{quantity(p.shortfall, p.unit)}</td>
-        <td data-label="Situação" className="rp-cell-note">{shortfallText(p)} Avise quem compra.</td>
+        <td data-label="Situação" className="rp-cell-note">{shortfallText(p, site)} Avise quem compra.</td>
       </tr>)}</tbody>
     </table>
   </Card>
 }
 
-/** Lista para pedir no Soul MV, pensada para o computador: código, quantidade e lotes por solicitação, com cópia e impressão. */
-export function RequestList({ site, products, editable, me, busy, mark, undo, markAll, today }: {
+/**
+ * Lista para pedir no Soul MV, pensada para o computador: código, quantidade e lotes por solicitação, com cópia e impressão.
+ * `detail` acrescenta uma linha sob o nome do produto (o saldo do 1059, no pedido semanal).
+ */
+export function RequestList({ site, products, editable, me, busy, mark, undo, markAll, today, titleId = 'rp-request-title',
+  title = 'Solicitar no Soul MV', intro, detail, empty }: {
   site: string; products: DailyProduct[]; editable: boolean; me: string; busy: ReadonlySet<string>
-  mark: Mark; undo: Undo; markAll: (rows: Row[]) => Promise<void>; today: string
+  mark: Mark; undo: Undo; markAll: MarkAll; today: string; titleId?: string; title?: string; intro?: ReactNode
+  detail?: (product: DailyProduct) => string | null; empty?: string
 }) {
   const [element, setElement] = useState<HTMLElement | null>(null)
   const groups = groupsOf(products)
   const short = products.filter(p => p.shortfall > 0)
   const lines = groups.reduce((sum, g) => sum + g.rows.length, 0)
-  return <section className="rp-panel rp-requests" ref={setElement} aria-labelledby="rp-request-title">
+  return <section className="rp-panel rp-requests" ref={setElement} aria-labelledby={titleId}>
     <div className="rp-panel-head">
       <div>
-        <h2 id="rp-request-title" tabIndex={-1}>Solicitar no Soul MV</h2>
-        <p>Para o {siteLabel(site)}: uma solicitação por origem e tipo. O que já foi separado aparece com o lote que saiu.</p>
+        <h2 id={titleId} tabIndex={-1}>{title}</h2>
+        <p>{intro ?? <>Para o {siteLabel(site)}: uma solicitação por origem e tipo. O que já foi separado aparece com o lote que saiu.</>}</p>
       </div>
       {lines > 0 && <Button size="sm" variant="outline" className="rp-no-print" onClick={() => print(element)}><Printer aria-hidden="true" />Imprimir tudo</Button>}
     </div>
     <p className="rp-print-only rp-print-title">Reposição de {date(today)} para o {siteLabel(site)} · {plural(lines, 'linha', 'linhas')}</p>
-    {groups.length === 0 && short.length === 0 && <p className="rp-empty">Sem novidade: nada a pedir para o {site} hoje.</p>}
+    {groups.length === 0 && short.length === 0 && <p className="rp-empty">{empty ?? `Sem novidade: nada a pedir para o ${site} hoje.`}</p>}
     {groups.map((group, index) => <RequestGroup key={group.id} group={group} index={index} site={site} editable={editable} me={me}
-      busy={busy} mark={mark} undo={undo} markAll={markAll} />)}
+      busy={busy} mark={mark} undo={undo} markAll={markAll} detail={detail} />)}
     {short.length > 0 && <Shortage products={short} site={site} />}
     <p className="rp-print-only rp-print-foot">Confira lote e validade na separação.</p>
   </section>

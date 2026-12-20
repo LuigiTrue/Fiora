@@ -46,11 +46,23 @@ Os nomes dos setores são lidos sem acento e sem pontuação. O centro cirúrgic
 
 **Situações.** **Repor**: as origens cobrem tudo. **Parcial**: cobrem só parte. **Sem saldo**: nenhuma origem tem o produto. **Separado**: todas as partes foram marcadas. **Abastecido**: o saldo já cobre a meta. **Sem consumo**: não há consumo nem mínimo. **Conferir unidade**: algum mês ficou fora por unidade. A lista segue essa ordem e, dentro de cada situação, a menor cobertura em dias vem primeiro.
 
+## Pedido do 1059
+
+`GET /api/reposicao/fracionamento?dias=` calcula o pedido do Fracionamento à CAF e ao Almoxarifado. Quem pede escolhe na hora quantos dias o 1059 deve cobrir, de 1 a 30 (o padrão é a semana, 7). Entram os produtos vinculados ao 997, ao 998 ou ao 1059, com as mesmas exclusões da sugestão diária. Como na reposição do Operacional, o 1059 lista também os vinculados só ao 997 ou ao 998.
+
+**Simulação.** O cálculo percorre a cobertura dia a dia a partir do espelho. A cada dia saem os lotes vencidos do 1059 e dos destinos. Em seguida, o 1059 completa a meta de 2 dias de cada destino, primeiro o mais vazio em relação à meta e com lotes FEFO, e cada destino consome a sua média diária. No último dia, o 1059 completa as metas mais uma vez, para que o 997 e o 998 terminem a cobertura com os 2 dias deles. O que o 1059 não tem em algum dia entra no pedido. Um lote do 1059 que vence antes de sair, portanto, não conta.
+
+**Meta e necessidade.** A meta do 1059 (`target`) soma o que ele entrega aos destinos na cobertura e o mínimo manual aplicado ao 1059, quando há. A necessidade soma o que faltou no 1059 durante a simulação e o que falta para ele terminar a cobertura com o mínimo. O valor é arredondado como na sugestão diária. Saldo utilizável e cobertura em dias são do 1059. O consumo diário soma o do 997 e o do 998. `expiresBy` é a validade do primeiro lote do 1059 que vence dentro da cobertura.
+
+**Origem.** A necessidade vai à CAF, para medicamentos e soros, ou ao Almoxarifado, para materiais, em lotes FEFO e em múltiplos da embalagem. Produto sem tipo fica em **Sem tipo**. O que a origem não tem é a falta. As situações são as da sugestão diária.
+
+**Marcações.** As separações em vigor para o 997 e o 998 já saíram da origem (1059, CAF ou Almoxarifado) e entraram no destino, e a simulação começa assim. A marcação do próprio 1059 (**Solicitado**) encerra a origem, como na sugestão diária.
+
 ## Separado e solicitado
 
 `POST /api/reposicao/separacoes` registra o que saiu de uma origem para um destino: produto, unidade, lotes, quantidades, autor e hora (`replenishment_picks` e `replenishment_pick_lots`, migration `RecordReplenishmentPicks`). A tela chama de **Separado** o que sai do 1059 e de **Solicitado** o que foi pedido à CAF ou ao Almoxarifado no Soul MV.
 
-A marcação vale até o próximo espelho de estoque. Enquanto ele não chega, a marcação desconta os lotes da origem e a necessidade do destino, e o produto sai da lista quando todas as partes estão marcadas. Marcar uma parte encerra aquela origem. Se saiu menos que o sugerido, o resto passa para a origem seguinte. O espelho importado depois da marcação já traz a transferência: a marcação deixa de contar e não pode mais ser desfeita.
+A marcação vale até o próximo espelho de estoque. Enquanto ele não chega, a marcação desconta os lotes da origem e a necessidade do destino, e o produto sai da lista quando todas as partes estão marcadas. Marcar uma parte encerra aquela origem. Se saiu menos que o sugerido, o resto passa para a origem seguinte. Na última origem, o resto vira falta. O espelho importado depois da marcação já traz a transferência: a marcação deixa de contar e não pode mais ser desfeita.
 
 Limites conhecidos:
 
@@ -58,3 +70,24 @@ Limites conhecidos:
 - Vale uma marcação por produto, destino e origem até o próximo espelho. Uma segunda tentativa recebe 409 com o nome de quem marcou.
 - O envio repetido com o mesmo identificador e os mesmos lotes é aceito uma vez só. Com outros lotes, retorna 409.
 - A validade gravada de cada lote vem do cadastro de lotes. Um lote digitado que não existe no cadastro fica sem validade.
+- O que foi solicitado para o 1059 só entra no saldo dele, na sugestão do 997 e do 998, com o próximo espelho.
+
+## Indicadores
+
+`GET /api/reposicao/indicadores` resume a reposição com as metas de hoje. O que já foi separado ou solicitado para um estoque conta como estoque dele.
+
+**Nível por tipo.** Para o 997 e o 998, com a meta de 2 dias, e para o 1059, com o pedido de 7 dias, cada produto cai numa faixa:
+
+| Faixa | Quando |
+| --- | --- |
+| Na meta | Não resta necessidade depois das marcações |
+| Sem saldo | Resta necessidade, e o estoque não tem saldo utilizável nem marcação |
+| Crítico | O que o estoque tem cobre menos de 1 dos 2 dias da meta (no 1059, menos de 2 dos 7 dias) |
+| Abaixo da meta | Entre crítico e na meta |
+| Sem consumo | Sem meta: sem consumo atribuído nem mínimo. Fica fora da barra |
+
+A tela mostra uma barra por tipo (medicamentos, soros, materiais e, quando há, sem tipo) em cada estoque, com os números ao lado.
+
+**Últimos 14 dias.** Para cada dia e destino, o serviço conta os produtos com meta hoje e quantos deles tinham saldo para essa meta no espelho daquele dia (`stock_snapshots`, só lotes dentro da validade). Dia sem espelho fica sem valor. A meta é a de hoje para todos os dias: o histórico mostra se o saldo de cada dia cobriria a meta atual. O mesmo dia traz quantos produtos foram marcados (data de Brasília), separados do 1059 ou solicitados à CAF ou ao Almoxarifado. Um produto marcado duas vezes no dia, da mesma origem, conta uma vez.
+
+**Repor primeiro.** Os 8 produtos a repor (sem saldo, parcial ou repor) com a menor cobertura no 997 e no 998. O desempate segue a situação, o nome e o estoque.

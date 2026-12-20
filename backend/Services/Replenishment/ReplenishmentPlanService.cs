@@ -37,8 +37,66 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
         // Espelho, consumo, vínculos e separações precisam descrever o mesmo momento do banco.
         await using var tx = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token) : null;
-        var input = await LoadAsync(db, today, token);
+        var input = await LoadAsync(db, today, false, token);
         if (tx != null) await tx.CommitAsync(token);
+        return new(today, input.MirrorAt, DailyPlanner.CoverageDays, input.Window, Daily(input, today, token), input.Controlled,
+            input.Direct, editable);
+    }
+
+    /// <summary>Pedido do 1059 à CAF e ao Almoxarifado para cobrir o 997 e o 998 por <paramref name="days"/> dias.</summary>
+    public async Task<HubPlan> HubAsync(int days, bool editable, CancellationToken token)
+    {
+        var today = ReportCalendar.Today(clock);
+        await using var db = await factory.CreateDbContextAsync(token);
+        await using var tx = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token) : null;
+        var input = await LoadAsync(db, today, true, token);
+        if (tx != null) await tx.CommitAsync(token);
+        return new(today, input.MirrorAt, days, input.Window, DailyPlanner.Order(Hub(input, today, days, token)).ToArray(),
+            input.Controlled, input.Direct, editable);
+    }
+
+    /// <summary>Cobertura por tipo nos três estoques, os últimos dias dos destinos e as prioridades de hoje.</summary>
+    public async Task<ReplenishmentIndicators> IndicatorsAsync(CancellationToken token)
+    {
+        var today = ReportCalendar.Today(clock);
+        var since = today.AddDays(1 - ReplenishmentIndicatorRules.HistoryDays);
+        await using var db = await factory.CreateDbContextAsync(token);
+        await using var tx = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token) : null;
+        var input = await LoadAsync(db, today, true, token);
+        var ids = input.Products.Select(p => p.ItemId).ToArray();
+        var locations = await db.Locations.AsNoTracking().Where(l => ReplenishmentSites.Destinations.Contains(l.Code))
+            .ToDictionaryAsync(l => l.Id, l => l.Code, token);
+        var locationIds = locations.Keys.ToArray();
+        var mirrorDays = (await db.StockSnapshots.AsNoTracking().Where(s => s.Day >= since && s.Day <= today)
+            .Select(s => s.Day).Distinct().ToListAsync(token)).ToHashSet();
+        var stock = (await db.StockSnapshots.AsNoTracking()
+                .Where(s => s.Day >= since && s.Day <= today && locationIds.Contains(s.LocationId) && ids.Contains(s.ItemId) &&
+                    s.Validity >= s.Day && s.Quantity > 0)
+                .GroupBy(s => new { s.Day, s.LocationId, s.ItemId })
+                .Select(g => new { g.Key.Day, g.Key.LocationId, g.Key.ItemId, Quantity = g.Sum(s => s.Quantity) }).ToListAsync(token))
+            .Select(s => new ReplenishmentIndicatorRules.DayStock(s.Day, locations[s.LocationId], s.ItemId, s.Quantity));
+        // Um dia a mais na consulta cobre o fuso: a separação conta no dia de Brasília.
+        var cutoff = new DateTimeOffset(since.AddDays(-1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var picks = (await db.ReplenishmentPicks.AsNoTracking()
+                .Where(p => p.At >= cutoff && ReplenishmentSites.Destinations.Contains(p.Destination))
+                .Select(p => new { p.At, p.Destination, p.Source, p.ItemId }).ToListAsync(token))
+            .Select(p => new ReplenishmentIndicatorRules.DayPick(
+                DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(p.At, ReportCalendar.Brasilia).DateTime), p.Destination, p.Source, p.ItemId))
+            .Where(p => p.Day >= since && p.Day <= today);
+        if (tx != null) await tx.CommitAsync(token);
+        var sites = Daily(input, today, token);
+        var hub = Hub(input, today, HubPlanner.DefaultDays, token);
+        return new(today, input.MirrorAt, ReplenishmentIndicatorRules.HistoryDays,
+            [.. sites.Select(s => ReplenishmentIndicatorRules.Coverage(s.Code, s.Products)),
+                ReplenishmentIndicatorRules.Coverage(ReplenishmentSites.Hub, hub)],
+            ReplenishmentIndicatorRules.History(today, mirrorDays, sites, stock, picks), ReplenishmentIndicatorRules.Priorities(sites));
+    }
+
+    /// <summary>Sugestão de cada destino, já ordenada. Sem espelho, nada é calculado.</summary>
+    private static DailySite[] Daily(PlanInput input, DateOnly today, CancellationToken token)
+    {
         var sites = ReplenishmentSites.Destinations.ToDictionary(site => site, _ => new List<DailyProduct>());
         if (input.MirrorAt != null)
             foreach (var product in input.Products)
@@ -47,9 +105,19 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
                 foreach (var (site, row) in DailyPlanner.Plan(product, input.Balances[product.ItemId], input.Picks[product.ItemId], today))
                     sites[site].Add(row);
             }
-        return new(today, input.MirrorAt, DailyPlanner.CoverageDays, input.Window,
-            ReplenishmentSites.Destinations.Select(site => new DailySite(site, DailyPlanner.Order(sites[site]).ToArray())).ToArray(),
-            input.Controlled, input.Direct, editable);
+        return ReplenishmentSites.Destinations.Select(site => new DailySite(site, DailyPlanner.Order(sites[site]).ToArray())).ToArray();
+    }
+
+    private static List<DailyProduct> Hub(PlanInput input, DateOnly today, int days, CancellationToken token)
+    {
+        var rows = new List<DailyProduct>();
+        if (input.MirrorAt == null) return rows;
+        foreach (var product in input.Products)
+        {
+            token.ThrowIfCancellationRequested();
+            rows.Add(HubPlanner.Plan(product, input.Balances[product.ItemId], input.Picks[product.ItemId], today, days));
+        }
+        return rows;
     }
 
     public async Task<PickOutcome> PickAsync(PickInput input, string actor, CancellationToken token)
@@ -150,13 +218,17 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
     internal sealed record PlanInput(DateTime? MirrorAt, ConsumptionWindow Window, List<DailyPlanner.Product> Products,
         ILookup<int, DailyPlanner.Balance> Balances, ILookup<int, DailyPlanner.Pick> Picks, int Controlled, int Direct);
 
-    /// <summary>Produtos vinculados ao 997 ou ao 998 com consumo atribuído, lotes dos cinco estoques e separações em vigor.</summary>
-    internal static async Task<PlanInput> LoadAsync(AppDbContext db, DateOnly today, CancellationToken token)
+    /// <summary>
+    /// Produtos vinculados ao 997 ou ao 998 (e, com <paramref name="hub"/>, ao 1059) com consumo atribuído, lotes dos cinco
+    /// estoques e separações em vigor.
+    /// </summary>
+    internal static async Task<PlanInput> LoadAsync(AppDbContext db, DateOnly today, bool hub, CancellationToken token)
     {
         var mirrorAt = await MirrorAtAsync(db, token);
         var names = await db.Locations.AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.Name, token);
         var links = (await StockLinks.ReadAsync(db, token)).ToLookup(l => l.ItemId);
-        var linked = links.Where(g => g.Any(l => ReplenishmentSites.Destinations.Contains(l.Code))).Select(g => g.Key).ToArray();
+        string[] scope = hub ? [.. ReplenishmentSites.Destinations, ReplenishmentSites.Hub] : ReplenishmentSites.Destinations;
+        var linked = links.Where(g => g.Any(l => scope.Contains(l.Code))).Select(g => g.Key).ToArray();
         var types = await ProductTypeService.ResolveAsync(db, linked, token);
         var excluded = types.Values.Where(t => t.Excluded).ToList();
         var ids = linked.Where(id => types.TryGetValue(id, out var t) && !t.Excluded).ToArray();
@@ -218,7 +290,8 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
             var rates = ConsumptionRates.Rates(today, months, uses[item.Code], Destination, reportUnits, item.Unit, rule, destinations);
             // O mínimo manual vale no estoque escolhido e na unidade do cadastro.
             var minimums = new Dictionary<string, decimal>();
-            if (item is { MinimumSite: { } site, Minimum: decimal minimum } && destinations.Contains(site) &&
+            string[] stocks = hub && mine.Any(l => l.Code == ReplenishmentSites.Hub) ? [.. destinations, ReplenishmentSites.Hub] : destinations;
+            if (item is { MinimumSite: { } site, Minimum: decimal minimum } && stocks.Contains(site) &&
                 (item.TargetUnit == null || string.Equals(item.TargetUnit, item.Unit, StringComparison.OrdinalIgnoreCase)))
                 minimums[site] = minimum;
             var type = types[item.Id];

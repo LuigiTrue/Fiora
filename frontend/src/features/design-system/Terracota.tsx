@@ -269,14 +269,15 @@ function CatalogColumns() {
   const months = [120, 140, null, 135, 0, 150, 160, 155, 170, 165, 180, 60].map((value, i) => ({
     key: String(i), label: 'M' + (i + 1), title: 'Mês ' + (i + 1) + ' de teste', value, partial: i === 11,
   }))
-  const days = Array.from({ length: 28 }, (_, i) => ({ key: String(i), label: 'D' + (i + 1), title: 'Dia ' + (i + 1), value: i % 9 === 4 ? null : (i * 7) % 11 }))
+  const days = Array.from({ length: 28 }, (_, i) => ({ key: String(i), label: 'D' + (i + 1), title: 'Dia ' + (i + 1), value: i % 9 === 4 ? null : (i * 7) % 11,
+    note: i % 9 === 4 ? undefined : `${(i * 7) % 11} de 10 lotes` }))
   return <SectionPanel id="colunas" title="Colunas de uma série"
-    description="ColumnChart: eixo do zero, média e tendência rotuladas, mês em andamento claro e faixa de sem registro diferente de zero. Setas do teclado percorrem as colunas.">
+    description="ColumnChart: eixo do zero, média e tendência rotuladas, mês em andamento claro e faixa sem valor diferente de zero (com nome próprio, como Sem espelho). Detalhe opcional no tooltip e na tabela. Setas do teclado percorrem as colunas.">
     <div className="grid gap-6 px-5 pb-5" data-testid="columns">
       <ColumnChart label="Exemplo mensal" columns={months} format={v => v + ' un.'}
         references={[{ key: 'media', label: 'Média 143 un.', value: 143 }]}
         trend={{ from: 0, fromValue: 125, to: 10, toValue: 178, label: 'Tendência de alta' }} />
-      <ColumnChart label="Exemplo diário" columns={days} format={v => v + ' un.'} every={7} height={150}
+      <ColumnChart label="Exemplo diário" columns={days} format={v => v + ' un.'} every={7} height={150} gap="Sem espelho"
         references={[{ key: 'media', label: 'Média 5 un.', value: 5 }]} />
     </div>
   </SectionPanel>

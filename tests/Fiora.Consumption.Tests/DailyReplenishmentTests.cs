@@ -189,70 +189,8 @@ public class DailyReplenishmentTests(ConsumptionDatabase database) : IClassFixtu
     [PostgresFact]
     public async Task PlansLinkedProductsAndRecordsPicks()
     {
-        await database.ClearAsync();
         var mirror = new DateTime(2026, 12, 19, 9, 0, 0, DateTimeKind.Utc);
-        int dipirona, morfina, luva, soro, direto;
-        await using (var db = database.CreateDbContext())
-        {
-            await db.Database.ExecuteSqlRawAsync("TRUNCATE replenishment_picks, locations RESTART IDENTITY CASCADE");
-            var sites = new[] { (Pharmacy, "FARMACIA CENTRAL"), (Surgical, "FARMACIA CENTRO CIRURGICO"), (Hub, "FRACIONAMENTO"),
-                (Caf, "CAF"), (Warehouse, "ALMOXARIFADO"), ("2001", "HEMODIALISE") }
-                .Select(s => new Location { Code = s.Item1, Name = s.Item2 }).ToDictionary(l => l.Code);
-            db.Locations.AddRange(sites.Values);
-            Item Add(string code, string name, string unit, ItemType type = ItemType.CommonMedication)
-            {
-                var item = new Item { Code = code, Name = name, Unit = unit, ItemType = type };
-                db.Items.Add(item);
-                return item;
-            }
-            var items = new[]
-            {
-                Add("0001", "DIPIRONA 500MG/ML 2ML", "AMP"), Add("0002", "MORFINA 10MG/ML 1ML", "AMP"),
-                Add("0003", "LUVA DE PROCEDIMENTO M", "UN"), Add("0004", "SORO FISIOLOGICO 0,9% 100ML", "FR"),
-                Add("0005", "INSULINA REGULAR", "FA"), Add("0006", "PRODUTO SEM VINCULO", "UN"),
-            };
-            await db.SaveChangesAsync();
-            (dipirona, morfina, luva, soro, direto) = (items[0].Id, items[1].Id, items[2].Id, items[3].Id, items[4].Id);
-            void Link(Item item, params string[] codes)
-            {
-                db.Set<ItemCatalogSettings>().Add(new() { ItemId = item.Id, DefaultLocationId = sites[codes[0]].Id });
-                foreach (var code in codes) db.ItemStockLinks.Add(new() { ItemId = item.Id, LocationId = sites[code].Id });
-            }
-            Link(items[0], Pharmacy, Surgical, "2001");
-            Link(items[1], Pharmacy);
-            Link(items[2], Pharmacy);
-            Link(items[3], Surgical);
-            Link(items[4], Pharmacy);
-            db.ItemClassifications.Add(new() { ItemId = luva, Kind = ProductKind.Material, UpdatedBy = "farmacia" });
-            db.Set<StockExportRule>().Add(new() { ItemId = direto, DirectTo997 = true });
-            db.Set<StockExportRule>().Add(new() { ItemId = soro, MinimumLocationId = sites[Surgical].Id, Minimum = 30 });
-            void Balance(Item item, string site, string batch, DateTime validity, decimal quantity)
-            {
-                var lot = db.Batches.Local.SingleOrDefault(b => b.ItemId == item.Id && b.BatchNumber == batch)
-                    ?? db.Batches.Add(new Batch { ItemId = item.Id, BatchNumber = batch, Validity = validity }).Entity;
-                db.StockBalances.Add(new() { ItemId = item.Id, Batch = lot, LocationId = sites[site].Id, Quantity = quantity, UpdatedAt = mirror });
-            }
-            Balance(items[0], Pharmacy, "D1", new(2027, 3, 1, 0, 0, 0, DateTimeKind.Utc), 4);
-            Balance(items[0], Hub, "D2", new(2027, 6, 1, 0, 0, 0, DateTimeKind.Utc), 10);
-            Balance(items[0], Hub, "D1", new(2027, 3, 1, 0, 0, 0, DateTimeKind.Utc), 6);
-            Balance(items[0], Caf, "D3", new(2027, 9, 1, 0, 0, 0, DateTimeKind.Utc), 100);
-            Balance(items[1], Hub, "M1", new(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc), 50);
-            Balance(items[2], Warehouse, Batch.Untracked, Batch.NoExpiry, 500);
-            Balance(items[3], Caf, "S1", new(2027, 5, 1, 0, 0, 0, DateTimeKind.Utc), 200);
-            // Consumo: UTI (997) e centro cirúrgico (998) da dipirona; a hemodiálise tem estoque próprio e fica fora.
-            for (var month = new DateOnly(2025, 12, 1); month < new DateOnly(2026, 12, 1); month = month.AddMonths(1))
-            {
-                var days = month.AddMonths(1).DayNumber - month.DayNumber;
-                db.SectorConsumptions.AddRange(
-                    new SectorConsumption { ReferenceMonth = month, ProductCode = "0001", SectorCode = "12", SectorName = "UTI ADULTO", Quantity = 5 * days },
-                    new SectorConsumption { ReferenceMonth = month, ProductCode = "0001", SectorCode = "40", SectorName = "CENTRO CIRURGICO", Quantity = 2 * days },
-                    new SectorConsumption { ReferenceMonth = month, ProductCode = "0001", SectorCode = "55", SectorName = "HEMODIALISE", Quantity = 100 * days },
-                    new SectorConsumption { ReferenceMonth = month, ProductCode = "0003", SectorCode = "12", SectorName = "UTI ADULTO", Quantity = 10 * days },
-                    new SectorConsumption { ReferenceMonth = month, ProductCode = "0002", SectorCode = "12", SectorName = "UTI ADULTO", Quantity = 9 * days });
-                db.MonthlyItemPrices.Add(new() { ProductCode = "0001", ReferenceMonth = month, ReportUnit = "AMP" });
-            }
-            await db.SaveChangesAsync();
-        }
+        var (dipirona, morfina, _, soro, _, _) = await SeedAsync(mirror);
 
         var clock = new MutableClock { Now = new DateTimeOffset(2026, 12, 19, 13, 0, 0, TimeSpan.Zero) };
         var service = new ReplenishmentPlanService(database, clock);
@@ -304,6 +242,145 @@ public class DailyReplenishmentTests(ConsumptionDatabase database) : IClassFixtu
         Assert.Equal(409, (await service.UndoAsync(id, token)).Status);
         await using (var db = database.CreateDbContext())
             Assert.Equal(1, await db.ReplenishmentPicks.CountAsync());
+    }
+
+    [PostgresFact]
+    public async Task PlansTheHubAndSummarizesTheDestinations()
+    {
+        var mirror = new DateTime(2026, 12, 19, 9, 0, 0, DateTimeKind.Utc);
+        var seeded = await SeedAsync(mirror);
+        await using (var db = database.CreateDbContext())
+        {
+            StockSnapshot Photo(int day, string site, int item, string batch, decimal quantity, int validity = 90) => new()
+            {
+                Day = Today.AddDays(day), LocationId = seeded.Sites[site], ItemId = item, BatchNumber = batch,
+                Validity = Today.AddDays(validity), Quantity = quantity, Unit = "UN", CapturedAt = mirror,
+            };
+            // Ontem o 997 tinha dipirona para a meta e a luva vencida; o 998, soro para o mínimo e pouca dipirona.
+            db.StockSnapshots.AddRange(
+                Photo(-1, Pharmacy, seeded.Dipirona, "D1", 12), Photo(-1, Pharmacy, seeded.Luva, "V0", 50, validity: -2),
+                Photo(-1, Surgical, seeded.Dipirona, "D1", 1), Photo(-1, Surgical, seeded.Soro, "S1", 40),
+                Photo(0, Pharmacy, seeded.Dipirona, "D1", 4), Photo(-20, Pharmacy, seeded.Dipirona, "D1", 30));
+            await db.SaveChangesAsync();
+        }
+        var clock = new MutableClock { Now = new DateTimeOffset(2026, 12, 19, 13, 0, 0, TimeSpan.Zero) };
+        var service = new ReplenishmentPlanService(database, clock);
+        var token = CancellationToken.None;
+
+        var hub = await service.HubAsync(7, true, token);
+        Assert.Equal((Today, 7, 1, 1, true, mirror), (hub.Today, hub.CoverageDays, hub.Controlled, hub.Direct, hub.Editable, hub.MirrorAt!.Value));
+        Assert.Equal(["0003", "0001", "0004"], hub.Products.Select(p => p.Code));
+        // 997 (5 por dia) e 998 (2 por dia) por 7 dias, mais as metas no fim (14), menos os 4 do 997: o 1059 entrega 59.
+        // Ele tem 16; a CAF manda 43.
+        var dipirona = hub.Products.Single(p => p.Code == "0001");
+        Assert.Equal((16m, 7m, 59m, 43m, 2.3m, "999:43[D3=43]"),
+            (dipirona.Usable, dipirona.Daily!.Value, dipirona.Target, dipirona.Need, dipirona.Coverage!.Value, Lines(dipirona)));
+        var gloves = hub.Products.Single(p => p.Code == "0003");
+        Assert.Equal((90m, $"996:90[{Batch.Untracked}=90]"), (gloves.Need, Lines(gloves)));
+        var saline = hub.Products.Single(p => p.Code == "0004");
+        Assert.Equal((30m, "999:30[S1=30]", (decimal?)null, (decimal?)null), (saline.Need, Lines(saline), saline.Coverage, saline.Minimum));
+        Assert.Equal(15m, (await service.HubAsync(3, false, token)).Products.Single(p => p.Code == "0001").Need);
+
+        // O pedido marcado vira linha separada; a separação do 1059 para o 997 só move o estoque e o pedido continua o mesmo.
+        Assert.Equal(204, (await service.PickAsync(new(Guid.NewGuid(), Hub, Caf, seeded.Dipirona, "AMP", [new("D3", 43)]), "farmacia", token)).Status);
+        Assert.Equal(204, (await service.PickAsync(new(Guid.NewGuid(), Pharmacy, Hub, seeded.Dipirona, "AMP", [new("D1", 2), new("D2", 4)]),
+            "farmacia", token)).Status);
+        dipirona = (await service.HubAsync(7, true, token)).Products.Single(p => p.Code == "0001");
+        Assert.Equal((ReplenishmentStatus.Separated, 10m, 43m, "999:43[D3=43]*"), (dipirona.Status, dipirona.Usable, dipirona.Need, Lines(dipirona)));
+        var daily = await service.DailyAsync(true, token);
+        Assert.Equal("1059:4[D1=4]", Lines(daily.Sites.Single(s => s.Code == Surgical).Products.Single(p => p.Code == "0001")));
+
+        var indicators = await service.IndicatorsAsync(token);
+        Assert.Equal((Today, mirror, 14), (indicators.Today, indicators.MirrorAt!.Value, indicators.HistoryDays));
+        Assert.Equal([Pharmacy, Surgical, Hub], indicators.Stocks.Select(s => s.Site));
+        string Bands(string site) => string.Join(" ", indicators.Stocks.Single(s => s.Site == site).Kinds
+            .Select(k => $"{k.Kind}:{k.Empty}/{k.Critical}/{k.Attention}/{k.Regular}/{k.NoConsumption}"));
+        // A dipirona separada conta como abastecida no 997 e no 1059.
+        Assert.Equal("Medication:0/0/0/1/0 Solution:0/0/0/0/0 Material:1/0/0/0/0", Bands(Pharmacy));
+        Assert.Equal("Medication:1/0/0/0/0 Solution:1/0/0/0/0 Material:0/0/0/0/0", Bands(Surgical));
+        Assert.Equal("Medication:0/0/0/1/0 Solution:1/0/0/0/0 Material:1/0/0/0/0", Bands(Hub));
+
+        // Espelhos de ontem e de hoje contra as metas de hoje; a separação de hoje para o 997 saiu do 1059.
+        Assert.Equal(28, indicators.History.Length);
+        SupplyDay Day(int offset, string site) => indicators.History.Single(h => h.Day == Today.AddDays(offset) && h.Site == site);
+        Assert.Equal(new SupplyDay(Today.AddDays(-1), Pharmacy, 2, 1, 0, 0), Day(-1, Pharmacy));
+        Assert.Equal(new SupplyDay(Today.AddDays(-1), Surgical, 2, 1, 0, 0), Day(-1, Surgical));
+        Assert.Equal(new SupplyDay(Today, Pharmacy, 2, 0, 1, 0), Day(0, Pharmacy));
+        Assert.Equal(new SupplyDay(Today, Surgical, 2, 0, 0, 0), Day(0, Surgical));
+        Assert.Equal(new SupplyDay(Today.AddDays(-2), Pharmacy, null, null, 0, 0), Day(-2, Pharmacy));
+
+        Assert.Equal(["998:0001", "997:0003", "998:0004"], indicators.Priorities.Select(p => $"{p.Site}:{p.Code}"));
+    }
+
+    private sealed record Seeded(int Dipirona, int Morfina, int Luva, int Soro, int Direto, Dictionary<string, int> Sites);
+
+    /// <summary>
+    /// Seis estoques e seis produtos: dipirona (997, 998 e hemodiálise), morfina (controlada), luva (material), soro (998,
+    /// mínimo de 30), insulina (abastecimento direto) e um sem vínculo; espelho em <paramref name="mirror"/> e 12 meses de consumo.
+    /// </summary>
+    private async Task<Seeded> SeedAsync(DateTime mirror)
+    {
+        await database.ClearAsync();
+        await using var db = database.CreateDbContext();
+        await db.Database.ExecuteSqlRawAsync("TRUNCATE replenishment_picks, locations RESTART IDENTITY CASCADE");
+        var sites = new[] { (Pharmacy, "FARMACIA CENTRAL"), (Surgical, "FARMACIA CENTRO CIRURGICO"), (Hub, "FRACIONAMENTO"),
+            (Caf, "CAF"), (Warehouse, "ALMOXARIFADO"), ("2001", "HEMODIALISE") }
+            .Select(s => new Location { Code = s.Item1, Name = s.Item2 }).ToDictionary(l => l.Code);
+        db.Locations.AddRange(sites.Values);
+        Item Add(string code, string name, string unit, ItemType type = ItemType.CommonMedication)
+        {
+            var item = new Item { Code = code, Name = name, Unit = unit, ItemType = type };
+            db.Items.Add(item);
+            return item;
+        }
+        var items = new[]
+        {
+            Add("0001", "DIPIRONA 500MG/ML 2ML", "AMP"), Add("0002", "MORFINA 10MG/ML 1ML", "AMP"),
+            Add("0003", "LUVA DE PROCEDIMENTO M", "UN"), Add("0004", "SORO FISIOLOGICO 0,9% 100ML", "FR"),
+            Add("0005", "INSULINA REGULAR", "FA"), Add("0006", "PRODUTO SEM VINCULO", "UN"),
+        };
+        await db.SaveChangesAsync();
+        int luva = items[2].Id, soro = items[3].Id, direto = items[4].Id;
+        void Link(Item item, params string[] codes)
+        {
+            db.Set<ItemCatalogSettings>().Add(new() { ItemId = item.Id, DefaultLocationId = sites[codes[0]].Id });
+            foreach (var code in codes) db.ItemStockLinks.Add(new() { ItemId = item.Id, LocationId = sites[code].Id });
+        }
+        Link(items[0], Pharmacy, Surgical, "2001");
+        Link(items[1], Pharmacy);
+        Link(items[2], Pharmacy);
+        Link(items[3], Surgical);
+        Link(items[4], Pharmacy);
+        db.ItemClassifications.Add(new() { ItemId = luva, Kind = ProductKind.Material, UpdatedBy = "farmacia" });
+        db.Set<StockExportRule>().Add(new() { ItemId = direto, DirectTo997 = true });
+        db.Set<StockExportRule>().Add(new() { ItemId = soro, MinimumLocationId = sites[Surgical].Id, Minimum = 30 });
+        void Balance(Item item, string site, string batch, DateTime validity, decimal quantity)
+        {
+            var lot = db.Batches.Local.SingleOrDefault(b => b.ItemId == item.Id && b.BatchNumber == batch)
+                ?? db.Batches.Add(new Batch { ItemId = item.Id, BatchNumber = batch, Validity = validity }).Entity;
+            db.StockBalances.Add(new() { ItemId = item.Id, Batch = lot, LocationId = sites[site].Id, Quantity = quantity, UpdatedAt = mirror });
+        }
+        Balance(items[0], Pharmacy, "D1", new(2027, 3, 1, 0, 0, 0, DateTimeKind.Utc), 4);
+        Balance(items[0], Hub, "D2", new(2027, 6, 1, 0, 0, 0, DateTimeKind.Utc), 10);
+        Balance(items[0], Hub, "D1", new(2027, 3, 1, 0, 0, 0, DateTimeKind.Utc), 6);
+        Balance(items[0], Caf, "D3", new(2027, 9, 1, 0, 0, 0, DateTimeKind.Utc), 100);
+        Balance(items[1], Hub, "M1", new(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc), 50);
+        Balance(items[2], Warehouse, Batch.Untracked, Batch.NoExpiry, 500);
+        Balance(items[3], Caf, "S1", new(2027, 5, 1, 0, 0, 0, DateTimeKind.Utc), 200);
+        // Consumo: UTI (997) e centro cirúrgico (998) da dipirona; a hemodiálise tem estoque próprio e fica fora.
+        for (var month = new DateOnly(2025, 12, 1); month < new DateOnly(2026, 12, 1); month = month.AddMonths(1))
+        {
+            var days = month.AddMonths(1).DayNumber - month.DayNumber;
+            db.SectorConsumptions.AddRange(
+                new SectorConsumption { ReferenceMonth = month, ProductCode = "0001", SectorCode = "12", SectorName = "UTI ADULTO", Quantity = 5 * days },
+                new SectorConsumption { ReferenceMonth = month, ProductCode = "0001", SectorCode = "40", SectorName = "CENTRO CIRURGICO", Quantity = 2 * days },
+                new SectorConsumption { ReferenceMonth = month, ProductCode = "0001", SectorCode = "55", SectorName = "HEMODIALISE", Quantity = 100 * days },
+                new SectorConsumption { ReferenceMonth = month, ProductCode = "0003", SectorCode = "12", SectorName = "UTI ADULTO", Quantity = 10 * days },
+                new SectorConsumption { ReferenceMonth = month, ProductCode = "0002", SectorCode = "12", SectorName = "UTI ADULTO", Quantity = 9 * days });
+            db.MonthlyItemPrices.Add(new() { ProductCode = "0001", ReferenceMonth = month, ReportUnit = "AMP" });
+        }
+        await db.SaveChangesAsync();
+        return new(items[0].Id, items[1].Id, luva, soro, direto, sites.ToDictionary(s => s.Key, s => s.Value.Id));
     }
 
     private sealed class MutableClock : TimeProvider

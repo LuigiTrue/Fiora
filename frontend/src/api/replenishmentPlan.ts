@@ -31,10 +31,53 @@ export type DailyPlan = {
   editable: boolean
 }
 export type PickInput = { id: string; destination: string; source: string; itemId: number; unit: string; lots: { batch: string; quantity: number }[] }
+/** Pedido do 1059 à CAF e ao Almoxarifado: `usable` e `coverage` são do 1059; `daily` soma o 997 e o 998. */
+export type HubPlan = {
+  today: string
+  mirrorAt: string | null
+  coverageDays: number
+  consumption: ConsumptionWindow
+  products: DailyProduct[]
+  controlled: number
+  direct: number
+  editable: boolean
+}
+export type CoverageBands = { kind: ProductKind | null; empty: number; critical: number; attention: number; regular: number; noConsumption: number }
+export type StockCoverage = { site: string; criticalBelow: number; regularFrom: number; kinds: CoverageBands[] }
+/** Um dia num destino: `products` e `stocked` ficam nulos no dia sem espelho. */
+export type SupplyDay = { day: string; site: string; products: number | null; stocked: number | null; fromHub: number; fromSuppliers: number }
+export type PriorityProduct = {
+  site: string; itemId: number; code: string; name: string; unit: string; coverage: number | null; status: ReplenishmentStatus
+  need: number; shortfall: number
+}
+export type ReplenishmentIndicators = {
+  today: string
+  mirrorAt: string | null
+  historyDays: number
+  stocks: StockCoverage[]
+  history: SupplyDay[]
+  priorities: PriorityProduct[]
+}
 
 export async function loadDailyPlan(signal?: AbortSignal): Promise<DailyPlan> {
   const data = await (await request('/api/reposicao/diaria', { signal })).json() as DailyPlan
   if (!Array.isArray(data.sites) || !data.consumption) throw new Error('A sugestão de reposição veio incompleta. Atualize a página.')
+  return data
+}
+
+/** Coberturas do 1059: o padrão é a semana. */
+export const hubDays = { default: 7, min: 1, max: 30, presets: [5, 7, 10, 15] } as const
+
+export async function loadHubPlan(days: number, signal?: AbortSignal): Promise<HubPlan> {
+  const data = await (await request(`/api/reposicao/fracionamento?dias=${days}`, { signal })).json() as HubPlan
+  if (!Array.isArray(data.products) || !data.consumption) throw new Error('O pedido do 1059 veio incompleto. Atualize a página.')
+  return data
+}
+
+export async function loadIndicators(signal?: AbortSignal): Promise<ReplenishmentIndicators> {
+  const data = await (await request('/api/reposicao/indicadores', { signal })).json() as ReplenishmentIndicators
+  if (!Array.isArray(data.stocks) || !Array.isArray(data.history) || !Array.isArray(data.priorities))
+    throw new Error('Os indicadores vieram incompletos. Atualize a página.')
   return data
 }
 

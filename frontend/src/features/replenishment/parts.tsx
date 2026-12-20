@@ -40,10 +40,18 @@ export function sourcesText(product: DailyProduct) {
   return product.lines.filter(l => l.source).map(l => `${quantity(l.quantity, product.unit)} ${l.source === '999' ? 'da' : 'do'} ${siteLabel(l.source!)}`).join(' + ')
 }
 
-/** Falta sem origem: estado que afeta o paciente, dito sem rodeio. */
-export function shortfallText(product: DailyProduct) {
-  const where = product.kind === 'Material' ? 'no 1059 nem no Almoxarifado' : product.kind ? 'no 1059 nem na CAF' : 'no 1059'
+/** Falta sem origem: estado que afeta o paciente, dito sem rodeio. O 1059 só pede à CAF ou ao Almoxarifado. */
+export function shortfallText(product: DailyProduct, site = '') {
+  const supplier = product.kind === 'Material' ? 'no Almoxarifado' : 'na CAF'
+  const where = site === '1059' ? supplier : product.kind ? `no 1059 nem ${supplier}` : 'no 1059'
   return `Faltam ${quantity(product.shortfall, product.unit)}: sem saldo ${where}.`
+}
+
+/** Marca a parte de uma origem como separada, sem esperar o novo cálculo. */
+export function applyPick(product: DailyProduct, source: string, pick: PickView, lots: ReplenishmentLot[]): DailyProduct {
+  const lines = product.lines.map(l => l.source !== source ? l : { ...l, pick, lots, quantity: lots.reduce((sum, lot) => sum + lot.quantity, 0) })
+  const finished = product.shortfall === 0 && lines.every(l => l.pick)
+  return { ...product, lines, status: finished ? 'Separated' : product.status }
 }
 
 export function StatusTag({ status }: { status: ReplenishmentStatus }) {
@@ -64,7 +72,11 @@ export function Note({ tone = 'info', children }: { tone?: 'info' | 'warning' | 
 
 /** Produtos do estoque com algo a fazer hoje (repor, parcial, sem saldo ou já separado). */
 export function workload(plan: DailyPlan, site: string) {
-  const products = plan.sites.find(s => s.code === site)?.products ?? []
+  return tally(plan.sites.find(s => s.code === site)?.products ?? [])
+}
+
+/** Contagens de uma lista de produtos da reposição. */
+export function tally(products: DailyProduct[]) {
   const open = products.filter(p => p.status === 'Replenish' || p.status === 'Partial' || p.status === 'NoStock')
   const separated = products.filter(p => p.status === 'Separated')
   return {

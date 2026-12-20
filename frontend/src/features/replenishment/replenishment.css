@@ -1,5 +1,9 @@
-/* Reposição (/Reposicao): sugestão diária do 997 e do 998. Separar no celular, solicitar no computador. */
+/* Reposição (/Reposicao): sugestão diária do 997 e do 998 (separar no celular, solicitar no computador), pedido do 1059 e
+   indicadores. */
 .rp-page { font-variant-numeric: tabular-nums; }
+.rp-tab[aria-busy=true] :is(.rp-stats, .rp-panel, .rp-section) { opacity: .6; transition: opacity var(--transition-fast); }
+.rp-header > .rp-context { margin: 0; }
+.rp-error { display: grid; justify-items: start; gap: .75rem; }
 .rp-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; }
 .rp-sites { display: flex; flex-wrap: wrap; gap: .5rem; }
 .rp-sites [data-slot=button] { gap: .55rem; }
@@ -21,7 +25,7 @@
 .rp-panel-head h2 { margin: 0; font-size: 21px; letter-spacing: -.45px; }
 .rp-panel-head p { margin: .35rem 0 0; color: var(--muted-foreground); font-size: .84rem; line-height: 1.5; max-width: 46rem; }
 .rp-empty { margin: 0; padding: 2rem 1rem; border: 1px dashed var(--border); border-radius: 2px; text-align: center; color: var(--muted-foreground); background: var(--card); }
-.rp-text-button { padding: 0; min-height: 0; border: 0; background: transparent; color: var(--action-ink); font: inherit; font-size: .84rem; text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
+.rp-text-button { padding: 0; min-height: 0; border: 0; background: transparent; color: var(--action-ink); font: inherit; font-size: .84rem; text-align: start; text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
 .rp-text-button:disabled { opacity: .6; }
 /* Títulos que recebem o foco depois de uma ação (a lista some ou troca de aba): mesmo anel dos botões. */
 .rp-page [tabindex="-1"]:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
@@ -106,6 +110,43 @@
 .rp-done .rp-text-button { justify-self: start; }
 .rp-print-only { display: none; }
 
+/* Fracionamento: cobertura escolhida na hora */
+.rp-header-hub { align-items: flex-end; }
+.rp-coverage { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .75rem 1.25rem; }
+.rp-days { display: grid; grid-template-columns: auto auto; align-items: center; gap: .35rem .5rem; }
+.rp-days > label { grid-column: 1 / -1; font-size: .85rem; font-weight: 600; }
+.rp-days-field { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--muted-foreground); }
+.rp-days-field [data-slot=input] { width: 4rem; height: 2.25rem; text-align: center; }
+.rp-days .rp-field-error { grid-column: 1 / -1; }
+
+/* Indicadores */
+.rp-section { margin-top: 2rem; }
+.rp-section > .rp-panel-head { margin-bottom: .75rem; }
+.rp-band-legend { margin: 0 0 .9rem; }
+.rp-band-key { display: inline-block; width: 14px; height: 8px; border-radius: 2px; }
+.rp-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.rp-level-card { padding: 1rem 1.1rem 1.1rem; }
+.rp-level-card h3, .rp-history-card h3 { margin: 0; font-size: 1.05rem; letter-spacing: -.2px; }
+.rp-level-rule { margin: .25rem 0 .9rem; color: var(--muted-foreground); font-size: .78rem; line-height: 1.45; }
+.rp-level-list { display: grid; gap: .9rem; margin: 0; padding: 0; list-style: none; }
+.rp-level-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem .75rem; font-size: .88rem; font-weight: 600; }
+.rp-level-head small { color: var(--muted-foreground); font-size: .76rem; font-weight: 400; }
+/* Barra fina de faixas: a parte de cada faixa, 2px de fundo entre elas e nenhuma borda em volta. */
+.rp-bar { display: flex; gap: 2px; height: 8px; margin: .35rem 0 .3rem; }
+.rp-bar > span { flex: 1 1 0; min-width: 4px; border-radius: 2px; }
+.rp-bar[data-empty] { border-radius: 2px; background: var(--muted); }
+:is(.rp-bar > span, .rp-band-key)[data-band=empty] { background: var(--destructive); }
+:is(.rp-bar > span, .rp-band-key)[data-band=critical] { background: var(--status-critical); }
+:is(.rp-bar > span, .rp-band-key)[data-band=attention] { background: var(--status-warning); }
+:is(.rp-bar > span, .rp-band-key)[data-band=regular] { background: var(--status-regular); }
+.rp-level-figures { margin: 0; color: var(--muted-foreground); font-size: .78rem; line-height: 1.45; }
+.rp-history { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.rp-history-card { padding: 1rem 1.1rem 1.1rem; }
+.rp-history-card h4 { margin: 1rem 0 .35rem; color: var(--muted-foreground); font-size: .8rem; font-weight: 600; }
+.rp-history-empty { margin: 0; padding: 1rem; border: 1px dashed var(--border); border-radius: 2px; color: var(--muted-foreground); font-size: .84rem; }
+.rp-table .rp-col-site { width: 24%; }
+.rp-priorities .rp-critical { margin-top: .3rem; }
+
 /* Carregamento */
 .rp-loading .fv-skeleton { display: block; height: 1rem; }
 .rp-sk-sites { width: min(22rem, 70%); height: 2rem !important; }
@@ -115,9 +156,15 @@
 .rp-sk-card .fv-skeleton:nth-child(2) { height: 2rem; width: 50%; }
 .rp-sk-tabs { width: min(16rem, 60%); height: 2.4rem !important; margin-bottom: 1rem; }
 .rp-sk-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 2fr); gap: 1rem; padding: 1rem 0; border-bottom: 1px solid var(--border); }
+.rp-sk-coverage { width: min(26rem, 80%); height: 2.6rem !important; }
+.rp-loading .rp-levels, .rp-loading .rp-history { margin-top: 1.4rem; }
+.rp-sk-bar { height: .5rem !important; }
+.rp-sk-chart { height: 9rem !important; }
 
 @media (max-width: 1100px) {
   .rp-group-head { padding: .9rem 1rem; }
+  .rp-levels { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+  .rp-history { grid-template-columns: minmax(0, 1fr); }
 }
 /* Mesma largura em que as tabelas do estoque viram cartões: quantidade e situação lado a lado, lotes na largura toda. */
 @media (max-width: 44rem) {
@@ -129,6 +176,7 @@
   .rp-page [role=tabpanel] .rp-table :is(.rp-cell-lots, .rp-cell-note) { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
+  .rp-coverage, .rp-coverage .seg-choice { width: 100%; }
   .rp-sites { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rp-sites [data-slot=button] { height: auto; min-height: 2.5rem; padding-block: .35rem; justify-content: space-between; text-align: left; white-space: normal; }
   .rp-header > [data-slot=button] { margin-left: auto; }

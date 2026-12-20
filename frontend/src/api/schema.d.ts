@@ -7286,6 +7286,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reposicao/fracionamento": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    dias?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["HubPlan"];
+                        "application/json": components["schemas"]["HubPlan"];
+                        "text/json": components["schemas"]["HubPlan"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reposicao/indicadores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReplenishmentIndicators"];
+                        "application/json": components["schemas"]["ReplenishmentIndicators"];
+                        "text/json": components["schemas"]["ReplenishmentIndicators"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7599,6 +7703,19 @@ export interface components {
             /** Format: int32 */
             readonly horizon?: number;
         };
+        CoverageBands: {
+            kind?: components["schemas"]["ProductKind"];
+            /** Format: int32 */
+            empty?: number;
+            /** Format: int32 */
+            critical?: number;
+            /** Format: int32 */
+            attention?: number;
+            /** Format: int32 */
+            regular?: number;
+            /** Format: int32 */
+            noConsumption?: number;
+        };
         CreateOrderInput: {
             /** Format: uuid */
             id?: string;
@@ -7884,6 +8001,21 @@ export interface components {
             ruptureWindows?: components["schemas"]["RuptureWindow"][];
             slow?: components["schemas"]["SlowProduct"][];
             transfers?: components["schemas"]["TransferSuggestion"][];
+        };
+        HubPlan: {
+            /** Format: date */
+            today?: string;
+            /** Format: date-time */
+            mirrorAt?: string | null;
+            /** Format: int32 */
+            coverageDays?: number;
+            consumption?: components["schemas"]["ConsumptionWindow"];
+            products?: components["schemas"]["DailyProduct"][];
+            /** Format: int32 */
+            controlled?: number;
+            /** Format: int32 */
+            direct?: number;
+            editable?: boolean;
         };
         InvoiceCaptureRequest: {
             chave?: string;
@@ -8274,6 +8406,21 @@ export interface components {
         PreviewTicket: {
             ticket?: string;
         };
+        PriorityProduct: {
+            site?: string;
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            /** Format: double */
+            coverage?: number | null;
+            status?: components["schemas"]["ReplenishmentStatus"];
+            /** Format: double */
+            need?: number;
+            /** Format: double */
+            shortfall?: number;
+        };
         Problem: {
             label: string;
             unverified: boolean;
@@ -8448,6 +8595,17 @@ export interface components {
          * Format: int32
          * @enum {integer}
          */
+        ReplenishmentIndicators: {
+            /** Format: date */
+            today?: string;
+            /** Format: date-time */
+            mirrorAt?: string | null;
+            /** Format: int32 */
+            historyDays?: number;
+            stocks?: components["schemas"]["StockCoverage"][];
+            history?: components["schemas"]["SupplyDay"][];
+            priorities?: components["schemas"]["PriorityProduct"][];
+        };
         ReplenishmentLine: {
             source?: string | null;
             /** Format: double */
@@ -8980,6 +9138,14 @@ export interface components {
             /** Format: int32 */
             lag?: number;
             serviceLevel?: boolean;
+        };
+        StockCoverage: {
+            site?: string;
+            /** Format: int32 */
+            criticalBelow?: number;
+            /** Format: int32 */
+            regularFrom?: number;
+            kinds?: components["schemas"]["CoverageBands"][];
         };
         StockImportResult: {
             fileName?: string;
@@ -9536,6 +9702,19 @@ export interface components {
             recomposition?: number;
             types?: string[];
             lots?: components["schemas"]["Lot"][];
+        };
+        SupplyDay: {
+            /** Format: date */
+            day?: string;
+            site?: string;
+            /** Format: int32 */
+            products?: number | null;
+            /** Format: int32 */
+            stocked?: number | null;
+            /** Format: int32 */
+            fromHub?: number;
+            /** Format: int32 */
+            fromSuppliers?: number;
         };
         SupplyItem: {
             /** Format: int32 */

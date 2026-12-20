@@ -146,10 +146,10 @@ public static class DailyPlanner
 
     public static decimal RoundUp(decimal value, decimal step) => value <= 0 ? 0 : decimal.Ceiling(value / step) * step;
 
-    private static ReplenishmentLine Done(Pick pick) =>
+    internal static ReplenishmentLine Done(Pick pick) =>
         new(pick.Source, pick.Quantity, pick.Lots, new ReplenishmentPickView(pick.Id, pick.At, pick.Actor));
 
-    private static int Rank(ReplenishmentStatus status) => status switch
+    internal static int Rank(ReplenishmentStatus status) => status switch
     {
         ReplenishmentStatus.NoStock => 0,
         ReplenishmentStatus.Partial => 1,
@@ -208,7 +208,7 @@ public static class DailyPlanner
     }
 
     /// <summary>Lotes utilizáveis de uma origem (validade a partir de hoje, saldo positivo), em ordem FEFO.</summary>
-    private sealed class LotStock
+    internal sealed class LotStock
     {
         private readonly List<(string Batch, DateOnly Expiry, decimal Quantity)> lots;
 

@@ -6,9 +6,7 @@ import { Input } from '@/components/ui/input'
 import { quantity } from '@/lib/format'
 import { ItemName } from '@/features/stock/presentation'
 import { kindOrder, kindTitle, lineKey, Lots, Note, pickedText, plural, shortfallText, sourcesText } from './parts'
-
-export type Mark = (product: DailyProduct, line: ReplenishmentLine, lots?: ReplenishmentLot[]) => Promise<boolean>
-export type Undo = (product: DailyProduct, line: ReplenishmentLine) => Promise<void>
+import type { Mark, Undo } from './usePlan'
 
 const hub = '1059'
 const valid = (text: string) => /^\d+([.,]\d{1,3})?$/.test(text.trim()) && Number(text.replace(',', '.')) > 0
