@@ -37,6 +37,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Marker } from '@/components/ui/marker'
 import { BarList } from '@/components/shared/BarList'
 import { ColumnChart } from '@/components/shared/ColumnChart'
+import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Table, Metric, ItemName } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { Select } from '@/features/tracking/shared'
@@ -211,6 +212,7 @@ function Library() {
             </SectionPanel>
             <CatalogBars />
             <CatalogColumns />
+            <CatalogChoice />
             <SectionPanel title="Navegação e feedback">
               <div className="grid min-w-0 gap-4 p-5 pt-0">
                 <Tabs.Root defaultValue="inventory">
@@ -267,15 +269,31 @@ function CatalogColumns() {
   const months = [120, 140, null, 135, 0, 150, 160, 155, 170, 165, 180, 60].map((value, i) => ({
     key: String(i), label: 'M' + (i + 1), title: 'Mês ' + (i + 1) + ' de teste', value, partial: i === 11,
   }))
-  const days = Array.from({ length: 28 }, (_, i) => ({ key: String(i), label: 'D' + (i + 1), title: 'Dia ' + (i + 1), value: i % 9 === 4 ? null : (i * 7) % 11 }))
+  const days = Array.from({ length: 28 }, (_, i) => ({ key: String(i), label: 'D' + (i + 1), title: 'Dia ' + (i + 1), value: i % 9 === 4 ? null : (i * 7) % 11,
+    note: i % 9 === 4 ? undefined : `${(i * 7) % 11} de 10 lotes` }))
   return <SectionPanel id="colunas" title="Colunas de uma série"
-    description="ColumnChart: eixo do zero, média e tendência rotuladas, mês em andamento claro e faixa de sem registro diferente de zero. Setas do teclado percorrem as colunas.">
+    description="ColumnChart: eixo do zero, média e tendência rotuladas, mês em andamento claro e faixa sem valor diferente de zero (com nome próprio, como Sem espelho). Detalhe opcional no tooltip e na tabela. Setas do teclado percorrem as colunas.">
     <div className="grid gap-6 px-5 pb-5" data-testid="columns">
       <ColumnChart label="Exemplo mensal" columns={months} format={v => v + ' un.'}
         references={[{ key: 'media', label: 'Média 143 un.', value: 143 }]}
         trend={{ from: 0, fromValue: 125, to: 10, toValue: 178, label: 'Tendência de alta' }} />
-      <ColumnChart label="Exemplo diário" columns={days} format={v => v + ' un.'} every={7} height={150}
+      <ColumnChart label="Exemplo diário" columns={days} format={v => v + ' un.'} every={7} height={150} gap="Sem espelho"
         references={[{ key: 'media', label: 'Média 5 un.', value: 5 }]} />
+    </div>
+  </SectionPanel>
+}
+
+// Escolha única entre poucas opções visíveis, como o tipo do produto em Configurações.
+function CatalogChoice() {
+  const [kind, setKind] = useState<string | null>('solution')
+  const [loose, setLoose] = useState<string | null>(null)
+  const options = [{ value: 'medication', label: 'Medicamento' }, { value: 'solution', label: 'Soro' }, { value: 'material', label: 'Material' }]
+  return <SectionPanel id="escolha" title="Escolha segmentada"
+    description="SegmentedChoice: botões de opção nativos com Tab para entrar e setas para trocar. Sem valor, nada fica marcado; abaixo de 640 px as opções dividem a largura.">
+    <div className="flex flex-wrap items-end gap-6 px-5 pb-5" data-testid="choice">
+      <SegmentedChoice legend="Tipo do produto" value={kind} options={options} onChange={setKind} />
+      <SegmentedChoice legend="Compacta, sem valor" size="sm" value={loose} options={options} onChange={setLoose} />
+      <SegmentedChoice legend="Desabilitada" size="sm" value="medication" options={options} onChange={() => undefined} disabled />
     </div>
   </SectionPanel>
 }

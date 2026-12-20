@@ -29,6 +29,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<ItemFamilyLink> ItemFamilyLinks => Set<ItemFamilyLink>();
     public DbSet<ItemStockLink> ItemStockLinks => Set<ItemStockLink>();
     public DbSet<SectorConsumption> SectorConsumptions => Set<SectorConsumption>();
+    public DbSet<ItemClassification> ItemClassifications => Set<ItemClassification>();
+    public DbSet<ReplenishmentPick> ReplenishmentPicks => Set<ReplenishmentPick>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -133,6 +135,36 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(l => l.LocationId);
             e.HasOne<Item>().WithMany().HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Location>().WithMany().HasForeignKey(l => l.LocationId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ItemClassification>(e =>
+        {
+            // Tipo (medicamento, soro, material) e espécie definidos em Configurações → Tipos de produto.
+            e.ToTable("item_classifications");
+            e.HasKey(c => c.ItemId);
+            e.Property(c => c.UpdatedBy).HasMaxLength(256);
+            e.HasOne<Item>().WithOne().HasForeignKey<ItemClassification>(c => c.ItemId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ReplenishmentPick>(e =>
+        {
+            // Separações da reposição: valem até a próxima importação do espelho (ver docs/reposicao.md).
+            e.ToTable("replenishment_picks");
+            e.HasKey(p => p.Id);
+            e.HasIndex(p => p.At);
+            e.HasIndex(p => new { p.ItemId, p.Destination, p.Source });
+            e.Property(p => p.Destination).HasMaxLength(4);
+            e.Property(p => p.Source).HasMaxLength(4);
+            e.Property(p => p.Unit).HasMaxLength(100);
+            e.Property(p => p.Quantity).HasPrecision(18, 3);
+            e.Property(p => p.Actor).HasMaxLength(256);
+            e.HasOne<Item>().WithMany().HasForeignKey(p => p.ItemId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(p => p.Lots).WithOne().HasForeignKey(l => l.PickId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ReplenishmentPickLot>(e =>
+        {
+            e.ToTable("replenishment_pick_lots");
+            e.HasKey(l => new { l.PickId, l.BatchNumber });
+            e.Property(l => l.BatchNumber).HasMaxLength(100);
+            e.Property(l => l.Quantity).HasPrecision(18, 3);
         });
         modelBuilder.Entity<ItemFamilyLink>(e =>
         {

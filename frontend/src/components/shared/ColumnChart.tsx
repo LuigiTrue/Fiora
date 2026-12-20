@@ -13,6 +13,8 @@ export type Column = {
   value: number | null
   /** Período ainda aberto (mês em andamento): coluna clara com contorno tracejado. */
   partial?: boolean
+  /** Detalhe do valor no tooltip e na tabela ("164 de 200 produtos"). */
+  note?: string
 }
 /** Linha horizontal de referência (média, nível), com rótulo direto na ponta. */
 export type ColumnReference = { key: string; label: string; value: number }
@@ -56,7 +58,7 @@ function column(x: number, y: number, width: number, base: number) {
  * Colunas de uma série (dataviz): cor primária, eixo único a partir do zero, médias e tendência como linhas rotuladas na ponta.
  * Tooltip ao passar o ponteiro ou pelas setas do teclado; os valores completos ficam na tabela recolhível abaixo do gráfico.
  */
-export function ColumnChart({ label, columns, format, references = [], trend, every = 1, height = 200, legend, values = 'Ver valores' }: {
+export function ColumnChart({ label, columns, format, references = [], trend, every = 1, height = 200, legend, values = 'Ver valores', gap = 'Sem registro' }: {
   label: string
   columns: Column[]
   /** Valor no tooltip e na tabela (quantidade com unidade, dinheiro). */
@@ -70,6 +72,8 @@ export function ColumnChart({ label, columns, format, references = [], trend, ev
   legend?: ReactNode
   /** Texto do resumo que abre a tabela de valores. */
   values?: string
+  /** Nome da coluna sem valor, na legenda, no tooltip e na tabela ("Sem espelho"). */
+  gap?: string
 }) {
   const { ref, width } = useChartWidth()
   const cursor = useChartCursor(columns.length)
@@ -120,18 +124,19 @@ export function ColumnChart({ label, columns, format, references = [], trend, ev
       </svg>
       {point && active != null && <div className="chart-tooltip" style={{ left: Math.min(Math.max(x(active), 80), width - 80) }} aria-hidden="true">
         <span>{point.title}</span>
-        <strong>{point.value == null ? 'Sem registro' : format(point.value)}</strong>
+        <strong>{point.value == null ? gap : format(point.value)}</strong>
+        {point.note && point.value != null && <small>{point.note}</small>}
         {point.partial && point.value != null && <small>Período em andamento</small>}
       </div>}
-      <span className="sr-only" aria-live="polite">{point ? `${point.title}: ${point.value == null ? 'sem registro' : format(point.value)}${point.partial ? ', período em andamento' : ''}` : ''}</span>
+      <span className="sr-only" aria-live="polite">{point ? `${point.title}: ${point.value == null ? gap.toLocaleLowerCase('pt-BR') : format(point.value)}${point.note && point.value != null ? `, ${point.note}` : ''}${point.partial ? ', período em andamento' : ''}` : ''}</span>
     </div>
     {(hasGap || hasPartial || legend) && <ul className="chart-legend">
       {hasPartial && <li><i className="chart-key" data-partial="true" aria-hidden="true" />Período em andamento</li>}
-      {hasGap && <li><i className="chart-key" data-gap="true" aria-hidden="true" />Sem registro</li>}
+      {hasGap && <li><i className="chart-key" data-gap="true" aria-hidden="true" />{gap}</li>}
       {legend}
     </ul>}
     <details className="chart-values"><summary>{values}</summary>
-      <dl>{columns.map(c => <div key={c.key}><dt>{c.title}</dt><dd>{c.value == null ? 'Sem registro' : format(c.value)}{c.partial && c.value != null ? ' (parcial)' : ''}</dd></div>)}</dl>
+      <dl>{columns.map(c => <div key={c.key}><dt>{c.title}</dt><dd>{c.value == null ? gap : format(c.value)}{c.note && c.value != null ? ` (${c.note})` : ''}{c.partial && c.value != null ? ' (parcial)' : ''}</dd></div>)}</dl>
     </details>
   </div>
 }

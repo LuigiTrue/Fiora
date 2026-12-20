@@ -186,11 +186,240 @@ export const productHits = [...members, { itemId: 14, code: '000126', name: 'Amp
   .map((m) => ({ itemId: m.itemId, code: m.code, name: m.name, unit: m.unit, active: m.active,
     masterCode: m.isMaster === false ? '000123' : null, masterName: m.isMaster === false ? members[0].name : null }))
 
+// Tipos de produto com dados sintéticos: nomes inventados, um de cada situação (sugestão pelo nome, gravado, controlado…).
+const typeRow = (itemId, code, name, unit, kind, basis, stocks, extra = {}) => {
+  const suggestion = { kind, species: extra.species ?? null, basis: basis === 'Saved' ? 'Species' : basis, review: basis === 'Name' || basis === 'None' }
+  return { itemId, code, name, unit, kind, species: null, basis, review: basis === 'Name' || basis === 'None', suggestion, stocks,
+    directTo997: false, family: null, updatedBy: null, updatedAt: null, ...extra }
+}
+export const productTypes = {
+  editable: true,
+  products: [
+    typeRow(31, '003010', 'Ampola de teste controlada 10 mg', 'AMP', 'Medication', 'Name', ['997'], { species: 'Controlled' }),
+    typeRow(32, '003020', 'Ampola de teste direta no 997', 'AMP', 'Medication', 'Species', ['997'], { directTo997: true, family: 'MEDICAMENTOS' }),
+    typeRow(33, '003030', 'Avental de teste descartável', 'UN', 'Material', 'Catalog', ['2210']),
+    typeRow(34, '003040', 'Comprimido de teste 500 mg', 'CP', 'Medication', 'Species', ['997', '1059'], { family: 'MEDICAMENTOS' }),
+    typeRow(35, '003050', 'Frasco de teste 250 mL', 'FR', 'Medication', 'Saved', ['997'], { updatedBy: 'outra', updatedAt: '2026-01-20T14:00:00Z' }),
+    typeRow(36, '003060', 'Luva de teste tamanho M', 'UN', 'Material', 'Catalog', ['998', '1059']),
+    typeRow(37, '003070', 'Produto de teste sem tipo', 'UN', null, 'None', ['1059']),
+    typeRow(38, '003080', 'Solução de teste 0,9% bolsa 500 mL', 'FR', 'Solution', 'Name', ['997', '998', '1059'], { family: 'MEDICAMENTOS' }),
+  ],
+}
+
+// Reposição diária com dados sintéticos: nomes inventados, uma situação de cada (do 1059, da CAF, do Almoxarifado, parcial,
+// sem saldo, sem tipo, já separado, abastecido).
+const lot = (batch, expiry, quantity) => ({ batch, expiry, quantity })
+const line = (source, lots, pick = null, quantity) => ({ source, quantity: quantity ?? lots.reduce((sum, l) => sum + l.quantity, 0), lots, pick })
+const daily = (itemId, code, name, unit, kind, status, [usable, rate, need], lines = [], extra = {}) => ({
+  itemId, code, name, unit, kind, review: false, usable, daily: rate, annual: rate, recent: rate, minimum: null, target: rate == null ? 0 : rate * 2,
+  need, coverage: rate ? Math.round((usable / rate) * 10) / 10 : null, status, lines, shortfall: 0, unitMismatch: false, expiresBy: null, ...extra,
+})
+export const dailyPlan = {
+  today: '2026-12-19', mirrorAt: '2026-12-19T12:00:00Z', coverageDays: 2,
+  consumption: { from: '2025-12-01', through: '2026-11-30', months: 12, recentMonths: 3, partialMonths: 0 },
+  controlled: 2, direct: 1, editable: true,
+  sites: [
+    { code: '997', products: [
+      daily(41, '004010', 'Frasco de teste 250 mL', 'FR', 'Medication', 'NoStock', [0, 3, 6], [], { shortfall: 6 }),
+      daily(42, '004020', 'Seringa de teste 10 mL', 'UN', 'Material', 'Partial', [0, 50, 100], [line('1059', [lot('SR-1', '2027-08-01', 60)])], { shortfall: 40 }),
+      daily(43, '004030', 'Comprimido de teste 500 mg', 'CP', 'Medication', 'Replenish', [10, 30, 50],
+        [line('1059', [lot('C-11', '2027-01-15', 20)]), line('999', [lot('C-12', '2027-03-01', 30)])]),
+      daily(44, '004040', 'Luva de teste tamanho M', 'UN', 'Material', 'Replenish', [0, 40, 80], [line('996', [lot('SEM LOTE', '9999-12-31', 80)])]),
+      daily(45, '004050', 'Produto de teste sem tipo', 'UN', null, 'Replenish', [0, 5, 10], [line('1059', [lot('X-1', '2027-04-30', 4)]), line(null, [], null, 6)], { review: true }),
+      daily(46, '004060', 'Ampola de teste 10 mg/2 mL', 'AMP', 'Medication', 'Replenish', [4, 5, 6],
+        [line('1059', [lot('L-A01', '2027-02-10', 2), lot('L-A02', '2027-05-20', 4)])], { expiresBy: '2026-12-21' }),
+      daily(47, '004070', 'Solução de teste 0,9% bolsa 100 mL', 'FR', 'Solution', 'Replenish', [2, 12, 22], [line('1059', [lot('S-01', '2027-06-30', 22)])]),
+      daily(48, '004080', 'Comprimido de teste 20 mg', 'CP', 'Medication', 'Separated', [0, 5, 10],
+        [line('1059', [lot('B-7', '2027-09-10', 10)], { id: '00000000-0000-4000-8000-000000000048', at: '2026-12-19T12:10:00Z', actor: 'colega' })]),
+      daily(49, '004090', 'Pomada de teste 30 g', 'TB', 'Medication', 'Stocked', [12, 1, 0]),
+      daily(50, '004100', 'Colírio de teste 5 mL', 'FR', 'Medication', 'NoConsumption', [3, null, 0]),
+    ] },
+    { code: '998', products: [
+      daily(46, '004060', 'Ampola de teste 10 mg/2 mL', 'AMP', 'Medication', 'Replenish', [0, 2, 4], [line('1059', [lot('L-A01', '2027-02-10', 4)])]),
+      daily(51, '004110', 'Fio de sutura de teste 3-0', 'UN', 'Material', 'Replenish', [2, 7, 12], [line('996', [lot('FS-3', '2028-01-31', 12)])]),
+      daily(52, '004120', 'Solução de teste 0,9% bolsa 500 mL', 'FR', 'Solution', 'Stocked', [30, 8, 0]),
+    ] },
+  ],
+}
+// Pedido do 1059 com dados sintéticos: a necessidade acompanha a cobertura pedida (`dias`), como no servidor.
+const hubItem = (itemId, code, name, unit, kind, usable, rate, source, supply = [], extra = {}) => (days) => {
+  const target = rate == null ? 0 : rate * days
+  const need = Math.max(0, target - usable)
+  let left = need
+  const lots = []
+  for (const [batch, expiry, available] of supply) {
+    if (left <= 0) break
+    const take = Math.min(left, available)
+    lots.push(lot(batch, expiry, take))
+    left -= take
+  }
+  const lines = need === 0 ? [] : source === null ? [line(null, [], null, need)] : lots.length ? [line(source, lots)] : []
+  const shortfall = source === null ? 0 : left
+  const status = rate == null ? 'NoConsumption' : need === 0 ? 'Stocked' : shortfall === 0 ? 'Replenish' : lots.length ? 'Partial' : 'NoStock'
+  return daily(itemId, code, name, unit, kind, status, [usable, rate, need], lines, { target, shortfall, review: source === null, ...extra })
+}
+const hubItems = [
+  hubItem(43, '004030', 'Comprimido de teste 500 mg', 'CP', 'Medication', 40, 30, '999', [['C-12', '2027-03-01', 120], ['C-13', '2027-06-15', 400]]),
+  hubItem(46, '004060', 'Ampola de teste 10 mg/2 mL', 'AMP', 'Medication', 6, 7, '999', [['A-31', '2027-01-31', 25]], { expiresBy: '2026-12-22' }),
+  hubItem(41, '004010', 'Frasco de teste 250 mL', 'FR', 'Medication', 0, 3, '999'),
+  hubItem(47, '004070', 'Solução de teste 0,9% bolsa 100 mL', 'FR', 'Solution', 30, 14, '999', [['S-05', '2027-04-30', 600]]),
+  hubItem(44, '004040', 'Luva de teste tamanho M', 'UN', 'Material', 100, 40, '996', [['SEM LOTE', '9999-12-31', 5000]]),
+  hubItem(42, '004020', 'Seringa de teste 10 mL', 'UN', 'Material', 60, 50, '996', [['SR-2', '2027-10-01', 5000]]),
+  hubItem(45, '004050', 'Produto de teste sem tipo', 'UN', null, 0, 5, null),
+  hubItem(49, '004090', 'Pomada de teste 30 g', 'TB', 'Medication', 20, 1, '999'),
+  hubItem(50, '004100', 'Colírio de teste 5 mL', 'FR', 'Medication', 3, null, '999'),
+]
+export const hubPlan = (days = 7) => ({
+  today: '2026-12-19', mirrorAt: '2026-12-19T12:00:00Z', coverageDays: days, consumption: dailyPlan.consumption,
+  controlled: 2, direct: 1, editable: true, products: hubItems.map(item => item(days)),
+})
+
+// Indicadores sintéticos: faixas por tipo nos três estoques, 14 dias de espelho (um sem espelho) e as prioridades da lista do dia.
+const bands = (kind, empty, critical, attention, regular, noConsumption) => ({ kind, empty, critical, attention, regular, noConsumption })
+const historyDays = Array.from({ length: 14 }, (_, i) => `2026-12-${String(6 + i).padStart(2, '0')}`)
+const series = {
+  '997': { products: 68, stocked: [50, 52, 49, 54, 55, null, 53, 57, 51, 56, 58, 55, 57, 56], hub: [6, 8, 5, 7, 9, 3, 7, 6, 8, 7, 5, 9, 6, 0],
+    suppliers: [2, 3, 1, 2, 4, 0, 2, 3, 1, 2, 3, 2, 4, 0] },
+  '998': { products: 20, stocked: [15, 16, 14, 16, 17, null, 16, 17, 15, 16, 18, 17, 16, 16], hub: [1, 2, 1, 0, 2, 0, 1, 2, 1, 1, 0, 2, 1, 0],
+    suppliers: [1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0] },
+}
+const rank = { NoStock: 0, Partial: 1, Replenish: 2 }
+export const indicators = {
+  today: '2026-12-19', mirrorAt: '2026-12-19T12:00:00Z', historyDays: 14,
+  stocks: [
+    { site: '997', criticalBelow: 1, regularFrom: 2, kinds: [bands('Medication', 1, 2, 3, 30, 5), bands('Solution', 0, 1, 1, 8, 0), bands('Material', 1, 1, 2, 18, 1)] },
+    { site: '998', criticalBelow: 1, regularFrom: 2, kinds: [bands('Medication', 0, 1, 1, 6, 0), bands('Solution', 0, 0, 0, 4, 1), bands('Material', 0, 1, 1, 6, 0)] },
+    { site: '1059', criticalBelow: 2, regularFrom: 7, kinds: [bands('Medication', 2, 3, 5, 30, 4), bands('Solution', 0, 1, 1, 9, 0),
+      bands('Material', 1, 2, 3, 25, 2), bands(null, 0, 0, 1, 0, 0)] },
+  ],
+  history: historyDays.flatMap((day, i) => ['997', '998'].map(site => {
+    const s = series[site]
+    return { day, site, products: s.stocked[i] == null ? null : s.products, stocked: s.stocked[i], fromHub: s.hub[i], fromSuppliers: s.suppliers[i] }
+  })),
+  priorities: dailyPlan.sites.flatMap(site => site.products.filter(p => p.status in rank).map(p => ({ site: site.code, product: p })))
+    .sort((a, b) => (a.product.coverage ?? Infinity) - (b.product.coverage ?? Infinity) || rank[a.product.status] - rank[b.product.status]
+      || a.product.name.localeCompare(b.product.name, 'pt-BR') || a.site.localeCompare(b.site))
+    .slice(0, 8)
+    .map(({ site, product: p }) => ({ site, itemId: p.itemId, code: p.code, name: p.name, unit: p.unit, coverage: p.coverage, status: p.status,
+      need: p.need, shortfall: p.shortfall })),
+}
+
+// Avisos sintéticos: um de cada tipo nos três estoques, na ordem do servidor (gravidade, tipo, estoque, nome).
+const alertLot = (batch, expiry, quantity, left = null) => ({ batch, expiry, quantity, left })
+const alert = (kind, level, site, itemId, code, name, unit, lots = [], extra = {}) => ({
+  kind, level, site, itemId, code, name, unit, lots, first: null, day: null, amount: null, rate: null, checks: null, matches: null, ...extra,
+})
+export const alerts = {
+  today: '2026-12-19', mirrorAt: '2026-12-19T12:00:00Z', usageDays: 7, mirrorDays: 7, expiryDays: 30, accuracyDays: 28, accuracyTarget: 95,
+  review: 1,
+  alerts: [
+    alert('Expired', 'Critical', '998', 46, '004060', 'Ampola de teste 10 mg/2 mL', 'AMP', [alertLot('L-A00', '2026-12-15', 3)]),
+    alert('Expired', 'Critical', '1059', 43, '004030', 'Comprimido de teste 500 mg', 'CP', [alertLot('C-09', '2026-11-30', 40), alertLot('C-10', '2026-12-10', 12)]),
+    alert('FefoOrder', 'Warning', '997', 46, '004060', 'Ampola de teste 10 mg/2 mL', 'AMP', [alertLot('L-A02', '2027-05-20', 6)],
+      { first: alertLot('L-A01', '2027-02-10', 4), day: '2026-12-18' }),
+    alert('FefoOrder', 'Warning', '1059', 47, '004070', 'Solução de teste 0,9% bolsa 100 mL', 'FR',
+      [alertLot('S-06', '2027-08-31', 20), alertLot('S-07', '2027-09-30', 10)], { first: alertLot('S-05', '2027-04-30', 120), day: '2026-12-19' }),
+    alert('ExpiresUnused', 'Warning', '997', 49, '004090', 'Pomada de teste 30 g', 'TB', [alertLot('P-1', '2027-01-05', 20, 2)], { amount: 2, rate: 1 }),
+    alert('ExpiresUnused', 'Warning', '1059', 46, '004060', 'Ampola de teste 10 mg/2 mL', 'AMP', [alertLot('A-29', '2027-01-10', 200, 39)], { amount: 39, rate: 7 }),
+    alert('ExpiresUnused', 'Warning', '1059', 50, '004100', 'Colírio de teste 5 mL', 'FR', [alertLot('CL-2', '2027-01-12', 5, 5)], { amount: 5 }),
+    alert('NegativeBalance', 'Warning', '997', 44, '004040', 'Luva de teste tamanho M', 'UN', [alertLot('SEM LOTE', null, -12)]),
+    alert('LowAccuracy', 'Warning', '998', 51, '004110', 'Fio de sutura de teste 3-0', 'UN', [], { checks: 6, matches: 4 }),
+    alert('ControlledInHub', 'Warning', '1059', 60, '004200', 'Controlado de teste 10 mg/mL', 'AMP', [alertLot('K-1', '2027-03-31', 30)], { amount: 30 }),
+    alert('DirectInHub', 'Warning', '1059', 61, '004210', 'Insulina de teste 100 UI/mL', 'FA', [alertLot('I-4', '2027-02-28', 4)], { amount: 4 }),
+    alert('UnlinkedBalance', 'Info', '997', 62, '004220', 'Gaze de teste 7,5 cm', 'PCT', [alertLot('G-8', '2028-06-30', 15)], { amount: 15 }),
+    alert('UnitMismatch', 'Info', '998', 52, '004120', 'Solução de teste 0,9% bolsa 500 mL', 'FR'),
+  ],
+}
+
+// Contagens sintéticas do registro de erros de estoque: as gravadas no teste entram na acurácia, como no servidor.
+const countRows = {
+  '997': [
+    { itemId: 46, code: '004060', name: 'Ampola de teste 10 mg/2 mL', unit: 'AMP', balance: 4, checks: 2, matches: 2 },
+    { itemId: 43, code: '004030', name: 'Comprimido de teste 500 mg', unit: 'CP', balance: 10, checks: 4, matches: 3 },
+    { itemId: 44, code: '004040', name: 'Luva de teste tamanho M', unit: 'UN', balance: -12, checks: 0, matches: 0 },
+  ],
+  '998': [{ itemId: 51, code: '004110', name: 'Fio de sutura de teste 3-0', unit: 'UN', balance: 2, checks: 6, matches: 4 }],
+  '1059': [],
+}
+function countSheet(site, saved) {
+  const items = structuredClone(countRows[site] ?? [])
+  for (const check of saved.filter(c => c.site === site)) {
+    const row = items.find(r => r.itemId === check.itemId)
+    if (!row) continue
+    row.checks += 1
+    if (check.expected === check.counted) row.matches += 1
+  }
+  return { stock: site, from: '2026-11-22', today: '2026-12-19', items }
+}
+
+/** As separações feitas na sessão do teste aplicadas aos produtos de um estoque, como o servidor devolveria. */
+function applyPicks(products, destination, picks) {
+  for (const product of products) {
+    for (const l of product.lines) {
+      const pick = [...picks.values()].find(p => p.destination === destination && p.itemId === product.itemId && p.source === l.source)
+      if (!pick) continue
+      l.pick = { id: pick.id, at: '2026-12-19T13:00:00Z', actor: 'teste' }
+      l.lots = pick.lots.map(x => ({ batch: x.batch, expiry: l.lots.find(o => o.batch === x.batch)?.expiry ?? null, quantity: x.quantity }))
+      l.quantity = pick.lots.reduce((sum, x) => sum + x.quantity, 0)
+    }
+    if (product.lines.length && product.shortfall === 0 && product.lines.every(l => l.pick)) product.status = 'Separated'
+  }
+}
+function withPicks(plan, picks) {
+  const copy = structuredClone(plan)
+  for (const site of copy.sites) applyPicks(site.products, site.code, picks)
+  return copy
+}
+function hubWithPicks(days, picks) {
+  const plan = hubPlan(days)
+  applyPicks(plan.products, '1059', picks)
+  return plan
+}
+/** Os indicadores contam hoje os produtos marcados para o 997 e o 998, por origem. */
+function indicatorsWithPicks(picks) {
+  const copy = structuredClone(indicators)
+  for (const day of copy.history.filter(d => d.day === copy.today)) {
+    const mine = [...picks.values()].filter(p => p.destination === day.site)
+    day.fromHub += new Set(mine.filter(p => p.source === '1059').map(p => p.itemId)).size
+    day.fromSuppliers += new Set(mine.filter(p => p.source !== '1059').map(p => p.itemId)).size
+  }
+  return copy
+}
+
 export async function mockServices(page) {
+  const picks = new Map()
+  const checks = []
   await page.route(/\/api\//, (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
     if (!path.startsWith('/api/')) return route.continue()
+    if (path === '/api/reposicao/separacoes') {
+      const pick = JSON.parse(route.request().postData() ?? '{}')
+      picks.set(pick.id, pick)
+      return route.fulfill({ status: 204, body: '' })
+    }
+    if (path.startsWith('/api/reposicao/separacoes/')) {
+      picks.delete(path.split('/')[4])
+      return route.fulfill({ status: 204, body: '' })
+    }
+    if (path === '/api/reposicao/diaria') return route.fulfill({ json: withPicks(dailyPlan, picks) })
+    if (path === '/api/reposicao/fracionamento') {
+      const days = Number(url.searchParams.get('dias') ?? 7)
+      if (!Number.isInteger(days) || days < 1 || days > 30)
+        return route.fulfill({ status: 400, json: { title: 'Informe a cobertura do 1059 de 1 a 30 dias.', status: 400 } })
+      return route.fulfill({ json: hubWithPicks(days, picks) })
+    }
+    if (path === '/api/reposicao/indicadores') return route.fulfill({ json: indicatorsWithPicks(picks) })
+    if (path === '/api/reposicao/avisos') return route.fulfill({ json: alerts })
+    const counting = path.match(/^\/api\/reposicao\/(997|998|1059)\/contagens$/)
+    if (counting) {
+      if (route.request().method() === 'POST') {
+        const input = JSON.parse(route.request().postData() ?? '{}')
+        if (!checks.some(c => c.id === input.id)) checks.push({ ...input, site: counting[1] })
+        return route.fulfill({ status: 204, body: '' })
+      }
+      return route.fulfill({ json: countSheet(counting[1], checks) })
+    }
     if (path === '/api/estoque/produtos') {
       const term = (url.searchParams.get('busca') ?? '').toLowerCase()
       return route.fulfill({ json: productHits.filter((h) => h.code.includes(term) || h.name.toLowerCase().includes(term)) })
@@ -200,8 +429,12 @@ export async function mockServices(page) {
       if (!members.some((m) => m.code === code)) return route.fulfill({ status: 404, json: { title: 'Produto não encontrado.', status: 404 } })
       return route.fulfill({ json: productSheet(code === '000123' ? null : code) })
     }
+    if (path === '/api/estoque/configuracoes/tipos/confirmacao')
+      return route.fulfill({ json: { confirmed: JSON.parse(route.request().postData() ?? '{}').itemIds?.length ?? 0 } })
+    if (path.startsWith('/api/estoque/configuracoes/tipos/')) return route.fulfill({ status: 204, body: '' })
     const data = {
       '/api/auth/csrf': { token: 'local' },
+      '/api/estoque/configuracoes/tipos': productTypes,
       '/api/acompanhamento/painel': {
         metrics: ['all', 'open', 'late', 'urgent', 'sent', 'sentValue', 'openValue', 'review', 'slip', 'contract'].map(
           (id) => ({ id, label: id, value: 0, currency: id.endsWith('Value') }),

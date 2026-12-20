@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Fiora.Domain.Entities;
 using Fiora.Models.Purchasing;
 using Fiora.Services.Implementatios;
+using Fiora.Services.Replenishment;
 using Xunit;
 
 namespace Fiora.Consumption.Tests;
@@ -52,7 +53,7 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         Assert.Equal(3, await Links());
 
         // O 998 vinculado aceita contagem; o 1059 também, por haver estoque de reposição vinculado.
-        var replenishment = new ReplenishmentService(database, TimeProvider.System);
+        var replenishment = new StockCheckService(database, TimeProvider.System);
         Assert.Equal(204, await replenishment.CountAsync("998", new PhysicalCheck(Guid.NewGuid(), item.Id, 0, 0, "UN"), "teste", CancellationToken.None));
         Assert.Equal(204, await replenishment.CountAsync("1059", new PhysicalCheck(Guid.NewGuid(), item.Id, 0, 0, "UN"), "teste", CancellationToken.None));
 

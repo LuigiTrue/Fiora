@@ -738,6 +738,30 @@ namespace Fiora.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemClassification", b =>
+                {
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Species")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("ItemId");
+
+                    b.ToTable("item_classifications", (string)null);
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.ItemCriticalityChange", b =>
                 {
                     b.Property<int>("ItemId")
@@ -1380,6 +1404,72 @@ namespace Fiora.Migrations
                         .IsUnique();
 
                     b.ToTable("quotation_drive_links", (string)null);
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ReplenishmentPick", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.HasIndex("ItemId", "Destination", "Source");
+
+                    b.ToTable("replenishment_picks", (string)null);
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ReplenishmentPickLot", b =>
+                {
+                    b.Property<Guid>("PickId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BatchNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<DateOnly?>("Validity")
+                        .HasColumnType("date");
+
+                    b.HasKey("PickId", "BatchNumber");
+
+                    b.ToTable("replenishment_pick_lots", (string)null);
                 });
 
             modelBuilder.Entity("Fiora.Domain.Entities.SectorConsumption", b =>
@@ -2029,6 +2119,15 @@ namespace Fiora.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemClassification", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
+                        .WithOne()
+                        .HasForeignKey("Fiora.Domain.Entities.ItemClassification", "ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.ItemCriticalityChange", b =>
                 {
                     b.HasOne("Fiora.Domain.Entities.Item", null)
@@ -2172,6 +2271,24 @@ namespace Fiora.Migrations
                     b.HasOne("Fiora.Domain.Entities.Quotation", null)
                         .WithMany()
                         .HasForeignKey("QuotationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ReplenishmentPick", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ReplenishmentPickLot", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.ReplenishmentPick", null)
+                        .WithMany("Lots")
+                        .HasForeignKey("PickId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -2365,6 +2482,11 @@ namespace Fiora.Migrations
             modelBuilder.Entity("Fiora.Domain.Entities.Quotation", b =>
                 {
                     b.Navigation("Danfes");
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ReplenishmentPick", b =>
+                {
+                    b.Navigation("Lots");
                 });
 
             modelBuilder.Entity("Fiora.Domain.Entities.StockPositionImport", b =>
