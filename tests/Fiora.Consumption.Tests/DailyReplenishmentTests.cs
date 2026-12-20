@@ -1,0 +1,314 @@
+using Microsoft.EntityFrameworkCore;
+using Fiora.Domain.Entities;
+using Fiora.Services.Replenishment;
+using Xunit;
+
+namespace Fiora.Consumption.Tests;
+
+/// <summary>Sugestão diária do 997 e do 998 com dados sintéticos. Ver docs/reposicao.md.</summary>
+public class DailyReplenishmentTests(ConsumptionDatabase database) : IClassFixture<ConsumptionDatabase>
+{
+    private static readonly DateOnly Today = new(2026, 12, 19);
+    private const string Pharmacy = "997", Surgical = "998", Hub = "1059", Caf = "999", Warehouse = "996";
+
+    private static DailyPlanner.Product Product(ProductKind? kind = ProductKind.Medication, decimal? pharmacy = 10, decimal? surgical = null,
+        decimal step = 1, Dictionary<string, decimal>? minimums = null, bool mismatch = false)
+    {
+        var rates = new Dictionary<string, SiteRate>();
+        if (pharmacy != null || mismatch) rates[Pharmacy] = new(pharmacy, null, mismatch);
+        if (surgical != null) rates[Surgical] = new(surgical, null, false);
+        var destinations = surgical == null ? new[] { Pharmacy } : [Pharmacy, Surgical];
+        return new(1, "0001", "DIPIRONA 500MG/ML 2ML", step == 1 ? "AMP" : "mL", kind, false, step, rates, minimums ?? [], destinations);
+    }
+
+    private static DailyPlanner.Balance Lot(string site, string batch, int days, decimal quantity) => new(site, batch, Today.AddDays(days), quantity);
+
+    private static DailyPlanner.Pick Pick(string destination, string source, params ReplenishmentLot[] lots) =>
+        new(Guid.NewGuid(), destination, source, lots.Sum(l => l.Quantity), lots, DateTimeOffset.UnixEpoch, "farmacia");
+
+    private static string Lines(DailyProduct row) =>
+        string.Join(" + ", row.Lines.Select(l => $"{l.Source ?? "?"}:{l.Quantity:0.###}[{string.Join(",", l.Lots.Select(x => $"{x.Batch}={x.Quantity:0.###}"))}]{(l.Pick != null ? "*" : "")}"));
+
+    [Fact]
+    public void CoversTwoDaysFromTheHubFirstThenTheCafInFefoOrder()
+    {
+        var row = DailyPlanner.Plan(Product(), [
+            Lot(Pharmacy, "L0", 30, 3), Lot(Hub, "B", 90, 5), Lot(Hub, "A", 40, 3), Lot(Hub, "OLD", -1, 50),
+            Lot(Caf, "C2", 200, 40), Lot(Caf, "C1", 100, 4), Lot(Warehouse, "W", 10, 99)], [], Today)[Pharmacy];
+        // Meta de 2 dias × 10 = 20; utilizável 3; faltam 17: 8 do 1059 (A vence antes de B) e 9 da CAF (C1 antes de C2).
+        Assert.Equal((20m, 3m, 17m, ReplenishmentStatus.Replenish, 0.3m), (row.Target, row.Usable, row.Need, row.Status, row.Coverage!.Value));
+        Assert.Equal("1059:8[A=3,B=5] + 999:9[C1=4,C2=5]", Lines(row));
+    }
+
+    [Fact]
+    public void MaterialsGoToTheWarehouseAndUntypedProductsWaitForAType()
+    {
+        var material = DailyPlanner.Plan(Product(ProductKind.Material), [Lot(Caf, "C", 30, 50), Lot(Warehouse, "W", 30, 50)], [], Today)[Pharmacy];
+        Assert.Equal("996:20[W=20]", Lines(material));
+        var untyped = DailyPlanner.Plan(Product(kind: null), [Lot(Hub, "H", 30, 6), Lot(Caf, "C", 30, 50)], [], Today)[Pharmacy];
+        Assert.Equal("1059:6[H=6] + ?:14[]", Lines(untyped));
+        Assert.Equal((ReplenishmentStatus.Replenish, 0m), (untyped.Status, untyped.Shortfall));
+    }
+
+    [Fact]
+    public void ShortfallIsWhatNoSourceHas()
+    {
+        var partial = DailyPlanner.Plan(Product(), [Lot(Hub, "H", 30, 6)], [], Today)[Pharmacy];
+        Assert.Equal((ReplenishmentStatus.Partial, 14m), (partial.Status, partial.Shortfall));
+        var none = DailyPlanner.Plan(Product(), [], [], Today)[Pharmacy];
+        Assert.Equal((ReplenishmentStatus.NoStock, 20m, 0), (none.Status, none.Shortfall, none.Lines.Length));
+    }
+
+    [Fact]
+    public void TheEmptierStockGetsTheHubFirst()
+    {
+        // 997: meta 20 e 15 utilizáveis (75%); 998: meta 10 e nada (0%). O 998 recebe primeiro os 8 do 1059.
+        var plan = DailyPlanner.Plan(Product(pharmacy: 10, surgical: 5), [Lot(Pharmacy, "P", 30, 15), Lot(Hub, "H", 30, 8), Lot(Caf, "C", 30, 100)], [], Today);
+        Assert.Equal("1059:8[H=8] + 999:2[C=2]", Lines(plan[Surgical]));
+        Assert.Equal("999:5[C=5]", Lines(plan[Pharmacy]));
+    }
+
+    [Fact]
+    public void PicksLeaveTheHubAndTheNeedUntilTheNextMirror()
+    {
+        // Separaram 5 dos 8 sugeridos do 1059: o que falta vai à CAF; o 998 não conta com os 5 já tirados do lote H1.
+        var picks = new[] { Pick(Pharmacy, Hub, new ReplenishmentLot("H1", Today.AddDays(30), 5)) };
+        var plan = DailyPlanner.Plan(Product(pharmacy: 10, surgical: 5), [Lot(Hub, "H1", 30, 5), Lot(Hub, "H2", 60, 3), Lot(Caf, "C", 30, 100)], picks, Today);
+        Assert.Equal("1059:5[H1=5]* + 999:15[C=15]", Lines(plan[Pharmacy]));
+        Assert.Equal("1059:3[H2=3] + 999:7[C=7]", Lines(plan[Surgical]));
+
+        var done = DailyPlanner.Plan(Product(), [Lot(Hub, "H", 30, 50)], [Pick(Pharmacy, Hub, new ReplenishmentLot("H", Today.AddDays(30), 20))], Today)[Pharmacy];
+        Assert.Equal((ReplenishmentStatus.Separated, "1059:20[H=20]*"), (done.Status, Lines(done)));
+
+        // Lote que não está no espelho sai da origem pela ordem FEFO.
+        var unknown = DailyPlanner.Plan(Product(pharmacy: 10, surgical: 5), [Lot(Hub, "H1", 30, 5), Lot(Hub, "H2", 60, 30)],
+            [Pick(Pharmacy, Hub, new ReplenishmentLot("X9", null, 20))], Today);
+        Assert.Equal("1059:10[H2=10]", Lines(unknown[Surgical]));
+    }
+
+    [Fact]
+    public void RoundsUpToTheUnitOrThePackage()
+    {
+        var soro = DailyPlanner.Plan(Product(ProductKind.Solution, pharmacy: 60, step: 100), [Lot(Pharmacy, "P", 30, 20), Lot(Hub, "H", 30, 250)], [], Today)[Pharmacy];
+        // Meta 120 mL, utilizável 20: faltam 100 mL, um frasco. O lote de 250 mL entrega frascos inteiros.
+        Assert.Equal((100m, "1059:100[H=100]"), (soro.Need, Lines(soro)));
+        var fraction = DailyPlanner.Plan(Product(pharmacy: 0.3m), [], [], Today)[Pharmacy];
+        Assert.Equal((0.6m, 1m), (fraction.Target, fraction.Need));
+        Assert.Equal(500m, DailyPlanner.Step("mL", "SORO FISIOLOGICO 0,9% 500ML", null));
+        Assert.Equal(250m, DailyPlanner.Step("mL", "SORO FISIOLOGICO 0,9% 500ML", 250));
+        Assert.Equal(1m, DailyPlanner.Step("FR", "SORO FISIOLOGICO 0,9% 500ML", null));
+    }
+
+    [Fact]
+    public void ManualMinimumWinsWhenLarger()
+    {
+        var row = DailyPlanner.Plan(Product(pharmacy: 0, minimums: new() { [Pharmacy] = 6 }), [Lot(Hub, "H", 30, 50)], [], Today)[Pharmacy];
+        Assert.Equal((6m, 6m, 6m), (row.Minimum!.Value, row.Target, row.Need));
+    }
+
+    [Fact]
+    public void ReportsStockedProductsAndMissingConsumption()
+    {
+        Assert.Equal(ReplenishmentStatus.Stocked, DailyPlanner.Plan(Product(), [Lot(Pharmacy, "P", 30, 25)], [], Today)[Pharmacy].Status);
+        Assert.Equal(ReplenishmentStatus.NoConsumption, DailyPlanner.Plan(Product(pharmacy: null), [], [], Today)[Pharmacy].Status);
+        var mismatch = DailyPlanner.Plan(Product(pharmacy: null, mismatch: true), [], [], Today)[Pharmacy];
+        Assert.Equal((ReplenishmentStatus.UnitMismatch, true), (mismatch.Status, mismatch.UnitMismatch));
+        // Lote vencido no próprio estoque não conta; o que vence dentro da cobertura é avisado.
+        var expiring = DailyPlanner.Plan(Product(), [Lot(Pharmacy, "V", -1, 30), Lot(Pharmacy, "P", 1, 4)], [], Today)[Pharmacy];
+        Assert.Equal((4m, 16m, Today.AddDays(1)), (expiring.Usable, expiring.Need, expiring.ExpiresBy!.Value));
+    }
+
+    [Fact]
+    public void CoversClosedMonthsOfTheLastYear()
+    {
+        var imported = Enumerable.Range(0, 14).Select(i => new DateOnly(2025, 11, 1).AddMonths(i)).ToList();
+        var months = ConsumptionRates.Cover(Today, imported, new Dictionary<DateOnly, DateOnly>
+        {
+            [new(2026, 11, 1)] = new(2026, 11, 20), [new(2026, 10, 1)] = new(2026, 11, 3), [new(2026, 9, 1)] = new(2026, 9, 1),
+        });
+        // Fica de fora: nov/2025 (mais de 12 meses), dez/2026 (corrente) e set/2026 (importado no dia 1).
+        Assert.Equal(11, months.Count);
+        Assert.Equal((new DateOnly(2025, 12, 1), 31), (months[0].Month, months[0].Days));
+        Assert.Equal((new DateOnly(2026, 11, 1), 19), (months[^1].Month, months[^1].Days));
+        Assert.Equal(31, months.Single(m => m.Month == new DateOnly(2026, 10, 1)).Days);
+        var window = ConsumptionRates.Window(Today, months);
+        Assert.Equal((new DateOnly(2025, 12, 1), new DateOnly(2026, 11, 30), 11, 2, 1),
+            (window.From!.Value, window.Through!.Value, window.Months, window.RecentMonths, window.PartialMonths));
+    }
+
+    [Fact]
+    public void AttributesSectorsAndTakesTheHigherAverage()
+    {
+        var months = Enumerable.Range(0, 12).Select(i => new CoveredMonth(new DateOnly(2025, 12, 1).AddMonths(i), 30)).ToList();
+        var uses = months.SelectMany(m => new[]
+        {
+            new SectorUse("0001", m.Month, "12 UTI ADULTO", m.Month >= new DateOnly(2026, 9, 1) ? 90 : 30),
+            new SectorUse("0001", m.Month, "40 CENTRO CIRURGICO", 60),
+            new SectorUse("0001", m.Month, "80 FARMACIA CENTRAL", 999),
+        }).ToList();
+        string? Destination(string sector) => ConsumptionSectors.Destination(sector, true, true, []);
+        var rates = ConsumptionRates.Rates(Today, months, uses, Destination, new Dictionary<DateOnly, string?>(), "AMP", null, [Pharmacy, Surgical]);
+        // UTI: 1/dia em 9 meses e 3/dia nos 3 últimos; vale a média recente. Centro cirúrgico: 2/dia. Farmácia fica de fora.
+        Assert.Equal(3m, rates[Pharmacy].Daily);
+        Assert.Equal(1.5m, rates[Pharmacy].Annual);
+        Assert.Equal(2m, rates[Surgical].Daily);
+
+        // Caixa convertida pela regra do espelho; unidade sem conversão tira o mês da conta e avisa.
+        var units = new Dictionary<DateOnly, string?> { [months[0].Month] = "CX", [months[1].Month] = "FR" };
+        var converted = ConsumptionRates.Rates(Today, months.Take(2).ToList(), uses, Destination, units, "AMP", new UnitRule("CX", 10), [Pharmacy]);
+        Assert.Equal((10m, true), (converted[Pharmacy].Daily!.Value, converted[Pharmacy].UnitMismatch));
+        Assert.Null(ConsumptionRates.Factor("FR", "AMP", new UnitRule("CX", 10)));
+        Assert.Equal(1m, ConsumptionRates.Factor("Unidade", "UN", null));
+    }
+
+    [Theory]
+    [InlineData("997", "1059", null)]
+    [InlineData("1059", "999", null)]
+    [InlineData("1059", "1059", "origem válida")]
+    [InlineData("997", "997", "origem válida")]
+    [InlineData("2000", "1059", "origem válida")]
+    public void ValidatesSites(string destination, string source, string? error)
+    {
+        var message = ReplenishmentPlanService.Validate(new(Guid.NewGuid(), destination, source, 1, "UN", [new("L1", 2)]));
+        if (error == null) Assert.Null(message);
+        else Assert.Contains(error, message);
+    }
+
+    [Fact]
+    public void ValidatesLots()
+    {
+        PickInput Input(params PickLotInput[] lots) => new(Guid.NewGuid(), Pharmacy, Hub, 1, "UN", lots);
+        Assert.Contains("lotes", ReplenishmentPlanService.Validate(Input()));
+        Assert.Contains("número", ReplenishmentPlanService.Validate(Input(new PickLotInput(" ", 1))));
+        Assert.Contains("três casas", ReplenishmentPlanService.Validate(Input(new PickLotInput("L1", 0))));
+        Assert.Contains("três casas", ReplenishmentPlanService.Validate(Input(new PickLotInput("L1", 1.0001m))));
+        Assert.Contains("uma vez", ReplenishmentPlanService.Validate(Input(new PickLotInput("L1", 1), new PickLotInput(" L1", 2))));
+        Assert.Null(ReplenishmentPlanService.Validate(Input(new PickLotInput("L1", 1), new PickLotInput("L2", 2.5m))));
+    }
+
+    [PostgresFact]
+    public async Task PlansLinkedProductsAndRecordsPicks()
+    {
+        await database.ClearAsync();
+        var mirror = new DateTime(2026, 12, 19, 9, 0, 0, DateTimeKind.Utc);
+        int dipirona, morfina, luva, soro, direto;
+        await using (var db = database.CreateDbContext())
+        {
+            await db.Database.ExecuteSqlRawAsync("TRUNCATE replenishment_picks, locations RESTART IDENTITY CASCADE");
+            var sites = new[] { (Pharmacy, "FARMACIA CENTRAL"), (Surgical, "FARMACIA CENTRO CIRURGICO"), (Hub, "FRACIONAMENTO"),
+                (Caf, "CAF"), (Warehouse, "ALMOXARIFADO"), ("2001", "HEMODIALISE") }
+                .Select(s => new Location { Code = s.Item1, Name = s.Item2 }).ToDictionary(l => l.Code);
+            db.Locations.AddRange(sites.Values);
+            Item Add(string code, string name, string unit, ItemType type = ItemType.CommonMedication)
+            {
+                var item = new Item { Code = code, Name = name, Unit = unit, ItemType = type };
+                db.Items.Add(item);
+                return item;
+            }
+            var items = new[]
+            {
+                Add("0001", "DIPIRONA 500MG/ML 2ML", "AMP"), Add("0002", "MORFINA 10MG/ML 1ML", "AMP"),
+                Add("0003", "LUVA DE PROCEDIMENTO M", "UN"), Add("0004", "SORO FISIOLOGICO 0,9% 100ML", "FR"),
+                Add("0005", "INSULINA REGULAR", "FA"), Add("0006", "PRODUTO SEM VINCULO", "UN"),
+            };
+            await db.SaveChangesAsync();
+            (dipirona, morfina, luva, soro, direto) = (items[0].Id, items[1].Id, items[2].Id, items[3].Id, items[4].Id);
+            void Link(Item item, params string[] codes)
+            {
+                db.Set<ItemCatalogSettings>().Add(new() { ItemId = item.Id, DefaultLocationId = sites[codes[0]].Id });
+                foreach (var code in codes) db.ItemStockLinks.Add(new() { ItemId = item.Id, LocationId = sites[code].Id });
+            }
+            Link(items[0], Pharmacy, Surgical, "2001");
+            Link(items[1], Pharmacy);
+            Link(items[2], Pharmacy);
+            Link(items[3], Surgical);
+            Link(items[4], Pharmacy);
+            db.ItemClassifications.Add(new() { ItemId = luva, Kind = ProductKind.Material, UpdatedBy = "farmacia" });
+            db.Set<StockExportRule>().Add(new() { ItemId = direto, DirectTo997 = true });
+            db.Set<StockExportRule>().Add(new() { ItemId = soro, MinimumLocationId = sites[Surgical].Id, Minimum = 30 });
+            void Balance(Item item, string site, string batch, DateTime validity, decimal quantity)
+            {
+                var lot = db.Batches.Local.SingleOrDefault(b => b.ItemId == item.Id && b.BatchNumber == batch)
+                    ?? db.Batches.Add(new Batch { ItemId = item.Id, BatchNumber = batch, Validity = validity }).Entity;
+                db.StockBalances.Add(new() { ItemId = item.Id, Batch = lot, LocationId = sites[site].Id, Quantity = quantity, UpdatedAt = mirror });
+            }
+            Balance(items[0], Pharmacy, "D1", new(2027, 3, 1, 0, 0, 0, DateTimeKind.Utc), 4);
+            Balance(items[0], Hub, "D2", new(2027, 6, 1, 0, 0, 0, DateTimeKind.Utc), 10);
+            Balance(items[0], Hub, "D1", new(2027, 3, 1, 0, 0, 0, DateTimeKind.Utc), 6);
+            Balance(items[0], Caf, "D3", new(2027, 9, 1, 0, 0, 0, DateTimeKind.Utc), 100);
+            Balance(items[1], Hub, "M1", new(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc), 50);
+            Balance(items[2], Warehouse, Batch.Untracked, Batch.NoExpiry, 500);
+            Balance(items[3], Caf, "S1", new(2027, 5, 1, 0, 0, 0, DateTimeKind.Utc), 200);
+            // Consumo: UTI (997) e centro cirúrgico (998) da dipirona; a hemodiálise tem estoque próprio e fica fora.
+            for (var month = new DateOnly(2025, 12, 1); month < new DateOnly(2026, 12, 1); month = month.AddMonths(1))
+            {
+                var days = month.AddMonths(1).DayNumber - month.DayNumber;
+                db.SectorConsumptions.AddRange(
+                    new SectorConsumption { ReferenceMonth = month, ProductCode = "0001", SectorCode = "12", SectorName = "UTI ADULTO", Quantity = 5 * days },
+                    new SectorConsumption { ReferenceMonth = month, ProductCode = "0001", SectorCode = "40", SectorName = "CENTRO CIRURGICO", Quantity = 2 * days },
+                    new SectorConsumption { ReferenceMonth = month, ProductCode = "0001", SectorCode = "55", SectorName = "HEMODIALISE", Quantity = 100 * days },
+                    new SectorConsumption { ReferenceMonth = month, ProductCode = "0003", SectorCode = "12", SectorName = "UTI ADULTO", Quantity = 10 * days },
+                    new SectorConsumption { ReferenceMonth = month, ProductCode = "0002", SectorCode = "12", SectorName = "UTI ADULTO", Quantity = 9 * days });
+                db.MonthlyItemPrices.Add(new() { ProductCode = "0001", ReferenceMonth = month, ReportUnit = "AMP" });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        var clock = new MutableClock { Now = new DateTimeOffset(2026, 12, 19, 13, 0, 0, TimeSpan.Zero) };
+        var service = new ReplenishmentPlanService(database, clock);
+        var token = CancellationToken.None;
+        var plan = await service.DailyAsync(true, token);
+        Assert.Equal((Today, 2, 12, 3, 1, 1), (plan.Today, plan.CoverageDays, plan.Consumption.Months, plan.Consumption.RecentMonths, plan.Controlled, plan.Direct));
+        var pharmacy = plan.Sites.Single(s => s.Code == Pharmacy).Products;
+        var surgical = plan.Sites.Single(s => s.Code == Surgical).Products;
+        Assert.Equal(["0003", "0001"], pharmacy.Select(p => p.Code));
+        Assert.Equal(["0001", "0004"], surgical.Select(p => p.Code).Order());
+
+        // 998: meta 4 e nada no estoque (0%) recebe o 1059 antes do 997 (meta 10 e 4 utilizáveis, 40%).
+        var dip998 = surgical.Single(p => p.Code == "0001");
+        Assert.Equal((2m, 4m, "1059:4[D1=4]"), (dip998.Daily!.Value, dip998.Need, Lines(dip998)));
+        var dip997 = pharmacy.Single(p => p.Code == "0001");
+        Assert.Equal((5m, 4m, 6m, "1059:6[D1=2,D2=4]", true), (dip997.Daily!.Value, dip997.Usable, dip997.Need, Lines(dip997), dip997.Review));
+        Assert.Equal(new DateOnly(2027, 3, 1), dip997.Lines[0].Lots[0].Expiry);
+        var gloves = pharmacy.Single(p => p.Code == "0003");
+        Assert.Equal((ProductKind.Material, 20m, $"996:20[{Batch.Untracked}=20]"), (gloves.Kind!.Value, gloves.Need, Lines(gloves)));
+        var saline = surgical.Single(p => p.Code == "0004");
+        Assert.Equal((ProductKind.Solution, 30m, "999:30[S1=30]"), (saline.Kind!.Value, saline.Need, Lines(saline)));
+
+        // Separar: grava, repete sem duplicar e recusa dados diferentes, outra separação da mesma linha e controlados.
+        var id = Guid.NewGuid();
+        PickInput Input(Guid pick, string batch = "D1", decimal quantity = 2) => new(pick, Pharmacy, Hub, dipirona, "AMP",
+            [new(batch, quantity), new("D2", 4)]);
+        Assert.Equal(204, (await service.PickAsync(Input(id), "farmacia", token)).Status);
+        Assert.Equal(204, (await service.PickAsync(Input(id), "farmacia", token)).Status);
+        Assert.Equal(409, (await service.PickAsync(Input(id, quantity: 3), "farmacia", token)).Status);
+        Assert.Equal(409, (await service.PickAsync(Input(Guid.NewGuid()), "outra", token)).Status);
+        Assert.Equal(400, (await service.PickAsync(new(Guid.NewGuid(), Pharmacy, Hub, morfina, "AMP", [new("M1", 1)]), "farmacia", token)).Status);
+        Assert.Equal(409, (await service.PickAsync(new(Guid.NewGuid(), Pharmacy, Hub, dipirona, "CX", [new("D1", 1)]), "farmacia", token)).Status);
+        Assert.Equal(409, (await service.PickAsync(new(Guid.NewGuid(), Pharmacy, Hub, soro, "FR", [new("S1", 1)]), "farmacia", token)).Status);
+        Assert.Equal(404, (await service.PickAsync(new(Guid.NewGuid(), Pharmacy, Hub, 999_999, "UN", [new("X", 1)]), "farmacia", token)).Status);
+
+        plan = await service.DailyAsync(true, token);
+        dip997 = plan.Sites.Single(s => s.Code == Pharmacy).Products.Single(p => p.Code == "0001");
+        Assert.Equal((ReplenishmentStatus.Separated, "1059:6[D1=2,D2=4]*"), (dip997.Status, Lines(dip997)));
+        Assert.Equal(("farmacia", new DateOnly(2027, 3, 1)), (dip997.Lines[0].Pick!.Actor, dip997.Lines[0].Lots[0].Expiry!.Value));
+
+        // Desfazer antes do espelho volta a sugestão; depois de um espelho novo, a separação já não vale nem se desfaz.
+        Assert.Equal(204, (await service.UndoAsync(id, token)).Status);
+        Assert.Equal(204, (await service.UndoAsync(id, token)).Status);
+        Assert.Equal(204, (await service.PickAsync(Input(id = Guid.NewGuid()), "farmacia", token)).Status);
+        await using (var db = database.CreateDbContext())
+            await db.StockBalances.ExecuteUpdateAsync(b => b.SetProperty(x => x.UpdatedAt, new DateTime(2026, 12, 19, 15, 0, 0, DateTimeKind.Utc)));
+        plan = await service.DailyAsync(true, token);
+        Assert.Null(plan.Sites.Single(s => s.Code == Pharmacy).Products.Single(p => p.Code == "0001").Lines.Single().Pick);
+        Assert.Equal(409, (await service.UndoAsync(id, token)).Status);
+        await using (var db = database.CreateDbContext())
+            Assert.Equal(1, await db.ReplenishmentPicks.CountAsync());
+    }
+
+    private sealed class MutableClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+}

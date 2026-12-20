@@ -47,11 +47,16 @@ public static partial class ConsumptionSectors
     /// Estoque da farmácia (997 ou 998) que responde pelo consumo do setor para este produto, ou nulo quando o consumo não
     /// entra na reposição. <paramref name="ownStocks"/> são os nomes dos outros estoques vinculados ao produto.
     /// </summary>
-    public static string? Destination(string sectorName, bool linkedPharmacy, bool linkedSurgical, IEnumerable<string> ownStocks) =>
-        GroupOf(sectorName) switch
+    public static string? Destination(string sectorName, bool linkedPharmacy, bool linkedSurgical, IReadOnlyCollection<string> ownStocks) =>
+        Destination(GroupOf(sectorName), sectorName, linkedPharmacy, linkedSurgical, ownStocks);
+
+    /// <summary>O mesmo, com o grupo do setor já calculado (a reposição calcula uma vez por nome de setor).</summary>
+    public static string? Destination(SectorGroup group, string sectorName, bool linkedPharmacy, bool linkedSurgical,
+        IReadOnlyCollection<string> ownStocks) =>
+        group switch
         {
             SectorGroup.Surgical => linkedSurgical ? Surgical : null,
-            SectorGroup.Clinical => linkedPharmacy && !SelfSupplied(sectorName, ownStocks) ? Pharmacy : null,
+            SectorGroup.Clinical => linkedPharmacy && (ownStocks.Count == 0 || !SelfSupplied(sectorName, ownStocks)) ? Pharmacy : null,
             _ => null,
         };
 

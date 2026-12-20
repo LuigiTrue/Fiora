@@ -7113,6 +7113,179 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reposicao/diaria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["DailyPlan"];
+                        "application/json": components["schemas"]["DailyPlan"];
+                        "text/json": components["schemas"]["DailyPlan"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reposicao/separacoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PickInput"];
+                    "text/json": components["schemas"]["PickInput"];
+                    "application/*+json": components["schemas"]["PickInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reposicao/separacoes/{id}/exclusao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7397,6 +7570,18 @@ export interface components {
          * @enum {integer}
          */
         ConsumptionRowFilter: 0 | 1 | 2 | 3 | 4 | 5;
+        ConsumptionWindow: {
+            /** Format: date */
+            from?: string | null;
+            /** Format: date */
+            through?: string | null;
+            /** Format: int32 */
+            months?: number;
+            /** Format: int32 */
+            recentMonths?: number;
+            /** Format: int32 */
+            partialMonths?: number;
+        };
         Coverage: {
             thirtyDayProjection?: boolean;
             manual?: boolean;
@@ -7461,6 +7646,57 @@ export interface components {
         };
         CsrfResponse: {
             token: string;
+        };
+        DailyPlan: {
+            /** Format: date */
+            today?: string;
+            /** Format: date-time */
+            mirrorAt?: string | null;
+            /** Format: int32 */
+            coverageDays?: number;
+            consumption?: components["schemas"]["ConsumptionWindow"];
+            sites?: components["schemas"]["DailySite"][];
+            /** Format: int32 */
+            controlled?: number;
+            /** Format: int32 */
+            direct?: number;
+            editable?: boolean;
+        };
+        DailyProduct: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            kind?: components["schemas"]["ProductKind"];
+            review?: boolean;
+            /** Format: double */
+            usable?: number;
+            /** Format: double */
+            daily?: number | null;
+            /** Format: double */
+            annual?: number | null;
+            /** Format: double */
+            recent?: number | null;
+            /** Format: double */
+            minimum?: number | null;
+            /** Format: double */
+            target?: number;
+            /** Format: double */
+            need?: number;
+            /** Format: double */
+            coverage?: number | null;
+            status?: components["schemas"]["ReplenishmentStatus"];
+            lines?: components["schemas"]["ReplenishmentLine"][];
+            /** Format: double */
+            shortfall?: number;
+            unitMismatch?: boolean;
+            /** Format: date */
+            expiresBy?: string | null;
+        };
+        DailySite: {
+            code?: string;
+            products?: components["schemas"]["DailyProduct"][];
         };
         DashboardFreshness: {
             /** Format: date-time */
@@ -8020,6 +8256,21 @@ export interface components {
             counted?: number;
             unit?: string;
         };
+        PickInput: {
+            /** Format: uuid */
+            id?: string;
+            destination?: string | null;
+            source?: string | null;
+            /** Format: int32 */
+            itemId?: number;
+            unit?: string | null;
+            lots?: components["schemas"]["PickLotInput"][] | null;
+        };
+        PickLotInput: {
+            batch?: string | null;
+            /** Format: double */
+            quantity?: number;
+        };
         PreviewTicket: {
             ticket?: string;
         };
@@ -8193,6 +8444,33 @@ export interface components {
             id: number;
             existing: boolean;
         };
+        /**
+         * Format: int32
+         * @enum {integer}
+         */
+        ReplenishmentLine: {
+            source?: string | null;
+            /** Format: double */
+            quantity?: number;
+            lots?: components["schemas"]["ReplenishmentLot"][];
+            pick?: components["schemas"]["ReplenishmentPickView"];
+        };
+        ReplenishmentLot: {
+            batch?: string;
+            /** Format: date */
+            expiry?: string | null;
+            /** Format: double */
+            quantity?: number;
+        };
+        ReplenishmentPickView: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            at?: string;
+            actor?: string;
+        };
+        /** @enum {string} */
+        ReplenishmentStatus: "Replenish" | "Partial" | "NoStock" | "Separated" | "Stocked" | "NoConsumption" | "UnitMismatch";
         /**
          * Format: int32
          * @enum {integer}

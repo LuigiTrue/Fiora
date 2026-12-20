@@ -1406,6 +1406,72 @@ namespace Fiora.Migrations
                     b.ToTable("quotation_drive_links", (string)null);
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.ReplenishmentPick", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.HasIndex("ItemId", "Destination", "Source");
+
+                    b.ToTable("replenishment_picks", (string)null);
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ReplenishmentPickLot", b =>
+                {
+                    b.Property<Guid>("PickId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BatchNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<DateOnly?>("Validity")
+                        .HasColumnType("date");
+
+                    b.HasKey("PickId", "BatchNumber");
+
+                    b.ToTable("replenishment_pick_lots", (string)null);
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.SectorConsumption", b =>
                 {
                     b.Property<DateOnly>("ReferenceMonth")
@@ -2209,6 +2275,24 @@ namespace Fiora.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.ReplenishmentPick", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ReplenishmentPickLot", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.ReplenishmentPick", null)
+                        .WithMany("Lots")
+                        .HasForeignKey("PickId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.StockBalance", b =>
                 {
                     b.HasOne("Fiora.Domain.Entities.Batch", "Batch")
@@ -2398,6 +2482,11 @@ namespace Fiora.Migrations
             modelBuilder.Entity("Fiora.Domain.Entities.Quotation", b =>
                 {
                     b.Navigation("Danfes");
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ReplenishmentPick", b =>
+                {
+                    b.Navigation("Lots");
                 });
 
             modelBuilder.Entity("Fiora.Domain.Entities.StockPositionImport", b =>

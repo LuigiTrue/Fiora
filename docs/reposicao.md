@@ -31,3 +31,30 @@ A reposição usa o consumo por setor do R_SAI_SETOR_ESP_CONSO (`sector_consumpt
 O centro cirúrgico é a exceção do 997. Se o produto não está vinculado ao 998, o consumo do centro cirúrgico não vai para a Farmácia Central. Um setor tem estoque próprio quando o produto está vinculado a um estoque de mesmo nome ou da mesma área (hemodiálise, CME e esterilização, nutrição e lactário). Nesse caso, o setor se abastece desse estoque.
 
 Os nomes dos setores são lidos sem acento e sem pontuação. O centro cirúrgico é reconhecido por "centro cirúrgico", "C. cirúrgico" e "bloco cirúrgico". Os kits, por "kit" com cirurgia, parto ou cesárea, além de "parto normal" e "cesárea". Clínica cirúrgica e UTI cirúrgica continuam assistenciais e vão para o 997. A recuperação pós-anestésica, quando é um setor próprio, também vai para o 997.
+
+## Sugestão diária do 997 e do 998
+
+`ReplenishmentPlanService` (`GET /api/reposicao/diaria`) calcula a cada leitura quanto cada produto vinculado ao 997 ou ao 998 precisa para **2 dias (4 plantões)** e de onde tirar. Entram só os produtos vinculados ao destino em Configurações. Controlados e produtos de abastecimento direto no 997 ficam de fora e aparecem apenas na contagem **Fora da lista**. Sem espelho de estoque importado, a lista fica vazia.
+
+**Consumo diário.** Para cada destino, o serviço soma o consumo por setor atribuído a ele (tabela acima) e divide pelos dias cobertos. São duas médias, e vale a maior: a dos 12 meses fechados anteriores ao mês corrente e a dos 3 mais recentes desses 12. Um aumento recente pesa logo, e uma queda recente não derruba a meta de uma vez. Mês importado antes de terminar, isto é, com a importação financeira anterior ao fim do mês, conta só os dias até a importação. Importado no primeiro dia, fica de fora. Mês sem importação não entra.
+
+**Unidade.** O consumo vem na unidade do relatório de preços do mês (`monthly_item_prices.report_unit`). Unidade vazia ou igual à do produto entra como está. Unidade igual à de origem da regra de exportação do produto (por exemplo, L para galão) é convertida pelo fator da regra. Qualquer outra unidade tira o mês da média, e o produto mostra **Conferir unidade**.
+
+**Meta e necessidade.** A meta é o maior valor entre 2 × consumo diário e o mínimo manual, quando o mínimo do produto está aplicado ao destino e na unidade do produto. A necessidade é a meta menos o saldo utilizável do destino, que soma os lotes com quantidade positiva e validade a partir de hoje. O valor é arredondado para cima: para a unidade inteira ou, nos produtos em mL, para a embalagem (mL por embalagem do catálogo, ou o único volume que aparece no nome).
+
+**Origem e lotes.** A necessidade sai primeiro do 1059. O resto vai à CAF (999), para medicamentos e soros, ou ao Almoxarifado (996), para materiais. Produto sem tipo deixa o resto em **Sem tipo** até ser classificado. Em cada origem, os lotes utilizáveis são tomados em ordem FEFO (validade, depois número do lote) e em múltiplos da embalagem. Quando o 997 e o 998 disputam o mesmo produto no 1059, o mais vazio, com menor saldo em relação à meta, é servido primeiro. A quantidade que nenhuma origem tem é a **falta**.
+
+**Situações.** **Repor**: as origens cobrem tudo. **Parcial**: cobrem só parte. **Sem saldo**: nenhuma origem tem o produto. **Separado**: todas as partes foram marcadas. **Abastecido**: o saldo já cobre a meta. **Sem consumo**: não há consumo nem mínimo. **Conferir unidade**: algum mês ficou fora por unidade. A lista segue essa ordem e, dentro de cada situação, a menor cobertura em dias vem primeiro.
+
+## Separado e solicitado
+
+`POST /api/reposicao/separacoes` registra o que saiu de uma origem para um destino: produto, unidade, lotes, quantidades, autor e hora (`replenishment_picks` e `replenishment_pick_lots`, migration `RecordReplenishmentPicks`). A tela chama de **Separado** o que sai do 1059 e de **Solicitado** o que foi pedido à CAF ou ao Almoxarifado no Soul MV.
+
+A marcação vale até o próximo espelho de estoque. Enquanto ele não chega, a marcação desconta os lotes da origem e a necessidade do destino, e o produto sai da lista quando todas as partes estão marcadas. Marcar uma parte encerra aquela origem. Se saiu menos que o sugerido, o resto passa para a origem seguinte. O espelho importado depois da marcação já traz a transferência: a marcação deixa de contar e não pode mais ser desfeita.
+
+Limites conhecidos:
+
+- Se o espelho for gerado antes de a transferência entrar no Soul MV, o produto volta à lista.
+- Vale uma marcação por produto, destino e origem até o próximo espelho. Uma segunda tentativa recebe 409 com o nome de quem marcou.
+- O envio repetido com o mesmo identificador e os mesmos lotes é aceito uma vez só. Com outros lotes, retorna 409.
+- A validade gravada de cada lote vem do cadastro de lotes. Um lote digitado que não existe no cadastro fica sem validade.
