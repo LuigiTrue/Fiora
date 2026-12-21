@@ -54,13 +54,13 @@ export function TableFooter({ total, noun, paged, children }: {
   </div>
 }
 
-export function ExportButtons({ disabled, build }: { disabled: boolean; build: () => ExportTable }) {
+export function ExportButtons({ disabled, build }: { disabled: boolean; build: () => ExportTable | Promise<ExportTable> }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function run(format: 'xlsx' | 'pdf') {
     setBusy(true)
     setError('')
-    try { await exportTable(format, build()) }
+    try { await exportTable(format, await build()) }
     catch { setError('Aiiiim luiginho… o arquivo não saiu. Tenta gerar de novo.') }
     finally { setBusy(false) }
   }

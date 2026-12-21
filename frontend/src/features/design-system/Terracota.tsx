@@ -43,6 +43,7 @@ import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Table, Metric, ItemName } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { Select } from '@/features/tracking/shared'
+import { StockStatus, statuses } from '@/features/product/status'
 
 const items = navigation({ canReadModules: true, roles: ['Admin'] })
 const variants = ['default', 'secondary', 'outline', 'destructive', 'ghost', 'link'] as const
@@ -211,6 +212,9 @@ function Library() {
                   <td>Sem link para a ficha</td>
                 </tr>
               </Table>
+            </SectionPanel>
+            <SectionPanel title="Situação do estoque">
+              <div className="flex flex-wrap gap-2 px-5 pb-4">{(Object.keys(statuses) as (keyof typeof statuses)[]).map(status => <StockStatus key={status} status={status} size="sm" />)}</div>
             </SectionPanel>
             <SectionPanel title="Números e unidades">
               <Table title="Números e unidades" columns={['Dado', 'Valor do banco', 'Na tela']} numeric={[2]}>

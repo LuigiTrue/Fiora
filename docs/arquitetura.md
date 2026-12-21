@@ -22,7 +22,7 @@ Um projeto web em .NET 8 mantém a identidade do assembly, o contexto EF e os se
 | Módulo navegável | Implementação preservada | Próxima interface ou contrato |
 | --- | --- | --- |
 | Início | HomeDashboardService (`/api/inicio/painel`) com ProductFamilies, PurchaseOrderService (pedidos em aberto), StockExpiryRiskService, AbcXyzService e InventoryCosts | Painel de BI: críticos em 15 dias, ruptura em 6 meses, baixo giro e transferências sugeridas ([dashboard de BI](dashboard-bi.md)) |
-| Itens em estoque | StockJsonService consulta itens, lotes e saldos do banco. JsonImportService lê o formato legado. PdfParserService e PdfStorageService validam e substituem a posição | Consulta dos itens e interface do upload de PDF |
+| Itens em estoque | StockItemsService (`/api/estoque/itens`) sobre HomeDashboardService, ProductFamilies, StockLinks e OpenSolicitations | Lista por família com filtros no endereço ([itens em estoque](itens-em-estoque.md)) |
 | Análise de estoque | StockConsumptionQueryService, StockDashboard (aba Cobertura por local, a antiga grade por item/local do Início), StockExpiryRiskService, StockTransferQueryService, AbcConsumptionDashboard, XyzCriticalityService e HomeDashboardService (aba Transferências) | Detalhe por item, ABC, XYZ auditado, validade e transferências |
 | Ficha do produto | ProductSheetService (`/api/estoque/produtos` e `/api/estoque/produtos/{codigo}`) com as regras de HomeDashboardService, ProductFamilies, PurchaseOrderService (pedidos aprovados sem OC) e FamilyMatching | Tela `/Estoque/Produto/:codigo` fora do menu, aberta pelo nome do produto em qualquer tabela ([ficha do produto](ficha-produto.md)) |
 | Famílias de produto | ProductFamilyService, FamilyMatching e o resolvedor ProductFamilies (`/api/estoque/familias`) | Vínculos Mestre/Filho confirmados aplicados em consumo, cobertura, ABC/XYZ e pedido |
@@ -51,7 +51,7 @@ A sessão vem do ASP.NET Core Identity e das tabelas existentes. A API usa nome 
 
 Leitura de módulos aceita as quatro roles. A importação mensal, a edição do catálogo e a operação de pedidos usam Admin, Farmacia ou Almoxarifado. A edição de XYZ exige Farmacia ou Admin e é conferida no banco pelo serviço. A gestão de solicitações de senha exige Admin. Mantenha essas restrições ao expor serviços adicionais.
 
-**Particularidade do PDF a validar com o responsável.** A tela de atualização restringia o botão aos três perfis de edição. A rota Itens em estoque permitia abrir o mesmo importador às quatro roles, inclusive Consulta. A API de PDF conserva a permissão efetiva desse segundo fluxo. Os CSVs continuam restritos. Uma mudança da regra de PDF exige decisão do responsável.
+**Particularidade do PDF a validar com o responsável.** O importador do espelho fica em **Atualização de dados** e aceita as quatro roles, inclusive Consulta, como acontecia na antiga aba de Itens em estoque. A API de PDF conserva essa permissão. Os CSVs continuam restritos. Uma mudança da regra de PDF exige decisão do responsável.
 
 ## Fluxos que exigem confirmação funcional
 

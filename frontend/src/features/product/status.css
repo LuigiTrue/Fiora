@@ -1,0 +1,10 @@
+/* Situação do estoque: o rótulo e o ícone dizem o estado; a cor só reforça. */
+.pd-status { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 4px 11px; border-radius: 2px; font-size: 13px; background: var(--muted); color: var(--foreground); }
+.pd-status strong { font-weight: 700; }
+.pd-status[data-tone=critical] { background: var(--status-critical-background); color: var(--destructive); }
+.pd-status[data-tone=warning] { background: var(--status-warning-background); }
+.pd-status[data-tone=warning] svg { color: var(--status-warning); }
+.pd-status[data-tone=regular] { background: var(--status-regular-background); }
+.pd-status[data-tone=regular] svg { color: var(--status-regular); }
+.pd-status[data-tone=neutral] svg { color: var(--muted-foreground); }
+.pd-status[data-size=sm] { min-height: 26px; padding: 2px 9px; gap: 6px; font-size: 12px; width: fit-content; }

@@ -9,7 +9,9 @@ import { PageHeader } from '@/components/fiora/shared'
 import { PageActionsProvider, PageActionsSlot } from './PageActions'
 import { Menu, Search, ChevronDown, LogOut } from 'lucide-react'
 import { useProfile } from '@/features/settings/preferences'
-import { groups, homePage, pageForPath, productPath, returnTarget } from '@/modules'
+import { activeFilters } from '@/lib/stockFilters'
+import { useStockItemsReturn } from '@/lib/useProductHref'
+import { groups, homePage, pageForPath, productPath, returnTarget, stockItemsPath } from '@/modules'
 
 export function Shell() {
   const { user } = useSession()
@@ -30,6 +32,8 @@ function AuthenticatedShell({ user }: { user: Session }) {
   const { pathname, search: query } = useLocation()
   const page = pageForPath(pathname)
   const back = returnTarget(query)
+  const trail = page.path === stockItemsPath ? activeFilters(query).map(f => f.label) : undefined
+  const stockItems = useStockItemsReturn()
   const [collapsed, collapse] = useState(false)
   const [mobile, open] = useState(false)
   const menu = useRef<HTMLButtonElement>(null)
@@ -40,7 +44,8 @@ function AuthenticatedShell({ user }: { user: Session }) {
   }
   const [search, find] = useState(false)
   const profile = useProfile(user.username, user.name)
-  const items = navigation(user)
+  // Dentro de Itens em estoque (e na Ficha aberta por ela) o menu não apaga os filtros; ir a outra seção, sim.
+  const items = navigation(user).map(item => item.to === stockItemsPath && stockItems ? { ...item, href: stockItems } : item)
   const home = page.path === homePage.path
   // A ficha do produto escreve o próprio cabeçalho, com o nome do produto no título.
   const ownHeader = home || page.path === productPath
@@ -73,7 +78,7 @@ function AuthenticatedShell({ user }: { user: Session }) {
       />
       <div className="app-workspace" inert={mobile}>
         <header className="app-topbar">
-          <Breadcrumb path={page.path} title={home ? 'Visão geral' : page.name} back={back}>
+          <Breadcrumb path={page.path} title={home ? 'Visão geral' : page.name} back={back} trail={trail}>
             <button
               ref={menu}
               className="mobile-menu icon-button"

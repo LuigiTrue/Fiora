@@ -1,6 +1,6 @@
 # Ficha do produto
 
-A ficha (`/Estoque/Produto/:codigo`) reúne numa tela o que hoje fica espalhado entre itens, análise, pedidos e notas: estoque por local e lote, consumo, projeção de 6 meses, compras, alertas e a família Mestre/Filho. Ela não aparece no menu. Abre pelo nome de qualquer produto nas tabelas do sistema (componente `ItemName`) e pela busca no topo da própria tela. Sem código (`/Estoque/Produto`), a tela mostra só a busca.
+A ficha (`/Estoque/Produto/:codigo`) reúne numa tela o que hoje fica espalhado entre itens, análise, pedidos e notas: estoque por local e lote, consumo, projeção de 6 meses, compras, alertas e a família Mestre/Filho. Ela não aparece no menu. Abre pelo nome de qualquer produto nas tabelas do sistema (componente `ItemName`) e pela busca no topo da própria tela. Aberta a partir de [Itens em estoque](itens-em-estoque.md), guarda os filtros da lista em `?voltar=`. Sem código (`/Estoque/Produto`), a tela mostra só a busca.
 
 Todo o cálculo é do servidor: `GET /api/estoque/produtos/{codigo}` (`ProductSheetService`) usa as mesmas regras do [dashboard de BI](dashboard-bi.md) (`HomeDashboardService.Evaluate` e `Simulate`). O frontend só apresenta, filtra a exibição e escreve as frases dos alertas a partir dos campos estruturados.
 

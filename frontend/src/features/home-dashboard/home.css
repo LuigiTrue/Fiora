@@ -51,7 +51,7 @@
 .hd-band[data-band=attention] { background: var(--status-warning-background); color: var(--foreground); }
 .hd-classes { display: inline-flex; gap: 4px; white-space: nowrap; }
 .hd-classes .stk-tag { min-width: 1.6rem; text-align: center; }
-.hd-late { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 11px; color: var(--muted-foreground); }
+.hd-late, .hd-cell small.hd-late { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 11px; color: var(--muted-foreground); }
 .hd-late svg { color: var(--status-warning); flex-shrink: 0; }
 .hd-expiry { display: inline-flex; align-items: center; gap: 5px; width: fit-content; padding: 2px 8px; border-radius: 2px; background: var(--status-warning-background); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .hd-destination { display: inline-flex; align-items: flex-start; gap: 6px; }

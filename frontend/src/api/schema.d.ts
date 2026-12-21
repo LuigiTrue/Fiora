@@ -10454,6 +10454,98 @@ export interface components {
             exampleCode: string;
             exampleName: string;
         };
+        StockItemsPage: {
+            /** Format: date */
+            today: string;
+            rows: components["schemas"]["StockItemRow"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pages: number;
+            /** Format: int32 */
+            pageSize: number;
+            summary: components["schemas"]["StockItemsSummary"];
+            options: components["schemas"]["StockItemsOptions"];
+            rules: components["schemas"]["DashboardRules"];
+            freshness: components["schemas"]["DashboardFreshness"];
+        };
+        StockItemRow: {
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            active: boolean;
+            group: components["schemas"]["ItemType"];
+            status: components["schemas"]["SheetStatus"];
+            rupture: boolean;
+            idle: boolean;
+            /** Format: double */
+            stock: number;
+            /** Format: double */
+            placeStock: number | null;
+            /** Format: double */
+            dailyAverage: number;
+            /** Format: double */
+            coverage: number | null;
+            /** Format: date */
+            ruptureOn: string | null;
+            /** Format: double */
+            value: number | null;
+            partialValue: boolean;
+            stocks: components["schemas"]["StockPlace"][];
+            abc: string | null;
+            xyz: components["schemas"]["XyzCriticality"];
+            /** Format: date */
+            nextExpiry: string | null;
+            /** Format: double */
+            expired: number;
+            request: components["schemas"]["StockItemRequest"];
+            supplier: string | null;
+            match: string | null;
+        };
+        StockItemRequest: {
+            /** Format: int32 */
+            count: number;
+            number: string;
+            /** Format: double */
+            missing: number;
+            /** Format: date */
+            expected: string | null;
+            late: boolean;
+        };
+        StockItemsSummary: {
+            /** Format: int32 */
+            products: number;
+            /** Format: int32 */
+            catalog: number;
+            /** Format: double */
+            value: number | null;
+            /** Format: int32 */
+            unpriced: number;
+            /** Format: int32 */
+            criticalUncovered: number;
+            /** Format: int32 */
+            late: number;
+            situations: components["schemas"]["StockSituationCount"][];
+        };
+        StockItemsOptions: {
+            stocks: components["schemas"]["StockPlace"][];
+            places: components["schemas"]["StockPlace"][];
+            groups: components["schemas"]["ItemType"][];
+            suppliers: string[];
+        };
+        StockPlace: {
+            code: string;
+            name: string;
+        };
+        StockSituation: "Critico" | "Urgente" | "Ruptura" | "Regular" | "Excesso" | "Parado" | "SemConsumo" | "SemMovimento" | "UnidadeDivergente";
+        StockItemOrder: "Cobertura" | "Nome" | "Saldo" | "Valor" | "Ruptura" | "Validade";
+        StockSituationCount: {
+            situation: components["schemas"]["StockSituation"];
+            /** Format: int32 */
+            products: number;
+        };
     };
     responses: never;
     parameters: never;

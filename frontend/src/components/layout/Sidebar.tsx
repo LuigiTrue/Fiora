@@ -34,7 +34,8 @@ export function navigation(user: Pick<Session, 'canReadModules' | 'roles'>) {
       .map((m) => ({ to: m.path, name: m.name, detail: m.path, icon: moduleIcons[m.path] })),
   ]
 }
-type Items = ReturnType<typeof navigation>
+/** `href` leva os filtros que a tela já tem; sem ele, o link é o caminho puro. */
+type Items = (ReturnType<typeof navigation>[number] & { href?: string })[]
 
 export function Sidebar({
   items,
@@ -153,7 +154,7 @@ export function Sidebar({
                   entries.map((item) => (
                     <Link
                       key={item.to}
-                      to={item.to}
+                      to={item.href ?? item.to}
                       className="nav-child block"
                       aria-current={pathname === item.to ? 'page' : undefined}
                       onClick={() => {

@@ -30,7 +30,7 @@ A conclusão de uma interface exige validação visual e funcional no navegador,
 
 Todo componente de tela deve prever um Skeleton que represente sua estrutura durante o carregamento. A regra inclui cabeçalhos, indicadores, gráficos, filtros, tabelas, conteúdos de abas e painéis de detalhe. Preserve a navegação e o fechamento de painéis enquanto os dados carregam. Sinalize o estado para leitores de tela e respeite a preferência por movimento reduzido.
 
-Os tempos simulados nas telas destinam-se exclusivamente à inspeção no ambiente de desenvolvimento. Em produção, exiba o Skeleton somente enquanto o componente ou os dados estiverem realmente pendentes e apresente o conteúdo assim que estiver disponível. A prévia local de 2,5 segundos está centralizada em `src/lib/usePreviewLoading.ts`.
+Os tempos simulados nas telas destinam-se exclusivamente à inspeção no ambiente de desenvolvimento. Em produção, exiba o Skeleton somente enquanto o componente ou os dados estiverem realmente pendentes e apresente o conteúdo assim que estiver disponível.
 
 ## Abas de página
 

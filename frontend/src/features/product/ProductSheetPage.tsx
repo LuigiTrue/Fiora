@@ -1,11 +1,11 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { Tabs } from 'radix-ui'
 import {
-  Activity, Archive, CalendarClock, CalendarDays, CircleCheck, CircleHelp, CircleSlash, Coins, Database, Gauge, Hourglass, OctagonAlert,
-  Clock3, PackageSearch, Receipt, Ruler, SearchX, TriangleAlert, Users, Warehouse,
+  Activity, CalendarClock, CalendarDays, CircleHelp, Coins, Database, Gauge, Clock3, PackageSearch, Receipt, SearchX, TriangleAlert, Users,
+  Warehouse,
 } from 'lucide-react'
 import { Quantity, Unit } from '@/components/shared/Quantity'
-import { readSheet, type ProductSheet, type SheetStatus } from '@/api/products'
+import { readSheet, type ProductSheet } from '@/api/products'
 import { PageHeader, SectionPanel, StatCard } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { PageTabList } from '@/components/ui/PageTabList'
 import { Classes, Empty, between, day, plural } from '@/features/home-dashboard/parts'
 import { days, money, quantity, rate, countCompact, exact, moneyCompact, unitPrice, stamp } from '@/lib/format'
+import { useLatest } from '@/lib/useLatest'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { unitInfo } from '@/lib/units'
 import { AlertList } from './Alerts'
@@ -23,18 +24,9 @@ import { ProjectionChart } from './ProjectionChart'
 import { PurchasesTab } from './PurchasesTab'
 import { SheetSkeleton } from './SheetSkeleton'
 import { StockTab } from './StockTab'
+import { StockStatus } from './status'
 import '@/features/home-dashboard/home.css'
 import './product.css'
-
-const statuses: Record<SheetStatus, { label: string; tone: 'critical' | 'warning' | 'regular' | 'neutral'; icon: typeof Activity }> = {
-  Urgente: { label: 'Urgente', tone: 'critical', icon: OctagonAlert },
-  Critico: { label: 'Crítico', tone: 'warning', icon: TriangleAlert },
-  Regular: { label: 'Regular', tone: 'regular', icon: CircleCheck },
-  Excesso: { label: 'Excesso', tone: 'neutral', icon: Archive },
-  SemConsumo: { label: 'Sem consumo', tone: 'neutral', icon: Hourglass },
-  SemMovimento: { label: 'Sem estoque e sem consumo', tone: 'neutral', icon: CircleSlash },
-  UnidadeDivergente: { label: 'Unidade divergente', tone: 'warning', icon: Ruler },
-}
 
 const tabs = [
   { id: 'resumo', label: 'Resumo' },
@@ -45,20 +37,11 @@ const tabs = [
 ] as const
 type Tab = typeof tabs[number]['id']
 
-/** Mantém a ficha anterior na tela enquanto ela recarrega depois de uma mudança de vínculo (sem piscar o Skeleton). */
-function useLatest<T>(value: T | undefined) {
-  const [latest, setLatest] = useState<T | undefined>(value)
-  if (value !== undefined && value !== latest) setLatest(value)
-  return value !== undefined ? value : latest
-}
-
 function StatusBadge({ sheet }: { sheet: ProductSheet }) {
-  const { label, tone, icon: Icon } = statuses[sheet.status]
   const coverage = sheet.kpis.coverage
   const detail = sheet.status === 'UnidadeDivergente' ? 'consumo fora da unidade do cadastro'
     : coverage != null ? `cobre ${days(coverage)}` : null
-  return <span className="pd-status" data-tone={tone}><Icon size={15} aria-hidden="true" />
-    <span><strong>{label}</strong>{detail && ' · ' + detail}</span></span>
+  return <StockStatus status={sheet.status} detail={detail} />
 }
 
 function About({ sheet: { thresholds: t } }: { sheet: ProductSheet }) {

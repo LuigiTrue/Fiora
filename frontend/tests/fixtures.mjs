@@ -398,6 +398,56 @@ export const dataHealth = {
   ],
 }
 
+// Itens em estoque: 40 produtos inventados. A filtragem imita só o necessário para os testes; as regras são do servidor.
+const stockItems = Array.from({ length: 40 }, (_, i) => {
+  const seed = [
+    { code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', group: 3, status: 'Urgente', coverage: 5.6, stock: 70, abc: 'A', xyz: 0, request: null },
+    { code: '000456', name: 'Solução de teste 0,9% bolsa 500 mL', unit: 'FR', group: 6, status: 'Critico', coverage: 10.6, stock: 900, abc: 'A', xyz: 1,
+      request: { count: 1, number: '7001', missing: 600, expected: '2026-01-20', late: true } },
+    { code: '001010', name: 'Equipo de teste para bomba', unit: 'UN', group: 21, status: 'Regular', coverage: 25, stock: 12300, abc: 'B', xyz: null,
+      request: { count: 2, number: '7010', missing: 1500, expected: '2026-02-12', late: false } },
+    { code: '002020', name: 'Avental de teste descartável', unit: 'UN', group: 9, status: 'SemConsumo', coverage: null, stock: 950, abc: null, xyz: null, request: null },
+  ][i] ?? { code: String(5000 + i).padStart(6, '0'), name: `Material de teste ${String(i).padStart(2, '0')}`, unit: 'CX', group: 7, status: 'Excesso', coverage: 100 + i * 9, stock: 200 + i, abc: 'C', xyz: 2, request: null }
+  const place = i % 2 ? { code: '998', name: 'Estoque de teste 998' } : { code: '997', name: 'Farmácia de teste 997' }
+  return {
+    itemId: 100 + i, active: i !== 7, rupture: seed.status === 'Regular', idle: seed.status === 'SemConsumo' || (seed.coverage ?? 0) > 180, placeStock: null,
+    dailyAverage: seed.coverage ? Math.round((seed.stock / seed.coverage) * 10) / 10 : 0, ruptureOn: seed.coverage && seed.coverage < 180 ? plus('2026-01-31', Math.floor(seed.coverage)) : null,
+    value: i === 3 ? null : seed.stock * 1.5, partialValue: i === 3, stocks: [place, ...(i === 0 ? [{ code: '999', name: 'Estoque de teste 999' }] : [])],
+    nextExpiry: i % 3 ? plus('2026-02-20', i * 11) : null, expired: i === 0 ? 3 : 0, supplier: i % 2 ? 'Fornecedor de teste A' : 'Fornecedor de teste B', match: null, ...seed,
+  }
+})
+const situationRules = {
+  Critico: (r) => ['Critico', 'Urgente'].includes(r.status), Urgente: (r) => r.status === 'Urgente', Ruptura: (r) => r.rupture, Regular: (r) => r.status === 'Regular',
+  Excesso: (r) => r.status === 'Excesso', Parado: (r) => r.idle, SemConsumo: (r) => r.status === 'SemConsumo', SemMovimento: () => false, UnidadeDivergente: () => false,
+}
+function stockItemsPage(query) {
+  const get = (key) => query.get(key)
+  const term = (get('busca') ?? '').toLowerCase()
+  const scope = stockItems.filter((r) => (!term || r.code.includes(term) || r.name.toLowerCase().includes(term))
+    && (!get('estoque') || r.stocks.some((s) => s.code === get('estoque'))) && (!get('grupo') || r.group === Number(get('grupo')))
+    && (!get('abc') || (r.abc ?? 'sem') === get('abc'))
+    && (!get('sc') || (get('sc') === 'sem' ? !r.request : get('sc') === 'com' ? r.request : r.request?.late))
+    && (!get('fornecedor') || r.supplier.toLowerCase().includes(get('fornecedor').toLowerCase())))
+  const chosen = query.getAll('situacao')
+  const rows = chosen.length ? scope.filter((r) => chosen.some((s) => situationRules[s](r))) : scope
+  const size = Number(get('tamanho') ?? 30)
+  const pages = Math.max(1, Math.ceil(rows.length / size))
+  const current = Math.min(Number(get('pagina') ?? 1), pages)
+  return {
+    today: '2026-01-31', rows: rows.slice((current - 1) * size, current * size), page: current, pages, pageSize: size, rules: panel.rules, freshness: panel.freshness,
+    summary: {
+      products: rows.length, catalog: stockItems.length, value: rows.reduce((sum, r) => sum + (r.value ?? 0), 0), unpriced: rows.filter((r) => r.partialValue).length,
+      criticalUncovered: scope.filter((r) => situationRules.Critico(r) && !r.request).length, late: scope.filter((r) => r.request?.late).length,
+      situations: Object.entries(situationRules).map(([situation, is]) => ({ situation, products: scope.filter(is).length })),
+    },
+    options: {
+      stocks: [{ code: '997', name: 'Farmácia de teste 997' }, { code: '998', name: 'Estoque de teste 998' }, { code: '999', name: 'Estoque de teste 999' }],
+      places: [{ code: '997', name: 'Farmácia de teste 997' }, { code: '998', name: 'Estoque de teste 998' }],
+      groups: [3, 6, 7, 9, 21], suppliers: ['Fornecedor de teste A', 'Fornecedor de teste B'],
+    },
+  }
+}
+
 export async function mockServices(page) {
   const picks = new Map()
   const checks = []
@@ -432,6 +482,7 @@ export async function mockServices(page) {
       }
       return route.fulfill({ json: countSheet(counting[1], checks) })
     }
+    if (path === '/api/estoque/itens') return route.fulfill({ json: stockItemsPage(url.searchParams) })
     if (path === '/api/estoque/produtos') {
       const term = (url.searchParams.get('busca') ?? '').toLowerCase()
       return route.fulfill({ json: productHits.filter((h) => h.code.includes(term) || h.name.toLowerCase().includes(term)) })

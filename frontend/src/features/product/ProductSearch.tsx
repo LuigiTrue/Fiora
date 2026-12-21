@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { LoaderCircle, Search } from 'lucide-react'
 import { searchProducts, type ProductHit } from '@/api/products'
 import { Input } from '@/components/ui/input'
-import { productHref } from '@/modules'
+import { useProductHref } from '@/lib/useProductHref'
 import { Unit } from '@/components/shared/Quantity'
 import './product-search.css'
 
@@ -22,6 +22,7 @@ export function ProductSearch({ label = 'Buscar produto pelo código ou nome', o
   className?: string
 }) {
   const navigate = useNavigate()
+  const productHref = useProductHref()
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
   const [term, setTerm] = useState('')

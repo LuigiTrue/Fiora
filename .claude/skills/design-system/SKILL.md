@@ -133,6 +133,7 @@ Modelo: Ficha do Produto (`features/product/ProductSheetPage.tsx`). Use `PageTab
 | Seleção | `StockSelect` (`features/stock/StockSelect.tsx`) |
 | Rodapé | `TableFooter`: total, paginação e exportação |
 | Escolha de 2 a 4 opções | `SegmentedChoice` |
+| Situação do estoque | `StockStatus` (`features/product/status.tsx`); `size="sm"` em tabela |
 
 **Tabela**
 - A primeira coluna identifica a linha (`<th scope="row">`). Sem colunas repetidas: código vai sob o nome e unidade vai junto da quantidade.
@@ -143,7 +144,8 @@ Modelo: Ficha do Produto (`features/product/ProductSheetPage.tsx`). Use `PageTab
 **Filtros**
 - Ordem: busca, seleções, "Limpar filtros" (só com filtro ativo). Ficam entre o título do painel e a tabela.
 - Todos se combinam. Mudar um deles volta para a página 1.
-- O estado fica na URL, para sobreviver à ida à Ficha e ao recarregar.
+- O estado fica na URL, para sobreviver à ida à Ficha e ao recarregar. Modelo: Itens em estoque (`lib/stockFilters.ts` e `features/stock-items/`). O caminho de navegação mostra os filtros ligados, e `ItemName` já leva a volta para a lista.
+- Muitos filtros: deixe à vista os quatro mais usados e guarde o resto em "Mais filtros". Os ligados viram etiquetas que se tiram com um clique.
 - A primeira opção é sempre "Todos" ou "Todas as…", e cada filtro tem rótulo acessível.
 - Link "Ver tudo" abre a tela de destino já filtrada.
 

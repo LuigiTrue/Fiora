@@ -1,7 +1,10 @@
+import { activeFilters } from './lib/stockFilters'
+
 export const trackingPath = '/NotasFiscais/Acompanhamento'
 export const trackingTitle = 'Acompanhamento de Notas Fiscais'
 export const capturePath = '/NotasFiscais/Captura'
 export const captureTitle = 'Captura de Notas Fiscais'
+export const stockItemsPath = '/Estoque/Itens'
 /** Ficha do produto: fora do menu; abre pelos nomes de produto e pela busca da própria tela. */
 export const productPath = '/Estoque/Produto'
 export const productTitle = 'Ficha do produto'
@@ -9,7 +12,7 @@ export const productHref = (code: string) => productPath + '/' + encodeURICompon
 export const canCapture = (roles: string[]) => roles.some(role => ['Admin', 'Farmacia', 'Almoxarifado'].includes(role))
 
 export const modules = [
-  { path: '/Estoque/Itens', name: 'Itens em estoque', restricted: true, aliases: ['/Replacement/ReplacementGrid'] },
+  { path: stockItemsPath, name: 'Itens em estoque', restricted: true, aliases: ['/Replacement/ReplacementGrid'] },
   { path: '/StockAnalysis', name: 'Análise de estoque', restricted: true, aliases: ['/StockAnalysis/CurvaABC'] },
   { path: '/DataUpdates', name: 'Atualização de dados', restricted: true, aliases: ['/DateUpdates'] },
   { path: '/PedidoCompras', name: 'Pedidos de compras', restricted: true, aliases: [] },
@@ -35,7 +38,7 @@ export function pageForPath(pathname: string) {
 }
 
 export const groups = [
-  { label: 'Estoque', paths: ['/Estoque/Itens', '/StockAnalysis', '/DataUpdates', productPath] },
+  { label: 'Estoque', paths: [stockItemsPath, '/StockAnalysis', '/DataUpdates', productPath] },
   { label: 'Operações', paths: ['/PedidoCompras', capturePath, trackingPath, '/Reposicao'] },
 ]
 
@@ -45,8 +48,8 @@ export const orderHref = (id: string, tab?: string) => '/PedidoCompras?pedido=' 
 export const arrivalsHref = (id: string) => '/PedidoCompras?aba=acompanhamento&acompanhar=' + encodeURIComponent(id)
 
 /**
- * Lê o `?voltar=` de uma tela aberta a partir de outra (o atalho da aba Pedido dos setores para Configurações).
- * Só aceita caminhos internos conhecidos, para o link não levar para fora do Fiora.
+ * Lê o `?voltar=` de uma tela aberta a partir de outra (a Ficha aberta de Itens em estoque, o atalho para Configurações).
+ * Só aceita caminhos internos conhecidos, para o link não levar para fora do Fiora. `trail` são os filtros da lista de origem.
  */
 export function returnTarget(search: string) {
   const to = new URLSearchParams(search).get('voltar')
@@ -54,7 +57,8 @@ export function returnTarget(search: string) {
   const page = pageForPath(to.split(/[?#]/)[0])
   if (page.path !== homePage.path && !modules.some(m => m.path === page.path) && page.path !== productPath) return null
   const order = page.path === '/PedidoCompras' && new URLSearchParams(to.split('?')[1] ?? '').has('pedido')
-  return { to, name: order ? 'Pedido de compras' : page.name, label: order ? 'Voltar ao pedido' : 'Voltar para ' + page.name }
+  const trail = page.path === stockItemsPath ? activeFilters(to.split('?')[1] ?? '').map(f => f.label) : []
+  return { to, name: order ? 'Pedido de compras' : page.name, label: order ? 'Voltar ao pedido' : 'Voltar para ' + page.name, trail }
 }
 
 /** Acrescenta a volta a um link interno: o destino mostra no caminho de navegação de onde o usuário veio. */

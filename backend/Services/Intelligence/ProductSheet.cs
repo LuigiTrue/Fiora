@@ -148,22 +148,9 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
 
     public static IReadOnlyList<ProductHit> Search(IReadOnlyList<FamilyMember> items, ProductFamilies families, string term)
     {
-        var code = term.Trim();
-        var words = Words(code);
-        var digits = code.Length > 0 && code.All(char.IsAsciiDigit);
+        var rank = Ranker(term);
         var byId = items.ToDictionary(i => i.ItemId);
-        int? Rank(FamilyMember item)
-        {
-            if (item.Code == code) return 0;
-            if (digits && item.Code.StartsWith(code, StringComparison.Ordinal)) return 1;
-            if (digits && item.Code.Contains(code, StringComparison.Ordinal)) return 2;
-            if (words.Length == 0) return null;
-            // Cada palavra digitada começa alguma palavra do nome: "dipi sod" acha "DIPIRONA SÓDICA", e "B" não acha "FABRICANTE".
-            var parts = Words(item.Name);
-            if (!words.All(w => parts.Any(p => p.StartsWith(w, StringComparison.Ordinal)))) return null;
-            return parts[0].StartsWith(words[0], StringComparison.Ordinal) ? 3 : 4;
-        }
-        return items.Select(i => (Item: i, Rank: Rank(i))).Where(x => x.Rank.HasValue)
+        return items.Select(i => (Item: i, Rank: rank(i.Code, i.Name))).Where(x => x.Rank.HasValue)
             .OrderBy(x => x.Rank).ThenByDescending(x => x.Item.Active).ThenBy(x => families.IsChild(x.Item.ItemId))
             .ThenBy(x => FamilyMatching.Normalize(x.Item.Name), StringComparer.Ordinal).ThenBy(x => x.Item.Code, StringComparer.Ordinal)
             .Take(SearchLimit)
@@ -173,6 +160,28 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
                 var head = master != x.Item.ItemId ? byId.GetValueOrDefault(master) : null;
                 return new ProductHit(x.Item.ItemId, x.Item.Code, x.Item.Name, x.Item.Unit, x.Item.Active, head?.Code, head?.Name);
             }).ToList();
+    }
+
+    /// <summary>
+    /// Regra da busca de produto, a mesma na Ficha e em Itens em estoque. Devolve a ordem de relevância do par código e nome
+    /// (0 é o código exato) ou nulo quando não casa.
+    /// </summary>
+    internal static Func<string, string, int?> Ranker(string term)
+    {
+        var code = term.Trim();
+        var words = Words(code);
+        var digits = code.Length > 0 && code.All(char.IsAsciiDigit);
+        return (itemCode, name) =>
+        {
+            if (itemCode == code) return 0;
+            if (digits && itemCode.StartsWith(code, StringComparison.Ordinal)) return 1;
+            if (digits && itemCode.Contains(code, StringComparison.Ordinal)) return 2;
+            if (words.Length == 0) return null;
+            // Cada palavra digitada começa alguma palavra do nome: "dipi sod" acha "DIPIRONA SÓDICA", e "B" não acha "FABRICANTE".
+            var parts = Words(name);
+            if (!words.All(w => parts.Any(p => p.StartsWith(w, StringComparison.Ordinal)))) return null;
+            return parts[0].StartsWith(words[0], StringComparison.Ordinal) ? 3 : 4;
+        };
     }
 
     private static readonly char[] Spaces = [' ', '/'];

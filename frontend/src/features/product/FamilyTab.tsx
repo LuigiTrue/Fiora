@@ -9,7 +9,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Empty, plural } from '@/features/home-dashboard/parts'
 import { Table } from '@/features/stock/presentation'
 import { money, percent } from '@/lib/format'
-import { productHref } from '@/modules'
+import { useProductHref } from '@/lib/useProductHref'
 import { ProductSearch } from './ProductSearch'
 
 type Change = (run: () => Promise<unknown>, done: string) => Promise<boolean>
@@ -60,6 +60,7 @@ function Unlink({ member, master, busy, change }: { member: SheetMember; master:
 
 /** Produtos da família (o mestre soma os filhos), sugestões do vinculador e vínculo manual para quem edita. */
 export function FamilyTab({ sheet, reload }: { sheet: ProductSheet; reload: () => void }) {
+  const productHref = useProductHref()
   const { family, product, highlight, editable } = sheet
   const { busy, message, change } = useChange(reload)
   const [pick, setPick] = useState<ProductHit | null>(null)

@@ -268,6 +268,13 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
     /// <summary>Situação de um mestre pelas regras do painel, para a ficha do produto.</summary>
     public static ProductState Evaluate(HomeData d, int masterId) => Evaluate(new Context(d), masterId);
 
+    /// <summary>Situação de todos os mestres do painel de uma vez, para as telas que listam produtos (Itens em estoque).</summary>
+    public static IReadOnlyList<(DashboardItem Item, ProductState State)> States(HomeData d)
+    {
+        var c = new Context(d);
+        return c.Masters.Select(id => (c.ById[id], Evaluate(c, id))).ToList();
+    }
+
     private static ProductState Evaluate(Context c, int id)
     {
         var d = c.Data;

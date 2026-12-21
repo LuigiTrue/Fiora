@@ -23,6 +23,13 @@ public sealed class StockController : ControllerBase
         return await dashboard.ReadAsync(month, token);
     }
 
+    /// <summary>
+    /// Itens em estoque: um produto por família, com busca e filtros combináveis (docs/itens-em-estoque.md). Só leitura.
+    /// </summary>
+    [HttpGet("itens")]
+    public Task<Fiora.Services.Intelligence.StockItemsPage> Items([FromServices] Fiora.Services.Intelligence.StockItemsService service,
+        [FromQuery] Fiora.Services.Intelligence.StockItemsFilter filter, CancellationToken token) => service.ReadAsync(filter, token);
+
     [HttpGet("consumo")]
     public Task<ConsumptionOverview> Consumption([FromServices] IStockConsumptionQueryService query,
         [FromServices] TimeProvider clock, CancellationToken token, [FromQuery, StringLength(255)] string busca = "",
