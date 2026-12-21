@@ -22,7 +22,11 @@ public sealed record SolicitationLineView(
     [property: Required] decimal Quantity,
     [property: Required] decimal Delivered,
     [property: Required] decimal Missing,
-    [property: Required] bool Pending);
+    [property: Required] bool Pending,
+    string? Abc,
+    string? LastSupplier,
+    decimal? LastPrice,
+    DateOnly? LastPurchaseOn);
 
 public sealed record SolicitationInvoiceView(
     [property: Required] string Number,
@@ -37,6 +41,10 @@ public sealed record SolicitationView(
     string? Quotation,
     DateOnly? IssuedOn,
     string? Requester,
+    string? Reason,
+    string? MvStatus,
+    DateOnly? Deadline,
+    decimal? Total,
     [property: Required] string Source,
     [property: Required] string FileName,
     string? FileUrl,
@@ -147,6 +155,8 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         var read = SolicitationPdf.Read(data, fileName);
         if (read.Length == 0)
             throw new SupportingPdfException(422, "Não reconheci uma solicitação de compra neste PDF. Confira se é o relatório do Soul MV com os itens.");
+        if (quotation == null && read.Any(r => r.Quotation == null))
+            throw new SupportingPdfException(400, "Informe a cotação: o relatório do Soul MV não a traz, e é por ela que a NF encontra a solicitação.");
         var name = Path.GetFileName(fileName);
         var numbers = new List<string>();
         foreach (var s in read)
@@ -167,6 +177,10 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         row.Quotation = quotation ?? read.Quotation ?? row.Quotation;
         row.IssuedOn = read.IssuedOn ?? row.IssuedOn;
         row.Requester = Cut(read.Requester, 255);
+        row.Reason = Cut(read.Reason, 120);
+        row.MvStatus = Cut(read.MvStatus, 60);
+        row.Deadline = read.Deadline;
+        row.Total = read.Total is decimal total && total < 10000000000000000m ? decimal.Round(total, 2) : null;
         row.Source = source;
         row.FileId = fileId;
         row.FileName = Cut(fileName, 255)!;
@@ -180,17 +194,21 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         var kept = new HashSet<PurchaseSolicitationLine>();
         foreach (var item in read.Items)
         {
-            var line = row.Lines.FirstOrDefault(l => !kept.Contains(l) && l.Code == item.Code && l.Unit == Cut(item.Unit, 20));
+            var line = row.Lines.FirstOrDefault(l => !kept.Contains(l) && l.Code == item.Code && l.Unit == Cut(item.Unit, 60));
             if (line == null) row.Lines.Add(line = new PurchaseSolicitationLine());
             kept.Add(line);
             line.Code = Cut(item.Code, 20)!;
             line.Description = Cut(item.Description, 500)!;
-            line.Unit = Cut(item.Unit, 20)!;
+            line.Unit = Cut(item.Unit, 60)!;
             line.Quantity = decimal.Round(item.Quantity, 3);
+            line.Abc = item.Abc;
+            line.LastSupplier = Cut(item.LastSupplier, 255);
+            line.LastPrice = item.LastPrice is decimal price ? decimal.Round(price, 4) : null;
+            line.LastPurchaseOn = item.LastPurchaseOn;
         }
         foreach (var gone in row.Lines.Where(l => !kept.Contains(l)).ToList()) row.Lines.Remove(gone);
         // Posição única por solicitação: renumera em duas passadas para não colidir com o índice.
-        var ordered = read.Items.Select(i => row.Lines.First(l => l.Code == Cut(i.Code, 20) && l.Unit == Cut(i.Unit, 20))).Distinct().ToList();
+        var ordered = read.Items.Select(i => row.Lines.First(l => l.Code == Cut(i.Code, 20) && l.Unit == Cut(i.Unit, 60))).Distinct().ToList();
         if (row.Id != 0 && ordered.Any(l => l.Id != 0))
         {
             foreach (var (l, i) in ordered.Select((l, i) => (l, i))) l.Position = -(i + 1);
@@ -272,12 +290,13 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         {
             var delivered = receipts.Where(r => r.LineId == l.Id).Sum(r => r.Counted);
             var missing = Math.Max(0, l.Quantity - delivered);
-            return new SolicitationLineView(l.Id, l.Position, l.Code, l.Description, l.Unit, l.Quantity, delivered, missing, missing > 0);
+            return new SolicitationLineView(l.Id, l.Position, l.Code, l.Description, l.Unit, l.Quantity, delivered, missing, missing > 0,
+                l.Abc, l.LastSupplier, l.LastPrice, l.LastPurchaseOn);
         }).ToArray();
         var status = s.ClosedAt != null ? Closed : lines.All(l => !l.Pending) ? Delivered : lines.Any(l => l.Delivered > 0) ? Partial : Open;
         var invoices = receipts.GroupBy(r => r.InvoiceKey).Select(g => new SolicitationInvoiceView(g.First().InvoiceNumber, g.First().Supplier,
             g.Max(r => r.CheckedAt), g.Count(), g.Count(r => r.LineId == null))).OrderBy(i => i.CheckedAt).ToArray();
-        return new(s.Id, s.Number, s.Quotation, s.IssuedOn, s.Requester, s.Source, s.FileName,
+        return new(s.Id, s.Number, s.Quotation, s.IssuedOn, s.Requester, s.Reason, s.MvStatus, s.Deadline, s.Total, s.Source, s.FileName,
             s.FileId == null ? null : QuotationFolders.FileUrl(s.FileId), s.FolderName, s.Warning, s.ReadAt, status, s.ClosedAt != null, lines, invoices);
     }
 
@@ -327,9 +346,9 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
             .Where(r => ids.Contains(r.SolicitationId) && r.InvoiceKey != input.Key && r.LineId != null)
             .GroupBy(r => r.LineId!.Value).Select(g => new { g.Key, Sum = g.Sum(r => r.Counted) }).ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
         var lines = found.SelectMany(s => s.Lines.OrderBy(l => l.Position).Select(l =>
-            new SolicitationLineRef(l.Id, s.Number, l.Code, l.Description, l.Unit, l.Quantity, before.GetValueOrDefault(l.Id)))).ToList();
+            new SolicitationLineRef(l.Id, s.Number, l.Code, l.Description, l.Unit, l.Quantity, before.GetValueOrDefault(l.Id), l.LastPrice, l.LastSupplier))).ToList();
         var invoice = SolicitationCheck.Group(xml.Items);
-        var matches = SolicitationCheck.Match(lines, invoice);
+        var matches = SolicitationCheck.Match(lines, invoice, xml.Supplier);
         var (findings, waiting) = SolicitationCheck.Findings(lines, matches);
         var numbers = found.Select(s => s.Number).OrderBy(n => n.Length).ThenBy(n => n, StringComparer.Ordinal).ToArray();
         var matched = matches.Count(m => m.Line != null);

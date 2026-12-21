@@ -6,12 +6,15 @@ using Fiora.Services.Tracking;
 namespace Fiora.Models.Purchasing;
 
 /// <summary>Linha da solicitação com o que outras NFs já entregaram contra ela.</summary>
-public sealed record SolicitationLineRef(int Id, string Solicitation, string Code, string Description, string Unit, decimal Quantity, decimal Delivered);
+public sealed record SolicitationLineRef(int Id, string Solicitation, string Code, string Description, string Unit, decimal Quantity, decimal Delivered,
+    decimal? LastPrice = null, string? LastSupplier = null);
 
 /// <summary>Itens da NF somados por código e unidade: o mesmo produto em vários lotes vira uma só entrega.</summary>
-public sealed record InvoiceLineRef(string Code, string Description, string Unit, decimal Quantity);
+public sealed record InvoiceLineRef(string Code, string Description, string Unit, decimal Quantity, decimal? UnitPrice = null);
 
-public sealed record CheckMatch(InvoiceLineRef Invoice, SolicitationLineRef? Line, decimal Counted, bool SameUnit, decimal? Factor, double Score);
+/// <summary>Par conferido. <c>Basis</c> diz de onde saiu a conversão de embalagem: "descrição" da NF ou "preço" (NF ÷ última compra).</summary>
+public sealed record CheckMatch(InvoiceLineRef Invoice, SolicitationLineRef? Line, decimal Counted, bool SameUnit, decimal? Factor, double Score,
+    string? Basis = null);
 
 public sealed record CheckFinding(
     [property: Required] string Kind,
@@ -50,15 +53,35 @@ public static class SolicitationCheck
         ["RL"] = "RL", ["ROLO"] = "RL", ["GL"] = "GL", ["GALAO"] = "GL", ["L"] = "L", ["LT"] = "L", ["LITRO"] = "L", ["KG"] = "KG",
         ["PAR"] = "PAR", ["PR"] = "PAR", ["TB"] = "TB", ["TUBO"] = "TB", ["ENV"] = "ENV", ["ENVELOPE"] = "ENV", ["BOLSA"] = "BOLSA",
         ["BS"] = "BOLSA", ["BL"] = "BL", ["BLISTER"] = "BL", ["FD"] = "FD", ["FARDO"] = "FD", ["SACHE"] = "SACHE", ["SC"] = "SACHE",
-        ["KIT"] = "KIT", ["KT"] = "KIT", ["ML"] = "ML", ["G"] = "G", ["GR"] = "G", ["M"] = "M", ["MT"] = "M", ["METRO"] = "M"
+        ["KIT"] = "KIT", ["KT"] = "KIT", ["ML"] = "ML", ["G"] = "G", ["GR"] = "G", ["M"] = "M", ["MT"] = "M", ["METRO"] = "M",
+        ["AMPOLA"] = "AMP", ["AMPOLAS"] = "AMP", ["COMPRIMIDO"] = "CP", ["COMPRIMIDOS"] = "CP", ["COMPRIMID"] = "CP", ["DRG"] = "CP",
+        ["CAPSULA"] = "CAP", ["CAPS"] = "CAP", ["CAPSULAS"] = "CAP", ["SERINGA"] = "SER", ["SER"] = "SER", ["SRG"] = "SER",
+        ["BISNAGA"] = "BISN", ["BG"] = "BISN", ["SISTEMA"] = "SIST", ["BOLSAS"] = "BOLSA", ["BLS"] = "BOLSA", ["FRASCOS"] = "FR",
+        ["FCO"] = "FR", ["FRS"] = "FR", ["UNIDADES"] = "UN", ["UNID"] = "UN", ["PCT"] = "PCT", ["PACOTES"] = "PCT", ["CAIXAS"] = "CX"
     };
     private static readonly HashSet<string> Packs = ["CX", "PCT", "FD", "BL", "KIT"];
 
+    // Unidade de dispensação: uma ampola, um frasco, um comprimido. A NF costuma escrever UN para todas.
+    private static readonly HashSet<string> Single = ["UN", "AMP", "FR", "FA", "CP", "CAP", "BOLSA", "SER", "TB", "ENV", "SACHE", "PC", "BISN", "SIST"];
+    private static readonly Regex VialAmpoule = Rx(@"^(?:FR|FRASCO)\s*[/-]?\s*(?:A|AM|AMP|AMPOLA)\b");
+
+    /// <summary>
+    /// Tipo da unidade, sem a apresentação: o Soul MV escreve "AMP 250MG", "FR 100 ML", "AMPOLA DE 1 ML", "SISTEMA FECHADO 500ML".
+    /// Vale a primeira palavra; frasco-ampola é um tipo próprio.
+    /// </summary>
     public static string UnitKey(string unit)
     {
-        var u = InvoiceRules.Normalize(unit).Trim().TrimEnd('.');
-        u = Regex.Replace(u, "[^A-Z]", "");
-        return Units.GetValueOrDefault(u, u);
+        var u = InvoiceRules.Normalize(unit).Trim();
+        if (VialAmpoule.IsMatch(u)) return "FA";
+        var first = Regex.Match(u, "[A-Z]+").Value;
+        return Units.GetValueOrDefault(first, first);
+    }
+
+    /// <summary>Mesma unidade ou duas unidades de dispensação (UN na NF, AMP no Soul MV).</summary>
+    public static bool Comparable(string a, string b)
+    {
+        var (x, y) = (UnitKey(a), UnitKey(b));
+        return x == y || (Single.Contains(x) && Single.Contains(y));
     }
 
     public static string[] Terms(string text) => Split.Split(InvoiceRules.Normalize(text))
@@ -88,14 +111,19 @@ public static class SolicitationCheck
 
     public static InvoiceLineRef[] Group(IEnumerable<InvoiceXmlItem> items) => items
         .GroupBy(i => (Code: i.Code.Trim(), Unit: UnitKey(i.Unit), Description: i.Code.Trim().Length == 0 ? InvoiceRules.Normalize(i.Description) : ""))
-        .Select(g => new InvoiceLineRef(g.Key.Code, g.First().Description.Trim(), g.First().Unit.Trim(), g.Sum(i => i.Quantity))).ToArray();
+        .Select(g => new InvoiceLineRef(g.Key.Code, g.First().Description.Trim(), g.First().Unit.Trim(), g.Sum(i => i.Quantity),
+            g.All(i => i.Total != null) && g.Sum(i => i.Quantity) > 0 ? decimal.Round(g.Sum(i => i.Total!.Value) / g.Sum(i => i.Quantity), 6)
+                : g.First().UnitPrice)).ToArray();
 
     /// <summary>Pares NF × solicitação, do mais parecido ao menos, um para um.</summary>
-    public static List<CheckMatch> Match(IReadOnlyList<SolicitationLineRef> lines, IReadOnlyList<InvoiceLineRef> invoice)
+    public static List<CheckMatch> Match(IReadOnlyList<SolicitationLineRef> lines, IReadOnlyList<InvoiceLineRef> invoice, string? supplier = null)
     {
+        // Desempate: mesma unidade e o fornecedor da NF igual ao da última compra impressa no Soul MV.
         var pairs = (from i in invoice
                      from l in lines
-                     let score = Score(l.Description, i.Description) + (UnitKey(l.Unit) == UnitKey(i.Unit) ? .05 : 0)
+                     let text = Score(l.Description, i.Description)
+                     let score = text == 0 ? 0 : text + (Comparable(l.Unit, i.Unit) ? .05 : 0) +
+                         (supplier != null && Fiora.Services.Documents.SupportingPdf.NameScore(supplier, l.LastSupplier) >= .6 ? .05 : 0)
                      where score >= MinScore
                      orderby score descending, l.Quantity - l.Delivered descending
                      select (Invoice: i, Line: l, Score: score)).ToList();
@@ -107,20 +135,31 @@ public static class SolicitationCheck
             if (usedInvoice.Contains(i) || usedLine.Contains(l.Id)) continue;
             usedInvoice.Add(i);
             usedLine.Add(l.Id);
-            var (counted, same, factor) = Convert(i, l);
-            result.Add(new(i, l, counted, same, factor, Math.Round(score, 3)));
+            var (counted, same, factor, basis) = Convert(i, l);
+            result.Add(new(i, l, counted, same, factor, Math.Round(score, 3), basis));
         }
         result.AddRange(invoice.Where(i => !usedInvoice.Contains(i)).Select(i => new CheckMatch(i, null, 0, false, null, 0)));
         return result;
     }
 
-    private static (decimal Counted, bool Same, decimal? Factor) Convert(InvoiceLineRef invoice, SolicitationLineRef line)
+    /// <summary>
+    /// Quantidade da NF na unidade da solicitação. Embalagem (caixa, pacote) contra unidade de dispensação converte pelo
+    /// conteúdo escrito na descrição da NF; sem ele, pela razão entre o preço da NF e o da última compra, quando dá um
+    /// inteiro (±8%). Sem nenhum dos dois, não abate o saldo.
+    /// </summary>
+    private static (decimal Counted, bool Same, decimal? Factor, string? Basis) Convert(InvoiceLineRef invoice, SolicitationLineRef line)
     {
+        if (Comparable(invoice.Unit, line.Unit)) return (invoice.Quantity, true, null, null);
         var (nf, sc) = (UnitKey(invoice.Unit), UnitKey(line.Unit));
-        if (nf == sc) return (invoice.Quantity, true, null);
-        if (Packs.Contains(nf) && !Packs.Contains(sc) && PackSize(invoice.Description) is decimal size)
-            return (invoice.Quantity * size, false, size);
-        return (0, false, null);
+        if (!Packs.Contains(nf) || Packs.Contains(sc)) return (0, false, null, null);
+        if (PackSize(invoice.Description) is decimal size) return (invoice.Quantity * size, false, size, "descrição");
+        if (invoice.UnitPrice is decimal price && line.LastPrice is decimal last && last > 0 && price > 0)
+        {
+            var ratio = price / last;
+            var n = decimal.Round(ratio);
+            if (n >= 2 && Math.Abs(ratio - n) / n <= .08m) return (invoice.Quantity * n, false, n, "preço");
+        }
+        return (0, false, null, null);
     }
 
     public static string Format(decimal value) => value.ToString(value == decimal.Truncate(value) ? "#,0" : "#,0.###", Brazil);
@@ -153,7 +192,7 @@ public static class SolicitationCheck
                     l.Code, l.Description, balance, i.Quantity, null, l.Unit));
                 continue;
             }
-            var converted = m.Factor is decimal f ? $" ({Format(i.Quantity)} {i.Unit} × {Format(f)})" : "";
+            var converted = m.Factor is decimal f ? $" ({Format(i.Quantity)} {i.Unit} × {Format(f)}{(m.Basis == "preço" ? ", pela razão de preço: confira" : "")})" : "";
             var already = l.Delivered > 0 ? $" Outras NFs já entregaram {Format(l.Delivered)}." : "";
             if (m.Counted > balance)
                 findings.Add(new(Over, $"{name}: solicitado {Format(balance)} {l.Unit}, NF {Format(m.Counted)} {l.Unit}{converted}. " +

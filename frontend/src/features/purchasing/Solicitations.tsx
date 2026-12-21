@@ -10,6 +10,10 @@ import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { useNotifications } from '@/components/layout/Notifications'
 import { date, qty, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { money } from '@/lib/format'
+
+/** Último preço como o Soul MV imprime: comprimidos chegam a 4 casas (R$ 0,0270). */
+const unitPrice = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 })
 
 type View = 'open' | 'all'
 const statusNames: Record<string, string> = { Aberta: 'Em aberto', Parcial: 'Entrega parcial', Entregue: 'Entregue', Encerrada: 'Encerrada' }
@@ -42,9 +46,9 @@ function Upload({ done }: { done: () => Promise<void> }) {
       <DialogDescription>Use quando o arquivo não estiver na pasta da cotação no Drive. É o relatório de solicitação de compra gerado no Soul MV, em PDF.</DialogDescription>
       <form className="kit-form" onSubmit={submit}><fieldset disabled={busy} className="poc-form">
         <label className="kit-field">Arquivo PDF<Input required type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0])} /></label>
-        <label className="kit-field">Cotação (opcional)<Input inputMode="numeric" maxLength={7} pattern="[0-9]{7}" placeholder="7 dígitos" value={quotation}
+        <label className="kit-field">Cotação<Input required inputMode="numeric" maxLength={7} pattern="[0-9]{7}" placeholder="7 dígitos" value={quotation}
           onChange={e => setQuotation(e.target.value.replace(/[^0-9]/g, ''))} aria-describedby="sol-quote-help" />
-          <small id="sol-quote-help" className="po-caption">Sem ela, vale a cotação escrita no PDF. É pela cotação que a NF encontra a solicitação.</small></label>
+          <small id="sol-quote-help" className="po-caption">O relatório do Soul MV não traz a cotação. Informe os 7 dígitos para a NF da cotação encontrar esta solicitação.</small></label>
         {error && <p role="alert" className="kit-error">{error}</p>}
         <footer className="kit-actions"><DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
           <Button type="submit" disabled={!file}>{busy ? 'Lendo o PDF…' : 'Ler e guardar'}</Button></footer>
@@ -77,17 +81,21 @@ function Card({ item, editable, done }: { item: Solicitation; editable: boolean;
     <header className="sol-head">
       <div>
         <h4 id={`sol-${item.id}`}>{title}{item.quotation && <span className="sol-quote"> · cotação {item.quotation}</span>}</h4>
-        <p className="stk-code">{[item.issuedOn && 'Emitida em ' + date(item.issuedOn), item.requester,
-          plural(item.lines.length, 'item', 'itens') + (pending && pending < item.lines.length ? `, ${pending} com saldo` : '')].filter(Boolean).join(' · ')}</p>
+        <p className="stk-code">{[item.issuedOn && 'Emitida em ' + date(item.issuedOn), item.deadline && 'entrega até ' + date(item.deadline),
+          item.requester, item.reason, plural(item.lines.length, 'item', 'itens') + (pending && pending < item.lines.length ? `, ${pending} com saldo` : ''),
+          item.total != null && money(item.total)].filter(Boolean).join(' · ')}</p>
+        {item.mvStatus && <p className="stk-code">No Soul MV, ao imprimir: {item.mvStatus.toLowerCase()}</p>}
       </div>
       <span className="poc-status" data-status={item.status}>{statusNames[item.status] ?? item.status}</span>
     </header>
     <Table title={'Itens da ' + title} columns={['Produto', 'Solicitado', 'Entregue', 'Falta']} numeric={[1, 2, 3]}>
       {item.lines.map(l => <tr key={l.id} data-pending={l.pending || undefined}>
-        <th scope="row"><strong>{l.description}</strong><small className="stk-code">{l.code}</small></th>
-        <td data-label="Solicitado" className="numeric">{qty(l.quantity, l.unit)}</td>
-        <td data-label="Entregue" className="numeric">{qty(l.delivered, l.unit)}</td>
-        <td data-label="Falta" className="numeric">{l.missing > 0 ? qty(l.missing, l.unit) : '—'}</td>
+        <th scope="row"><strong>{l.description}</strong><small className="stk-code">{[l.code, l.abc && 'classe ' + l.abc, l.unit && 'em ' + l.unit].filter(Boolean).join(' · ')}</small>
+          {l.lastSupplier && <small className="stk-code">Última compra: {l.lastSupplier}{l.lastPrice != null && ', ' + unitPrice(l.lastPrice) + ' cada'}
+            {l.lastPurchaseOn && ' em ' + date(l.lastPurchaseOn)}</small>}</th>
+        <td data-label="Solicitado" className="numeric">{qty(l.quantity)}</td>
+        <td data-label="Entregue" className="numeric">{qty(l.delivered)}</td>
+        <td data-label="Falta" className="numeric">{l.missing > 0 ? qty(l.missing) : '—'}</td>
       </tr>)}
     </Table>
     <footer className="sol-foot">

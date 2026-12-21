@@ -111,6 +111,124 @@ public class PurchaseSolicitationTests
         Assert.Equal("Pedido de compras", QuotationFolders.Classify("Solicitação de compra 321.pdf", null).Kind);
     }
 
+    // ------------------------------------------------------------------ layout de colunas do Soul MV (sintético)
+
+    private static void Put(PdfPageBuilder page, PdfDocumentBuilder.AddedFont font, double x, double top, string text) =>
+        page.AddText(text, 7, new PdfPoint(x, 595 - top), font);
+
+    /// <summary>Página no arranjo do "Relatório de Solicitação de Compras": colunas, quebras de linha, rateio e especificação.</summary>
+    private static byte[] MvReport()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var first = builder.AddPage(PageSize.A4, false);
+        void Head(PdfPageBuilder page, int number)
+        {
+            Put(page, font, 0, 8, "HOSPITAL DE TESTE");
+            Put(page, font, 683, 8, "Pagina: " + number + " /2");
+            Put(page, font, 2, 32, "Relatorio de Solicitacao de Compras");
+        }
+        Head(first, 1);
+        Put(first, font, 40, 52, "Solicitacao:900001");
+        Put(first, font, 562, 62, "Data Solic.:01/12/2026");
+        Put(first, font, 704, 62, "Data Maxima:08/12/2026");
+        Put(first, font, 41, 62, "Solicitante: PESSOA DE TESTE");
+        Put(first, font, 59, 72, "Setor: 1234");
+        Put(first, font, 123, 72, "SETOR DE TESTE");
+        Put(first, font, 533, 72, "Data da Impressao: 02/12/2026");
+        Put(first, font, 54, 82, "Motivo: 22");
+        Put(first, font, 123, 82, "COMPRA DE ROTINA");
+        Put(first, font, 570, 82, "Situacao: NAO ATENDIDA");
+        foreach (var (x, t) in new[] { (6.4, "Seq"), (106.0, "Produto"), (216.2, "Clas.ABC"), (264.1, "Unidade"), (311.3, "Quantidade"), (369.2, "Cons."),
+            (392.3, "Med"), (410.1, "Mensal"), (461.0, "Est.Atual"), (527.4, "Quantidade"), (594.1, "Data"), (640.2, "Vlr"), (652.2, "Unitario"), (745.0, "Fornecedor") })
+            Put(first, font, x, 140, t);
+        void Item(PdfPageBuilder page, double top, string seq, string code, string[] product, string abc, string[] unit, string qty, string date,
+            string price, string supplier, string rateio)
+        {
+            Put(page, font, 10.8, top, seq);
+            Put(page, font, 26, top, code);
+            for (var i = 0; i < product.Length; i++) Put(page, font, 63, top + i * 9, product[i]);
+            Put(page, font, 230.6, top, abc);
+            for (var i = 0; i < unit.Length; i++) Put(page, font, 258, top + i * 9, unit[i]);
+            Put(page, font, 320, top, qty);
+            Put(page, font, 395, top, "0,00");
+            Put(page, font, 466, top, "10,00");
+            Put(page, font, 530, top, qty);
+            Put(page, font, 582.5, top, date);
+            Put(page, font, 648, top, price);
+            Put(page, font, 700, top, supplier);
+            Put(page, font, 0, top + 33, "Rateio:");
+            Put(page, font, 30, top + 39, "1234 - SETOR DE TESTE");
+            Put(page, font, 125, top + 39, rateio);
+            Put(page, font, 318, top + 39, qty);
+        }
+        Item(first, 152, "1", "000123", ["SORO DE TESTE SOL INJ", "500ML"], "A", ["SISTEMA", "FECHADO 500ML"], "1.000,00", "20/11/2026", "4,5000",
+            "DISTRIBUIDORA ALFA DE TESTE", "SISTEMA FECHADO 500ML");
+        Put(first, font, 90, 205, "Especificacao: TEXTO DE TESTE QUE NAO E ITEM 999 UN 10,00");
+        Item(first, 222, "2", "4567", ["COMPRIMIDO DE TESTE 20MG"], "C", ["COMPRIMID", "O"], "300,00", "18/11/2026", "0,2500", "FORNECEDOR BETA",
+            "COMPRIMIDO");
+        var second = builder.AddPage(PageSize.A4, false);
+        Head(second, 2);
+        Item(second, 70, "3", "89012", ["AMPOLA DE TESTE 10MG/ML", "2ML (M)"], "B", ["AMPOLA DE", "2 ML"], "50,00", "15/11/2026", "3,1000",
+            "DISTRIBUIDORA ALFA DE TESTE", "AMPOLA DE 2 ML");
+        Put(second, font, 150, 160, "Valor Total");
+        Put(second, font, 150, 170, "4.730,00");
+        Put(second, font, 130, 180, "Valor Total da Solicitacao");
+        return builder.Build();
+    }
+
+    [Fact]
+    public void SoulMvReportIsReadByColumns()
+    {
+        var read = Assert.Single(SolicitationPdf.Read(MvReport(), "R_SOL_COM_ANA_900001.pdf"));
+        Assert.Equal("900001", read.Number);
+        Assert.Equal(new DateOnly(2026, 12, 1), read.IssuedOn);
+        Assert.Equal(new DateOnly(2026, 12, 8), read.Deadline);
+        Assert.Equal("SETOR DE TESTE", read.Requester);
+        Assert.Equal("COMPRA DE ROTINA", read.Reason);
+        Assert.Equal("NAO ATENDIDA", read.MvStatus);
+        Assert.Equal(4730m, read.Total);
+        Assert.Equal(2, read.Pages);
+        Assert.Null(read.Warning);
+        Assert.Equal(new[] { "000123", "4567", "89012" }, read.Items.Select(i => i.Code));
+        Assert.Equal(new[] { "SORO DE TESTE SOL INJ 500ML", "COMPRIMIDO DE TESTE 20MG", "AMPOLA DE TESTE 10MG/ML 2ML (M)" },
+            read.Items.Select(i => i.Description));
+        // A unidade vem da linha de rateio, inteira, e não das duas metades quebradas na coluna.
+        Assert.Equal(new[] { "SISTEMA FECHADO 500ML", "COMPRIMIDO", "AMPOLA DE 2 ML" }, read.Items.Select(i => i.Unit));
+        Assert.Equal(new[] { 1000m, 300m, 50m }, read.Items.Select(i => i.Quantity));
+        Assert.Equal(new[] { "A", "C", "B" }, read.Items.Select(i => i.Abc));
+        Assert.Equal(new[] { "DISTRIBUIDORA ALFA DE TESTE", "FORNECEDOR BETA", "DISTRIBUIDORA ALFA DE TESTE" }, read.Items.Select(i => i.LastSupplier));
+        Assert.Equal(new decimal?[] { 4.5m, .25m, 3.1m }, read.Items.Select(i => i.LastPrice));
+        Assert.Equal(new DateOnly(2026, 11, 18), read.Items[1].LastPurchaseOn);
+        // Conferência do próprio relatório: soma de quantidade × último preço igual ao total impresso.
+        Assert.Equal(read.Total, read.Items.Sum(i => i.Quantity * i.LastPrice!.Value));
+    }
+
+    [Fact]
+    public void SoulMvUnitsAreComparedByKind()
+    {
+        Assert.Equal("AMP", SolicitationCheck.UnitKey("AMPOLA DE 1 ML"));
+        Assert.Equal("AMP", SolicitationCheck.UnitKey("AMP 250MG"));
+        Assert.Equal("FR", SolicitationCheck.UnitKey("FR 100 ML"));
+        Assert.Equal("FA", SolicitationCheck.UnitKey("FRASCO/AMPOLA"));
+        Assert.Equal("FA", SolicitationCheck.UnitKey("FR/AMP 500MG"));
+        Assert.Equal("CP", SolicitationCheck.UnitKey("COMPRIMIDO"));
+        Assert.True(SolicitationCheck.Comparable("UN", "AMP 250MG"));
+        Assert.True(SolicitationCheck.Comparable("FA", "FR/AMP 500MG"));
+        Assert.False(SolicitationCheck.Comparable("CX", "AMP 250MG"));
+    }
+
+    [Fact]
+    public void BoxWithoutContentsConvertsByPriceAndAsksToCheck()
+    {
+        var lines = new[] { new SolicitationLineRef(1, "1", "6068", "ANTIBIOTICO DE TESTE PO P/ SOL INJ 500MG", "FR 500MG", 800, 0, 4.33m, "ALFA") };
+        var match = Assert.Single(SolicitationCheck.Match(lines, [new("X", "Antibiotico de teste 500mg po liof", "CX", 10, 216.5m)]));
+        Assert.Equal(50, match.Factor);
+        Assert.Equal("preço", match.Basis);
+        Assert.Equal(500, match.Counted);
+        Assert.Contains("pela razão de preço: confira", Assert.Single(SolicitationCheck.Findings(lines, [match]).Findings).Text);
+    }
+
     private static SolicitationLineRef Line(int id, string code, string description, string unit, decimal quantity, decimal delivered = 0) =>
         new(id, "321", code, description, unit, quantity, delivered);
 
@@ -268,6 +386,23 @@ public class PurchaseSolicitationTests
         Assert.Empty((await service.ReadAsync(false, true, CancellationToken.None)).Solicitations);
         Assert.Equal(PurchaseSolicitationService.Delivered,
             Assert.Single((await service.ReadAsync(true, true, CancellationToken.None)).Solicitations).Status);
+    }
+
+    [Fact]
+    public async Task SoulMvUploadNeedsTheQuotationAndKeepsTheLastPurchase()
+    {
+        var factory = new Factory();
+        var service = Service(factory);
+        await Assert.ThrowsAsync<SupportingPdfException>(() => service.ImportFileAsync(MvReport(), "R_SOL_COM_ANA_900001.pdf", null, "teste", CancellationToken.None));
+        await service.ImportFileAsync(MvReport(), "R_SOL_COM_ANA_900001.pdf", "7654321", "teste", CancellationToken.None);
+        var stored = Assert.Single((await service.ReadAsync(false, true, CancellationToken.None)).Solicitations);
+        Assert.Equal("7654321", stored.Quotation);
+        Assert.Equal("NAO ATENDIDA", stored.MvStatus);
+        Assert.Equal(new DateOnly(2026, 12, 8), stored.Deadline);
+        Assert.Equal(4730m, stored.Total);
+        Assert.Equal(new[] { "A", "C", "B" }, stored.Lines.Select(l => l.Abc));
+        Assert.Equal(.25m, stored.Lines[1].LastPrice);
+        Assert.Equal("SISTEMA FECHADO 500ML", stored.Lines[0].Unit);
     }
 
     [Fact]

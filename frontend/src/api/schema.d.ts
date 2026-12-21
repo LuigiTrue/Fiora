@@ -7490,6 +7490,12 @@ export interface components {
             /** Format: double */
             missing: number;
             pending: boolean;
+            abc?: string | null;
+            lastSupplier?: string | null;
+            /** Format: double */
+            lastPrice?: number | null;
+            /** Format: date */
+            lastPurchaseOn?: string | null;
         };
         SolicitationOverview: {
             solicitations: components["schemas"]["SolicitationView"][];
@@ -7515,6 +7521,12 @@ export interface components {
             /** Format: date */
             issuedOn?: string | null;
             requester?: string | null;
+            reason?: string | null;
+            mvStatus?: string | null;
+            /** Format: date */
+            deadline?: string | null;
+            /** Format: double */
+            total?: number | null;
             source: string;
             fileName: string;
             fileUrl?: string | null;

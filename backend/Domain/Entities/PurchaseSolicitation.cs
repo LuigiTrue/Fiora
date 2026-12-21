@@ -12,8 +12,16 @@ public sealed class PurchaseSolicitation
     /// <summary>Cotação de sete dígitos: a do nome da pasta do Drive ou a lida no PDF.</summary>
     public string? Quotation { get; set; }
     public DateOnly? IssuedOn { get; set; }
-    /// <summary>Setor ou estoque solicitante, quando o arquivo traz.</summary>
+    /// <summary>Setor solicitante, quando o arquivo traz (no Soul MV, "Setor: 3660 HEL - CAF" vira "HEL - CAF").</summary>
     public string? Requester { get; set; }
+    /// <summary>Motivo da solicitação no Soul MV ("COMPRA DE ROTINA").</summary>
+    public string? Reason { get; set; }
+    /// <summary>Situação no Soul MV quando o relatório foi impresso ("PARCIALMENTE ATENDIDA"). Informativa: o saldo vem das NFs.</summary>
+    public string? MvStatus { get; set; }
+    /// <summary>Data máxima pedida para a entrega.</summary>
+    public DateOnly? Deadline { get; set; }
+    /// <summary>Valor total da solicitação impresso no relatório.</summary>
+    public decimal? Total { get; set; }
     /// <summary>"Google Drive" ou "Arquivo".</summary>
     public string Source { get; set; } = "";
     public string? FileId { get; set; }
@@ -42,6 +50,12 @@ public sealed class PurchaseSolicitationLine
     public string Description { get; set; } = "";
     public string Unit { get; set; } = "";
     public decimal Quantity { get; set; }
+    /// <summary>Classe ABC impressa no relatório.</summary>
+    public string? Abc { get; set; }
+    /// <summary>Última compra do produto antes da solicitação, como o Soul MV imprime: fornecedor, preço unitário e data.</summary>
+    public string? LastSupplier { get; set; }
+    public decimal? LastPrice { get; set; }
+    public DateOnly? LastPurchaseOn { get; set; }
 }
 
 /// <summary>

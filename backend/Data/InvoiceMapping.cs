@@ -50,6 +50,9 @@ internal static class InvoiceMapping
         solicitation.Property(x => x.Number).HasMaxLength(20).IsRequired();
         solicitation.Property(x => x.Quotation).HasMaxLength(7);
         solicitation.Property(x => x.Requester).HasMaxLength(255);
+        solicitation.Property(x => x.Reason).HasMaxLength(120);
+        solicitation.Property(x => x.MvStatus).HasMaxLength(60);
+        solicitation.Property(x => x.Total).HasPrecision(18, 2);
         solicitation.Property(x => x.Source).HasMaxLength(20).IsRequired();
         solicitation.Property(x => x.FileId).HasMaxLength(128);
         solicitation.Property(x => x.FileName).HasMaxLength(255).IsRequired();
@@ -66,8 +69,11 @@ internal static class InvoiceMapping
         line.ToTable("purchase_solicitation_lines", t => t.HasCheckConstraint("CK_purchase_solicitation_lines_quantity", "\"Quantity\" >= 0"));
         line.Property(x => x.Code).HasMaxLength(20).IsRequired();
         line.Property(x => x.Description).HasMaxLength(500).IsRequired();
-        line.Property(x => x.Unit).HasMaxLength(20).IsRequired();
+        line.Property(x => x.Unit).HasMaxLength(60).IsRequired();
         line.Property(x => x.Quantity).HasPrecision(18, 3);
+        line.Property(x => x.Abc).HasMaxLength(1);
+        line.Property(x => x.LastSupplier).HasMaxLength(255);
+        line.Property(x => x.LastPrice).HasPrecision(18, 4);
         line.HasIndex(x => new { x.SolicitationId, x.Position }).IsUnique();
         var receipt = model.Entity<SolicitationReceipt>().ToTable("solicitation_receipts");
         receipt.Property(x => x.InvoiceKey).HasMaxLength(44).IsRequired();

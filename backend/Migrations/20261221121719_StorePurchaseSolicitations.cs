@@ -22,6 +22,10 @@ namespace Fiora.Migrations
                     Quotation = table.Column<string>(type: "character varying(7)", maxLength: 7, nullable: true),
                     IssuedOn = table.Column<DateOnly>(type: "date", nullable: true),
                     Requester = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: true),
+                    Reason = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: true),
+                    MvStatus = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: true),
+                    Deadline = table.Column<DateOnly>(type: "date", nullable: true),
+                    Total = table.Column<decimal>(type: "numeric(18,2)", precision: 18, scale: 2, nullable: true),
                     Source = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
                     FileId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
                     FileName = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: false),
@@ -65,8 +69,12 @@ namespace Fiora.Migrations
                     Position = table.Column<int>(type: "integer", nullable: false),
                     Code = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
                     Description = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
-                    Unit = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
-                    Quantity = table.Column<decimal>(type: "numeric(18,3)", precision: 18, scale: 3, nullable: false)
+                    Unit = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: false),
+                    Quantity = table.Column<decimal>(type: "numeric(18,3)", precision: 18, scale: 3, nullable: false),
+                    Abc = table.Column<string>(type: "character varying(1)", maxLength: 1, nullable: true),
+                    LastSupplier = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: true),
+                    LastPrice = table.Column<decimal>(type: "numeric(18,4)", precision: 18, scale: 4, nullable: true),
+                    LastPurchaseOn = table.Column<DateOnly>(type: "date", nullable: true)
                 },
                 constraints: table =>
                 {

@@ -203,7 +203,7 @@ Prefixo `/api/compras/solicitacoes`, respostas sem cache. Leitura exige `ReadMod
 | --- | --- |
 | GET `/` | `SolicitationOverview`: solicitações abertas e parciais (com `?todas=true`, também entregues e encerradas), total guardado, situação da leitura do Drive (`SolicitationScanStatus`) e `editable`. Cada `SolicitationView` traz itens com solicitado, entregue e falta e as NFs conferidas. |
 | POST `/drive` | Lê agora as pastas de cotação pendentes (até 40). Uma leitura manual por minuto (429). Retorna `SolicitationImport`. |
-| POST `/arquivo` | Multipart com `pdf` (até 20 MiB) e `quotation` opcional (7 dígitos). Guarda as solicitações reconhecidas. 422 quando o PDF não tem solicitação. Retorna `SolicitationImport`. |
+| POST `/arquivo` | Multipart com `pdf` (até 20 MiB) e `quotation` (7 dígitos), obrigatória quando o PDF não traz a cotação (o relatório do Soul MV não traz; 400 sem ela). Guarda as solicitações reconhecidas. 422 quando o PDF não tem solicitação. Retorna `SolicitationImport`. |
 | POST `/{id}/encerramento` e `/{id}/reabertura` | Tira ou devolve a solicitação à lista de abertas. 204 ou 404. |
 | POST `/conferencia` | `SolicitationCheckInput` com `key`, `quotation` e o texto do `xml` da NF. Confere com as solicitações da cotação, grava a entrega (substituindo uma conferência anterior da mesma chave) e retorna `SolicitationCheckResult` com `status` (`confere`, `divergente`, `sem-cotacao`, `sem-solicitacao`), divergências e o `block` para a descrição do cartão. 400 para chave ou XML inválido ou de outra NF. |
 
