@@ -63,7 +63,7 @@ public class PurchaseSolicitationTests
             Item("2", "004321", "SERINGA DESCARTAVEL 10 ML", "UN", "1.500"),
             Item("3", "000777", "AGULHA HIPODERMICA 25X7", "UN", "2.000,5"));
 
-        var read = Assert.Single(SolicitationPdf.Read(pdf, "R_SOL_COM_000321.pdf"));
+        var read = Assert.Single(SolicitationPdf.Read(pdf));
 
         Assert.Equal("321", read.Number);
         Assert.Equal("1234567", read.Quotation);
@@ -86,11 +86,11 @@ public class PurchaseSolicitationTests
     }
 
     [Fact]
-    public void FileNumberIsUsedWhenTheHeaderHasNone()
+    public void WithoutTheHeaderNumberThePdfIsNotASolicitation()
     {
+        // O nome do arquivo não conta: sem o número no cabeçalho, não é solicitação.
         var pdf = Pdf(new[] { Text("RELATORIO DE ITENS"), Item("1", "001234", "LUVA PROCEDIMENTO M", "CX", "5") });
-        Assert.Equal("55", Assert.Single(SolicitationPdf.Read(pdf, "R_SOL_COM_00055.pdf")).Number);
-        Assert.Empty(SolicitationPdf.Read(pdf, "relatorio.pdf"));
+        Assert.Empty(SolicitationPdf.Read(pdf));
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class PurchaseSolicitationTests
         var pdf = Pdf(
             new[] { Text("SOLICITACAO DE COMPRA N: 10"), Item("1", "001234", "LUVA PROCEDIMENTO M", "CX", "5") },
             new[] { Text("SOLICITACAO DE COMPRA N: 11"), Item("1", "004321", "SERINGA 10 ML", "UN", "50") });
-        var read = SolicitationPdf.Read(pdf, null);
+        var read = SolicitationPdf.Read(pdf);
         Assert.Equal(new[] { "10", "11" }, read.Select(r => r.Number));
         Assert.Equal("004321", Assert.Single(read[1].Items).Code);
     }
@@ -180,7 +180,7 @@ public class PurchaseSolicitationTests
     [Fact]
     public void SoulMvReportIsReadByColumns()
     {
-        var read = Assert.Single(SolicitationPdf.Read(MvReport(), "R_SOL_COM_ANA_900001.pdf"));
+        var read = Assert.Single(SolicitationPdf.Read(MvReport()));
         Assert.Equal("900001", read.Number);
         Assert.Equal(new DateOnly(2026, 12, 1), read.IssuedOn);
         Assert.Equal(new DateOnly(2026, 12, 8), read.Deadline);
@@ -542,7 +542,7 @@ public class PurchaseSolicitationTests
     }
 
     [Fact]
-    public void PeriodFindsTheQuotationFolderOfEachSolicitationFile()
+    public void PeriodFindsTheQuotationFolderOfEachPdf()
     {
         var folders = new Dictionary<string, DriveFolder>
         {
@@ -556,9 +556,72 @@ public class PurchaseSolicitationTests
         var snapshot = new DriveSnapshot("raiz", "Compras", folders, [], DateTimeOffset.UnixEpoch);
         DriveItem File(string name, string parent) => new(name + parent, name, "application/pdf", [parent], 10, DateTimeOffset.UnixEpoch, false);
         var found = PurchaseSolicitationService.PeriodFolders(snapshot, [
-            File("R_SOL_COM_ANA_900001.pdf", "sub"), File("R_SOL_COM_ANA_900002.pdf", "cot1"), File("R_SOL_COM_900003.pdf", "cot2"),
-            File("Nota fiscal 123.pdf", "cot2"), File("R_SOL_COM_900004.pdf", "solta"), File("R_SOL_COM_900005.pdf", "fora-da-raiz"),
+            File("digitalizar0001.pdf", "sub"), File("qualquer nome.pdf", "cot1"), File("Nota fiscal 123.pdf", "cot2"),
+            File("R_SOL_COM_900004.pdf", "solta"), File("R_SOL_COM_900005.pdf", "fora-da-raiz"),
         ]);
         Assert.Equal(new[] { ("cot2", "7654321"), ("cot1", "1234567") }, found);
+    }
+
+    [Fact]
+    public async Task EveryPdfOfTheFolderIsReadUntilTheSolicitationAppears()
+    {
+        var factory = new Factory();
+        var service = Service(factory);
+        var other = Pdf(new[] { Text("PROPOSTA COMERCIAL DE TESTE"), Text("Validade: 30 dias") });
+        var files = new Dictionary<string, byte[]> { ["proposta"] = other, ["solicitacao"] = MvReport(), ["nota"] = other, ["ultimo"] = other };
+        var downloads = new List<string>();
+        Task<(string, byte[])> Download(string id, CancellationToken _) { downloads.Add(id); return Task.FromResult((id + ".pdf", files[id])); }
+        var at = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+        // Nomes fora do padrão; a ordem é do menor para o maior, e o último nem chega a ser baixado.
+        var folder = new[]
+        {
+            new PurchaseSolicitationService.FolderFile("ultimo", "Anexo final.pdf", 90_000, at),
+            new PurchaseSolicitationService.FolderFile("solicitacao", "digitalizar0001.pdf", 40_000, at),
+            new PurchaseSolicitationService.FolderFile("proposta", "R_SOL_COM_123.pdf", 1_000, at),
+            new PurchaseSolicitationService.FolderFile("nota", "NF 1.pdf", 2_000, at),
+            new PurchaseSolicitationService.FolderFile("enorme", "Banco de precos.pdf", PurchaseSolicitationService.MaxFileBytes + 1, at),
+        };
+        var first = await service.ScanFilesAsync("pasta1", "ID 1234567", "1234567", folder, Download, "teste", CancellationToken.None);
+        Assert.Equal(new[] { "900001" }, first.Numbers);
+        Assert.Equal(new[] { "proposta", "nota", "solicitacao" }, downloads);
+        Assert.Equal(0, first.Pending);
+
+        // Mesma pasta de novo: nada é baixado.
+        downloads.Clear();
+        await service.ScanFilesAsync("pasta1", "ID 1234567", "1234567", folder, Download, "teste", CancellationToken.None);
+        Assert.Empty(downloads);
+
+        // A mesma solicitação reaproveitada em outra cotação, num arquivo com outro nome: não duplica, ganha a segunda cotação.
+        files["copia"] = MvReport();
+        var reused = await service.ScanFilesAsync("pasta2", "ID 7654321", "7654321",
+            [new("copia", "solicitacao reaproveitada.pdf", 40_000, at.AddDays(-1))], Download, "teste", CancellationToken.None);
+        Assert.Equal(new[] { "900001" }, reused.Numbers);
+        var all = (await service.ReadAsync(true, true, CancellationToken.None)).Solicitations;
+        var stored = Assert.Single(all);
+        Assert.Equal(new[] { "1234567", "7654321" }, stored.Quotations);
+        // Cópia mais antiga não troca o arquivo de origem.
+        Assert.Equal("solicitacao.pdf", stored.FileName);
+
+        // A NF da segunda cotação encontra a solicitação.
+        var key = Key("2001");
+        var check = await service.CheckAsync(new(key, "7654321", Xml(key, "2001", ("X", "Comprimido de teste 20mg", "CP", "300"))),
+            "teste", CancellationToken.None);
+        Assert.Equal(new[] { "900001" }, check.Solicitations);
+    }
+
+    [Fact]
+    public async Task LargeFoldersAreReadInParts()
+    {
+        var service = Service(new Factory());
+        var other = Pdf(new[] { Text("DOCUMENTO DE TESTE") });
+        var folder = Enumerable.Range(1, PurchaseSolicitationService.MaxFilesPerScan + 3)
+            .Select(i => new PurchaseSolicitationService.FolderFile("f" + i, "Documento " + i + ".pdf", i, DateTimeOffset.UnixEpoch)).ToList();
+        var downloads = 0;
+        Task<(string, byte[])> Download(string id, CancellationToken _) { downloads++; return Task.FromResult((id, other)); }
+        var first = await service.ScanFilesAsync("pasta", "ID 1234567", "1234567", folder, Download, "teste", CancellationToken.None);
+        Assert.Equal((PurchaseSolicitationService.MaxFilesPerScan, 3), (first.Analyzed, first.Pending));
+        var second = await service.ScanFilesAsync("pasta", "ID 1234567", "1234567", folder, Download, "teste", CancellationToken.None);
+        Assert.Equal((3, 0), (second.Analyzed, second.Pending));
+        Assert.Equal(PurchaseSolicitationService.MaxFilesPerScan + 3, downloads);
     }
 }

@@ -7575,6 +7575,7 @@ export interface components {
             /** Format: double */
             receivedValue: number;
             partialValue: boolean;
+            quotations: string[];
         };
         SolicitationTracking: {
             /** Format: date */
@@ -7616,6 +7617,7 @@ export interface components {
             lateItems: number;
             /** Format: int32 */
             daysLate: number;
+            quotations: string[];
         };
         AbcClassSummary: {
             class?: string;

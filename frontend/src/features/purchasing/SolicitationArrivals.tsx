@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type MouseEvent } from 'react'
 import { CalendarDays, CircleDashed, Clock3, Coins, ExternalLink, PackageCheck, Receipt, ShoppingCart, Truck, Wallet } from 'lucide-react'
-import { readSolicitationTracking, solicitationStatus, type Solicitation, type SolicitationLine, type SolicitationTracking } from '@/api/solicitations'
+import { quotationsLabel, readSolicitationTracking, solicitationStatus, type Solicitation, type SolicitationLine, type SolicitationTracking } from '@/api/solicitations'
 import { SectionPanel, StatCard } from '@/components/fiora/shared'
 import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Button } from '@/components/ui/button'
@@ -77,7 +77,7 @@ function Items({ s, today, filter, setFilter }: { s: Solicitation; today: string
     <TableFooter total={rows.length} noun={['item', 'itens']} paged={paged}>
       <ExportButtons disabled={!rows.length} build={() => ({
         filename: `solicitacao-${s.number}-${today}`, title: `Chegada da solicitação ${s.number}`, sheet: 'Solicitação',
-        reference: `Solicitação ${s.number}${s.quotation ? ', cotação ' + s.quotation : ''}. Recebido pelas entradas do Soul MV, NFs conferidas e Registro de Produtos até ${day(today)}.`,
+        reference: `Solicitação ${s.number}${s.quotations.length ? ', ' + quotationsLabel(s.quotations) : ''}. Recebido pelas entradas do Soul MV, NFs conferidas e Registro de Produtos até ${day(today)}.`,
         columns: [
           { header: 'Código', width: 12 }, { header: 'Produto', width: 48 }, { header: 'Unidade', width: 18 }, { header: 'Quantidade solicitada', width: 14 },
           { header: 'Quantidade recebida', width: 14 }, { header: 'Falta', width: 12 }, { header: 'Valor solicitado', width: 16 },
@@ -112,7 +112,7 @@ function Overview({ data, choose }: { data: SolicitationTracking; choose: (id: n
     <Table title="Solicitações acompanhadas" numeric={[1, 2, 3, 4]} columns={['Solicitação', 'Itens recebidos', 'Valor solicitado', 'Valor recebido', 'Atrasos', 'Situação']}>
       {paged.rows.map(s => <tr key={s.id} aria-current={data.selected?.id === s.id || undefined}>
         <th scope="row"><button type="button" className="stk-disclosure" onClick={() => choose(s.id)}>Solicitação {s.number}</button>
-          <small className="stk-code">{[s.quotation && 'cotação ' + s.quotation, s.requester, s.deadline && 'até ' + day(s.deadline)].filter(Boolean).join(' · ')}</small></th>
+          <small className="stk-code">{[quotationsLabel(s.quotations), s.requester, s.deadline && 'até ' + day(s.deadline)].filter(Boolean).join(' · ')}</small></th>
         <td className="numeric" data-label="Itens recebidos">{count(s.complete)} de {count(s.items)}</td>
         <td className="numeric" data-label="Valor solicitado">{money(s.requestedValue)}</td>
         <td className="numeric" data-label="Valor recebido">{money(s.receivedValue)}</td>
@@ -179,7 +179,7 @@ export function SolicitationArrivals() {
     <div className="arv-head">
       <div className="arv-picker"><span>Solicitação de compra</span>
         <StockSelect label="Solicitação de compra" value={String(s.id)} onChange={v => choose(Number(v))}
-          options={data.solicitations.map(o => ({ value: String(o.id), label: `${o.number}${o.quotation ? ' · cotação ' + o.quotation : ''}${o.requester ? ' · ' + o.requester : ''}` }))} /></div>
+          options={data.solicitations.map(o => ({ value: String(o.id), label: `${o.number}${o.quotations.length ? ' · ' + quotationsLabel(o.quotations) : ''}${o.requester ? ' · ' + o.requester : ''}` }))} /></div>
       {scope}
       {s.fileUrl && <Button asChild variant="outline" size="sm"><a href={s.fileUrl} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Abrir no Drive</a></Button>}
     </div>

@@ -1665,6 +1665,38 @@ namespace Fiora.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.SolicitationFileScan", b =>
+                {
+                    b.Property<string>("FileId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("FolderId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset?>("Modified")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Numbers")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("ScannedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("FileId");
+
+                    b.HasIndex("FolderId");
+
+                    b.ToTable("solicitation_file_scans", (string)null);
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.SolicitationFolderScan", b =>
                 {
                     b.Property<string>("FolderId")
@@ -1691,6 +1723,51 @@ namespace Fiora.Migrations
                     b.HasIndex("ScannedAt");
 
                     b.ToTable("solicitation_folder_scans", (string)null);
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.SolicitationQuotation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FileId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("FolderId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("FolderName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset>("LinkedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Quotation")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<int>("SolicitationId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Quotation");
+
+                    b.HasIndex("SolicitationId", "Quotation")
+                        .IsUnique();
+
+                    b.ToTable("purchase_solicitation_quotations", (string)null);
                 });
 
             modelBuilder.Entity("Fiora.Domain.Entities.SolicitationReceipt", b =>
@@ -2565,6 +2642,15 @@ namespace Fiora.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.SolicitationQuotation", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.PurchaseSolicitation", null)
+                        .WithMany("Quotations")
+                        .HasForeignKey("SolicitationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.SolicitationReceipt", b =>
                 {
                     b.HasOne("Fiora.Domain.Entities.PurchaseSolicitationLine", null)
@@ -2768,6 +2854,8 @@ namespace Fiora.Migrations
             modelBuilder.Entity("Fiora.Domain.Entities.PurchaseSolicitation", b =>
                 {
                     b.Navigation("Lines");
+
+                    b.Navigation("Quotations");
                 });
 
             modelBuilder.Entity("Fiora.Domain.Entities.Quotation", b =>

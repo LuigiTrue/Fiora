@@ -1,5 +1,5 @@
 import { CheckCircle2, Clock3, Hourglass } from 'lucide-react'
-import { solicitationStatus, type SolicitationArrival, type SolicitationLine, type SolicitationSummary } from '@/api/solicitations'
+import { quotationsLabel, solicitationStatus, type SolicitationArrival, type SolicitationLine, type SolicitationSummary } from '@/api/solicitations'
 import { day, plural } from '@/features/home-dashboard/parts'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { money, quantity } from '@/lib/format'
@@ -37,7 +37,7 @@ export function MatchTable({ title, rows, product = true }: {
     columns={[...(product ? ['Produto'] : []), 'Solicitação', 'Solicitado', 'Recebido', 'Falta', 'Situação']}>
     {rows.map(({ solicitation: s, line: l }) => <tr key={s.id + '-' + l.id} data-pending={l.pending || undefined}>
       {product && <th scope="row"><ItemName name={l.description} code={l.code} detail={l.unit} /></th>}
-      <Cell scope={product ? undefined : 'row'} data-label="Solicitação"><span className="hd-cell"><span>{s.number}{s.quotation && <span className="hd-muted"> · cotação {s.quotation}</span>}</span>
+      <Cell scope={product ? undefined : 'row'} data-label="Solicitação"><span className="hd-cell"><span>{s.number}{s.quotations.length > 0 && <span className="hd-muted"> · {quotationsLabel(s.quotations)}</span>}</span>
         <small>{[s.issuedOn && 'Emitida em ' + day(s.issuedOn), s.requester, !product && l.unit && 'em ' + l.unit].filter(Boolean).join(' · ')}</small></span></Cell>
       <td data-label="Solicitado" className="numeric">{quantity(l.quantity)}</td>
       <td data-label="Recebido" className="numeric"><span className="hd-cell">{quantity(l.delivered)}

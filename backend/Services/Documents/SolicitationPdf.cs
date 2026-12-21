@@ -37,7 +37,6 @@ public static partial class SolicitationPdf
     private static readonly Regex Number = Rx(
         @"(?:SOLICITACAO|SOLIC\.?|SOL\.) ?(?:DE ?)?(?:COMPRAS? ?)?(?:N[°º.O]? ?|NR\.? ?|NUMERO ?|COD(?:IGO)?\.? ?)?[:#-]? ?(\d{1,10})(?![\d/,.])");
     private static readonly Regex NumberBefore = Rx(@"(?:N[°º.O]?|NR\.?|NUMERO|COD(?:IGO)?\.?) ?(?:DA )?SOLICITACAO ?[:#-]? ?(\d{1,10})(?![\d/,.])");
-    private static readonly Regex FileNumber = Rx(@"R_SOL_COM[A-Z_\s-]*?0*(\d{1,10})");
     private static readonly Regex Quotation = Rx(@"COTACAO\s*(?:N[°º.O]?\s*|NR\.?\s*)?[:#-]?\s*(\d{7})(?!\d)");
     private static readonly Regex Issued = Rx(@"(?:DATA\s*SOLIC\.?|DATA\s*(?:DA\s*)?(?:DE\s*)?(?:EMISSAO|SOLICITACAO|PEDIDO)|DT\.?\s*(?:EMISSAO|SOLICITACAO)|EMISSAO|DATA)\s*[:.-]?\s*(\d{2}/\d{2}/\d{4})");
     private static readonly Regex AnyDate = Rx(@"(?<!\d)(\d{2}/\d{2}/\d{4})(?!\d)");
@@ -105,11 +104,14 @@ public static partial class SolicitationPdf
     public static List<string[]> Lines(IEnumerable<List<PdfWord>> pages) =>
         pages.Select(p => Rows(p).Select(r => string.Join(" ", r.Select(w => w.Text))).ToArray()).ToList();
 
-    /// <summary>Relatório de Solicitação de Compras do Soul MV pelas colunas; outro arranjo cai no leitor por linha.</summary>
-    public static SolicitationRead[] Read(byte[] pdf, string? fileName)
+    /// <summary>
+    /// Relatório de Solicitação de Compras do Soul MV pelas colunas; outro arranjo cai no leitor por linha. O número vem
+    /// só do cabeçalho: o nome do arquivo não é padronizado e não conta. PDF sem número ou sem itens não é solicitação.
+    /// </summary>
+    public static SolicitationRead[] Read(byte[] pdf)
     {
         var pages = Words(pdf);
-        return Columns.Find(pages.FirstOrDefault() ?? []) is { } columns ? ParseMv(pages, columns, fileName) : Parse(Lines(pages), fileName);
+        return Columns.Find(pages.FirstOrDefault() ?? []) is { } columns ? ParseMv(pages, columns) : Parse(Lines(pages));
     }
 
     /// <summary>Item: [sequência] código descrição unidade quantidade [valores…]. Devolve nulo para cabeçalhos, totais e rodapés.</summary>
@@ -135,9 +137,8 @@ public static partial class SolicitationPdf
         return null;
     }
 
-    public static SolicitationRead[] Parse(IReadOnlyList<string[]> pages, string? fileName)
+    public static SolicitationRead[] Parse(IReadOnlyList<string[]> pages)
     {
-        var fromFile = FileNumber.Match(InvoiceRules.Normalize(fileName ?? "")) is { Success: true } f ? f.Groups[1].Value : null;
         var groups = new List<(string? Number, List<int> Pages, List<string> Text, List<(string, string, string, decimal)> Items)>();
         var skipped = 0;
         for (var p = 0; p < pages.Count; p++)
@@ -158,7 +159,6 @@ public static partial class SolicitationPdf
                 else if (LooksLikeItem(line)) skipped++;
             }
         }
-        if (groups.Count == 1 && groups[0].Number == null && fromFile != null) groups[0] = groups[0] with { Number = fromFile };
         return groups.Where(g => g.Number != null && g.Items.Count > 0).Select(g =>
         {
             var text = string.Join(RowBreak, g.Text);

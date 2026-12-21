@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { CalendarRange, ExternalLink, FileUp, FolderSync } from 'lucide-react'
-import { closeSolicitation, solicitationStatus, readSolicitations, searchSolicitations, sweepPeriod, sweepSolicitations, uploadSolicitation, type Solicitation,
+import { closeSolicitation, quotationsLabel, solicitationStatus, readSolicitations, searchSolicitations, sweepPeriod, sweepSolicitations, uploadSolicitation, type Solicitation,
   type SolicitationOverview, type SolicitationProductSearch } from '@/api/solicitations'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -83,7 +83,7 @@ function Period({ done }: { done: () => Promise<void> }) {
   return <Dialog open={open} onOpenChange={next => { if (!busy) { setOpen(next); setError('') } }}>
     <DialogTrigger asChild><Button variant="outline" size="sm"><CalendarRange />Atualizar por período</Button></DialogTrigger>
     <DialogContent className="kit-dialog"><DialogTitle>Atualizar por período</DialogTitle>
-      <DialogDescription>Procura no Drive os relatórios de solicitação de compra salvos ou alterados no período e lê os que ainda não estão no Fiora. Até 93 dias por vez.</DialogDescription>
+      <DialogDescription>Procura no Drive os PDFs salvos ou alterados no período nas pastas de cotação e lê cada um até achar a solicitação de compra, pelo número do cabeçalho. Até 93 dias por vez.</DialogDescription>
       <form className="kit-form" onSubmit={submit}><fieldset disabled={busy} className="poc-form">
         <div className="poc-pair">
           <label className="kit-field">De<Input required type="date" max={range.to} value={range.from} onChange={e => setRange({ ...range, from: e.target.value })} /></label>
@@ -151,7 +151,7 @@ function Card({ item, editable, done }: { item: Solicitation; editable: boolean;
   return <article className="sol-card" aria-labelledby={`sol-${item.id}`}>
     <header className="sol-head">
       <div>
-        <h4 id={`sol-${item.id}`}>{title}{item.quotation && <span className="sol-quote"> · cotação {item.quotation}</span>}</h4>
+        <h4 id={`sol-${item.id}`}>{title}{item.quotations.length > 0 && <span className="sol-quote"> · {quotationsLabel(item.quotations)}</span>}</h4>
         <p className="stk-code">{[item.issuedOn && 'Emitida em ' + date(item.issuedOn), item.deadline && 'entrega até ' + date(item.deadline),
           item.requester, item.reason, plural(item.lines.length, 'item', 'itens') + (pending && pending < item.lines.length ? `, ${pending} com saldo` : ''),
           item.total != null && money(item.total)].filter(Boolean).join(' · ')}</p>
@@ -214,7 +214,7 @@ export function Solicitations() {
   const { scan } = data
   return <section className="poc-block" aria-labelledby="sol-title">
     <header className="po-panel-head"><div><h3 id="sol-title">Solicitações de compra em aberto</h3>
-      <p className="po-caption">Lidas do relatório do Soul MV que fica na pasta de cada cotação no Drive. O recebido vem das entradas importadas do Soul MV, das NFs conferidas na criação do cartão e do Registro de Produtos, pelo código do produto; o que falta aparece aqui até a solicitação fechar.</p>
+      <p className="po-caption">Lidas das pastas de cotação no Drive: cada PDF é lido até aparecer a solicitação, pelo número do cabeçalho. Reaproveitada em outra cotação, ela não se repete. O recebido vem das entradas do Soul MV, das NFs conferidas e do Registro de Produtos.</p>
       <p className="po-caption">{scan.driveReady ? `${scan.scanned} de ${scan.folders} pastas de cotação lidas` + (scan.lastScan ? ` · última leitura ${when(scan.lastScan)}` : '')
         : 'Google Drive desconectado: as pastas não estão sendo lidas. Envie o PDF ou conecte o Drive em Configurações.'}</p></div>
       <div className="sol-actions">

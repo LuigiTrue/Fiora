@@ -69,7 +69,9 @@ public sealed record SolicitationView(
     /// <summary>Algum item sem último preço ou com chegada sem valor: os totais cobrem só o que tem valor.</summary>
     [property: Required] bool PartialValue,
     [property: Required] int LateItems,
-    [property: Required] int DaysLate);
+    [property: Required] int DaysLate,
+    /// <summary>Todas as cotações em que a solicitação foi encontrada, da primeira para a última.</summary>
+    [property: Required] string[] Quotations);
 
 /// <summary>Uma solicitação no acompanhamento, sem os itens.</summary>
 public sealed record SolicitationSummary(
@@ -86,7 +88,8 @@ public sealed record SolicitationSummary(
     [property: Required] int DaysLate,
     [property: Required] decimal RequestedValue,
     [property: Required] decimal ReceivedValue,
-    [property: Required] bool PartialValue);
+    [property: Required] bool PartialValue,
+    [property: Required] string[] Quotations);
 
 public sealed record SolicitationTracking(
     [property: Required] DateOnly Today,
@@ -149,61 +152,132 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
 {
     public const string FromDrive = "Google Drive", FromFile = "Arquivo";
     public const string Open = "Aberta", Partial = "Parcial", Delivered = "Entregue", Closed = "Encerrada";
-    /// <summary>Pastas lidas por varredura. Uma pasta custa uma ou duas listagens e um download por solicitação.</summary>
+    /// <summary>Pastas lidas por varredura. Uma pasta custa uma ou duas listagens e o download dos PDFs ainda não analisados.</summary>
     public const int MaxPerSweep = 40;
+    /// <summary>PDFs baixados por pasta numa leitura; o resto fica para a próxima (os já analisados não são baixados de novo).</summary>
+    public const int MaxFilesPerScan = 25;
+    /// <summary>PDF maior que isso não é analisado: o relatório do Soul MV com mais de cem itens tem dezenas de KB.</summary>
+    public const long MaxFileBytes = 5 * 1024 * 1024;
     private static readonly TimeSpan Retry = TimeSpan.FromHours(24);
-    private const long MaxGuess = 5 * 1024 * 1024;
+
+    /// <summary>PDF de uma pasta de cotação.</summary>
+    public sealed record FolderFile(string Id, string Name, long? Size, DateTimeOffset? Modified);
+
+    /// <summary>Resultado da análise de uma pasta. <c>Pending</c>: PDFs que ficaram para a próxima leitura.</summary>
+    public sealed record FolderResult(string[] Numbers, int Analyzed, int Pending, string? Error);
 
     // ------------------------------------------------------------------ leitura dos arquivos
 
-    /// <summary>Lê as solicitações de uma pasta de cotação. Arquivos já lidos na mesma versão são pulados.</summary>
+    /// <summary>Lê a solicitação de uma pasta de cotação do Drive (a pasta e as subpastas diretas).</summary>
     public async Task<SolicitationImport> ScanFolderAsync(string folderId, string quotation, string actor, CancellationToken ct)
     {
         var folder = index.Folder(folderId);
-        var files = await index.FilesAsync(folderId, quotation, ct);
-        var pdf = files.Where(f => f.MimeType == "application/pdf" || f.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)).ToArray();
-        var named = pdf.Where(f => f.Kind == "Pedido de compras").ToArray();
-        // Sem arquivo com nome de solicitação, tenta os PDFs não classificados, que só viram solicitação se o leitor reconhecer.
-        var candidates = named.Length > 0 ? named : pdf.Where(f => f.Kind == "Outro documento" && (f.Size ?? 0) <= MaxGuess).Take(3).ToArray();
-        await using var db = await factory.CreateDbContextAsync(ct);
-        var known = await db.Set<PurchaseSolicitation>().AsNoTracking().Where(s => s.FolderId == folderId)
-            .Select(s => new { s.FileId, s.FileModified, s.Number }).ToListAsync(ct);
-        var numbers = new List<string>();
-        string? error = null;
-        foreach (var file in candidates)
+        var files = (await index.FilesAsync(folderId, quotation, ct))
+            .Where(f => f.MimeType == "application/pdf" || f.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            .Select(f => new FolderFile(f.Id, f.Name, f.Size, f.Modified)).ToList();
+        var result = await ScanFilesAsync(folderId, folder.Name, quotation, files, async (id, token) =>
         {
-            var same = known.Where(k => k.FileId == file.Id && k.FileModified == file.Modified).Select(k => k.Number).ToArray();
-            if (same.Length > 0) { numbers.AddRange(same); continue; }
+            var (item, data) = await index.DownloadAsync(id, token);
+            return (GoogleDriveService.FileName(item), data);
+        }, actor, ct);
+        return new(result.Numbers.Length, 1, result.Numbers, result.Numbers.Length > 0
+            ? $"{(result.Numbers.Length == 1 ? "Solicitação" : "Solicitações")} {string.Join(", ", result.Numbers)} encontrada(s) na pasta {folder.Name}."
+            : result.Pending > 0 ? $"{result.Analyzed} PDF(s) da pasta {folder.Name} analisados sem solicitação; faltam {result.Pending}."
+            : result.Error ?? $"Nenhuma solicitação de compra nos PDFs da pasta {folder.Name}.");
+    }
+
+    /// <summary>
+    /// Analisa os PDFs da pasta até achar a solicitação de compra. O nome do arquivo não é padronizado e não conta: cada
+    /// PDF é lido, do menor para o maior, e vale o que o cabeçalho diz (número da solicitação). PDF já analisado na mesma
+    /// versão não é baixado de novo; se ele tinha solicitação, a pasta só ganha a ligação com a cotação. A mesma solicitação
+    /// em várias pastas (reaproveitada em outra cotação) é guardada uma vez, pelo número, e ligada a cada cotação.
+    /// </summary>
+    public async Task<FolderResult> ScanFilesAsync(string folderId, string folderName, string quotation, IReadOnlyList<FolderFile> files,
+        Func<string, CancellationToken, Task<(string Name, byte[] Data)>> download, string actor, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var ids = files.Select(f => f.Id).ToArray();
+        var cache = await db.Set<SolicitationFileScan>().Where(f => ids.Contains(f.FileId)).ToDictionaryAsync(f => f.FileId, ct);
+        bool Same(FolderFile f) => cache.TryGetValue(f.Id, out var c) && c.Modified == f.Modified;
+        var numbers = new List<string>();
+        foreach (var known in files.Where(f => Same(f) && cache[f.Id].Numbers != null))
+            foreach (var number in cache[known.Id].Numbers!.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                if (await LinkAsync(number, quotation, folderId, folderName, known.Id, known.Name, ct)) numbers.Add(number);
+        var todo = files.Where(f => !Same(f) && (f.Size ?? 0) <= MaxFileBytes).OrderBy(f => f.Size ?? long.MaxValue).ThenBy(f => f.Id, StringComparer.Ordinal).ToList();
+        var analyzed = 0;
+        string? error = null;
+        foreach (var file in numbers.Count > 0 ? [] : todo)
+        {
+            if (analyzed == MaxFilesPerScan) break;
+            analyzed++;
+            SolicitationRead[] read = [];
+            string? problem = null;
+            string name = file.Name;
             try
             {
-                var (item, data) = await index.DownloadAsync(file.Id, ct);
-                var read = SolicitationPdf.Read(data, file.Name);
-                foreach (var s in read)
-                    numbers.Add(await SaveAsync(s, quotation, FromDrive, file.Id, GoogleDriveService.FileName(item), file.Modified, folderId,
-                        folder.Name, actor, ct));
-                if (read.Length == 0 && named.Length > 0) error = $"{file.Name}: nenhuma solicitação reconhecida.";
+                (name, var data) = await download(file.Id, ct);
+                read = SolicitationPdf.Read(data);
             }
-            catch (SupportingPdfException ex) { error = $"{file.Name}: {ex.Message}"; }
+            catch (DriveException ex) when (ex.Status is 404 or 403 or 413 or 415) { problem = ex.Message; }
+            catch (Exception ex) when (ex is not OperationCanceledException and not DriveException and not HttpRequestException)
+            { problem = "PDF ilegível."; }
+            foreach (var r in read)
+                numbers.Add(await SaveAsync(r, quotation, FromDrive, file.Id, name, file.Modified, folderId, folderName, actor, ct));
+            if (!cache.TryGetValue(file.Id, out var entry)) db.Add(cache[file.Id] = entry = new SolicitationFileScan { FileId = file.Id });
+            entry.Modified = file.Modified;
+            entry.FolderId = folderId;
+            entry.Numbers = read.Length == 0 ? null : Cut(string.Join(",", read.Select(r => r.Number).Distinct()), 200);
+            entry.Error = Cut(problem, 300);
+            entry.ScannedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            if (problem != null) error = $"{file.Name}: {problem}";
+            if (read.Length > 0) break;
         }
-        db.ChangeTracker.Clear();
-        var scan = await db.Set<SolicitationFolderScan>().SingleOrDefaultAsync(s => s.FolderId == folderId, ct);
-        if (scan == null) db.Add(scan = new SolicitationFolderScan { FolderId = folderId });
-        scan.Quotation = quotation;
-        scan.ScannedAt = clock.GetUtcNow();
-        scan.Found = numbers.Distinct().Count();
-        scan.Error = error is { Length: > 300 } ? error[..300] : error;
-        await db.SaveChangesAsync(ct);
         var distinct = numbers.Distinct().ToArray();
-        return new(distinct.Length, 1, distinct, distinct.Length == 0
-            ? error ?? "Nenhuma solicitação de compra encontrada na pasta da cotação."
-            : $"{(distinct.Length == 1 ? "Solicitação" : "Solicitações")} {string.Join(", ", distinct)} lida(s) da pasta {folder.Name}.");
+        var pending = distinct.Length > 0 ? 0 : todo.Count - analyzed;
+        // Pasta com PDFs ainda por analisar fica sem registro, para a próxima varredura continuar dela.
+        var scan = await db.Set<SolicitationFolderScan>().SingleOrDefaultAsync(s => s.FolderId == folderId, ct);
+        if (pending > 0) { if (scan != null) db.Remove(scan); }
+        else
+        {
+            if (scan == null) db.Add(scan = new SolicitationFolderScan { FolderId = folderId });
+            scan.Quotation = quotation;
+            scan.ScannedAt = clock.GetUtcNow();
+            scan.Found = distinct.Length;
+            scan.Error = Cut(error, 300);
+        }
+        await db.SaveChangesAsync(ct);
+        return new(distinct, analyzed, pending, error);
+    }
+
+    /// <summary>Liga a cotação a uma solicitação já guardada. Falso se o número não estiver guardado.</summary>
+    private async Task<bool> LinkAsync(string number, string quotation, string? folderId, string? folderName, string? fileId, string? fileName,
+        CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var row = await db.Set<PurchaseSolicitation>().Include(s => s.Quotations).SingleOrDefaultAsync(s => s.Number == number, ct);
+        if (row == null) return false;
+        Link(row, quotation, folderId, folderName, fileId, fileName);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private void Link(PurchaseSolicitation row, string quotation, string? folderId, string? folderName, string? fileId, string? fileName)
+    {
+        row.Quotation ??= quotation;
+        var link = row.Quotations.FirstOrDefault(q => q.Quotation == quotation);
+        if (link == null) row.Quotations.Add(link = new SolicitationQuotation { Quotation = quotation, LinkedAt = clock.GetUtcNow() });
+        link.FolderId = folderId ?? link.FolderId;
+        link.FolderName = Cut(folderName, 255) ?? link.FolderName;
+        link.FileId = fileId ?? link.FileId;
+        link.FileName = Cut(fileName, 255) ?? link.FileName;
     }
 
     /// <summary>PDF enviado pela tela, para quando o Drive não está conectado ou o arquivo está fora da pasta.</summary>
     public async Task<SolicitationImport> ImportFileAsync(byte[] data, string fileName, string? quotation, string actor, CancellationToken ct)
     {
         if (quotation != null && !Regex.IsMatch(quotation, "^[0-9]{7}$")) throw new SupportingPdfException(400, "Informe a cotação com sete dígitos.");
-        var read = SolicitationPdf.Read(data, fileName);
+        var read = SolicitationPdf.Read(data);
         if (read.Length == 0)
             throw new SupportingPdfException(422, "Não reconheci uma solicitação de compra neste PDF. Confira se é o relatório do Soul MV com os itens.");
         if (quotation == null && read.Any(r => r.Quotation == null))
@@ -216,16 +290,26 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
     }
 
     /// <summary>
-    /// Grava ou atualiza pelo número. Linhas são casadas por código e unidade para não perder as entregas já conferidas.
-    /// A cotação do nome da pasta prevalece sobre a lida no PDF.
+    /// Grava ou atualiza pelo número do cabeçalho, sem duplicar a solicitação reaproveitada em outra cotação: a cotação
+    /// vira mais uma ligação. O conteúdo só é trocado por um arquivo mais novo que o já lido (ou enviado à mão). Linhas são
+    /// casadas por código e unidade para não perder as entregas já conferidas. A cotação da pasta prevalece sobre a do PDF.
     /// </summary>
     private async Task<string> SaveAsync(SolicitationRead read, string? quotation, string source, string? fileId, string fileName,
         DateTimeOffset? modified, string? folderId, string? folderName, string actor, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
-        var row = await db.Set<PurchaseSolicitation>().Include(s => s.Lines).SingleOrDefaultAsync(s => s.Number == read.Number, ct);
+        var row = await db.Set<PurchaseSolicitation>().Include(s => s.Lines).Include(s => s.Quotations)
+            .SingleOrDefaultAsync(s => s.Number == read.Number, ct);
+        var cotation = quotation ?? read.Quotation;
+        if (row != null && modified is DateTimeOffset at && at < (row.FileModified ?? row.ReadAt))
+        {
+            // Cópia mais antiga da mesma solicitação: só liga a cotação.
+            if (cotation != null) Link(row, cotation, folderId, folderName, fileId, fileName);
+            await db.SaveChangesAsync(ct);
+            return read.Number;
+        }
         if (row == null) db.Add(row = new PurchaseSolicitation { Number = read.Number });
-        row.Quotation = quotation ?? read.Quotation ?? row.Quotation;
+        if (cotation != null) Link(row, cotation, folderId, folderName, fileId, fileName);
         row.IssuedOn = read.IssuedOn ?? row.IssuedOn;
         row.Requester = Cut(read.Requester, 255);
         row.Reason = Cut(read.Reason, 120);
@@ -313,11 +397,10 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
     public const int MaxPeriodFolders = 60;
 
     /// <summary>
-    /// Pastas de cotação com solicitação de compra entre os arquivos: o arquivo precisa ter nome de solicitação
-    /// (<c>R_SOL_COM…</c>) e estar na pasta da cotação (nome com "ID &lt;7 dígitos&gt;") ou em até duas subpastas dela.
+    /// Pastas de cotação dos PDFs do período: o PDF precisa estar na pasta da cotação (nome com "ID &lt;7 dígitos&gt;") ou
+    /// em até duas subpastas dela. O nome do arquivo não conta: quem diz se é solicitação é o cabeçalho, na leitura.
     /// </summary>
     public static (string FolderId, string Number)[] PeriodFolders(DriveSnapshot snapshot, IEnumerable<DriveItem> files) => files
-        .Where(f => QuotationFolders.Classify(f.Name, null).Kind == "Pedido de compras")
         .SelectMany(f => f.Parents.Where(snapshot.Folders.ContainsKey).Take(1))
         .Select(parent =>
         {
@@ -348,11 +431,16 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         var files = await drive.PdfsChangedAsync(At(from), At(to.AddDays(1)), ct);
         var folders = PeriodFolders(snapshot, files);
         await using var db = await factory.CreateDbContextAsync(ct);
-        var known = (await db.Set<PurchaseSolicitation>().AsNoTracking().Where(s => s.FileId != null)
-            .Select(s => new { s.FileId, s.FileModified }).ToListAsync(ct)).Select(k => (k.FileId!, k.FileModified)).ToHashSet();
-        var named = files.Where(f => QuotationFolders.Classify(f.Name, null).Kind == "Pedido de compras").ToList();
-        var due = folders.Where(f => named.Where(file => Inside(snapshot, file, f.FolderId))
-            .Any(file => !known.Contains((file.Id, file.Modified)))).ToList();
+        var ids = files.Select(f => f.Id).ToArray();
+        var cache = await db.Set<SolicitationFileScan>().AsNoTracking().Where(f => ids.Contains(f.FileId))
+            .ToDictionaryAsync(f => f.FileId, f => (f.Modified, f.Numbers), ct);
+        var quotations = folders.Select(f => f.Number).ToArray();
+        var linked = (await db.Set<SolicitationQuotation>().AsNoTracking().Where(q => quotations.Contains(q.Quotation))
+            .Select(q => q.Quotation).ToListAsync(ct)).ToHashSet();
+        // Pasta a ler: ainda sem solicitação e com PDF novo ou alterado, ou com a solicitação já lida alterada no Drive.
+        var due = folders.Where(f => files.Where(file => Inside(snapshot, file, f.FolderId)).Any(file =>
+            !cache.TryGetValue(file.Id, out var c) ? !linked.Contains(f.Number)
+            : c.Modified != file.Modified && (c.Numbers != null || !linked.Contains(f.Number)))).ToList();
         var numbers = new List<string>();
         var read = 0;
         foreach (var (folderId, number) in due.Take(MaxPeriodFolders))
@@ -364,8 +452,8 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         var distinct = numbers.Distinct().ToArray();
         var left = Math.Max(0, due.Count - MaxPeriodFolders);
         var period = $"{from:dd/MM/yyyy} a {to:dd/MM/yyyy}";
-        var message = folders.Length == 0 ? $"Nenhuma solicitação de compra salva no Drive de {period}."
-            : due.Count == 0 ? $"As {folders.Length} pasta(s) com solicitação de {period} já estavam lidas."
+        var message = folders.Length == 0 ? $"Nenhum PDF salvo em pasta de cotação no Drive de {period}."
+            : due.Count == 0 ? $"As {folders.Length} pasta(s) de cotação com PDF de {period} já estavam lidas."
             : $"{read} pasta(s) lida(s) de {period}, {distinct.Length} solicitação(ões)." +
               (left > 0 ? $" Faltam {left} pasta(s): repita a leitura daqui a um minuto." : "");
         return new(distinct.Length, read, distinct, message);
@@ -407,7 +495,8 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
     /// <summary>Todas as solicitações com o recebido de cada item. A distribuição das chegadas é feita sobre todas, para não contar duas vezes.</summary>
     private async Task<List<SolicitationView>> ViewsAsync(AppDbContext db, CancellationToken ct)
     {
-        var rows = await db.Set<PurchaseSolicitation>().AsNoTracking().Include(s => s.Lines).ToListAsync(ct);
+        var rows = await db.Set<PurchaseSolicitation>().AsNoTracking().Include(s => s.Lines).Include(s => s.Quotations).AsSplitQuery()
+            .ToListAsync(ct);
         var ids = rows.Select(r => r.Id).ToArray();
         var receipts = await db.Set<SolicitationReceipt>().AsNoTracking().Where(r => ids.Contains(r.SolicitationId)).ToListAsync(ct);
         var progress = await SolicitationProgress.ReadAsync(db, rows, ct);
@@ -468,7 +557,7 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
     }
 
     private static SolicitationSummary Summary(SolicitationView v) => new(v.Id, v.Number, v.Quotation, v.IssuedOn, v.Deadline, v.Requester, v.Status,
-        v.Lines.Length, v.Lines.Count(l => !l.Pending), v.LateItems, v.DaysLate, v.RequestedValue, v.ReceivedValue, v.PartialValue);
+        v.Lines.Length, v.Lines.Count(l => !l.Pending), v.LateItems, v.DaysLate, v.RequestedValue, v.ReceivedValue, v.PartialValue, v.Quotations);
 
     private static SolicitationView View(PurchaseSolicitation s, List<SolicitationReceipt> receipts, Dictionary<int, LineProgress> progress,
         DateOnly today)
@@ -493,7 +582,9 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         return new(s.Id, s.Number, s.Quotation, s.IssuedOn, s.Requester, s.Reason, s.MvStatus, s.Deadline, s.Total, s.Source, s.FileName,
             s.FileId == null ? null : QuotationFolders.FileUrl(s.FileId), s.FolderName, s.Warning, s.ReadAt, status, closed, lines, invoices,
             lines.Sum(l => l.RequestedValue ?? 0), lines.Sum(l => l.ReceivedValue ?? 0),
-            lines.Any(l => l.RequestedValue == null || l.ReceivedValue == null), late.Count, late.Count > 0 ? late.Max(l => l.DaysLate) : 0);
+            lines.Any(l => l.RequestedValue == null || l.ReceivedValue == null), late.Count, late.Count > 0 ? late.Max(l => l.DaysLate) : 0,
+            s.Quotations.OrderBy(q => q.LinkedAt).ThenBy(q => q.Id).Select(q => q.Quotation)
+                .Prepend(s.Quotation).OfType<string>().Distinct().ToArray());
     }
 
     /// <summary>Encerra (ou reabre) à mão: item cancelado no Soul MV ou saldo que não virá.</summary>
@@ -523,14 +614,14 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
             return Result("sem-cotacao", "Informe a cotação para conferir a NF com a solicitação de compra.");
         await using var db = await factory.CreateDbContextAsync(ct);
         var found = await db.Set<PurchaseSolicitation>().AsNoTracking().Include(s => s.Lines)
-            .Where(s => s.Quotation == input.Quotation).ToListAsync(ct);
+            .Where(s => s.Quotation == input.Quotation || s.Quotations.Any(q => q.Quotation == input.Quotation)).ToListAsync(ct);
         if (found.Count == 0 && drive.Ready && index.Current != null && await FolderAsync(db, input.Quotation, ct) is { } folder)
         {
             try
             {
                 await ScanFolderAsync(folder, input.Quotation, actor, ct);
                 found = await db.Set<PurchaseSolicitation>().AsNoTracking().Include(s => s.Lines)
-                    .Where(s => s.Quotation == input.Quotation).ToListAsync(ct);
+                    .Where(s => s.Quotation == input.Quotation || s.Quotations.Any(q => q.Quotation == input.Quotation)).ToListAsync(ct);
             }
             catch (DriveException) { /* Sem Drive agora: segue sem a solicitação. */ }
         }

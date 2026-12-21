@@ -83,9 +83,8 @@ public static partial class SolicitationPdf
         return (unit, quantity);
     }
 
-    public static SolicitationRead[] ParseMv(IReadOnlyList<List<PdfWord>> pages, Columns c, string? fileName)
+    public static SolicitationRead[] ParseMv(IReadOnlyList<List<PdfWord>> pages, Columns c)
     {
-        var fromFile = FileNumber.Match(InvoiceRules.Normalize(fileName ?? "")) is { Success: true } f ? f.Groups[1].Value : null;
         var groups = new List<(string? Number, List<int> Pages, List<string> Text, List<Draft> Items, List<List<PdfWord>> Rows)>();
         var skipped = 0;
         for (var p = 0; p < pages.Count; p++)
@@ -143,7 +142,6 @@ public static partial class SolicitationPdf
                 lastY = row[0].Y;
             }
         }
-        if (groups.Count == 1 && groups[0].Number == null && fromFile != null) groups[0] = groups[0] with { Number = fromFile };
         return groups.Where(g => g.Number != null && g.Items.Count > 0).Select(g =>
         {
             var text = string.Join(RowBreak, g.Text);

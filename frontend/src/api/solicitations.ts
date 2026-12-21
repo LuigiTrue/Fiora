@@ -37,6 +37,10 @@ export async function searchSolicitations(search: { text?: string; codes?: strin
   return (await request(`${base}/produtos?${query}`, { signal })).json()
 }
 
+/** "cotação 1234567" ou "cotações 1234567, 7654321": a mesma solicitação pode ser reaproveitada em várias cotações. */
+export const quotationsLabel = (quotations: string[]) =>
+  quotations.length === 0 ? '' : (quotations.length === 1 ? 'cotação ' : 'cotações ') + quotations.join(', ')
+
 export const solicitationStatus: Record<string, string> = { Aberta: 'Em aberto', Parcial: 'Entrega parcial', Entregue: 'Entregue', Encerrada: 'Encerrada' }
 export async function uploadSolicitation(file: File, quotation: string): Promise<SolicitationImport> {
   const body = new FormData()

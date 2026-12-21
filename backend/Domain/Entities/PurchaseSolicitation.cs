@@ -9,7 +9,10 @@ public sealed class PurchaseSolicitation
 {
     public int Id { get; set; }
     public string Number { get; set; } = "";
-    /// <summary>Cotação de sete dígitos: a do nome da pasta do Drive ou a lida no PDF.</summary>
+    /// <summary>
+    /// Primeira cotação em que a solicitação foi encontrada. A mesma solicitação pode ser reaproveitada em outras
+    /// cotações: todas ficam em <see cref="SolicitationQuotation"/>.
+    /// </summary>
     public string? Quotation { get; set; }
     public DateOnly? IssuedOn { get; set; }
     /// <summary>Setor solicitante, quando o arquivo traz (no Soul MV, "Setor: 3660 HEL - CAF" vira "HEL - CAF").</summary>
@@ -38,6 +41,24 @@ public sealed class PurchaseSolicitation
     public DateTimeOffset? ClosedAt { get; set; }
     public string? ClosedBy { get; set; }
     public List<PurchaseSolicitationLine> Lines { get; set; } = [];
+    public List<SolicitationQuotation> Quotations { get; set; } = [];
+}
+
+/// <summary>
+/// Cotação em que a solicitação aparece. Uma solicitação do Soul MV pode ser reaproveitada em várias cotações; o número
+/// do cabeçalho identifica a solicitação e evita duplicá-la.
+/// </summary>
+public sealed class SolicitationQuotation
+{
+    public int Id { get; set; }
+    public int SolicitationId { get; set; }
+    public string Quotation { get; set; } = "";
+    public string? FolderId { get; set; }
+    public string? FolderName { get; set; }
+    /// <summary>Arquivo da pasta desta cotação em que a solicitação foi encontrada.</summary>
+    public string? FileId { get; set; }
+    public string? FileName { get; set; }
+    public DateTimeOffset LinkedAt { get; set; }
 }
 
 /// <summary>Item da solicitação. Código do produto como texto, para manter os zeros à esquerda.</summary>
@@ -92,4 +113,19 @@ public sealed class SolicitationFolderScan
     public DateTimeOffset ScannedAt { get; set; }
     public int Found { get; set; }
     public string? Error { get; set; }
+}
+
+/// <summary>
+/// PDF de pasta de cotação já analisado, com ou sem solicitação. O nome do arquivo não é padronizado, então cada PDF
+/// da pasta é lido até a solicitação aparecer; este registro evita baixar de novo o mesmo arquivo na mesma versão.
+/// </summary>
+public sealed class SolicitationFileScan
+{
+    public string FileId { get; set; } = "";
+    public DateTimeOffset? Modified { get; set; }
+    public string FolderId { get; set; } = "";
+    /// <summary>Números das solicitações encontradas no arquivo, separados por vírgula. Vazio: o arquivo não é solicitação.</summary>
+    public string? Numbers { get; set; }
+    public string? Error { get; set; }
+    public DateTimeOffset ScannedAt { get; set; }
 }
