@@ -141,7 +141,6 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
     {
         var home = await HomeDashboardService.LoadAsync(db, today, token);
         var links = await StockLinks.ReadAsync(db, token);
-        var requests = await OpenSolicitations.ReadAsync(db, today, token);
         var since = today.AddMonths(-SupplierWindowMonths);
         var suppliers = (await db.StockEntries.AsNoTracking()
                 .Where(e => e.DocumentTypeCode == "1" && e.Supplier != "" && e.EntryDate >= since && e.EntryDate <= today)
@@ -149,7 +148,7 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
                 .Select(g => g.OrderByDescending(e => e.EntryDate).ThenByDescending(e => e.Id)
                     .Select(e => new { e.ItemId, e.EntryDate, e.Supplier }).First()).ToListAsync(token))
             .Select(e => (e.ItemId, e.EntryDate, Supplier: e.Supplier.Trim())).ToList();
-        return Prepare(home, links, requests, suppliers);
+        return Prepare(home, links, home.Solicitations, suppliers);
     }
 
     public static StockItemsBase Prepare(HomeData home, IReadOnlyCollection<StockLinks.Link> links, IReadOnlyCollection<OpenSolicitationLine> requests,

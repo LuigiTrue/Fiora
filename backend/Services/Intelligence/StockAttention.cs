@@ -65,12 +65,11 @@ public sealed class StockAttentionService(IDbContextFactory<AppDbContext> factor
         await using var db = await factory.CreateDbContextAsync(token);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var home = await HomeDashboardService.LoadAsync(db, today, token);
-        var requests = await OpenSolicitations.ReadAsync(db, today, token);
         var entries = await EntriesAsync(db, home, token);
         var ipca = await IpcaService.ReadAsync(db, token);
         var limits = await LimitsAsync(db, token);
         await tx.CommitAsync(token);
-        return Build(home, requests, entries, ipca, limits);
+        return Build(home, home.Solicitations, entries, ipca, limits);
     }
 
     public async Task<AlertLimits> ReadLimitsAsync(CancellationToken token)

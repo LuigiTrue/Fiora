@@ -21,7 +21,7 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 - **Estoque utilizável.** Soma dos lotes com validade a partir de hoje nos estoques que contam no pedido de compras (`PurchaseScope`: 996, 997, 998, 999, 1059, 1103, 1765, 1458 e os gravados como "conta no pedido"). Lote vencido não conta.
 - **Média diária.** Soma do consumo diário da janela até a última data importada, dividida pelos dias com registro na janela (dia sem linha do produto conta como zero). A cobertura usa 180 dias (6 meses); a projeção usa a maior média entre 30 e 90 dias e, sem consumo nos 90, a de 180. Com menos de 30 dias de diário nos últimos 90, a média usa as competências completas dos últimos 6 meses (quantidade ÷ dias), e a tela avisa "Média pelos meses fechados".
 - **Unidade.** Se a unidade do relatório de consumo de algum membro difere da unidade do mestre, o produto sai de críticos e ruptura (somar unidades diferentes daria um número falso). A contagem aparece no aviso do topo (`freshness.unitMismatch`).
-- **Pedidos em aberto.** `PurchaseOrderService.TransitAsync`: saldo a receber das OCs abertas. Entrega prevista depois de hoje entra na projeção; entrega vencida (fornecedor atrasado) aparece à parte e não entra.
+- **Pedidos em aberto.** `OpenSolicitations`: saldo a receber das SCs dos últimos 3 meses. Entrega prevista a partir de hoje entra na projeção; SC sem data prevista ou com a data vencida aparece à parte e não entra ([regras](acompanhamento-entregas.md)).
 - **Produtos avaliados.** Os itens ativos e os inativos com consumo nos últimos 6 meses (diário dos últimos 180 dias ou, na base mensal, uma das 6 competências fechadas). A importação do espelho inativa o item que não vem no relatório, ou seja, sem saldo; sem essa regra, o produto zerado que continua sendo consumido sumiria dos críticos justamente quando acaba.
 - **Atualização.** O topo mostra a hora do espelho de estoque, até quando vai o consumo diário (com dias de registro na janela) e o período do consumo por setor.
 
@@ -61,7 +61,7 @@ Produto retirado da lista em Análise de estoque fica fora daqui e das contagens
 | Colunas | Produto, estoque utilizável, consumo previsto/dia, ruptura prevista (data, dias e mês), pedido em aberto, ABC · XYZ |
 | Corte | Mês escolhido nas barras e busca |
 | Ordem | Ruptura mais próxima primeiro |
-| Ação esperada | Antecipar o pedido de compra ou a OC dos primeiros meses |
+| Ação esperada | Antecipar o pedido ou cobrar a SC dos primeiros meses |
 
 ## Bloco 4 — O que está parado ocupando estoque?
 

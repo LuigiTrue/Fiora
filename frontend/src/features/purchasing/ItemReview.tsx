@@ -37,7 +37,7 @@ function Facts({ calc, unit }: { calc: Calculation; unit: string }) {
       ['Proteção pelo nível de serviço', calc.protection.reserve == null ? 'Sem base' : u(calc.protection.reserve),
         `${qty(calc.protection.level * 100)}% · ${calc.protection.method}. ${calc.protection.reason}`]] as [string, string, string][] : []),
     ['Saldo utilizável', calc.stock == null ? 'Sem espelho' : u(calc.stock), calc.evidence.stockChecked ? 'Saldo conferido' : 'Saldo do espelho, sem conferência'],
-    ['Em trânsito', calc.incoming == null ? 'OCs não conferidas' : u(calc.incoming)],
+    ['Em trânsito', calc.incoming == null ? 'SCs não conferidas' : u(calc.incoming)],
     ...(calc.position?.family ? [['Espécie no Soul MV', calc.position.family.species.replace(/^\d+ /, ''),
       `${calc.position.family.class.replace(/^\d+ /, '')} · ${calc.position.family.subclass.replace(/^\d+ /, '')}. Posição de ${date(calc.position.family.positionDate)}.`]] as [string, string, string][] : []),
     ...(calc.position?.reference ? [['Mínimo e máximo do CAF', `${u(calc.position.reference.minimum)} a ${u(calc.position.reference.maximum)}`,
@@ -95,7 +95,7 @@ const draftName = (order: Order, line: OrderLine, form: 'conferencia' | 'decisao
 function Check({ calc, order, line, run }: { calc: Calculation; order: Order; line: OrderLine; run: Run }) {
   const e = calc.evidence
   const start = { form: { pack: e.pack?.toString() ?? '', minimum: String(e.minimum), ordersChecked: e.ordersChecked, stockChecked: e.stockChecked }, receipts: e.receipts }
-  // Conferência digitada e ainda não salva fica em rascunho: dá para sair da tela atrás de uma OC e voltar.
+  // Conferência digitada e ainda não salva fica em rascunho: dá para sair da tela atrás de uma SC e voltar.
   const { value, set, restored, clear } = useDraft(draftName(order, line, 'conferencia'), start)
   const { form, receipts } = value
   const setForm = (next: typeof form) => set(v => ({ ...v, form: next }))
@@ -115,19 +115,19 @@ function Check({ calc, order, line, run }: { calc: Calculation; order: Order; li
       <label className="cfg-field">Mínimo operacional ({unitLabel(line.unit)})<Input type="number" min={0} step="any" required value={form.minimum}
         onChange={ev => setForm({ ...form, minimum: ev.target.value })} /></label>
     </div>
-    <fieldset className="po-receipts"><legend>OCs em trânsito</legend>
-      {receipts.length === 0 && <p className="stk-caption">Nenhuma OC registrada.</p>}
+    <fieldset className="po-receipts"><legend>SCs em trânsito</legend>
+      {receipts.length === 0 && <p className="stk-caption">Nenhuma SC em trânsito.</p>}
       {receipts.map((r, i) => <div className="po-receipt" key={i}>
-        <label className="cfg-field">Número da OC<Input required value={r.number} maxLength={50} onChange={ev => edit(i, { number: ev.target.value })} /></label>
+        <label className="cfg-field">Número da SC<Input required value={r.number} maxLength={50} onChange={ev => edit(i, { number: ev.target.value })} /></label>
         <label className="cfg-field">Pedida<Input type="number" min={0} step="any" required value={r.ordered} onChange={ev => edit(i, { ordered: Number(ev.target.value) })} /></label>
         <label className="cfg-field">Recebida<Input type="number" min={0} step="any" required value={r.received} onChange={ev => edit(i, { received: Number(ev.target.value) })} /></label>
         <label className="cfg-field">Previsão<Input type="date" value={r.due ?? ''} onChange={ev => edit(i, { due: ev.target.value || null })} /></label>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={'Remover OC ' + (r.number || i + 1)} onClick={() => setReceipts(rs => rs.filter((_, j) => j !== i))}><Trash2 /></Button>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={'Remover SC ' + (r.number || i + 1)} onClick={() => setReceipts(rs => rs.filter((_, j) => j !== i))}><Trash2 /></Button>
       </div>)}
-      <Button type="button" variant="outline" size="sm" onClick={() => setReceipts(rs => [...rs, { number: '', ordered: 0, received: 0, due: null }])}><Plus />Adicionar OC</Button>
+      <Button type="button" variant="outline" size="sm" onClick={() => setReceipts(rs => [...rs, { number: '', ordered: 0, received: 0, due: null }])}><Plus />Adicionar SC</Button>
     </fieldset>
     <label className="po-checkbox"><input type="checkbox" checked={form.ordersChecked} onChange={ev => setForm({ ...form, ordersChecked: ev.target.checked })} />
-      OCs conferidas: a lista acima contém todas as OCs pendentes deste produto</label>
+      SCs conferidas: a lista acima contém todas as SCs pendentes deste produto</label>
     <label className="po-checkbox"><input type="checkbox" checked={form.stockChecked} onChange={ev => setForm({ ...form, stockChecked: ev.target.checked })} />
       Saldo conferido: o saldo do espelho está disponível para uso</label>
     <footer className="po-confirm"><Button type="submit">Salvar conferência e recalcular</Button></footer>

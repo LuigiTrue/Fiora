@@ -71,7 +71,7 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         };
         var orders = new[]
         {
-            new DashboardOrder(6, "OC-1", 300, Today.AddDays(10)), new DashboardOrder(6, "OC-0", 100, Today.AddDays(-1)),
+            new DashboardOrder(6, "7001", 300, Today.AddDays(10)), new DashboardOrder(6, "7000", 100, Today.AddDays(-1)),
         };
         var sectors = new[]
         {

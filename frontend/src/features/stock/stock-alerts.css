@@ -13,3 +13,5 @@
 @media (max-width: 640px) {
   .hd-block .stk-table td[data-label="Ocorrências"] { grid-column: 1 / -1; }
 }
+.sa-term { width: fit-content; font-size: 12px; font-weight: 600; color: var(--action-ink); text-decoration: underline; text-underline-offset: .2em; }
+.sa-term:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

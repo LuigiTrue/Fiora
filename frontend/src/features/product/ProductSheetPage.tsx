@@ -170,7 +170,7 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
 
 function Landing() {
   return <div className="pd-page">
-    <PageHeader eyebrow="ESTOQUE" title="Ficha do produto" description="Estoque, consumo, projeção, compras e família de um produto numa tela só." />
+    <PageHeader eyebrow="CONTROLE DE SUPRIMENTOS" title="Ficha do produto" description="Estoque, consumo, projeção, compras e família de um produto numa tela só." />
     <Card className="section-panel pd-landing">
       <PackageSearch size={28} aria-hidden="true" />
       <div>
@@ -185,7 +185,7 @@ function Landing() {
 function Problem({ code, title, children, retry }: { code: string; title: string; children: ReactNode; retry?: () => void }) {
   return <div className="pd-page">
     <div className="pd-top"><ProductSearch /></div>
-    <PageHeader eyebrow="FICHA DO PRODUTO" title={`Código ${code}`} />
+    <PageHeader eyebrow="FICHA DO PRODUTO" title={`Código ${code}`} description="A ficha deste código não abriu." />
     <Card className="section-panel hd-error"><div className="section-heading"><div><h2>{title}</h2>{children}</div>
       {retry && <Button variant="outline" onClick={retry}>Tentar de novo</Button>}</div></Card>
   </div>

@@ -78,6 +78,16 @@ public sealed class SupportingPdf
         "LABORATORIO", "CIA", "GRUPO", "BRASIL", "NACIONAL", "-", "&"
     };
 
+    /// <summary>Tipo de sociedade, conectivo ou termo comum do ramo, que não identifica o fornecedor.</summary>
+    internal static bool IsGeneric(string token) => Generic.Contains(token);
+
+    /// <summary>CNPJ (só dígitos) e nome do fornecedor do bloco "Dados do fornecedor", no texto normalizado da página.</summary>
+    internal static (string? Cnpj, string? Name) SupplierOf(string text) =>
+        (Group(SupplierCnpj, text) is { } cnpj ? Digits(cnpj) : null, Group(SupplierName, text));
+
+    /// <summary>Número da cotação no texto normalizado da página.</summary>
+    internal static string? QuotationOf(string text) => Group(QuotationNumber, text);
+
     public static string Digits(string? value) => new((value ?? "").Where(char.IsAsciiDigit).ToArray());
 
     private sealed record PageText(int Number, double Width, double Height, string Text, IReadOnlyList<Word> Words);

@@ -139,7 +139,8 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
             Id = id, Number = "SC" + id, IssuedOn = issued, Deadline = issued.AddDays(10), ClosedAt = closed ? new Clock().GetUtcNow() : null,
             Lines = [new() { Id = id * 10, Code = "00101", Position = 1, Quantity = 10 }, new() { Id = id * 10 + 1, Code = "00103", Position = 2, Quantity = 10 }],
         };
-        var progress = new Dictionary<int, LineProgress> { [11] = new(10, null, Today, []), [10] = new(4, null, Today, []) };
+        LineState State(decimal received) => new(10, new(received, null, Today, [], []), LineTerms.None, false);
+        var progress = new[] { 10, 11, 20, 21, 30, 31 }.ToDictionary(id => id, id => State(id == 11 ? 10 : id == 10 ? 4 : 0));
         var open = OpenSolicitations.Select([Request(1, new(2026, 9, 17)), Request(2, new(2026, 9, 16)), Request(3, Today.AddDays(-5), closed: true)], progress, Today);
         // A SC 1 está no limite dos 3 meses e só o item com saldo entra; a 2 passou do limite; a 3 foi encerrada.
         var line = Assert.Single(open);

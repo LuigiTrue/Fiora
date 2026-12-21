@@ -30,8 +30,8 @@ public static class PurchaseCalculator
         if (evidence.StockoutFrom.HasValue) m.Alerts.Add("Consumo possivelmente limitado pela ruptura histórica registrada.");
         if (xyz == "Z" && m.Fortnights.Positive < m.Fortnights.Valid) m.Alerts.Add("Item crítico com quinzenas sem consumo positivo. Conferir mínimo operacional.");
         if (!evidence.OrdersChecked) m.Alerts.Add("Trânsito sem conferência. A estimativa desconta somente recebimentos registrados e elegíveis.");
-        if (evidence.Receipts.Any(r => r.Remaining > 0 && (!r.Due.HasValue || r.Due <= reference)))
-            m.Alerts.Add("OC pendente sem previsão futura elegível.");
+        var undated = evidence.Receipts.Where(r => r.Remaining > 0 && (!r.Due.HasValue || r.Due <= reference)).Select(r => r.Number.Trim()).Distinct().ToList();
+        if (undated.Count > 0) m.Alerts.Add($"SC sem data prevista futura, fora do trânsito: {string.Join(", ", undated)}.");
         if (evidence.Pack == null) m.Alerts.Add("Conversão para embalagem pendente. Sugestão expressa na unidade de consumo.");
         if (!price.HasValue) m.Alerts.Add("Preço indisponível no mês de referência e no mês anterior.");
         if (!policy.Lead.HasValue) m.Alerts.Add("Prazo até disponibilidade para uso não cadastrado.");
@@ -48,7 +48,7 @@ public static class PurchaseCalculator
             .GroupBy(r => r.Due!.Value).ToDictionary(g => g.Key, g => g.Sum(r => r.Remaining));
         if (evidence.OrdersChecked) m.Incoming = receipts.Values.Sum();
 
-        // Dados insuficientes descreve a base do cálculo (consumo ou saldo). Alertas de processo, como OCs não
+        // Dados insuficientes descreve a base do cálculo (consumo ou saldo). Alertas de processo, como SCs não
         // conferidas ou embalagem pendente, ficam visíveis na memória sem bloquear a etapa.
         m.IncompleteData = forecast.Limited || m.Stock == null;
 
@@ -94,7 +94,7 @@ public static class PurchaseCalculator
             ApplyDecisionProjection(m, m.Suggested);
             if (m.Shortage is DateOnly first)
                 m.Alerts.Add(policy.Lead is int delay && first < reference.AddDays(delay)
-                    ? "Possível ruptura antes da chegada do novo pedido." : "Possível ruptura no horizonte com as OCs confirmadas.");
+                    ? "Possível ruptura antes da chegada do novo pedido." : "Possível ruptura no horizonte com as SCs em trânsito.");
         }
         return m;
     }

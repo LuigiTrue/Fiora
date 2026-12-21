@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Activity, Boxes, CalendarClock, CalendarDays, CalendarOff, OctagonAlert, ShieldCheck, SlidersHorizontal, TrendingUp, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { readAttention, type AttentionKind, type AttentionReport, type AttentionRow } from '@/api/stockAlerts'
 import { SectionPanel } from '@/components/fiora/shared'
@@ -10,7 +10,7 @@ import { categoryNames } from '@/lib/categories'
 import { count, days, percent, plural, rate, stamp, unitPrice } from '@/lib/format'
 import { unitLabel } from '@/lib/units'
 import { useServiceRead } from '@/lib/useServiceRead'
-import { withReturn } from '@/modules'
+import { deliveriesHref, withReturn } from '@/modules'
 import { ItemName, period, Table } from './presentation'
 import { StockLoading } from './StockLoading'
 import { StockSelect } from './StockSelect'
@@ -37,9 +37,11 @@ function reason(kind: AttentionKind, { delivery: d, price, coverage }: Attention
 }
 
 function Occurrences({ row, today }: { row: AttentionRow; today: string }) {
+  const { pathname, search } = useLocation()
   return <ul className="sa-occurrences">{row.kinds.map(kind => {
     const { label, icon: Icon, band } = kinds[kind]
-    return <li key={kind}><span className="hd-band" data-band={band}><Icon size={14} aria-hidden="true" />{label}</span><small>{reason(kind, row, today)}</small></li>
+    return <li key={kind}><span className="hd-band" data-band={band}><Icon size={14} aria-hidden="true" />{label}</span><small>{reason(kind, row, today)}</small>
+      {kind === 'SemPrazo' && <Link className="sa-term" to={withReturn(deliveriesHref({ sc: row.delivery!.number }), pathname + search)}>Informar prazo</Link>}</li>
   })}</ul>
 }
 

@@ -257,7 +257,7 @@ export function QuotationSection({ result, drive, sending, unavailable, register
             <dl className="sd-facts">
               <div><dt>Fornecedor na página</dt><dd>{detail?.supplier ?? 'Não identificado'}</dd></div>
               <div><dt>CNPJ</dt><dd>{detail?.cnpj ?? 'Não identificado'}</dd></div>
-              {detail?.order && <div><dt>Ordem de compra</dt><dd>{detail.order}</dd></div>}
+              {detail?.order && <div><dt>Pedido na cotação</dt><dd>{detail.order}</dd></div>}
               <div><dt>Arquivo salvo como</dt><dd>{supportingName(result, 'cotacao')}</dd></div>
             </dl>
             <p className="sd-caption">Arraste a área ou use as setas (Shift acelera) até o espaço livre abaixo do subtotal.</p>

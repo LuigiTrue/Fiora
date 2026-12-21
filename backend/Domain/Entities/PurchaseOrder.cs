@@ -1,8 +1,8 @@
 namespace Fiora.Domain.Entities;
 
 /// <summary>
-/// OC do Soul MV registrada no Fiora para um produto (Fase 5, P7). As entregas vêm das entradas importadas
-/// (R_RESUMO_ENTRADA), conciliadas por produto, fornecedor e data; o prazo prometido é o informado pelo setor de compras.
+/// OC do Soul MV registrada no Fiora até dezembro de 2026. O registro saiu do sistema: o trânsito e as entregas vêm das SCs. A
+/// tabela e as linhas gravadas ficam no banco, sem uso nas telas nem nos cálculos.
 /// </summary>
 public class PurchaseOrder
 {

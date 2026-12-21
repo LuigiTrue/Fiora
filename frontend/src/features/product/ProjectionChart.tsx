@@ -11,7 +11,7 @@ type Projection = ProductSheet['projection']
 const month = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' })
 const monthLabel = (iso: string) => month.format(new Date(iso + 'T00:00:00Z')).replace('.', '')
 
-export const eventNames: Record<SheetEvent['kind'], string> = { Chegada: 'Chegada de pedido', Vencimento: 'Lote vencendo', Ruptura: 'Estoque acaba' }
+export const eventNames: Record<SheetEvent['kind'], string> = { Chegada: 'Chegada de SC', Vencimento: 'Lote vencendo', Ruptura: 'Estoque acaba' }
 
 function describe(event: SheetEvent, unit: string) {
   if (event.kind === 'Chegada') return `chegam ${quantity(event.quantity, unit)}${event.reference ? ` (${event.reference})` : ''}`
@@ -95,7 +95,7 @@ export function ProjectionChart({ projection, unit, criticalDays }: { projection
     <ul className="chart-legend">
       <li><i className="chart-key" aria-hidden="true" />Saldo no fim do dia</li>
       {level > 0 && <li><i className="chart-key" data-line="true" aria-hidden="true" />Nível de {criticalDays} dias de consumo</li>}
-      {arrivals.length > 0 && <li><svg className="projection-key" viewBox="0 0 12 12" aria-hidden="true"><path className="projection-arrival" d="M6,0L12,11H0Z" /></svg>Chegada de pedido no prazo</li>}
+      {arrivals.length > 0 && <li><svg className="projection-key" viewBox="0 0 12 12" aria-hidden="true"><path className="projection-arrival" d="M6,0L12,11H0Z" /></svg>Chegada de SC no prazo</li>}
       {marks.some(e => e.kind === 'Vencimento') && <li><svg className="projection-key" viewBox="0 0 12 12" aria-hidden="true"><path className="projection-expiry" d="M6,11L11,2H1Z" /></svg>Lote vencendo</li>}
       {rupture != null && <li><i className="chart-key projection-rupture-key" aria-hidden="true" />Dia em que o estoque acaba</li>}
     </ul>

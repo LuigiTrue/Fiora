@@ -2,8 +2,8 @@ namespace Fiora.Domain.Entities;
 
 /// <summary>
 /// Produto que chegou numa nota fiscal, registrado à mão no card da NF (aba Registro de Produtos).
-/// Alimenta o acompanhamento de chegadas do pedido de compras. A OC é o número do Soul MV, opcional,
-/// e se liga à OC registrada no Fiora pelo número e pelo produto.
+/// É uma das fontes do recebido das SCs. <see cref="OrderNumber"/> guarda o número da SC, opcional, que se liga à SC lida pelo
+/// Fiora pelo número e pelo produto; registros antigos podem ter o número de uma OC.
 /// </summary>
 public sealed class InvoiceProduct
 {

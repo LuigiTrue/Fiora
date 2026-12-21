@@ -143,7 +143,7 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
     try {
       const found = await checkSolicitation(key, quotation, new TextDecoder().decode(result.files.xml), signal)
       const next = withSection(description, checkMarkers.start, checkMarkers.end, found.block)
-      setConference({ quotation, text: next == null ? found.message + ' A conferência não coube na descrição: confira em Compras → OC.'
+      setConference({ quotation, text: next == null ? found.message + ' A conferência não coube na descrição: confira em Pedidos de compras → SC.'
         : found.block ? found.message + ' O resultado está no fim da descrição.' : found.message })
       return next ?? description
     } catch (e) {

@@ -98,8 +98,8 @@ export function productSheet(highlight = null) {
   ]
   const rate = 7.4
   const projection = simulate(today, lots, [
-    { date: '2026-02-06', quantity: 100, reference: 'OC-0007' },
-    { date: '2026-04-15', quantity: 150, reference: 'OC-0011' },
+    { date: '2026-02-06', quantity: 100, reference: '7007' },
+    { date: '2026-04-15', quantity: 150, reference: '7011' },
   ], rate)
   const lotRows = [...lots.map((l) => {
     const days = Math.round((Date.parse(l.expiry) - Date.parse(today)) / 864e5)
@@ -150,12 +150,12 @@ export function productSheet(highlight = null) {
     projection: { available: true, rate, level: Math.round(rate * 15 * 10) / 10, ruptureOn: projection.rupture, points: projection.points, events: projection.events },
     purchases: {
       orders: [
-        { number: 'OC-0003', code: '000124', supplier: 'Fornecedor de teste A', quantity: 80, received: 50, remaining: 30, promisedOn: '2026-01-20', late: true },
-        { number: 'OC-0007', code: '000123', supplier: 'Fornecedor de teste B', quantity: 100, received: 0, remaining: 100, promisedOn: '2026-02-06', late: false },
-        { number: 'OC-0011', code: '000123', supplier: 'Fornecedor de teste B', quantity: 150, received: 0, remaining: 150, promisedOn: '2026-04-15', late: false },
+        { number: '7003', code: '000124', supplier: 'Fornecedor de teste A', quantity: 80, received: 50, remaining: 30, expected: '2026-01-20', deadline: null, late: true },
+        { number: '7007', code: '000123', supplier: 'Fornecedor de teste B', quantity: 100, received: 0, remaining: 100, expected: '2026-02-06', deadline: null, late: false },
+        { number: '7011', code: '000123', supplier: 'Fornecedor de teste B', quantity: 150, received: 0, remaining: 150, expected: '2026-04-15', deadline: null, late: false },
       ],
       requests: [
-        { request: 'PED-0042', reference: '2026-01-15', code: '000123', quantity: 200, state: 'AprovadoSemOc' },
+        { request: 'PED-0042', reference: '2026-01-15', code: '000123', quantity: 200, state: 'AprovadoSemSc' },
         { request: 'PED-0045', reference: '2026-01-29', code: '000124', quantity: null, state: 'EmElaboracao' },
       ],
       entries: [
@@ -168,7 +168,7 @@ export function productSheet(highlight = null) {
     },
     alerts: [
       { kind: 'Cobertura', level: 'Critico', quantity: 13.6, value: null, date: projection.rupture, count: null, reference: null, target: null, detail: null },
-      { kind: 'EntregaVencida', level: 'Atencao', quantity: 30, value: null, date: '2026-01-20', count: 1, reference: 'OC-0003', target: null, detail: null },
+      { kind: 'EntregaVencida', level: 'Atencao', quantity: 30, value: null, date: '2026-01-20', count: 1, reference: '7003', target: null, detail: null },
       { kind: 'Transferencia', level: 'Atencao', quantity: 35, value: null, date: null, count: null, reference: '999', target: '997 · Farmácia de teste 997', detail: 'Medicamento controlado: a guarda fica no 997.' },
       { kind: 'Validade', level: 'Atencao', quantity: 10, value: 24, date: '2026-02-02', count: 1, reference: null, target: null, detail: null },
       { kind: 'LoteVencido', level: 'Atencao', quantity: 3, value: null, date: null, count: 1, reference: null, target: null, detail: null },
@@ -464,11 +464,56 @@ const attention = {
 }
 attention.counts = ['CriticoSemSc', 'AcabaAntes', 'SemPrazo', 'Preco', 'Excesso'].map((kind) => ({ kind, products: attention.rows.filter((r) => r.kinds.includes(kind)).length }))
 
+// Entregas das SCs: produtos, fornecedores e números inventados. A gravação muda só a cópia do teste.
+const arrived = (date, invoice, supplier, quantity, confirmed) => ({ origin: 'Entrada importada do Soul MV', date, invoice, supplier, quantity, value: null, confirmed })
+const deliveryRow = (lineId, number, code, description, more = {}) => ({
+  solicitationId: Number(number), lineId, number, issuedOn: '2026-01-05', destination: 'Almoxarifado', code, description, unit: 'UN', requested: 100, received: 0, missing: 100,
+  status: 'Pendente', marked: null, expected: null, expectedFrom: null, deadline: '2026-02-10', daysLate: 0, supplier: null, supplierFrom: null, note: null,
+  changedBy: null, changedAt: null, version: 0, arrivals: [], others: [], quotations: ['1234567'], closed: false, ...more })
+const deliveryRows = () => [
+  deliveryRow(1, '7001', '901', 'Cateter de teste 20G', { requested: 500, received: 200, missing: 300, status: 'EntregaParcial', expected: '2026-01-20', expectedFrom: 'Cotação', daysLate: 11,
+    supplier: 'Fornecedor de teste A', supplierFrom: 'Cotação', arrivals: [arrived('2026-01-18', '100234', 'Fornecedor de teste A', 200, true)],
+    others: [arrived('2026-01-22', '55001', 'Fornecedor de teste C', 80, false)] }),
+  deliveryRow(2, '7001', '902', 'Soro de teste 500 mL', { unit: 'FR', requested: 600, missing: 600, expected: '2026-02-08', expectedFrom: 'Cotação', supplier: 'Fornecedor de teste A', supplierFrom: 'Cotação' }),
+  deliveryRow(3, '7003', '903', 'Luva de teste M', { unit: 'CX', requested: 80, missing: 80, destination: 'CAF', issuedOn: '2026-01-12' }),
+  deliveryRow(4, '7003', '904', 'Ampola de teste 10 mg/2 mL', { unit: 'AMP', requested: 1200, received: 1200, missing: 0, status: 'AConfirmar', destination: 'CAF', issuedOn: '2026-01-12', quotations: [],
+    arrivals: [arrived('2026-01-25', '55002', 'Fornecedor de teste B', 1200, false)] }),
+  deliveryRow(5, '7004', '905', 'Touca de teste', { requested: 50, received: 50, missing: 0, status: 'Recebido', destination: 'LABORATORIO DE TESTE', expected: '2026-01-15', expectedFrom: 'Comprador',
+    supplier: 'Fornecedor de teste B', supplierFrom: 'Comprador', version: 1, changedBy: 'teste', changedAt: '2026-01-10T15:00:00Z', arrivals: [arrived('2026-01-14', '55003', 'Fornecedor de teste B', 50, true)] }),
+]
+/** Mesma volta da API: campo vazio volta para a cotação ou para o cálculo pelas notas. */
+function applyDelivery(row, input) {
+  const quoted = deliveryRows().find((r) => r.lineId === row.lineId)
+  const from = (value, field) => value ? [value, 'Comprador'] : quoted[field + 'From'] === 'Cotação' ? [quoted[field], 'Cotação'] : [null, null]
+  const [expected, expectedFrom] = from(input.expected, 'expected'), [supplier, supplierFrom] = from(input.supplier, 'supplier')
+  const status = input.status ?? quoted.status, missing = ['Cancelado', 'Recebido'].includes(status) ? 0 : row.requested - row.received
+  const due = expected ?? row.deadline
+  return { ...row, expected, expectedFrom, supplier, supplierFrom, status, missing, marked: input.status, note: input.note, version: input.version + 1, changedBy: 'teste', changedAt: '2026-01-31T15:00:00Z',
+    daysLate: missing > 0 && due < '2026-01-31' ? Math.round((Date.parse('2026-01-31') - Date.parse(due)) / 864e5) : 0 }
+}
+const solicitationLine = (r) => ({ id: r.lineId, position: r.lineId, code: r.code, description: r.description, unit: r.unit, quantity: r.requested, delivered: r.received, missing: r.missing,
+  pending: r.missing > 0, abc: 'A', lastSupplier: null, lastPrice: null, lastPurchaseOn: null, requestedValue: null, receivedValue: null, lastArrival: r.arrivals[0]?.date ?? null,
+  daysLate: r.daysLate, lateOpen: r.daysLate > 0, arrivals: r.arrivals, state: r.status, expected: r.expected, supplier: r.supplier })
+function solicitations(rows, params) {
+  const numbers = [...new Set(rows.map((r) => r.number))]
+  const list = numbers.map((number) => {
+    const lines = rows.filter((r) => r.number === number)
+    const { issuedOn, destination, deadline, quotations } = lines[0]
+    const status = lines.some((r) => r.missing > 0) ? lines.some((r) => r.received > 0) ? 'Parcial' : 'Aberta' : 'Entregue'
+    return { id: Number(number), number, quotation: quotations[0] ?? null, quotations, issuedOn, destination, requester: destination, reason: null, mvStatus: null, deadline, total: null,
+      source: 'Arquivo', fileName: 'sc-de-teste.pdf', fileUrl: null, folderName: null, warning: null, readAt: '2026-01-31T15:00:00Z', status, closed: false, invoices: [], lines: lines.map(solicitationLine) }
+  })
+  return { today: '2026-01-31', from: params.get('de'), to: params.get('ate'), editable: true, total: list.length,
+    solicitations: list.filter((s) => params.get('todas') || s.status !== 'Entregue'), scan: { driveReady: true, folders: 40, scanned: 40, lastScan: '2026-01-31T15:00:00Z' } }
+}
+
 export async function mockServices(page) {
   const picks = new Map()
   const dismissed = new Map()
   let limits = attention.limits
   const checks = []
+  let deliveries = deliveryRows()
+  const changes = []
   await page.route(/\/api\//, (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
@@ -513,6 +558,22 @@ export async function mockServices(page) {
       if (route.request().method() === 'POST') limits = JSON.parse(route.request().postData() ?? '{}')
       return route.fulfill({ json: limits })
     }
+    if (path === '/api/compras/entregas') {
+      if (route.request().method() === 'POST') {
+        const input = JSON.parse(route.request().postData() ?? '{}')
+        const row = deliveries.find((r) => r.solicitationId === input.solicitationId && r.code === input.code && r.unit === input.unit)
+        if (row.version !== input.version)
+          return route.fulfill({ status: 409, json: { title: 'Outra pessoa acabou de alterar este item. A lista foi atualizada: confira e salve de novo.', status: 409 } })
+        const saved = applyDelivery(row, input)
+        changes.unshift({ code: row.code, version: saved.version, by: 'teste', at: saved.changedAt, expected: input.expected, status: input.status, supplier: input.supplier, note: input.note })
+        deliveries = deliveries.map((r) => r === row ? saved : r)
+        return route.fulfill({ json: saved })
+      }
+      return route.fulfill({ json: { today: '2026-01-31', from: url.searchParams.get('de'), to: url.searchParams.get('ate'), editable: true, rows: deliveries } })
+    }
+    if (path === '/api/compras/entregas/historico') return route.fulfill({ json: changes.filter((c) => c.code === url.searchParams.get('codigo')) })
+    if (path === '/api/compras/solicitacoes') return route.fulfill({ json: solicitations(deliveries, url.searchParams) })
+    if (path === '/api/compras/pedidos') return route.fulfill({ json: [] })
     if (path === '/api/estoque/itens') return route.fulfill({ json: stockItemsPage(url.searchParams) })
     if (path === '/api/estoque/produtos') {
       const term = (url.searchParams.get('busca') ?? '').toLowerCase()

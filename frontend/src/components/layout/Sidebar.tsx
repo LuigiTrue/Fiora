@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { modules, canCapture, capturePath, trackingPath } from '@/modules'
+import { modules, canCapture, capturePath, deliveriesPath, trackingPath } from '@/modules'
 import type { Session } from '@/api/client'
 import { Brand } from '@/brand/Brand'
 import { moduleIcons } from './module-icons'
@@ -12,6 +12,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings2,
+  ShoppingCart,
   X,
   ArrowUpRight,
   Database,
@@ -57,7 +58,7 @@ export function Sidebar({
   const roots = [
     { name: 'Visão geral', paths: ['/Home'] },
     { name: 'Estoque', paths: ['/Estoque/Itens', '/StockAnalysis', '/DataUpdates'] },
-    { name: 'Compras', paths: ['/PedidoCompras'] },
+    { name: 'Compras', paths: ['/PedidoCompras', deliveriesPath], icon: ShoppingCart },
     { name: 'Notas fiscais', paths: [trackingPath, capturePath], icon: FileText },
     { name: 'Reposição', paths: ['/Reposicao'] },
   ]

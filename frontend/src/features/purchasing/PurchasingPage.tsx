@@ -1,10 +1,11 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Plus } from 'lucide-react'
 import { createOrder, listOrders, type Order } from '@/api/purchasing'
 import { registrations } from '@/api/imports'
 import { readIndicators } from '@/api/indicators'
+import { PageActions } from '@/components/layout/PageActions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PageTabList } from '@/components/ui/PageTabList'
@@ -16,10 +17,8 @@ import '@/features/stock/kits.css'
 import { useDraft } from '@/lib/drafts'
 import { DraftNote } from './DraftNote'
 import { OrderReview } from './OrderReview'
-import { Arrivals } from './Arrivals'
-import { SolicitationArrivals } from './SolicitationArrivals'
-import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
-import { PurchaseOrders } from './PurchaseOrders'
+import { deliveriesHref } from '@/modules'
+import { Solicitations } from './Solicitations'
 import './purchasing.css'
 
 function Sources() {
@@ -98,11 +97,10 @@ function CreateOrder({ back, created }: { back: () => void; created: (order: Ord
 
 const money = (n: number | null | undefined) => n == null ? 'Indisponível' : brl(n)
 
-type Situation = 'open' | 'done' | 'ocs' | 'acompanhamento'
-// Valor de ?aba= de cada aba da lista; Em revisão é a aba sem parâmetro.
-const situations: Record<Situation, string | null> = { open: null, done: 'aprovados', ocs: 'ocs', acompanhamento: 'acompanhamento' }
-const situationOf = (aba: string | null): Situation =>
-  (Object.keys(situations) as Situation[]).find(s => aba != null && situations[s] === aba) ?? 'open'
+type Situation = 'open' | 'done' | 'sc'
+// Valor de ?aba= de cada aba da lista; Em revisão é a aba sem parâmetro. `ocs` é o endereço antigo da aba de SCs.
+const situations: Record<Situation, string | null> = { open: null, done: 'aprovados', sc: 'sc' }
+const situationOf = (aba: string | null): Situation => aba === 'aprovados' ? 'done' : aba === 'sc' || aba === 'ocs' ? 'sc' : 'open'
 
 function Requests({ done, open }: { done: boolean; open: (id: string) => void }) {
   const read = useCallback((signal: AbortSignal) => listOrders(done, signal), [done])
@@ -118,27 +116,15 @@ function Requests({ done, open }: { done: boolean; open: (id: string) => void })
     </button></li>)}</ul>
 }
 
-function Orders({ start, open, tab, setTab, followed, follow }: {
-  start: () => void; open: (id: string) => void; tab: Situation; setTab: (tab: Situation) => void; followed: string | null; follow: (id: string | null) => void
-}) {
-  // O acompanhamento é um painel de gestão com os cartões da Ficha do produto: fica abaixo do quadro das abas, não dentro dele.
-  const [source, setSource] = useState<'pedidos' | 'solicitacoes'>('pedidos')
+function Orders({ start, open, tab, setTab }: { start: () => void; open: (id: string) => void; tab: Situation; setTab: (tab: Situation) => void }) {
   return <Tabs.Root value={tab} onValueChange={v => setTab(v as Situation)}>
-    <section className="stk-panel"><header className="po-panel-head"><h2>Pedidos de compras</h2>
-      <Button variant="outline" onClick={start}><Plus size={16} />Novo pedido</Button></header>
-      <PageTabList label="Situação dos pedidos" tabs={[{ id: 'open', label: 'Em revisão' }, { id: 'done', label: 'Aprovados' }, { id: 'ocs', label: 'Ordens de compra' },
-        { id: 'acompanhamento', label: 'Acompanhamento' }]} />
+    <PageActions><Button onClick={start}><Plus size={16} aria-hidden="true" />Novo pedido</Button></PageActions>
+    <section className="stk-panel">
+      <PageTabList label="Pedidos e solicitações" tabs={[{ id: 'open', label: 'Em revisão' }, { id: 'done', label: 'Aprovados' }, { id: 'sc', label: 'Solicitações de Compras (SC)' }]} />
       <Tabs.Content value="open"><Requests done={false} open={open} /></Tabs.Content>
       <Tabs.Content value="done"><Requests done open={open} /></Tabs.Content>
-      <Tabs.Content value="ocs"><PurchaseOrders /></Tabs.Content>
-      {tab === 'acompanhamento' && <div className="po-arrivals-caption">
-        <SegmentedChoice legend="Acompanhar" size="sm" value={source} onChange={setSource}
-          options={[{ value: 'pedidos', label: 'Pedidos aprovados' }, { value: 'solicitacoes', label: 'Solicitações do MV' }]} />
-        <p className="po-caption">{source === 'pedidos' ? 'Chegada dos produtos dos pedidos aprovados, pelo que as notas fiscais registraram em Registro de Produtos.'
-          : 'Chegada dos produtos das solicitações de compra do Soul MV, pelas entradas importadas do Soul MV, pelas NFs conferidas e pelo Registro de Produtos.'}</p>
-      </div>}
+      <Tabs.Content value="sc"><Solicitations /></Tabs.Content>
     </section>
-    <Tabs.Content value="acompanhamento">{source === 'pedidos' ? <Arrivals request={followed} choose={follow} open={open} /> : <SolicitationArrivals />}</Tabs.Content>
   </Tabs.Root>
 }
 
@@ -148,17 +134,12 @@ export default function PurchasingPage() {
   const id = params.get('pedido')
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState<Order>()
-  // Na lista, a aba e o pedido acompanhado vêm do endereço (?aba=…&acompanhar=…), inclusive quando um link de outra tela os muda.
-  // Ao abrir um pedido, a lista de origem fica guardada para o botão de voltar.
-  const [origin, setOrigin] = useState<{ tab: Situation; followed: string | null }>({ tab: 'open', followed: null })
-  const tab = id ? origin.tab : situationOf(params.get('aba'))
-  const followed = id ? origin.followed : params.get('acompanhar')
-  const listParams = (situation: Situation, request: string | null): Record<string, string> => {
-    const aba = situations[situation]
-    return !aba ? {} : situation === 'acompanhamento' && request ? { aba, acompanhar: request } : { aba }
-  }
+  // Ao abrir um pedido, a aba de origem fica guardada para o botão de voltar.
+  const [origin, setOrigin] = useState<Situation>('open')
+  const tab = id ? origin : situationOf(params.get('aba'))
+  const listParams = (situation: Situation): Record<string, string> => { const aba = situations[situation]; return aba ? { aba } : {} }
   function open(order: string, initial?: Order) {
-    if (!id) setOrigin({ tab, followed })
+    if (!id) setOrigin(tab)
     setCreating(false)
     setCreated(initial)
     setParams({ pedido: order })
@@ -166,13 +147,14 @@ export default function PurchasingPage() {
   function list() {
     setCreating(false)
     setCreated(undefined)
-    setParams(listParams(origin.tab, origin.followed))
+    setParams(listParams(origin))
   }
+  // Endereço da antiga aba Acompanhamento, que virou tela própria.
+  if (!id && params.get('aba') === 'acompanhamento') return <Navigate replace to={deliveriesHref()} />
   return <div className="stk-page po-page">
     {id ? <OrderReview key={id} id={id} initial={created?.id === id ? created : undefined} back={list}
       tab={params.get('aba') ?? undefined} onTab={aba => setParams({ pedido: id, aba }, { replace: true })} />
       : creating ? <CreateOrder back={() => setCreating(false)} created={order => open(order.id, order)} />
-      : <Orders tab={tab} setTab={next => setParams(listParams(next, followed), { replace: true })} followed={followed}
-        follow={request => setParams(listParams('acompanhamento', request), { replace: true })} start={() => setCreating(true)} open={order => open(order)} />}
+      : <Orders tab={tab} setTab={next => setParams(listParams(next), { replace: true })} start={() => setCreating(true)} open={order => open(order)} />}
   </div>
 }

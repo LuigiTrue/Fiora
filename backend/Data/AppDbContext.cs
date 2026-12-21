@@ -37,6 +37,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         base.OnModelCreating(modelBuilder);
         InvoiceMapping.Configure(modelBuilder);
         StockAlertMapping.Configure(modelBuilder);
+        DeliveryMapping.Configure(modelBuilder);
         modelBuilder.Entity<PurchaseRequest>(e =>
         {
             e.ToTable("purchase_requests");

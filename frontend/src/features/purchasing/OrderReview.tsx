@@ -13,7 +13,7 @@ import { StockSelect } from '@/features/stock/StockSelect'
 import { useSession } from '@/auth/SessionProvider'
 import { clearDraft, readDraft, useDraft, writeDraft } from '@/lib/drafts'
 import { useServiceRead } from '@/lib/useServiceRead'
-import { arrivalsHref, withReturn } from '@/modules'
+import { deliveriesHref, withReturn } from '@/modules'
 import { stamp as moment } from '@/lib/format'
 import { DraftNote } from './DraftNote'
 import { ItemReview } from './ItemReview'
@@ -389,7 +389,7 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
       <small>Referência {date(order.reference)} · {order.owner} · criado em {date(order.created)}{order.complete && ' · Aprovado'}</small>
       {order.transfersCheckedAt && <small>Transferências conferidas{order.transfersCheckedBy && ' por ' + order.transfersCheckedBy} em {moment(order.transfersCheckedAt)}</small>}
       {order.notes && <p className="po-caption">{order.notes}</p>}</div>
-      {order.complete && <Button asChild variant="outline"><Link to={arrivalsHref(order.id)}><Truck size={16} aria-hidden="true" />Acompanhar a chegada</Link></Button>}
+      {order.complete && <Button asChild variant="outline"><Link to={deliveriesHref()}><Truck size={16} aria-hidden="true" />Acompanhar entregas</Link></Button>}
       {order.canEdit && <Button variant="outline" disabled={state.busy} onClick={() => void run(version => recalculate(order.id, version))}>Recalcular pedido</Button>}
     </header>
     <Summary order={order} edits={edits} />

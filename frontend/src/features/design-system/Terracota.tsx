@@ -39,6 +39,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Marker } from '@/components/ui/marker'
 import { BarList } from '@/components/shared/BarList'
 import { ColumnChart } from '@/components/shared/ColumnChart'
+import { PeriodFilter } from '@/components/shared/PeriodFilter'
 import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Table, Metric, ItemName } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
@@ -228,6 +229,7 @@ function Library() {
             <CatalogBars />
             <CatalogColumns />
             <CatalogChoice />
+            <CatalogPeriod />
             <SectionPanel title="Navegação e feedback">
               <div className="grid min-w-0 gap-4 p-5 pt-0">
                 <Tabs.Root defaultValue="inventory">
@@ -310,6 +312,15 @@ function CatalogChoice() {
       <SegmentedChoice legend="Compacta, sem valor" size="sm" value={loose} options={options} onChange={setLoose} />
       <SegmentedChoice legend="Desabilitada" size="sm" value="medication" options={options} onChange={() => undefined} disabled />
     </div>
+  </SectionPanel>
+}
+
+// Período com limite de 3 meses, usado nas telas de SC.
+function CatalogPeriod() {
+  const [period, setPeriod] = useState({ from: '2026-01-15', to: '2026-03-31' })
+  return <SectionPanel id="periodo" title="Filtro de período"
+    description="PeriodFilter: duas datas nativas e limite de 3 meses. Período incompleto ou longo demais mostra o aviso e não muda a lista.">
+    <div className="px-5 pb-5" data-testid="period"><PeriodFilter legend="Emissão" value={period} max="2026-12-31" onChange={setPeriod} /></div>
   </SectionPanel>
 }
 

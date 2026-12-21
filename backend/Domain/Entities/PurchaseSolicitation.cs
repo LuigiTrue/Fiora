@@ -17,6 +17,8 @@ public sealed class PurchaseSolicitation
     public DateOnly? IssuedOn { get; set; }
     /// <summary>Setor solicitante, quando o arquivo traz (no Soul MV, "Setor: 3660 HEL - CAF" vira "HEL - CAF").</summary>
     public string? Requester { get; set; }
+    /// <summary>Código do setor solicitante no Soul MV: diz se a SC é do Almoxarifado ou da CAF. Vazio nas lidas antes de o Fiora guardá-lo.</summary>
+    public string? RequesterCode { get; set; }
     /// <summary>Motivo da solicitação no Soul MV ("COMPRA DE ROTINA").</summary>
     public string? Reason { get; set; }
     /// <summary>Situação no Soul MV quando o relatório foi impresso ("PARCIALMENTE ATENDIDA"). Informativa: o saldo vem das NFs.</summary>

@@ -228,10 +228,10 @@ public static class SolicitationCheck
         foreach (var line in body)
         {
             var rest = body.Count - shown - 1;
-            var tail = rest > 0 ? $"\n… e mais {rest}. Veja Compras → OC no Fiora." : "";
+            var tail = rest > 0 ? $"\n… e mais {rest}. Veja Compras → SC no Fiora." : "";
             if (text.Length + 1 + line.Length + tail.Length > MaxBlock)
             {
-                text += $"\n… e mais {body.Count - shown}. Veja Compras → OC no Fiora.";
+                text += $"\n… e mais {body.Count - shown}. Veja Compras → SC no Fiora.";
                 break;
             }
             text += "\n" + line;

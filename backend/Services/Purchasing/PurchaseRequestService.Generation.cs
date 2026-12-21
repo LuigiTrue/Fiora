@@ -25,7 +25,7 @@ public sealed partial class PurchaseRequestService
         var lines = await db.Set<PurchaseLine>().Where(l => l.RequestId == request.Id && l.Section == stage.Section &&
             (onlyItems == null || onlyItems.Contains(l.ItemId))).ToListAsync();
         var ids = lines.Select(l => l.ItemId).ToArray();
-        // A linha é do mestre: consumo, lotes, OCs e carrinhos dos filhos somam nele (ponto único em ProductFamilies).
+        // A linha é do mestre: consumo, lotes, SCs e carrinhos dos filhos somam nele (ponto único em ProductFamilies).
         var families = await Fiora.Services.Intelligence.ProductFamilies.LoadAsync(db, default);
         var members = families.Expand(ids);
         var codes = families.Expand(lines.Select(l => l.Code));
@@ -72,9 +72,17 @@ public sealed partial class PurchaseRequestService
         var kitParts = (await db.Set<KitComponent>().AsNoTracking().Where(c => members.Contains(c.ItemId))
             .Join(db.Set<KitType>(), c => c.KitTypeId, k => k.Id, (c, k) => new { c.ItemId, c.KitTypeId, c.Quantity, k.Name }).ToListAsync())
             .Where(c => kitStocks.Contains(c.KitTypeId)).ToLookup(c => families.MasterOf(c.ItemId));
-        // OCs registradas (P7): as abertas entram como trânsito; o desvio do prazo do fornecedor entra na proteção.
-        var (openOrders, leadDeviation) = await PurchaseOrderService.TransitAsync(db, members, reference);
-        var lastSupplier = await PurchaseOrderService.LastSupplierAsync(db, members);
+        // SCs abertas dos últimos 3 meses entram como trânsito; o desvio do prazo do fornecedor entra na proteção.
+        var (solicitations, states) = await OpenSolicitations.LoadAsync(db, default);
+        var codeOf = (await db.Items.AsNoTracking().Where(i => members.Contains(i.Id)).Select(i => new { i.Id, i.Code }).ToListAsync())
+            .Select(i => (i.Id, i.Code)).ToList();
+        var openOrders = OpenSolicitations.ByItem(OpenSolicitations.Select(solicitations, states, reference), codeOf);
+        var leadDeviation = SolicitationDelivery.LeadDeviation(states.Values);
+        // Fornecedor da SC mais recente do produto que já tem um: da cotação ou digitado pelo comprador.
+        var lastSupplier = solicitations.OrderByDescending(s => s.IssuedOn).ThenByDescending(s => s.Id)
+            .SelectMany(s => s.Lines.Select(l => (Code: SolicitationProgress.CodeKey(l.Code), states[l.Id].Terms.Supplier)))
+            .Where(l => l.Supplier != null).DistinctBy(l => l.Code).ToDictionary(l => l.Code, l => l.Supplier!);
+        var keyOf = codeOf.ToDictionary(i => i.Id, i => SolicitationProgress.CodeKey(i.Code));
         var saved = (await db.Set<PurchaseMemory>().Where(m => m.RequestId == request.Id && ids.Contains(m.ItemId))
             .Select(m => m.ItemId).ToListAsync()).ToHashSet();
         var catalog = await db.Items.Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.Unit, i.Name }).ToDictionaryAsync(i => i.Id);
@@ -117,15 +125,16 @@ public sealed partial class PurchaseRequestService
                 used = Read<BuyerEvidence>(JsonSerializer.Serialize(evidence));
                 used.OrdersChecked = true;
                 used.Receipts = evidence.Receipts.Where(r => !open.Any(o => o.Number == r.Number.Trim()))
-                    .Concat(open.Select(o => new ConfirmedReceipt { Number = o.Number, Ordered = o.Quantity, Received = o.Received, Due = o.PromisedOn }))
+                    .Concat(open.GroupBy(o => (o.Number, o.Expected)).Select(o => new ConfirmedReceipt
+                    { Number = o.Key.Number, Ordered = o.Sum(l => l.Requested), Received = o.Sum(l => l.Requested - l.Missing), Due = o.Key.Expected }))
                     .ToList();
             }
             var calc = PurchaseCalculator.Calculate(reference, policy, used, observations, lots, price?.UnitPurchasePrice,
                 price?.ReferenceMonth, abcClass, xyz[item].FirstOrDefault()?.Criticality?.ToString(), stockKnown, kits,
-                families.MembersOf(item).Select(m => lastSupplier.GetValueOrDefault(m)).OfType<string>().FirstOrDefault() is { } supplier
+                families.MembersOf(item).Where(keyOf.ContainsKey).Select(m => lastSupplier.GetValueOrDefault(keyOf[m])).OfType<string>().FirstOrDefault() is { } supplier
                     ? leadDeviation(supplier) : null);
-            if (open.Count > 0)
-                calc.Alerts.Add($"Trânsito pelas OCs registradas no Fiora: {string.Join(", ", open.Select(o => o.Number))}.");
+            var transit = open.Where(o => o.Expected > reference && o.Expected <= reference.AddDays(policy.Horizon)).Select(o => o.Number).Distinct().ToList();
+            if (transit.Count > 0) calc.Alerts.Add($"Em trânsito pelas SCs abertas: {string.Join(", ", transit)}.");
             calc.Generated = clock.GetUtcNow();
             calc.Sources = calc.History.Select(d => availability[d.Date].Source).OfType<DiarySource>().DistinctBy(s => s.Id).ToList();
             // A memória guarda só os dias registrados; os zeros implícitos são reconstruídos pela cobertura das fontes.

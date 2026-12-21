@@ -4,7 +4,8 @@ import type { Session } from '@/api/client'
 import { useSession } from '@/auth/SessionProvider'
 import { ImportSkeleton } from '@/features/imports/History'
 import { StockItemsSkeleton } from '@/features/stock-items/StockItemsSkeleton'
-import { canCapture, captureTitle, trackingTitle } from '@/modules'
+import { canCapture, captureTitle, deliveriesTitle, trackingTitle } from '@/modules'
+import { DeliveriesSkeleton } from '@/features/purchasing/DeliveriesSkeleton'
 import { CaptureSkeleton } from '@/features/capture/CaptureSkeleton'
 
 const TrackingPage = lazy(() => import('@/features/tracking/TrackingPage'))
@@ -13,6 +14,7 @@ const DataUpdates = lazy(() => import('@/features/imports/DataUpdatesPage'))
 const StockItemsPage = lazy(() => import('@/features/stock-items/StockItemsPage'))
 const StockAnalysis = lazy(() => import('@/features/stock/StockAnalysis'))
 const PurchasingPage = lazy(() => import('@/features/purchasing/PurchasingPage'))
+const DeliveriesPage = lazy(() => import('@/features/purchasing/DeliveriesPage'))
 const ReplenishmentPage = lazy(() => import('@/features/replenishment/ReplenishmentPage'))
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'))
 
@@ -26,6 +28,7 @@ function ModuleContent({ name, user }: { name: string; user: Session }) {
     case 'Itens em estoque': return <StockItemsPage />
     case 'Atualização de dados': return <DataUpdates user={user} />
     case 'Pedidos de compras': return <PurchasingPage />
+    case deliveriesTitle: return <DeliveriesPage />
     case 'Reposição': return <ReplenishmentPage user={user} />
     case 'Configurações': return <SettingsPage user={user} />
     default: return <Notice>Esse módulo ainda não saiu do almoxarifado. Volta pelo menu.</Notice>
@@ -41,5 +44,5 @@ export function ModulePage({ name, restricted }: { name: string; restricted: boo
   if (name === captureTitle) return canCapture(user.roles)
     ? <Suspense fallback={<CaptureSkeleton />}><CapturePage key={user.username} username={user.username} /></Suspense>
     : <Navigate replace to="/acesso-negado" />
-  return <Suspense fallback={name === 'Itens em estoque' ? <StockItemsSkeleton /> : <ImportSkeleton />}><ModuleContent key={name} name={name} user={user} /></Suspense>
+  return <Suspense fallback={name === 'Itens em estoque' ? <StockItemsSkeleton /> : name === deliveriesTitle ? <DeliveriesSkeleton /> : <ImportSkeleton />}><ModuleContent key={name} name={name} user={user} /></Suspense>
 }

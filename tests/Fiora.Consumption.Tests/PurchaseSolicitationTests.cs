@@ -7,6 +7,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Fiora.Data;
+using Fiora.Domain.Entities;
 using Fiora.Infrastructure.Json;
 using Fiora.Models;
 using Fiora.Models.Purchasing;
@@ -184,7 +185,7 @@ public class PurchaseSolicitationTests
         Assert.Equal("900001", read.Number);
         Assert.Equal(new DateOnly(2026, 12, 1), read.IssuedOn);
         Assert.Equal(new DateOnly(2026, 12, 8), read.Deadline);
-        Assert.Equal("SETOR DE TESTE", read.Requester);
+        Assert.Equal(("1234", "SETOR DE TESTE"), (read.RequesterCode, read.Requester));
         Assert.Equal("COMPRA DE ROTINA", read.Reason);
         Assert.Equal("NAO ATENDIDA", read.MvStatus);
         Assert.Equal(4730m, read.Total);
@@ -301,7 +302,7 @@ public class PurchaseSolicitationTests
             $"Produto sintético número {i} com descrição comprida: fora da solicitação (1 UN).", null, "x", null, 1, null, "UN")).ToArray();
         var block = SolicitationCheck.Block(["1"], "1234567", findings, [], 0);
         Assert.True(block.Length <= SolicitationCheck.MaxBlock);
-        Assert.Contains("Veja Compras → OC no Fiora.", block);
+        Assert.Contains("Veja Compras → SC no Fiora.", block);
     }
 
     // ------------------------------------------------------------------ serviço com banco em memória
@@ -331,7 +332,9 @@ public class PurchaseSolicitationTests
         var state = new DriveState(TimeProvider.System);
         // Drive sem credenciais: o serviço trabalha só com o que já está guardado e com PDFs enviados.
         var drive = new GoogleDriveService(new HttpClient(), Options.Create(new GoogleDriveOptions()), state, store, TimeProvider.System);
-        return new(factory, new DriveIndex(drive, state, TimeProvider.System), drive, clock ?? TimeProvider.System,
+        var index = new DriveIndex(drive, state, TimeProvider.System);
+        clock ??= new FixedClock(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero));
+        return new(factory, index, drive, new(factory, index, drive, clock, NullLogger<QuotationReportService>.Instance), clock,
             NullLogger<PurchaseSolicitationService>.Instance);
     }
 
@@ -373,7 +376,7 @@ public class PurchaseSolicitationTests
         await service.CheckAsync(new(first, "1234567", Xml(first, "1001",
             ("L-M", "Luva de procedimento latex M", "CX", "60.0000"), ("SER", "Seringa descartavel 10ml", "UN", "1500.0000"))),
             "teste", CancellationToken.None);
-        var open = Assert.Single((await service.ReadAsync(false, true, CancellationToken.None)).Solicitations);
+        var open = Assert.Single((await service.ReadAsync(null, null, false, true, CancellationToken.None)).Solicitations);
         Assert.Equal(PurchaseSolicitationService.Partial, open.Status);
         Assert.Equal(new[] { 40m, 0m }, open.Lines.Select(l => l.Missing));
         Assert.Single(open.Invoices);
@@ -383,9 +386,9 @@ public class PurchaseSolicitationTests
             "teste", CancellationToken.None);
         Assert.Equal("confere", rest.Status);
         Assert.StartsWith("Solicitação 321 · cotação 1234567\nSem divergências", rest.Block);
-        Assert.Empty((await service.ReadAsync(false, true, CancellationToken.None)).Solicitations);
+        Assert.Empty((await service.ReadAsync(null, null, false, true, CancellationToken.None)).Solicitations);
         Assert.Equal(PurchaseSolicitationService.Delivered,
-            Assert.Single((await service.ReadAsync(true, true, CancellationToken.None)).Solicitations).Status);
+            Assert.Single((await service.ReadAsync(null, null, true, true, CancellationToken.None)).Solicitations).Status);
     }
 
     [Fact]
@@ -395,7 +398,7 @@ public class PurchaseSolicitationTests
         var service = Service(factory);
         await Assert.ThrowsAsync<SupportingPdfException>(() => service.ImportFileAsync(MvReport(), "R_SOL_COM_ANA_900001.pdf", null, "teste", CancellationToken.None));
         await service.ImportFileAsync(MvReport(), "R_SOL_COM_ANA_900001.pdf", "7654321", "teste", CancellationToken.None);
-        var stored = Assert.Single((await service.ReadAsync(false, true, CancellationToken.None)).Solicitations);
+        var stored = Assert.Single((await service.ReadAsync(null, null, false, true, CancellationToken.None)).Solicitations);
         Assert.Equal("7654321", stored.Quotation);
         Assert.Equal("NAO ATENDIDA", stored.MvStatus);
         Assert.Equal(new DateOnly(2026, 12, 8), stored.Deadline);
@@ -498,9 +501,9 @@ public class PurchaseSolicitationTests
         // Soro: 1.000 em duas notas, a segunda depois da data máxima (08/12). Comprimido: 100 de 300. Ampola: nada.
         await SeedEntries(factory, ("123", 4, 600, "5001", 2760), ("000123", 11, 400, "5002", 1840), ("4567", 5, 100, "5003", 27));
 
-        var track = await service.TrackAsync(null, false, CancellationToken.None);
-        Assert.Equal(new DateOnly(2026, 12, 21), track.Today);
-        var selected = track.Selected!;
+        var overview = await service.ReadAsync(null, null, false, true, CancellationToken.None);
+        Assert.Equal((new DateOnly(2026, 9, 21), new DateOnly(2026, 12, 21)), (overview.From, overview.To));
+        var selected = Assert.Single(overview.Solicitations);
         Assert.Equal(PurchaseSolicitationService.Partial, selected.Status);
         Assert.Equal(new[] { 1000m, 100m, 0m }, selected.Lines.Select(l => l.Delivered));
         Assert.Equal(new decimal?[] { 4500m, 75m, 155m }, selected.Lines.Select(l => l.RequestedValue));
@@ -512,13 +515,12 @@ public class PurchaseSolicitationTests
         Assert.Equal(4627m, selected.ReceivedValue);
         Assert.Equal(2, selected.LateItems);
         Assert.Equal(13, selected.DaysLate);
-        var summary = Assert.Single(track.Solicitations);
-        Assert.Equal((3, 1, 2), (summary.Items, summary.Complete, summary.LateItems));
         Assert.Equal(new[] { "5001", "5002" }, selected.Lines[0].Arrivals.Select(a => a.Invoice));
-
-        // A lista da aba OC usa a mesma conta.
-        var open = Assert.Single((await service.ReadAsync(false, true, CancellationToken.None)).Solicitations);
-        Assert.Equal(new[] { 0m, 200m, 50m }, open.Lines.Select(l => l.Missing));
+        Assert.Equal(new[] { 0m, 200m, 50m }, selected.Lines.Select(l => l.Missing));
+        // Sem o fornecedor da SC, a quantidade abate o saldo, mas o item completo espera confirmação.
+        Assert.Equal(new[] { DeliveryStatus.AConfirmar, DeliveryStatus.EntregaParcial, DeliveryStatus.Pendente }, selected.Lines.Select(l => l.State));
+        // Fora do período de emissão, a SC não aparece.
+        Assert.Empty((await service.ReadAsync(new(2026, 12, 2), null, true, true, CancellationToken.None)).Solicitations);
     }
 
     [Fact]
@@ -596,7 +598,7 @@ public class PurchaseSolicitationTests
         var reused = await service.ScanFilesAsync("pasta2", "ID 7654321", "7654321",
             [new("copia", "solicitacao reaproveitada.pdf", 40_000, at.AddDays(-1))], Download, "teste", CancellationToken.None);
         Assert.Equal(new[] { "900001" }, reused.Numbers);
-        var all = (await service.ReadAsync(true, true, CancellationToken.None)).Solicitations;
+        var all = (await service.ReadAsync(null, null, true, true, CancellationToken.None)).Solicitations;
         var stored = Assert.Single(all);
         Assert.Equal(new[] { "1234567", "7654321" }, stored.Quotations);
         // Cópia mais antiga não troca o arquivo de origem.

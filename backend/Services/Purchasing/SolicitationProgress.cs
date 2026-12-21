@@ -1,37 +1,49 @@
 using System.ComponentModel.DataAnnotations;
-using Microsoft.EntityFrameworkCore;
-using Fiora.Data;
-using Fiora.Domain.Entities;
 
 namespace Fiora.Services.Purchasing;
 
-/// <summary>Parte de uma chegada atribuída a um item da solicitação.</summary>
+/// <summary>
+/// Parte de uma chegada atribuída a um item da SC. <c>Confirmed</c>: a entrada está ligada à cotação e o fornecedor não diverge
+/// do da SC, então conta como entregue; sem isso ela abate o saldo, mas o item fica "A confirmar".
+/// </summary>
 public sealed record SolicitationArrival(
     [property: Required] string Origin,
     [property: Required] DateOnly Date,
     string? Invoice,
     [property: Required] string Supplier,
     [property: Required] decimal Quantity,
-    decimal? Value);
+    decimal? Value,
+    [property: Required] bool Confirmed);
 
-/// <summary>O que chegou de um item: quantidade, valor das notas (só quando todas as partes têm valor) e cada chegada.</summary>
-public sealed record LineProgress(decimal Received, decimal? Value, DateOnly? Last, SolicitationArrival[] Arrivals)
+/// <summary>
+/// O que chegou de um item: quantidade, valor das notas (só quando todas as partes têm valor) e cada chegada. <c>Others</c> são
+/// entradas do mesmo produto por outro fornecedor, que não abatem o item e aparecem como aviso.
+/// </summary>
+public sealed record LineProgress(decimal Received, decimal? Value, DateOnly? Last, SolicitationArrival[] Arrivals, SolicitationArrival[] Others)
 {
-    public static readonly LineProgress None = new(0, 0, null, []);
+    public static readonly LineProgress None = new(0, 0, null, [], []);
+    public decimal Confirmed => Arrivals.Where(a => a.Confirmed).Sum(a => a.Quantity);
 }
 
 /// <summary>
-/// Recebido de cada item das solicitações de compra do Soul MV. As fontes são as entradas importadas do Soul MV
-/// (R_RESUMO_ENTRADA, tipo 1: compra com nota), as NFs conferidas na criação do cartão e o Registro de Produtos do card.
-/// A ligação com a solicitação é pelo código do produto. A mesma nota em duas fontes conta uma vez: vale a entrada do
-/// Soul MV, que é o lançamento oficial; a NF conferida diz a que solicitação ela pertence. O resto é distribuído por
-/// ordem de chegada, da solicitação mais antiga para a mais nova, só depois da emissão e até a quantidade solicitada.
+/// Recebido de cada item das SCs do Soul MV. As fontes são as entradas importadas do Soul MV (R_RESUMO_ENTRADA, tipo 1: compra
+/// com nota), as NFs conferidas na criação do cartão e o Registro de Produtos do card. A ligação com a SC é pelo código do
+/// produto e, quando se conhece, pelo fornecedor: o mesmo produto comprado de outro fornecedor não abate a SC. A mesma nota em
+/// duas fontes conta uma vez: vale a entrada do Soul MV, que é o lançamento oficial; a NF conferida, ou o número da SC no
+/// registro, diz a que SC ela pertence. O resto é distribuído por ordem de chegada, só depois da emissão e até a quantidade
+/// solicitada: primeiro as SCs do mesmo fornecedor, depois as sem fornecedor conhecido, da mais antiga para a mais nova.
 /// </summary>
 public static class SolicitationProgress
 {
     public const string FromEntry = "Entrada do Soul MV", FromCheck = "NF conferida", FromRegister = "Registro de Produtos";
 
-    public sealed record Demand(int LineId, string Code, DateOnly Start, DateOnly? End, string Number, decimal Quantity);
+    /// <summary>
+    /// Item que espera entrega. <c>Suppliers</c>: fornecedores combinados (vazio: não se sabe). <c>Quoted</c>: a SC tem cotação.
+    /// <c>End</c>: encerrado ou cancelado no dia. <c>IgnoreUntil</c>: marcado como pendente, então o que chegou até o dia não é dele.
+    /// </summary>
+    public sealed record Demand(int LineId, string Code, DateOnly Start, DateOnly? End, string Number, decimal Quantity,
+        IReadOnlyList<string>? Suppliers = null, bool Quoted = false, DateOnly? IgnoreUntil = null);
+    /// <summary><c>LineId</c>: item apontado pela NF conferida ou pelo número da SC no Registro de Produtos.</summary>
     public sealed record Arrival(string Code, DateOnly Date, string? Invoice, string Supplier, decimal Quantity, decimal? Value, string Origin,
         int? LineId = null);
 
@@ -45,9 +57,15 @@ public static class SolicitationProgress
         return digits.Length == 0 ? null : digits;
     }
 
+    /// <summary>Nulo quando falta um dos lados para comparar.</summary>
+    private static bool? Same(Demand line, string supplier) => line.Suppliers is not { Count: > 0 } known || string.IsNullOrWhiteSpace(supplier)
+        ? null : known.Any(k => SupplierNames.Same(k, supplier));
+
     public static Dictionary<int, LineProgress> Allocate(IReadOnlyCollection<Demand> demands, IEnumerable<Arrival> arrivals)
     {
         var parts = demands.ToDictionary(d => d.LineId, _ => new List<SolicitationArrival>());
+        var others = demands.ToDictionary(d => d.LineId, _ => new List<SolicitationArrival>());
+        var byId = demands.ToDictionary(d => d.LineId);
         var byCode = demands.ToLookup(d => CodeKey(d.Code));
         foreach (var group in arrivals.Where(a => a.Quantity > 0).GroupBy(a => CodeKey(a.Code)))
         {
@@ -56,79 +74,57 @@ public static class SolicitationProgress
             if (lines.Count == 0) continue;
             var entries = group.Where(a => a.Origin == FromEntry).ToList();
             var checks = group.Where(a => a.Origin == FromCheck && a.LineId is int id && parts.ContainsKey(id)).ToList();
-            var registers = group.Where(a => a.Origin == FromRegister).ToList();
-            var entryNotes = entries.Select(a => InvoiceKey(a.Invoice)).OfType<string>().ToHashSet();
-            // A NF conferida aponta a solicitação; quando o Soul MV já lançou a nota, a quantidade e o valor vêm da entrada.
-            var pinned = new Dictionary<string, int>();
-            foreach (var check in checks)
-                if (InvoiceKey(check.Invoice) is string note && entryNotes.Contains(note)) pinned.TryAdd(note, check.LineId!.Value);
             var checkNotes = checks.Select(a => InvoiceKey(a.Invoice)).OfType<string>().ToHashSet();
+            // Nota conferida contra a SC vale mais que a mesma nota digitada no Registro de Produtos.
+            var registers = group.Where(a => a.Origin == FromRegister && (InvoiceKey(a.Invoice) is not string note || !checkNotes.Contains(note))).ToList();
+            var pointed = checks.Concat(registers.Where(r => r.LineId is int id && parts.ContainsKey(id))).ToList();
+            var entryNotes = entries.Select(a => InvoiceKey(a.Invoice)).OfType<string>().ToHashSet();
+            // Quem aponta a SC diz para onde vai; quando o Soul MV já lançou a nota, a quantidade e o valor vêm da entrada.
+            var pinned = new Dictionary<string, int>();
+            foreach (var a in pointed)
+                if (InvoiceKey(a.Invoice) is string note && entryNotes.Contains(note)) pinned.TryAdd(note, a.LineId!.Value);
 
-            var direct = checks.Where(c => InvoiceKey(c.Invoice) is not string note || !pinned.ContainsKey(note))
+            var direct = pointed.Where(c => InvoiceKey(c.Invoice) is not string note || !pinned.ContainsKey(note))
                 .Concat(entries.Where(e => InvoiceKey(e.Invoice) is string note && pinned.ContainsKey(note))
                     .Select(e => e with { LineId = pinned[InvoiceKey(e.Invoice)!] }));
-            foreach (var a in direct) parts[a.LineId!.Value].Add(Part(a, a.Quantity));
+            foreach (var a in direct)
+            {
+                var line = byId[a.LineId!.Value];
+                if (line.IgnoreUntil >= a.Date) continue;
+                parts[line.LineId].Add(Part(a, a.Quantity, line.Quoted && Same(line, a.Supplier) != false));
+            }
 
             var pool = entries.Where(e => InvoiceKey(e.Invoice) is not string note || !pinned.ContainsKey(note))
-                .Concat(registers.Where(r => InvoiceKey(r.Invoice) is not string note || !entryNotes.Contains(note) && !checkNotes.Contains(note)))
+                .Concat(registers.Except(pointed).Where(r => InvoiceKey(r.Invoice) is not string note || !entryNotes.Contains(note)))
                 .OrderBy(a => a.Date).ThenBy(a => a.Origin == FromEntry ? 0 : 1).ThenBy(a => a.Invoice, StringComparer.Ordinal);
             foreach (var a in pool)
             {
                 var left = a.Quantity;
-                foreach (var line in lines)
+                decimal Room(Demand line) => line.Quantity - parts[line.LineId].Sum(p => p.Quantity);
+                var waiting = lines.Where(l => l.Start <= a.Date && !(l.End < a.Date) && !(l.IgnoreUntil >= a.Date))
+                    .Select(l => (Line: l, Same: Same(l, a.Supplier))).ToList();
+                foreach (var (line, same) in waiting.Where(w => w.Same != false).OrderBy(w => w.Same == true ? 0 : 1))
                 {
                     if (left <= 0) break;
-                    if (line.Start > a.Date || line.End is DateOnly end && a.Date > end) continue;
-                    var room = line.Quantity - parts[line.LineId].Sum(p => p.Quantity);
+                    var room = Room(line);
                     if (room <= 0) continue;
                     var take = Math.Min(room, left);
-                    parts[line.LineId].Add(Part(a, take));
+                    parts[line.LineId].Add(Part(a, take, line.Quoted && same == true));
                     left -= take;
                 }
+                if (left > 0 && waiting.Where(w => w.Same == false).Select(w => w.Line).FirstOrDefault(l => Room(l) > 0) is { } other)
+                    others[other.LineId].Add(Part(a, left, false));
             }
         }
-        return parts.ToDictionary(p => p.Key, p => p.Value.Count == 0 ? LineProgress.None : new LineProgress(p.Value.Sum(a => a.Quantity),
-            p.Value.All(a => a.Value != null) ? p.Value.Sum(a => a.Value!.Value) : null, p.Value.Max(a => a.Date),
-            p.Value.OrderBy(a => a.Date).ToArray()));
+        return parts.ToDictionary(p => p.Key, p => p.Value.Count == 0 && others[p.Key].Count == 0 ? LineProgress.None
+            : new LineProgress(p.Value.Sum(a => a.Quantity), p.Value.All(a => a.Value != null) ? p.Value.Sum(a => a.Value!.Value) : null,
+                p.Value.Count == 0 ? null : p.Value.Max(a => a.Date), p.Value.OrderBy(a => a.Date).ToArray(),
+                others[p.Key].OrderBy(a => a.Date).ToArray()));
     }
 
-    private static SolicitationArrival Part(Arrival a, decimal quantity) => new(a.Origin, a.Date, a.Invoice?.Trim(), a.Supplier.Trim(), quantity,
-        a.Value is decimal v && a.Quantity != 0 ? decimal.Round(v * quantity / a.Quantity, 2) : null);
+    private static SolicitationArrival Part(Arrival a, decimal quantity, bool confirmed) => new(a.Origin, a.Date, a.Invoice?.Trim(), a.Supplier.Trim(),
+        quantity, a.Value is decimal v && a.Quantity != 0 ? decimal.Round(v * quantity / a.Quantity, 2) : null, confirmed);
 
     private static readonly TimeZoneInfo Brasilia = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
     public static DateOnly Day(DateTimeOffset at) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, Brasilia).DateTime);
-
-    /// <summary>Carrega as chegadas dos produtos das solicitações e distribui entre os itens.</summary>
-    public static async Task<Dictionary<int, LineProgress>> ReadAsync(AppDbContext db, IReadOnlyCollection<PurchaseSolicitation> solicitations,
-        CancellationToken ct)
-    {
-        var demands = solicitations.SelectMany(s => s.Lines.Select(l => new Demand(l.Id, l.Code, s.IssuedOn ?? Day(s.ReadAt),
-            s.ClosedAt is DateTimeOffset closed ? Day(closed) : null, s.Number, l.Quantity))).ToList();
-        if (demands.Count == 0) return [];
-        var keys = demands.Select(d => CodeKey(d.Code)).ToHashSet();
-        var items = (await db.Items.AsNoTracking().Select(i => new { i.Id, i.Code }).ToListAsync(ct))
-            .Where(i => keys.Contains(CodeKey(i.Code))).ToDictionary(i => i.Id, i => i.Code);
-        var ids = items.Keys.ToArray();
-        var since = demands.Min(d => d.Start);
-        var arrivals = new List<Arrival>();
-        if (ids.Length > 0)
-        {
-            arrivals.AddRange((await db.StockEntries.AsNoTracking()
-                    .Where(e => e.DocumentTypeCode == "1" && ids.Contains(e.ItemId) && e.EntryDate >= since)
-                    .Select(e => new { e.ItemId, e.EntryDate, e.InvoiceNumber, e.Supplier, e.Quantity, e.TotalValue }).ToListAsync(ct))
-                .Select(e => new Arrival(items[e.ItemId], e.EntryDate, e.InvoiceNumber, e.Supplier, e.Quantity, e.TotalValue, FromEntry)));
-            arrivals.AddRange((await (from p in db.Set<InvoiceProduct>().AsNoTracking()
-                                      join n in db.Danfes.AsNoTracking() on p.DanfeId equals n.Id
-                                      where ids.Contains(p.ItemId) && p.ReceivedOn >= since
-                                      select new { p.ItemId, p.ReceivedOn, n.DanfeNumber, Supplier = n.Supplier.Name, p.Quantity }).ToListAsync(ct))
-                .Select(p => new Arrival(items[p.ItemId], p.ReceivedOn, p.DanfeNumber, p.Supplier, p.Quantity, null, FromRegister)));
-        }
-        var lineIds = demands.Select(d => d.LineId).ToArray();
-        var codes = demands.ToDictionary(d => d.LineId, d => d.Code);
-        arrivals.AddRange((await db.Set<SolicitationReceipt>().AsNoTracking()
-                .Where(r => r.LineId != null && lineIds.Contains(r.LineId.Value) && r.Counted > 0)
-                .Select(r => new { LineId = r.LineId!.Value, r.CheckedAt, r.InvoiceNumber, r.Supplier, r.Counted, r.Value }).ToListAsync(ct))
-            .Select(r => new Arrival(codes[r.LineId], Day(r.CheckedAt), r.InvoiceNumber, r.Supplier, r.Counted, r.Value, FromCheck, r.LineId)));
-        return Allocate(demands, arrivals);
-    }
 }
