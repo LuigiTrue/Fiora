@@ -195,6 +195,21 @@ Prefixo `/api/google-drive`, política `EditOperations` e respostas sem cache. R
 
 Erros: 400 para entrada inválida, 401/403 para sessão, perfil ou acesso recusado pelo Google, 404 para pasta ou arquivo fora do índice, 409 para índice ainda não montado ou em construção, 413 para arquivo grande demais, 429 para limite do Google ou nova reconstrução manual antes de um minuto, 502 para resposta inválida do Google, 503 para configuração ausente ou Drive desconectado e 504 para tempo esgotado.
 
+## Solicitações de compra
+
+Prefixo `/api/compras/solicitacoes`, respostas sem cache. Leitura exige `ReadModules`; escrita exige `EditOperations` e o token CSRF. Veja [solicitações de compra](solicitacoes-compra.md).
+
+| Método e rota | Contrato |
+| --- | --- |
+| GET `/` | `SolicitationOverview`: solicitações abertas e parciais (com `?todas=true`, também entregues e encerradas), total guardado, situação da leitura do Drive (`SolicitationScanStatus`) e `editable`. Cada `SolicitationView` traz itens com solicitado, recebido (`delivered`), falta, `requestedValue` (quantidade × último preço), `receivedValue`, `lastArrival`, `daysLate`, `lateOpen` e `arrivals` (origem, data, nota, fornecedor, quantidade e valor), os totais `requestedValue`, `receivedValue`, `partialValue`, `lateItems` e `daysLate`, e as NFs conferidas, e `quotations` (todas as cotações em que a solicitação foi encontrada; a mesma solicitação reaproveitada não se repete). |
+| GET `/acompanhamento?solicitacao={id}&todas=true` | `SolicitationTracking`: `today`, `solicitations` (resumos `SolicitationSummary`, abertas e parciais ou todas, das mais atrasadas para as outras) e `selected` (a escolhida ou a primeira da lista; nula sem nenhuma). |
+| GET `/produtos?q={texto}` ou `?codigo={código}&codigo=…` | `SolicitationProductSearch`: itens das solicitações com o produto, com o resumo da solicitação, abertas primeiro e da emissão mais recente. `q` casa o código (com ou sem zeros à esquerda) ou todos os termos da descrição; `codigo` casa só o código. Até 200 itens (`total` diz quantos havia). 400 para busca acima de 120 caracteres ou mais de 50 códigos. |
+| POST `/drive` | Lê agora as pastas de cotação pendentes (até 40), cada PDF até aparecer a solicitação, até 25 PDFs por pasta. Uma leitura manual por minuto (429). Retorna `SolicitationImport`. |
+| POST `/drive/periodo` | `SolicitationPeriodInput` com `from` e `to` (datas, até 93 dias, sem futuro; 400 fora disso). Procura no Drive os PDFs criados ou alterados no período, fica com os que estão numa pasta de cotação indexada (ou em até duas subpastas), qualquer que seja o nome, e lê até 60 pastas sem solicitação com PDF novo ou alterado (ou com o arquivo da solicitação alterado). Cada PDF é lido até aparecer a solicitação, pelo número do cabeçalho. Divide com `/drive` a leitura manual por minuto (429). 413 quando o período tem arquivos demais. Retorna `SolicitationImport`. |
+| POST `/arquivo` | Multipart com `pdf` (até 20 MiB) e `quotation` (7 dígitos), obrigatória quando o PDF não traz a cotação (o relatório do Soul MV não traz; 400 sem ela). Guarda as solicitações reconhecidas. 422 quando o PDF não tem solicitação. Retorna `SolicitationImport`. |
+| POST `/{id}/encerramento` e `/{id}/reabertura` | Tira ou devolve a solicitação à lista de abertas. 204 ou 404. |
+| POST `/conferencia` | `SolicitationCheckInput` com `key`, `quotation` e o texto do `xml` da NF. Confere com as solicitações da cotação, grava a entrega (substituindo uma conferência anterior da mesma chave) e retorna `SolicitationCheckResult` com `status` (`confere`, `divergente`, `sem-cotacao`, `sem-solicitacao`), divergências e o `block` para a descrição do cartão. 400 para chave ou XML inválido ou de outra NF. |
+
 ## Documentos de apoio
 
 Prefixo `/api/documentos-apoio`, política `EditOperations`, respostas sem cache e CSRF nos POST. A análise e a separação de páginas funcionam sem HTTPS; envio, registro, conferência e versão exigem HTTPS, como o Autentique.

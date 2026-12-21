@@ -1,5 +1,12 @@
-import { ArrowDownRight, ArrowUpRight, Clock3, FileText, Minus, PackageCheck, ShoppingCart } from 'lucide-react'
+import { useCallback } from 'react'
+import { ArrowDownRight, ArrowUpRight, ClipboardList, Clock3, FileText, Minus, PackageCheck, ShoppingCart } from 'lucide-react'
 import type { ProductSheet } from '@/api/products'
+import { searchSolicitations } from '@/api/solicitations'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { MatchTable } from '@/features/purchasing/SolicitationParts'
+import '@/features/purchasing/purchasing.css'
+import { useServiceRead } from '@/lib/useServiceRead'
 import { SectionPanel } from '@/components/fiora/shared'
 import { Empty, day, plural } from '@/features/home-dashboard/parts'
 import { Table } from '@/features/stock/presentation'
@@ -13,6 +20,24 @@ function Variation({ value }: { value: number | null }) {
   const Icon = flat ? Minus : value > 0 ? ArrowUpRight : ArrowDownRight
   return <span className="pd-variation"><Icon size={14} aria-hidden="true" />{flat ? 'Estável' : percent(value, { fraction: true, sign: true })}
     <span className="sr-only">{flat ? '' : value > 0 ? ' acima da média' : ' abaixo da média'}</span></span>
+}
+
+/** Solicitações de compra do Soul MV com o produto (ou os códigos da família), com o que já chegou de cada uma. */
+function MvSolicitations({ codes }: { codes: string[] }) {
+  const key = codes.join(',')
+  const read = useCallback((signal: AbortSignal) => searchSolicitations({ codes: key.split(',') }, signal), [key])
+  const { data, loading, error, retry } = useServiceRead(read)
+  const open = data?.lines.filter(l => l.solicitation.status === 'Aberta' || l.solicitation.status === 'Parcial') ?? []
+  return <SectionPanel className="hd-block" title="Solicitações de compra do Soul MV"
+    description="Relatórios de solicitação lidos das pastas de cotação no Drive. O recebido vem das entradas do Soul MV, das NFs conferidas e do Registro de Produtos, pelo código do produto."
+    action={open.length ? <span className="hd-summary">{plural(open.length, 'solicitação aberta', 'solicitações abertas')}</span> : undefined}>
+    {loading && !data ? <div role="status" aria-busy="true"><span className="sr-only">Procurando as solicitações do produto…</span>
+      {[1, 2].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
+      : error || !data ? <div><p role="alert">Falha ao consultar as solicitações de compra. {error}</p><Button variant="outline" size="sm" onClick={retry}>Tentar novamente</Button></div>
+      : data.lines.length
+        ? <div className="sol-results"><MatchTable title="Solicitações de compra do Soul MV" rows={data.lines} product={codes.length > 1} /></div>
+        : <Empty icon={ClipboardList} title="Nenhuma solicitação com este produto">Nenhuma solicitação de compra guardada no Fiora traz este código.</Empty>}
+  </SectionPanel>
 }
 
 /** Pedidos em aberto, solicitações, últimas entradas com nota e o preço (média ponderada de 12 meses na unidade do cadastro). */
@@ -50,6 +75,7 @@ export function PurchasesTab({ sheet }: { sheet: ProductSheet }) {
         </Table>
         : <Empty icon={ShoppingCart} title="Nenhum pedido em aberto">Sem ordem de compra com saldo a receber para este produto.</Empty>}
     </SectionPanel>
+    <MvSolicitations codes={many ? family.members.map(m => m.code) : [product.code]} />
     <SectionPanel className="hd-block" title="Solicitações sem ordem de compra"
       description="Pedidos aprovados nos últimos 60 dias que ainda não viraram OC e pedidos em elaboração.">
       {p.requests.length

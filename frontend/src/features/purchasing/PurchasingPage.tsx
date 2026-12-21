@@ -17,6 +17,8 @@ import { useDraft } from '@/lib/drafts'
 import { DraftNote } from './DraftNote'
 import { OrderReview } from './OrderReview'
 import { Arrivals } from './Arrivals'
+import { SolicitationArrivals } from './SolicitationArrivals'
+import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { PurchaseOrders } from './PurchaseOrders'
 import './purchasing.css'
 
@@ -120,6 +122,7 @@ function Orders({ start, open, tab, setTab, followed, follow }: {
   start: () => void; open: (id: string) => void; tab: Situation; setTab: (tab: Situation) => void; followed: string | null; follow: (id: string | null) => void
 }) {
   // O acompanhamento é um painel de gestão com os cartões da Ficha do produto: fica abaixo do quadro das abas, não dentro dele.
+  const [source, setSource] = useState<'pedidos' | 'solicitacoes'>('pedidos')
   return <Tabs.Root value={tab} onValueChange={v => setTab(v as Situation)}>
     <section className="stk-panel"><header className="po-panel-head"><h2>Pedidos de compras</h2>
       <Button variant="outline" onClick={start}><Plus size={16} />Novo pedido</Button></header>
@@ -128,9 +131,14 @@ function Orders({ start, open, tab, setTab, followed, follow }: {
       <Tabs.Content value="open"><Requests done={false} open={open} /></Tabs.Content>
       <Tabs.Content value="done"><Requests done open={open} /></Tabs.Content>
       <Tabs.Content value="ocs"><PurchaseOrders /></Tabs.Content>
-      {tab === 'acompanhamento' && <p className="po-caption po-arrivals-caption">Chegada dos produtos dos pedidos aprovados, pelo que as notas fiscais registraram em Registro de Produtos.</p>}
+      {tab === 'acompanhamento' && <div className="po-arrivals-caption">
+        <SegmentedChoice legend="Acompanhar" size="sm" value={source} onChange={setSource}
+          options={[{ value: 'pedidos', label: 'Pedidos aprovados' }, { value: 'solicitacoes', label: 'Solicitações do MV' }]} />
+        <p className="po-caption">{source === 'pedidos' ? 'Chegada dos produtos dos pedidos aprovados, pelo que as notas fiscais registraram em Registro de Produtos.'
+          : 'Chegada dos produtos das solicitações de compra do Soul MV, pelas entradas importadas do Soul MV, pelas NFs conferidas e pelo Registro de Produtos.'}</p>
+      </div>}
     </section>
-    <Tabs.Content value="acompanhamento"><Arrivals request={followed} choose={follow} open={open} /></Tabs.Content>
+    <Tabs.Content value="acompanhamento">{source === 'pedidos' ? <Arrivals request={followed} choose={follow} open={open} /> : <SolicitationArrivals />}</Tabs.Content>
   </Tabs.Root>
 }
 

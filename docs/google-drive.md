@@ -32,6 +32,10 @@ No modo **Testando**, o Google expira o refresh token em 7 dias. Quando isso aco
 - Na captura, a escolha da pasta grava o vínculo com origem Manual.
 - O índice fica só na memória. Depois de um deploy, a primeira busca espera o próximo índice ou o botão **Atualizar índice** (limite de uma reconstrução manual por minuto).
 
+## Solicitações de compra
+
+Depois de cada índice, o Fiora lê aos poucos a solicitação de compra (`R_SOL_COM`) guardada em cada pasta de cotação e a armazena para conferir as NFs. Na criação do cartão, a conferência entra na descrição. Detalhes em [solicitações de compra](solicitacoes-compra.md).
+
 ## Etapa 4 da captura: cotação e comprovante de entrada
 
 Depois do envio da NF ao Autentique, a captura abre **Cotação e comprovante de entrada** (Etapa 4 de 5). A etapa pode ser pulada e retomada pelo botão **Cotação e entrada** no resultado da captura.

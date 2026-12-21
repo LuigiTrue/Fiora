@@ -212,6 +212,7 @@ public sealed class DriveIndexWorker(IServiceScopeFactory scopes, IConfiguration
                 if (!drive.Ready) continue;
                 await scope.ServiceProvider.GetRequiredService<DriveIndex>().RebuildAsync(stoppingToken);
                 await scope.ServiceProvider.GetRequiredService<QuotationLocator>().RunAsync(stoppingToken);
+                await scope.ServiceProvider.GetRequiredService<Purchasing.PurchaseSolicitationService>().SweepAsync("Fiora", stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested && ex is not OutOfMemoryException)
             { log.LogWarning("Índice do Google Drive não atualizado. Nova tentativa no próximo intervalo."); }

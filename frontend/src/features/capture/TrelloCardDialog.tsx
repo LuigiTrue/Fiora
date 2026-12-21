@@ -3,6 +3,7 @@ import { CircleCheck, Columns3, ExternalLink, Plus, RefreshCw } from 'lucide-rea
 import { ApiError } from '@/api/client'
 import { completeChecklist, createCard, prepareCard, type CardPlan } from '@/api/trello'
 import { paymentMarkers, paymentSuggestion } from '@/api/tracking'
+import { checkMarkers, checkSolicitation } from '@/api/solicitations'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -17,6 +18,15 @@ type Props = {
   update: ReturnType<typeof useWorkflow>['card']
   viewReceipt: () => void
   close: () => void
+}
+
+/** Troca o bloco entre os marcadores, ou acrescenta no fim. Devolve nulo se não couber na descrição do cartão. */
+function withSection(description: string, start: string, end: string, block: string) {
+  const from = description.indexOf(start)
+  const to = from < 0 ? -1 : description.indexOf(end, from)
+  const base = from >= 0 && to >= 0 ? (description.slice(0, from) + description.slice(to + end.length)).replace(/\n{3,}/g, '\n\n').trimEnd() : description
+  const next = block ? base + '\n\n' + start + '\n' + block + '\n' + end : base
+  return next.length <= 3000 ? next : null
 }
 
 const operations = {
@@ -36,6 +46,7 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
   const [busy, setBusy] = useState(operations.prepare)
   const [error, setError] = useState('')
   const [check, setCheck] = useState(false)
+  const [conference, setConference] = useState<{ quotation: string; text: string; busy?: boolean }>()
   const active = useRef<AbortController | null>(null)
   const card = plan?.card
   const partial = plan?.status === 'partial'
@@ -94,6 +105,7 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
           const section = payment?.block ? '\n\n' + paymentMarkers.start + '\n' + payment.block + '\n' + paymentMarkers.end : ''
           if (section && next.description.length + section.length <= 3000) next.description += section
         }
+        if (!same) next.description = await compare(next.quotation, next.description, signal)
         if (response.lists.length === 1) next.listId = response.lists[0].id
         else if (!response.lists.some(l => l.id === next.listId)) next.listId = ''
         next.labelIds = next.labelIds?.filter(id => response.labels.some(l => l.id === id)) ?? []
@@ -117,6 +129,36 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
     void submit('prepare')
     return () => { active.current?.abort(); active.current = null }
   }, [])
+
+  /**
+   * Confere a NF com a solicitação de compra da cotação e põe o resultado na descrição. A conferência também
+   * registra a entrega no Fiora; repetir com a mesma NF substitui a anterior. Sem cotação ou sem XML, nada muda.
+   */
+  async function compare(quotation: string, description: string, signal?: AbortSignal) {
+    if (!/^[0-9]{7}$/.test(quotation) || !result.files?.xml) {
+      setConference(quotation ? undefined : { quotation, text: 'Informe a cotação para conferir a NF com a solicitação de compra.' })
+      return description
+    }
+    setConference({ quotation, text: 'Conferindo com a solicitação de compra…', busy: true })
+    try {
+      const found = await checkSolicitation(key, quotation, new TextDecoder().decode(result.files.xml), signal)
+      const next = withSection(description, checkMarkers.start, checkMarkers.end, found.block)
+      setConference({ quotation, text: next == null ? found.message + ' A conferência não coube na descrição: confira em Compras → OC.'
+        : found.block ? found.message + ' O resultado está no fim da descrição.' : found.message })
+      return next ?? description
+    } catch (e) {
+      if (signal?.aborted) throw e
+      setConference({ quotation, text: e instanceof ApiError ? e.message : 'A conferência com a solicitação não respondeu. Tente de novo.' })
+      return description
+    }
+  }
+
+  async function recompare() {
+    if (!draft || conference?.busy) return
+    const quotation = draft.quotation
+    const description = await compare(quotation, draft.description)
+    setDraft(current => current && current.quotation === quotation ? { ...current, description } : current)
+  }
 
   function change(quotation: string, due: string) {
     if (!draft || !template) return
@@ -220,6 +262,13 @@ export function TrelloCardDialog({ result, update, viewReceipt, close }: Props) 
               <textarea rows={5} required maxLength={3000} className="w-full resize-y font-sans rounded-lg border border-input bg-card px-3 py-2 text-sm font-normal"
                 value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })} />
             </label>
+            {conference && <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span className="min-w-0 flex-[1_1_16rem] wrap-anywhere">{conference.text}</span>
+              {!conference.busy && /^[0-9]{7}$/.test(draft.quotation) && conference.quotation !== draft.quotation &&
+                <Button size="sm" variant="outline" onClick={() => void recompare()}>Conferir com a cotação {draft.quotation}</Button>}
+            </div>}
+            {!conference && /^[0-9]{7}$/.test(draft.quotation) && result.files?.xml &&
+              <Button className="justify-self-start" size="sm" variant="outline" onClick={() => void recompare()}>Conferir com a solicitação de compra</Button>}
             {plan.labels.length > 0 && <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="mb-2 font-medium">Etiquetas (opcional)</legend>
               <div className="flex flex-wrap gap-2">

@@ -355,6 +355,32 @@ public sealed class GoogleDriveService(HttpClient http, IOptions<GoogleDriveOpti
         return result;
     }
 
+    /// <summary>
+    /// PDFs criados ou alterados no intervalo [from, to), em todos os drives que a conta enxerga. Quem chama filtra pelas
+    /// pastas do índice. Limite de 20 páginas de 1.000 arquivos.
+    /// </summary>
+    public async Task<List<DriveItem>> PdfsChangedAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken token)
+    {
+        static string At(DateTimeOffset at) => at.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        var filter = $"trashed = false and mimeType = 'application/pdf' and ((createdTime >= '{At(from)}' and createdTime < '{At(to)}')" +
+            $" or (modifiedTime >= '{At(from)}' and modifiedTime < '{At(to)}'))";
+        var result = new List<DriveItem>();
+        string? page = null;
+        var pages = 0;
+        do
+        {
+            var url = "https://www.googleapis.com/drive/v3/files?pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives" +
+                $"&fields=nextPageToken,files({Fields})&q={Uri.EscapeDataString(filter)}" + (page == null ? "" : "&pageToken=" + Uri.EscapeDataString(page));
+            var data = await Json(url, token);
+            if (data.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
+                result.AddRange(files.EnumerateArray().Select(Item).Where(i => !i.Trashed));
+            page = Text(data, "nextPageToken");
+            if (++pages >= 20 && !string.IsNullOrEmpty(page))
+                throw new DriveException(413, "Arquivos demais no período. Escolha um intervalo menor.");
+        } while (!string.IsNullOrEmpty(page));
+        return result;
+    }
+
     private static readonly Dictionary<string, string> Exports = new()
     {
         ["application/vnd.google-apps.document"] = "application/pdf",

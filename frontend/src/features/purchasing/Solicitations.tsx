@@ -1,0 +1,237 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { CalendarRange, ExternalLink, FileUp, FolderSync } from 'lucide-react'
+import { closeSolicitation, quotationsLabel, solicitationStatus, readSolicitations, searchSolicitations, sweepPeriod, sweepSolicitations, uploadSolicitation, type Solicitation,
+  type SolicitationOverview, type SolicitationProductSearch } from '@/api/solicitations'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
+import { useNotifications } from '@/components/layout/Notifications'
+import { SearchField } from '@/features/home-dashboard/parts'
+import { brasiliaDay } from '@/features/imports/model'
+import { date, qty, Table } from '@/features/stock/presentation'
+import { useServiceRead } from '@/lib/useServiceRead'
+import { money } from '@/lib/format'
+import { MatchTable } from './SolicitationParts'
+import '@/features/home-dashboard/home.css'
+
+/** Último preço como o Soul MV imprime: comprimidos chegam a 4 casas (R$ 0,0270). */
+const unitPrice = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 })
+
+type View = 'open' | 'all'
+const statusNames = solicitationStatus
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+
+function Upload({ done }: { done: () => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const [file, setFile] = useState<File>()
+  const [quotation, setQuotation] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const { notify } = useNotifications()
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!file) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await uploadSolicitation(file, quotation)
+      setOpen(false)
+      notify(result.message)
+      await done()
+    } catch (e) { setError(e instanceof Error ? e.message : 'O PDF não foi lido. Tente de novo.') }
+    finally { setBusy(false) }
+  }
+  return <Dialog open={open} onOpenChange={next => { setOpen(next); if (next) { setFile(undefined); setQuotation(''); setError('') } }}>
+    <DialogTrigger asChild><Button variant="outline" size="sm"><FileUp />Enviar PDF</Button></DialogTrigger>
+    <DialogContent className="kit-dialog"><DialogTitle>Enviar solicitação de compra</DialogTitle>
+      <DialogDescription>Use quando o arquivo não estiver na pasta da cotação no Drive. É o relatório de solicitação de compra gerado no Soul MV, em PDF.</DialogDescription>
+      <form className="kit-form" onSubmit={submit}><fieldset disabled={busy} className="poc-form">
+        <label className="kit-field">Arquivo PDF<Input required type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0])} /></label>
+        <label className="kit-field">Cotação<Input required inputMode="numeric" maxLength={7} pattern="[0-9]{7}" placeholder="7 dígitos" value={quotation}
+          onChange={e => setQuotation(e.target.value.replace(/[^0-9]/g, ''))} aria-describedby="sol-quote-help" />
+          <small id="sol-quote-help" className="po-caption">O relatório do Soul MV não traz a cotação. Informe os 7 dígitos para a NF da cotação encontrar esta solicitação.</small></label>
+        {error && <p role="alert" className="kit-error">{error}</p>}
+        <footer className="kit-actions"><DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
+          <Button type="submit" disabled={!file}>{busy ? 'Lendo o PDF…' : 'Ler e guardar'}</Button></footer>
+      </fieldset></form>
+    </DialogContent></Dialog>
+}
+
+/** Lê do Drive as solicitações salvas num período: para buscar as antigas ou repor o que a varredura ainda não alcançou. */
+function Period({ done }: { done: () => Promise<void> }) {
+  const today = brasiliaDay()
+  const [open, setOpen] = useState(false)
+  const [range, setRange] = useState({ from: today.slice(0, 8) + '01', to: today })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const { notify } = useNotifications()
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const result = await sweepPeriod(range.from, range.to)
+      setOpen(false)
+      notify(result.message)
+      await done()
+    } catch (e) { setError(e instanceof Error ? e.message : 'O Drive não respondeu. Tente de novo em instantes.') }
+    finally { setBusy(false) }
+  }
+  return <Dialog open={open} onOpenChange={next => { if (!busy) { setOpen(next); setError('') } }}>
+    <DialogTrigger asChild><Button variant="outline" size="sm"><CalendarRange />Atualizar por período</Button></DialogTrigger>
+    <DialogContent className="kit-dialog"><DialogTitle>Atualizar por período</DialogTitle>
+      <DialogDescription>Procura no Drive os PDFs salvos ou alterados no período nas pastas de cotação e lê cada um até achar a solicitação de compra, pelo número do cabeçalho. Até 93 dias por vez.</DialogDescription>
+      <form className="kit-form" onSubmit={submit}><fieldset disabled={busy} className="poc-form">
+        <div className="poc-pair">
+          <label className="kit-field">De<Input required type="date" max={range.to} value={range.from} onChange={e => setRange({ ...range, from: e.target.value })} /></label>
+          <label className="kit-field">Até<Input required type="date" min={range.from} max={today} value={range.to} onChange={e => setRange({ ...range, to: e.target.value })} /></label>
+        </div>
+        <small className="po-caption">Vale o dia em que o PDF foi salvo na pasta da cotação, não a data impressa na solicitação. Períodos com muitas pastas são lidos em partes: repita até a mensagem dizer que tudo foi lido.</small>
+        {error && <p role="alert" className="kit-error">{error}</p>}
+        <footer className="kit-actions"><DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
+          <Button type="submit">{busy ? 'Lendo o Drive…' : 'Ler o período'}</Button></footer>
+        {busy && <p role="status" className="po-caption">Procurando os arquivos do período. Pode levar alguns minutos.</p>}
+      </fieldset></form>
+    </DialogContent></Dialog>
+}
+
+/** Busca de produto nas solicitações guardadas, por código (com ou sem zeros à esquerda) ou descrição. */
+function useProductSearch(text: string) {
+  const [state, setState] = useState<{ term: string; result?: SolicitationProductSearch; error?: string }>({ term: '' })
+  const term = text.trim()
+  useEffect(() => {
+    if (term.length < 2) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      searchSolicitations({ text: term }, controller.signal)
+        .then(result => setState({ term, result }))
+        .catch(e => { if (!controller.signal.aborted) setState({ term, error: e instanceof Error ? e.message : 'A busca falhou.' }) })
+    }, 300)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [term])
+  return term.length < 2 ? null : state.term === term ? state : { term, loading: true as const }
+}
+
+function SearchResults({ search }: { search: NonNullable<ReturnType<typeof useProductSearch>> }) {
+  if ('loading' in search) return <div className="sol-results" role="status" aria-busy="true"><span className="sr-only">Procurando o produto…</span>
+    {[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
+  if (search.error || !search.result) return <p role="alert" className="sol-results">Falha na busca. {search.error}</p>
+  const { lines, total } = search.result
+  if (!lines.length) return <p className="stk-empty sol-results" role="status">Nenhuma solicitação guardada com “{search.term}”. Confira o código, com ou sem os zeros à esquerda, ou parte da descrição.</p>
+  return <div className="sol-results">
+    <p className="po-caption" role="status">{total === 1 ? '1 item encontrado' : `${total} itens encontrados`}{total > lines.length && `, mostrando os ${lines.length} primeiros`}. Abertas primeiro, da emissão mais recente para a mais antiga.</p>
+    <MatchTable title={`Solicitações com ${search.term}`} rows={lines} />
+  </div>
+}
+
+function Close({ item, done }: { item: Solicitation; done: () => Promise<void> }) {
+  const { notify } = useNotifications()
+  async function toggle() {
+    try {
+      await closeSolicitation(item.id, !item.closed)
+      notify(item.closed ? `Solicitação ${item.number} reaberta.` : `Solicitação ${item.number} encerrada. O saldo dela sai da lista de abertas.`)
+      await done()
+    } catch (e) { notify(e instanceof Error ? e.message : 'Não deu certo. Tente de novo.') }
+  }
+  if (item.closed) return <Button variant="ghost" size="sm" onClick={() => void toggle()}>Reabrir</Button>
+  return <Dialog><DialogTrigger asChild><Button variant="ghost" size="sm">Encerrar</Button></DialogTrigger>
+    <DialogContent><DialogTitle>Encerrar a solicitação {item.number}?</DialogTitle>
+      <DialogDescription>Use quando o saldo não vier mais, como um item cancelado no Soul MV. Ela sai da lista de abertas, mas as NFs já conferidas continuam registradas.</DialogDescription>
+      <footer className="kit-actions"><DialogClose asChild><Button variant="outline">Manter aberta</Button></DialogClose>
+        <DialogClose asChild><Button onClick={() => void toggle()}>Encerrar</Button></DialogClose></footer>
+    </DialogContent></Dialog>
+}
+
+function Card({ item, editable, done }: { item: Solicitation; editable: boolean; done: () => Promise<void> }) {
+  const pending = item.lines.filter(l => l.pending).length
+  const title = `Solicitação ${item.number}`
+  return <article className="sol-card" aria-labelledby={`sol-${item.id}`}>
+    <header className="sol-head">
+      <div>
+        <h4 id={`sol-${item.id}`}>{title}{item.quotations.length > 0 && <span className="sol-quote"> · {quotationsLabel(item.quotations)}</span>}</h4>
+        <p className="stk-code">{[item.issuedOn && 'Emitida em ' + date(item.issuedOn), item.deadline && 'entrega até ' + date(item.deadline),
+          item.requester, item.reason, plural(item.lines.length, 'item', 'itens') + (pending && pending < item.lines.length ? `, ${pending} com saldo` : ''),
+          item.total != null && money(item.total)].filter(Boolean).join(' · ')}</p>
+        {item.mvStatus && <p className="stk-code">No Soul MV, ao imprimir: {item.mvStatus.toLowerCase()}</p>}
+      </div>
+      <span className="poc-status" data-status={item.status}>{statusNames[item.status] ?? item.status}</span>
+    </header>
+    <Table title={'Itens da ' + title} columns={['Produto', 'Solicitado', 'Recebido', 'Falta']} numeric={[1, 2, 3]}>
+      {item.lines.map(l => <tr key={l.id} data-pending={l.pending || undefined}>
+        <th scope="row"><strong>{l.description}</strong><small className="stk-code">{[l.code, l.abc && 'classe ' + l.abc, l.unit && 'em ' + l.unit].filter(Boolean).join(' · ')}</small>
+          {l.lastSupplier && <small className="stk-code">Última compra: {l.lastSupplier}{l.lastPrice != null && ', ' + unitPrice(l.lastPrice) + ' cada'}
+            {l.lastPurchaseOn && ' em ' + date(l.lastPurchaseOn)}</small>}</th>
+        <td data-label="Solicitado" className="numeric">{qty(l.quantity)}</td>
+        <td data-label="Recebido" className="numeric">{qty(l.delivered)}</td>
+        <td data-label="Falta" className="numeric">{l.missing > 0 ? qty(l.missing) : '—'}</td>
+      </tr>)}
+    </Table>
+    <footer className="sol-foot">
+      <p className="stk-code">{item.invoices.length === 0 ? 'Nenhuma NF conferida ainda.'
+        : 'NFs conferidas: ' + item.invoices.map(i => `${i.number} (${i.supplier}${i.outside ? `, ${plural(i.outside, 'item', 'itens')} fora da solicitação` : ''})`).join('; ')}
+        {item.warning && <><br />{item.warning}</>}</p>
+      <div className="sol-actions">
+        {item.fileUrl ? <Button asChild variant="ghost" size="sm"><a href={item.fileUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />Abrir no Drive</a></Button>
+          : <span className="stk-code">{item.source} · {item.fileName}</span>}
+        {editable && <Close item={item} done={done} />}
+      </div>
+    </footer>
+  </article>
+}
+
+function Loading() {
+  return <section className="poc-block" aria-busy="true"><span className="sr-only">Juntando as solicitações de compra…</span>
+    <Skeleton className="poc-sk-title" />{[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</section>
+}
+
+/** Solicitações de compra do Soul MV lidas das pastas de cotação, com o que as NFs já entregaram de cada item. */
+export function Solicitations() {
+  const [view, setView] = useState<View>('open')
+  const read = useCallback((signal: AbortSignal) => readSolicitations(view === 'all', signal), [view])
+  const { data: first, loading, error, retry } = useServiceRead(read)
+  const [fresh, setFresh] = useState<{ view: View; data: SolicitationOverview }>()
+  const [sweeping, setSweeping] = useState(false)
+  const { notify } = useNotifications()
+  const data = fresh?.view === view ? fresh.data : first
+  const [text, setText] = useState('')
+  const search = useProductSearch(text)
+  async function reload() {
+    try { setFresh({ view, data: await readSolicitations(view === 'all') }) }
+    catch { retry() }
+  }
+  async function sweep() {
+    setSweeping(true)
+    try { notify((await sweepSolicitations()).message); await reload() }
+    catch (e) { notify(e instanceof Error ? e.message : 'O Drive não respondeu. Tente de novo em instantes.') }
+    finally { setSweeping(false) }
+  }
+  if (loading && !data) return <Loading />
+  if (error || !data) return <section className="poc-block"><p role="alert">Falha ao consultar as solicitações de compra. {error}</p>
+    <Button onClick={retry}>Tentar novamente</Button></section>
+  const { scan } = data
+  return <section className="poc-block" aria-labelledby="sol-title">
+    <header className="po-panel-head"><div><h3 id="sol-title">Solicitações de compra em aberto</h3>
+      <p className="po-caption">Lidas das pastas de cotação no Drive: cada PDF é lido até aparecer a solicitação, pelo número do cabeçalho. Reaproveitada em outra cotação, ela não se repete. O recebido vem das entradas do Soul MV, das NFs conferidas e do Registro de Produtos.</p>
+      <p className="po-caption">{scan.driveReady ? `${scan.scanned} de ${scan.folders} pastas de cotação lidas` + (scan.lastScan ? ` · última leitura ${when(scan.lastScan)}` : '')
+        : 'Google Drive desconectado: as pastas não estão sendo lidas. Envie o PDF ou conecte o Drive em Configurações.'}</p></div>
+      <div className="sol-actions">
+        {data.editable && scan.driveReady && <Button variant="outline" size="sm" disabled={sweeping} onClick={() => void sweep()}>
+          <FolderSync />{sweeping ? 'Lendo as pastas…' : 'Ler pastas agora'}</Button>}
+        {data.editable && scan.driveReady && <Period done={reload} />}
+        {data.editable && <Upload done={reload} />}
+      </div>
+    </header>
+    <div className="sol-tools">
+      <SearchField label="Buscar produto nas solicitações" value={text} onChange={setText} />
+      {!search && <SegmentedChoice legend="Mostrar" hideLegend size="sm" value={view} onChange={setView}
+        options={[{ value: 'open', label: 'Em aberto' }, { value: 'all', label: `Todas (${data.total})` }]} />}
+    </div>
+    {search ? <SearchResults search={search} /> : data.solicitations.length === 0
+      ? <p className="stk-empty">{data.total === 0 ? 'Nenhuma solicitação guardada ainda. Elas chegam com a leitura das pastas de cotação.'
+        : 'Nenhuma solicitação em aberto. Tudo que foi pedido já chegou ou foi encerrado.'}</p>
+      : <div className="sol-list">{data.solicitations.map(s => <Card key={s.id} item={s} editable={data.editable} done={reload} />)}</div>}
+  </section>
+}
