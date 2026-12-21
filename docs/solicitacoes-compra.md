@@ -6,7 +6,7 @@ A pasta de cada cotação no Google Drive guarda a solicitação de compra gerad
 
 - `PurchaseSolicitationService` (`backend/Services/Purchasing/`) roda depois de cada índice do Drive (`DriveIndexWorker`). Lê até 40 pastas de cotação (nome com `ID <7 dígitos>`) por vez: primeiro as já vinculadas a notas, depois as nunca lidas, de número maior para menor. Pasta sem solicitação é relida depois de 24 h, porque o arquivo pode ser salvo mais tarde. Assim todas as pastas da raiz são cobertas aos poucos, sem estourar a cota do Google.
 - Na pasta, vale o arquivo classificado como **Pedido de compras** (`R_SOL_COM…`, "Solicitação de compra…", "Pedido de compra…"). Sem ele, até três PDFs sem classificação, de até 5 MiB, são tentados; só viram solicitação se o leitor reconhecer número e itens. Arquivo já lido na mesma versão (ID e data de modificação do Drive) não é baixado de novo.
-- **Ler pastas agora** faz uma varredura manual (uma por minuto). **Enviar PDF** aceita o arquivo do computador, para quando o Drive estiver desconectado ou o arquivo estiver fora da pasta. Como o relatório do Soul MV não traz a cotação, ela é obrigatória no envio quando o PDF não a tiver (resposta 400).
+- **Ler pastas agora** faz uma varredura manual (uma por minuto). **Atualizar por período** procura no Drive os PDFs criados ou alterados no período escolhido (até 93 dias, pelo horário de Brasília), fica com os que têm nome de solicitação e estão na pasta de uma cotação (ou em até duas subpastas dela) e lê até 60 pastas por vez; pastas cujos arquivos já foram lidos na mesma versão são puladas, então repetir continua de onde parou. Vale a data em que o arquivo foi salvo no Drive, não a impressa na solicitação. Divide com a varredura manual o limite de uma leitura por minuto. **Enviar PDF** aceita o arquivo do computador, para quando o Drive estiver desconectado ou o arquivo estiver fora da pasta. Como o relatório do Soul MV não traz a cotação, ela é obrigatória no envio quando o PDF não a tiver (resposta 400).
 - Na captura, se a cotação ainda não tiver solicitação guardada, a pasta dela (vínculo salvo ou única pasta `ID <número>` no índice) é lida na hora.
 - Tabelas: `purchase_solicitations` (número único, cotação, emissão, setor solicitante, motivo, situação no Soul MV ao imprimir, data máxima de entrega, valor total, arquivo e pasta de origem, aviso da leitura, encerramento), `purchase_solicitation_lines` (código como texto, com os zeros iniciais, descrição, unidade, quantidade com 3 casas, classe ABC, último fornecedor, último preço unitário com 4 casas e data da última compra), `solicitation_receipts` (itens das NFs conferidos, por chave de acesso) e `solicitation_folder_scans` (pastas já percorridas). Migration `StorePurchaseSolicitations`.
 - Uma releitura atualiza a solicitação pelo número. Os itens são casados por código e unidade, então as entregas já conferidas continuam ligadas a eles.
@@ -52,10 +52,34 @@ Itens da solicitação sem entrega nesta NF aparecem só como contagem: numa cot
 
 A conferência grava as linhas em `solicitation_receipts`. Conferir de novo a mesma NF (mesma chave) substitui as linhas, então repetir a preparação do cartão não soma duas vezes. A gravação acontece na preparação, mesmo que o cartão não seja criado depois: a NF já foi capturada e enviada para assinatura.
 
+## Recebido de cada item
+
+O recebido não depende só da conferência da NF. `SolicitationProgress` junta três fontes, ligadas à solicitação pelo código do produto (comparado sem os zeros à esquerda):
+
+1. **Entradas importadas do Soul MV** (R_RESUMO_ENTRADA, tipo de documento 1, compra com nota), com quantidade e valor total. É o lançamento oficial.
+2. **NFs conferidas** na criação do cartão (`solicitation_receipts`), que já dizem a que item pertencem. O valor é quantidade × preço unitário do XML (coluna `Value`, migration `TrackSolicitationArrivals`).
+3. **Registro de Produtos** do card da NF, sem valor.
+
+A mesma nota (número sem zeros à esquerda) conta uma vez por produto: quando o Soul MV já lançou a nota, valem a quantidade e o valor da entrada; se ela foi conferida contra uma solicitação, a entrada vai para essa solicitação. O resto é distribuído por ordem de chegada para a solicitação mais antiga com saldo do mesmo produto, só a partir da emissão e, nas encerradas, até o encerramento. O que passa da quantidade solicitada não é atribuído. A distribuição é feita sobre todas as solicitações guardadas, então a mesma entrada nunca conta em duas.
+
+- **Valor solicitado**: quantidade × último preço do Soul MV impresso no relatório. Item sem preço fica de fora e a solicitação marca o total como parcial.
+- **Valor recebido**: soma dos valores das notas. Chegada sem valor (Registro de Produtos) deixa o item sem valor e o total parcial.
+- **Atraso**: dias depois da data máxima da solicitação. Com saldo, conta até hoje (atrasado em aberto); completo, conta até a chegada que completou o item. Solicitação encerrada não acumula atraso.
+
+**Incerteza documentada.** O cruzamento é só pelo código: uma entrada do mesmo produto vinda de outra compra pode abater uma solicitação aberta. A unidade da entrada é a do cadastro do Soul MV, a mesma do relatório de solicitação, e não é convertida. A conferência no cartão continua calculando o saldo só com as NFs conferidas.
+
+## Acompanhamento
+
+Em **Pedidos de compras → Acompanhamento**, **Solicitações do MV** mostra uma solicitação por vez (as abertas, ou todas): valor solicitado, valor recebido, itens recebidos, atrasos, data máxima e última chegada; a tabela dos itens com quantidade solicitada, quantidade recebida, valor solicitado, valor recebido e atrasos, com busca, filtro (com atraso, com saldo, recebidos) e exportação para Excel e PDF; as chegadas com a origem de cada uma; e a lista das solicitações acompanhadas com valores e atrasos. **Pedidos aprovados** continua mostrando o acompanhamento dos pedidos do Fiora.
+
+## Busca por produto e ficha do produto
+
+Em **Ordens de compra**, **Buscar produto nas solicitações** procura pelo código (com ou sem zeros à esquerda) ou por termos da descrição e lista os itens encontrados com a solicitação, solicitado, recebido, falta, situação e prazo. A **Ficha do produto**, aba Compras, mostra **Solicitações de compra do Soul MV** com os códigos do produto (ou da família).
+
 ## Tela Ordens de compra
 
-Em **Pedidos de compras → Ordens de compra**, o bloco **Solicitações de compra em aberto** lista as abertas e as com entrega parcial; **Todas** inclui entregues e encerradas. Cada solicitação mostra cotação, emissão, data máxima, setor, motivo, valor total, situação no Soul MV ao imprimir, itens (código, classe ABC, unidade e última compra) com solicitado, entregue e falta, as NFs conferidas (com os itens fora da solicitação) e o link do arquivo no Drive. **Encerrar** tira da lista um saldo que não virá mais (item cancelado no Soul MV, por exemplo), sem apagar as conferências; **Reabrir** desfaz. Escrita exige o perfil de edição.
+Em **Pedidos de compras → Ordens de compra**, o bloco **Solicitações de compra em aberto** lista as abertas e as com entrega parcial; **Todas** inclui entregues e encerradas. Cada solicitação mostra cotação, emissão, data máxima, setor, motivo, valor total, situação no Soul MV ao imprimir, itens (código, classe ABC, unidade e última compra) com solicitado, recebido e falta, as NFs conferidas (com os itens fora da solicitação) e o link do arquivo no Drive. **Encerrar** tira da lista um saldo que não virá mais (item cancelado no Soul MV, por exemplo), sem apagar as conferências; **Reabrir** desfaz. Escrita exige o perfil de edição.
 
 ## Testes
 
-`tests/Fiora.Consumption.Tests/PurchaseSolicitationTests.cs` usa PDFs gerados em memória, XML e produtos sintéticos e banco em memória: relatório sintético no arranjo do Soul MV (colunas, descrição e unidade quebradas, rateio, especificação, segunda página sem títulos, total), leitura em linhas com zeros iniciais, cotação obrigatória no envio, unidades por tipo, conversão pela razão de preço, número pelo nome do arquivo, várias solicitações num arquivo, pares por descrição, conversão de caixa, medidas diferentes, unidade sem conversão, limite do bloco, entregas em duas NFs e conferência repetida.
+`tests/Fiora.Consumption.Tests/PurchaseSolicitationTests.cs` usa PDFs gerados em memória, XML e produtos sintéticos e banco em memória: relatório sintético no arranjo do Soul MV (colunas, descrição e unidade quebradas, rateio, especificação, segunda página sem títulos, total), leitura em linhas com zeros iniciais, cotação obrigatória no envio, unidades por tipo, conversão pela razão de preço, número pelo nome do arquivo, várias solicitações num arquivo, pares por descrição, conversão de caixa, medidas diferentes, unidade sem conversão, limite do bloco, entregas em duas NFs, conferência repetida, distribuição das chegadas (ordem, emissão, encerramento, mesma nota em duas fontes), valores e atrasos pelas entradas do Soul MV, busca por código e descrição e as pastas encontradas na leitura por período.

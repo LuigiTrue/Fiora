@@ -78,6 +78,8 @@ public sealed class SolicitationReceipt
     /// <summary>Quantidade que abate o saldo da linha. Igual à da NF, exceto quando a unidade é outra e não se sabe converter (zero).</summary>
     public decimal Counted { get; set; }
     public bool SameUnit { get; set; }
+    /// <summary>Valor do item na NF (quantidade × preço unitário médio dos lotes). Vazio quando o XML não traz o preço.</summary>
+    public decimal? Value { get; set; }
     public string CheckedBy { get; set; } = "";
     public DateTimeOffset CheckedAt { get; set; }
 }

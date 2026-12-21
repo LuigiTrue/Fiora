@@ -1,22 +1,26 @@
-import { useCallback, useState, type FormEvent } from 'react'
-import { ExternalLink, FileUp, FolderSync } from 'lucide-react'
-import { closeSolicitation, readSolicitations, sweepSolicitations, uploadSolicitation, type Solicitation,
-  type SolicitationOverview } from '@/api/solicitations'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { CalendarRange, ExternalLink, FileUp, FolderSync } from 'lucide-react'
+import { closeSolicitation, solicitationStatus, readSolicitations, searchSolicitations, sweepPeriod, sweepSolicitations, uploadSolicitation, type Solicitation,
+  type SolicitationOverview, type SolicitationProductSearch } from '@/api/solicitations'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { useNotifications } from '@/components/layout/Notifications'
+import { SearchField } from '@/features/home-dashboard/parts'
+import { brasiliaDay } from '@/features/imports/model'
 import { date, qty, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { money } from '@/lib/format'
+import { MatchTable } from './SolicitationParts'
+import '@/features/home-dashboard/home.css'
 
 /** Último preço como o Soul MV imprime: comprimidos chegam a 4 casas (R$ 0,0270). */
 const unitPrice = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 })
 
 type View = 'open' | 'all'
-const statusNames: Record<string, string> = { Aberta: 'Em aberto', Parcial: 'Entrega parcial', Entregue: 'Entregue', Encerrada: 'Encerrada' }
+const statusNames = solicitationStatus
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -56,6 +60,73 @@ function Upload({ done }: { done: () => Promise<void> }) {
     </DialogContent></Dialog>
 }
 
+/** Lê do Drive as solicitações salvas num período: para buscar as antigas ou repor o que a varredura ainda não alcançou. */
+function Period({ done }: { done: () => Promise<void> }) {
+  const today = brasiliaDay()
+  const [open, setOpen] = useState(false)
+  const [range, setRange] = useState({ from: today.slice(0, 8) + '01', to: today })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const { notify } = useNotifications()
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const result = await sweepPeriod(range.from, range.to)
+      setOpen(false)
+      notify(result.message)
+      await done()
+    } catch (e) { setError(e instanceof Error ? e.message : 'O Drive não respondeu. Tente de novo em instantes.') }
+    finally { setBusy(false) }
+  }
+  return <Dialog open={open} onOpenChange={next => { if (!busy) { setOpen(next); setError('') } }}>
+    <DialogTrigger asChild><Button variant="outline" size="sm"><CalendarRange />Atualizar por período</Button></DialogTrigger>
+    <DialogContent className="kit-dialog"><DialogTitle>Atualizar por período</DialogTitle>
+      <DialogDescription>Procura no Drive os relatórios de solicitação de compra salvos ou alterados no período e lê os que ainda não estão no Fiora. Até 93 dias por vez.</DialogDescription>
+      <form className="kit-form" onSubmit={submit}><fieldset disabled={busy} className="poc-form">
+        <div className="poc-pair">
+          <label className="kit-field">De<Input required type="date" max={range.to} value={range.from} onChange={e => setRange({ ...range, from: e.target.value })} /></label>
+          <label className="kit-field">Até<Input required type="date" min={range.from} max={today} value={range.to} onChange={e => setRange({ ...range, to: e.target.value })} /></label>
+        </div>
+        <small className="po-caption">Vale o dia em que o PDF foi salvo na pasta da cotação, não a data impressa na solicitação. Períodos com muitas pastas são lidos em partes: repita até a mensagem dizer que tudo foi lido.</small>
+        {error && <p role="alert" className="kit-error">{error}</p>}
+        <footer className="kit-actions"><DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
+          <Button type="submit">{busy ? 'Lendo o Drive…' : 'Ler o período'}</Button></footer>
+        {busy && <p role="status" className="po-caption">Procurando os arquivos do período. Pode levar alguns minutos.</p>}
+      </fieldset></form>
+    </DialogContent></Dialog>
+}
+
+/** Busca de produto nas solicitações guardadas, por código (com ou sem zeros à esquerda) ou descrição. */
+function useProductSearch(text: string) {
+  const [state, setState] = useState<{ term: string; result?: SolicitationProductSearch; error?: string }>({ term: '' })
+  const term = text.trim()
+  useEffect(() => {
+    if (term.length < 2) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      searchSolicitations({ text: term }, controller.signal)
+        .then(result => setState({ term, result }))
+        .catch(e => { if (!controller.signal.aborted) setState({ term, error: e instanceof Error ? e.message : 'A busca falhou.' }) })
+    }, 300)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [term])
+  return term.length < 2 ? null : state.term === term ? state : { term, loading: true as const }
+}
+
+function SearchResults({ search }: { search: NonNullable<ReturnType<typeof useProductSearch>> }) {
+  if ('loading' in search) return <div className="sol-results" role="status" aria-busy="true"><span className="sr-only">Procurando o produto…</span>
+    {[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
+  if (search.error || !search.result) return <p role="alert" className="sol-results">Falha na busca. {search.error}</p>
+  const { lines, total } = search.result
+  if (!lines.length) return <p className="stk-empty sol-results" role="status">Nenhuma solicitação guardada com “{search.term}”. Confira o código, com ou sem os zeros à esquerda, ou parte da descrição.</p>
+  return <div className="sol-results">
+    <p className="po-caption" role="status">{total === 1 ? '1 item encontrado' : `${total} itens encontrados`}{total > lines.length && `, mostrando os ${lines.length} primeiros`}. Abertas primeiro, da emissão mais recente para a mais antiga.</p>
+    <MatchTable title={`Solicitações com ${search.term}`} rows={lines} />
+  </div>
+}
+
 function Close({ item, done }: { item: Solicitation; done: () => Promise<void> }) {
   const { notify } = useNotifications()
   async function toggle() {
@@ -88,13 +159,13 @@ function Card({ item, editable, done }: { item: Solicitation; editable: boolean;
       </div>
       <span className="poc-status" data-status={item.status}>{statusNames[item.status] ?? item.status}</span>
     </header>
-    <Table title={'Itens da ' + title} columns={['Produto', 'Solicitado', 'Entregue', 'Falta']} numeric={[1, 2, 3]}>
+    <Table title={'Itens da ' + title} columns={['Produto', 'Solicitado', 'Recebido', 'Falta']} numeric={[1, 2, 3]}>
       {item.lines.map(l => <tr key={l.id} data-pending={l.pending || undefined}>
         <th scope="row"><strong>{l.description}</strong><small className="stk-code">{[l.code, l.abc && 'classe ' + l.abc, l.unit && 'em ' + l.unit].filter(Boolean).join(' · ')}</small>
           {l.lastSupplier && <small className="stk-code">Última compra: {l.lastSupplier}{l.lastPrice != null && ', ' + unitPrice(l.lastPrice) + ' cada'}
             {l.lastPurchaseOn && ' em ' + date(l.lastPurchaseOn)}</small>}</th>
         <td data-label="Solicitado" className="numeric">{qty(l.quantity)}</td>
-        <td data-label="Entregue" className="numeric">{qty(l.delivered)}</td>
+        <td data-label="Recebido" className="numeric">{qty(l.delivered)}</td>
         <td data-label="Falta" className="numeric">{l.missing > 0 ? qty(l.missing) : '—'}</td>
       </tr>)}
     </Table>
@@ -125,6 +196,8 @@ export function Solicitations() {
   const [sweeping, setSweeping] = useState(false)
   const { notify } = useNotifications()
   const data = fresh?.view === view ? fresh.data : first
+  const [text, setText] = useState('')
+  const search = useProductSearch(text)
   async function reload() {
     try { setFresh({ view, data: await readSolicitations(view === 'all') }) }
     catch { retry() }
@@ -141,18 +214,22 @@ export function Solicitations() {
   const { scan } = data
   return <section className="poc-block" aria-labelledby="sol-title">
     <header className="po-panel-head"><div><h3 id="sol-title">Solicitações de compra em aberto</h3>
-      <p className="po-caption">Lidas do relatório do Soul MV que fica na pasta de cada cotação no Drive. Cada NF conferida na criação do cartão abate o que entregou; o que falta aparece aqui até a solicitação fechar.</p>
+      <p className="po-caption">Lidas do relatório do Soul MV que fica na pasta de cada cotação no Drive. O recebido vem das entradas importadas do Soul MV, das NFs conferidas na criação do cartão e do Registro de Produtos, pelo código do produto; o que falta aparece aqui até a solicitação fechar.</p>
       <p className="po-caption">{scan.driveReady ? `${scan.scanned} de ${scan.folders} pastas de cotação lidas` + (scan.lastScan ? ` · última leitura ${when(scan.lastScan)}` : '')
         : 'Google Drive desconectado: as pastas não estão sendo lidas. Envie o PDF ou conecte o Drive em Configurações.'}</p></div>
       <div className="sol-actions">
         {data.editable && scan.driveReady && <Button variant="outline" size="sm" disabled={sweeping} onClick={() => void sweep()}>
           <FolderSync />{sweeping ? 'Lendo as pastas…' : 'Ler pastas agora'}</Button>}
+        {data.editable && scan.driveReady && <Period done={reload} />}
         {data.editable && <Upload done={reload} />}
       </div>
     </header>
-    <SegmentedChoice legend="Mostrar" hideLegend size="sm" value={view} onChange={setView}
-      options={[{ value: 'open', label: 'Em aberto' }, { value: 'all', label: `Todas (${data.total})` }]} />
-    {data.solicitations.length === 0
+    <div className="sol-tools">
+      <SearchField label="Buscar produto nas solicitações" value={text} onChange={setText} />
+      {!search && <SegmentedChoice legend="Mostrar" hideLegend size="sm" value={view} onChange={setView}
+        options={[{ value: 'open', label: 'Em aberto' }, { value: 'all', label: `Todas (${data.total})` }]} />}
+    </div>
+    {search ? <SearchResults search={search} /> : data.solicitations.length === 0
       ? <p className="stk-empty">{data.total === 0 ? 'Nenhuma solicitação guardada ainda. Elas chegam com a leitura das pastas de cotação.'
         : 'Nenhuma solicitação em aberto. Tudo que foi pedido já chegou ou foi encerrado.'}</p>
       : <div className="sol-list">{data.solicitations.map(s => <Card key={s.id} item={s} editable={data.editable} done={reload} />)}</div>}

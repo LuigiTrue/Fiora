@@ -26,7 +26,16 @@ public sealed record SolicitationLineView(
     string? Abc,
     string? LastSupplier,
     decimal? LastPrice,
-    DateOnly? LastPurchaseOn);
+    DateOnly? LastPurchaseOn,
+    /// <summary>Quantidade × último preço do Soul MV. Vazio sem preço.</summary>
+    decimal? RequestedValue,
+    /// <summary>Valor das notas que entregaram o item. Vazio quando alguma chegada não tem valor (Registro de Produtos).</summary>
+    decimal? ReceivedValue,
+    DateOnly? LastArrival,
+    /// <summary>Dias depois da data máxima: até hoje, com saldo (<c>LateOpen</c>), ou até a chegada que completou o item.</summary>
+    [property: Required] int DaysLate,
+    [property: Required] bool LateOpen,
+    [property: Required] SolicitationArrival[] Arrivals);
 
 public sealed record SolicitationInvoiceView(
     [property: Required] string Number,
@@ -54,7 +63,49 @@ public sealed record SolicitationView(
     [property: Required] string Status,
     [property: Required] bool Closed,
     [property: Required] SolicitationLineView[] Lines,
-    [property: Required] SolicitationInvoiceView[] Invoices);
+    [property: Required] SolicitationInvoiceView[] Invoices,
+    [property: Required] decimal RequestedValue,
+    [property: Required] decimal ReceivedValue,
+    /// <summary>Algum item sem último preço ou com chegada sem valor: os totais cobrem só o que tem valor.</summary>
+    [property: Required] bool PartialValue,
+    [property: Required] int LateItems,
+    [property: Required] int DaysLate);
+
+/// <summary>Uma solicitação no acompanhamento, sem os itens.</summary>
+public sealed record SolicitationSummary(
+    [property: Required] int Id,
+    [property: Required] string Number,
+    string? Quotation,
+    DateOnly? IssuedOn,
+    DateOnly? Deadline,
+    string? Requester,
+    [property: Required] string Status,
+    [property: Required] int Items,
+    [property: Required] int Complete,
+    [property: Required] int LateItems,
+    [property: Required] int DaysLate,
+    [property: Required] decimal RequestedValue,
+    [property: Required] decimal ReceivedValue,
+    [property: Required] bool PartialValue);
+
+public sealed record SolicitationTracking(
+    [property: Required] DateOnly Today,
+    [property: Required] SolicitationSummary[] Solicitations,
+    SolicitationView? Selected);
+
+/// <summary>Item de uma solicitação encontrado pela busca de produto.</summary>
+public sealed record SolicitationProductLine(
+    [property: Required] SolicitationSummary Solicitation,
+    [property: Required] SolicitationLineView Line);
+
+public sealed record SolicitationProductSearch(
+    [property: Required] DateOnly Today,
+    [property: Required] SolicitationProductLine[] Lines,
+    [property: Required] int Total);
+
+public sealed record SolicitationPeriodInput(
+    [Required] DateOnly From,
+    [Required] DateOnly To);
 
 public sealed record SolicitationScanStatus(
     [property: Required] bool DriveReady,
@@ -256,6 +307,87 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
             ? "Todas as pastas de cotação já foram lidas." : $"{due.Count} pasta(s) lida(s), {numbers.Distinct().Count()} solicitação(ões).");
     }
 
+    /// <summary>Período máximo de uma leitura por período, em dias.</summary>
+    public const int MaxPeriodDays = 93;
+    /// <summary>Pastas lidas por chamada da leitura por período; o resto fica para a próxima.</summary>
+    public const int MaxPeriodFolders = 60;
+
+    /// <summary>
+    /// Pastas de cotação com solicitação de compra entre os arquivos: o arquivo precisa ter nome de solicitação
+    /// (<c>R_SOL_COM…</c>) e estar na pasta da cotação (nome com "ID &lt;7 dígitos&gt;") ou em até duas subpastas dela.
+    /// </summary>
+    public static (string FolderId, string Number)[] PeriodFolders(DriveSnapshot snapshot, IEnumerable<DriveItem> files) => files
+        .Where(f => QuotationFolders.Classify(f.Name, null).Kind == "Pedido de compras")
+        .SelectMany(f => f.Parents.Where(snapshot.Folders.ContainsKey).Take(1))
+        .Select(parent =>
+        {
+            for (var (current, depth) = ((string?)parent, 0); current != null && depth < 3 && snapshot.Folders.TryGetValue(current, out var folder);
+                 (current, depth) = (folder.Parent, depth + 1))
+                if (QuotationFolders.Numbers(folder.Name).FirstOrDefault(n => n.Strong) is { Number: not null } found)
+                    return (FolderId: current, found.Number);
+            return default;
+        })
+        .Where(f => f.FolderId != null).Distinct().OrderByDescending(f => f.Number, StringComparer.Ordinal).ToArray();
+
+    /// <summary>
+    /// Lê as solicitações salvas no Drive no período (arquivo criado ou alterado entre <paramref name="from"/> e
+    /// <paramref name="to"/>, no horário de Brasília). Pastas com os arquivos já lidos na mesma versão são puladas, então
+    /// repetir continua de onde parou.
+    /// </summary>
+    public async Task<SolicitationImport> PeriodAsync(DateOnly from, DateOnly to, string actor, CancellationToken ct)
+    {
+        ValidatePeriod(from, to);
+        var snapshot = index.Require();
+        if (!drive.Ready) throw new DriveException(409, "Conecte o Google Drive em Configurações.");
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+        DateTimeOffset At(DateOnly day)
+        {
+            var local = day.ToDateTime(TimeOnly.MinValue);
+            return new DateTimeOffset(local, zone.GetUtcOffset(local));
+        }
+        var files = await drive.PdfsChangedAsync(At(from), At(to.AddDays(1)), ct);
+        var folders = PeriodFolders(snapshot, files);
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var known = (await db.Set<PurchaseSolicitation>().AsNoTracking().Where(s => s.FileId != null)
+            .Select(s => new { s.FileId, s.FileModified }).ToListAsync(ct)).Select(k => (k.FileId!, k.FileModified)).ToHashSet();
+        var named = files.Where(f => QuotationFolders.Classify(f.Name, null).Kind == "Pedido de compras").ToList();
+        var due = folders.Where(f => named.Where(file => Inside(snapshot, file, f.FolderId))
+            .Any(file => !known.Contains((file.Id, file.Modified)))).ToList();
+        var numbers = new List<string>();
+        var read = 0;
+        foreach (var (folderId, number) in due.Take(MaxPeriodFolders))
+        {
+            ct.ThrowIfCancellationRequested();
+            try { numbers.AddRange((await ScanFolderAsync(folderId, number, actor, ct)).Numbers); read++; }
+            catch (DriveException ex) when (ex.Status is 404 or 403) { /* Pasta removida ou sem acesso. */ }
+        }
+        var distinct = numbers.Distinct().ToArray();
+        var left = Math.Max(0, due.Count - MaxPeriodFolders);
+        var period = $"{from:dd/MM/yyyy} a {to:dd/MM/yyyy}";
+        var message = folders.Length == 0 ? $"Nenhuma solicitação de compra salva no Drive de {period}."
+            : due.Count == 0 ? $"As {folders.Length} pasta(s) com solicitação de {period} já estavam lidas."
+            : $"{read} pasta(s) lida(s) de {period}, {distinct.Length} solicitação(ões)." +
+              (left > 0 ? $" Faltam {left} pasta(s): repita a leitura daqui a um minuto." : "");
+        return new(distinct.Length, read, distinct, message);
+    }
+
+    /// <summary>Confere o período antes de gastar a leitura manual do minuto.</summary>
+    public void ValidatePeriod(DateOnly from, DateOnly to)
+    {
+        if (to < from) throw new SupportingPdfException(400, "O fim do período vem antes do início.");
+        if (to > Today) throw new SupportingPdfException(400, "O período não pode terminar no futuro.");
+        if (to.DayNumber - from.DayNumber + 1 > MaxPeriodDays)
+            throw new SupportingPdfException(400, $"Escolha um período de até {MaxPeriodDays} dias.");
+    }
+
+    private static bool Inside(DriveSnapshot snapshot, DriveItem file, string folderId) => file.Parents.Any(p =>
+    {
+        for (var (current, depth) = ((string?)p, 0); current != null && depth < 3 && snapshot.Folders.TryGetValue(current, out var folder);
+             (current, depth) = (folder.Parent, depth + 1))
+            if (current == folderId) return true;
+        return false;
+    });
+
     /// <summary>Pasta da cotação: a vinculada na captura ou a única pasta com "ID &lt;número&gt;" no índice.</summary>
     private async Task<string?> FolderAsync(AppDbContext db, string quotation, CancellationToken ct)
     {
@@ -270,34 +402,98 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
 
     // ------------------------------------------------------------------ consulta
 
-    public async Task<SolicitationOverview> ReadAsync(bool all, bool editable, CancellationToken ct)
+    private DateOnly Today => SolicitationProgress.Day(clock.GetUtcNow());
+
+    /// <summary>Todas as solicitações com o recebido de cada item. A distribuição das chegadas é feita sobre todas, para não contar duas vezes.</summary>
+    private async Task<List<SolicitationView>> ViewsAsync(AppDbContext db, CancellationToken ct)
     {
-        await using var db = await factory.CreateDbContextAsync(ct);
         var rows = await db.Set<PurchaseSolicitation>().AsNoTracking().Include(s => s.Lines).ToListAsync(ct);
         var ids = rows.Select(r => r.Id).ToArray();
         var receipts = await db.Set<SolicitationReceipt>().AsNoTracking().Where(r => ids.Contains(r.SolicitationId)).ToListAsync(ct);
-        var views = rows.Select(r => View(r, receipts.Where(x => x.SolicitationId == r.Id).ToList())).ToList();
-        var shown = views.Where(v => all || v.Status is Open or Partial)
-            .OrderBy(v => v.Status == Closed).ThenBy(v => v.Status == Delivered).ThenByDescending(v => v.IssuedOn).ThenByDescending(v => v.Id).ToArray();
+        var progress = await SolicitationProgress.ReadAsync(db, rows, ct);
+        var today = Today;
+        return rows.Select(r => View(r, receipts.Where(x => x.SolicitationId == r.Id).ToList(), progress, today)).ToList();
+    }
+
+    private static IOrderedEnumerable<SolicitationView> Ordered(IEnumerable<SolicitationView> views) => views
+        .OrderBy(v => v.Status == Closed).ThenBy(v => v.Status == Delivered).ThenByDescending(v => v.IssuedOn).ThenByDescending(v => v.Id);
+
+    public async Task<SolicitationOverview> ReadAsync(bool all, bool editable, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var views = await ViewsAsync(db, ct);
+        var shown = Ordered(views.Where(v => all || v.Status is Open or Partial)).ToArray();
         var scans = await db.Set<SolicitationFolderScan>().AsNoTracking().Select(s => s.ScannedAt).ToListAsync(ct);
         var folders = index.Current?.Numbers.Values.SelectMany(v => v).Where(f => f.Strong).Select(f => f.FolderId).Distinct().Count() ?? 0;
         return new(shown, views.Count, new(drive.Ready && index.Current != null, folders, scans.Count, scans.Count > 0 ? scans.Max() : null), editable);
     }
 
-    private static SolicitationView View(PurchaseSolicitation s, List<SolicitationReceipt> receipts)
+    /// <summary>
+    /// Acompanhamento da chegada por solicitação: lista das abertas (com <paramref name="all"/>, todas) das mais atrasadas
+    /// para as outras, e os itens da escolhida (sem escolha, a primeira da lista).
+    /// </summary>
+    public async Task<SolicitationTracking> TrackAsync(int? id, bool all, CancellationToken ct)
     {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var views = await ViewsAsync(db, ct);
+        var listed = views.Where(v => all || v.Status is Open or Partial)
+            .OrderBy(v => v.Status == Closed).ThenBy(v => v.Status == Delivered).ThenByDescending(v => v.DaysLate)
+            .ThenBy(v => v.Deadline ?? DateOnly.MaxValue).ThenByDescending(v => v.IssuedOn).ThenByDescending(v => v.Id).ToList();
+        var selected = id is int chosen ? views.FirstOrDefault(v => v.Id == chosen) : listed.FirstOrDefault();
+        if (selected != null && !listed.Contains(selected)) listed.Insert(0, selected);
+        return new(Today, listed.Select(Summary).ToArray(), selected);
+    }
+
+    /// <summary>Busca de produto nas solicitações: por código (com ou sem zeros à esquerda) ou por termos da descrição.</summary>
+    public const int MaxSearch = 200;
+
+    public async Task<SolicitationProductSearch> SearchAsync(string? text, string[] codes, CancellationToken ct)
+    {
+        var keys = codes.Select(c => c.Trim()).Where(c => c.Length > 0).Select(SolicitationProgress.CodeKey).ToHashSet();
+        var query = (text ?? "").Trim();
+        var terms = InvoiceRules.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var numeric = query.Length > 0 && query.All(char.IsAsciiDigit);
+        if (keys.Count == 0 && terms.Length == 0) return new(Today, [], 0);
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var views = await ViewsAsync(db, ct);
+        bool Fits(SolicitationLineView l)
+        {
+            if (keys.Count > 0) return keys.Contains(SolicitationProgress.CodeKey(l.Code));
+            if (numeric && SolicitationProgress.CodeKey(l.Code) == SolicitationProgress.CodeKey(query)) return true;
+            var description = InvoiceRules.Normalize(l.Description);
+            return terms.All(t => description.Contains(t, StringComparison.Ordinal));
+        }
+        var found = Ordered(views).SelectMany(v => v.Lines.Where(Fits).Select(l => new SolicitationProductLine(Summary(v), l))).ToList();
+        return new(Today, found.Take(MaxSearch).ToArray(), found.Count);
+    }
+
+    private static SolicitationSummary Summary(SolicitationView v) => new(v.Id, v.Number, v.Quotation, v.IssuedOn, v.Deadline, v.Requester, v.Status,
+        v.Lines.Length, v.Lines.Count(l => !l.Pending), v.LateItems, v.DaysLate, v.RequestedValue, v.ReceivedValue, v.PartialValue);
+
+    private static SolicitationView View(PurchaseSolicitation s, List<SolicitationReceipt> receipts, Dictionary<int, LineProgress> progress,
+        DateOnly today)
+    {
+        var closed = s.ClosedAt != null;
         var lines = s.Lines.OrderBy(l => l.Position).Select(l =>
         {
-            var delivered = receipts.Where(r => r.LineId == l.Id).Sum(r => r.Counted);
-            var missing = Math.Max(0, l.Quantity - delivered);
-            return new SolicitationLineView(l.Id, l.Position, l.Code, l.Description, l.Unit, l.Quantity, delivered, missing, missing > 0,
-                l.Abc, l.LastSupplier, l.LastPrice, l.LastPurchaseOn);
+            var p = progress.GetValueOrDefault(l.Id) ?? LineProgress.None;
+            var missing = Math.Max(0, l.Quantity - p.Received);
+            var lateOpen = !closed && missing > 0 && s.Deadline is DateOnly d && today > d;
+            var days = s.Deadline is not DateOnly deadline ? 0
+                : lateOpen ? today.DayNumber - deadline.DayNumber
+                : missing == 0 && p.Last is DateOnly last && last > deadline ? last.DayNumber - deadline.DayNumber : 0;
+            return new SolicitationLineView(l.Id, l.Position, l.Code, l.Description, l.Unit, l.Quantity, p.Received, missing, missing > 0,
+                l.Abc, l.LastSupplier, l.LastPrice, l.LastPurchaseOn, l.LastPrice is decimal price ? decimal.Round(l.Quantity * price, 2) : null,
+                p.Value, p.Last, days, lateOpen, p.Arrivals);
         }).ToArray();
-        var status = s.ClosedAt != null ? Closed : lines.All(l => !l.Pending) ? Delivered : lines.Any(l => l.Delivered > 0) ? Partial : Open;
+        var status = closed ? Closed : lines.All(l => !l.Pending) ? Delivered : lines.Any(l => l.Delivered > 0) ? Partial : Open;
         var invoices = receipts.GroupBy(r => r.InvoiceKey).Select(g => new SolicitationInvoiceView(g.First().InvoiceNumber, g.First().Supplier,
             g.Max(r => r.CheckedAt), g.Count(), g.Count(r => r.LineId == null))).OrderBy(i => i.CheckedAt).ToArray();
+        var late = lines.Where(l => l.LateOpen).ToList();
         return new(s.Id, s.Number, s.Quotation, s.IssuedOn, s.Requester, s.Reason, s.MvStatus, s.Deadline, s.Total, s.Source, s.FileName,
-            s.FileId == null ? null : QuotationFolders.FileUrl(s.FileId), s.FolderName, s.Warning, s.ReadAt, status, s.ClosedAt != null, lines, invoices);
+            s.FileId == null ? null : QuotationFolders.FileUrl(s.FileId), s.FolderName, s.Warning, s.ReadAt, status, closed, lines, invoices,
+            lines.Sum(l => l.RequestedValue ?? 0), lines.Sum(l => l.ReceivedValue ?? 0),
+            lines.Any(l => l.RequestedValue == null || l.ReceivedValue == null), late.Count, late.Count > 0 ? late.Max(l => l.DaysLate) : 0);
     }
 
     /// <summary>Encerra (ou reabre) à mão: item cancelado no Soul MV ou saldo que não virá.</summary>
@@ -364,6 +560,8 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
             LineId = m.Line?.Id, InvoiceKey = input.Key, InvoiceNumber = Cut(xml.Number, 9) ?? "", Supplier = supplier,
             ProductCode = Cut(m.Invoice.Code, 60)!, Description = Cut(m.Invoice.Description, 500)!, Unit = Cut(m.Invoice.Unit, 20)!,
             Quantity = decimal.Round(m.Invoice.Quantity, 4), Counted = decimal.Round(m.Counted, 4), SameUnit = m.SameUnit,
+            Value = m.Invoice.UnitPrice is decimal price && Math.Abs(price * m.Invoice.Quantity) < 10000000000000000m
+                ? decimal.Round(price * m.Invoice.Quantity, 2) : null,
             CheckedBy = Cut(actor, 256)!, CheckedAt = now
         }));
         await db.SaveChangesAsync(ct);

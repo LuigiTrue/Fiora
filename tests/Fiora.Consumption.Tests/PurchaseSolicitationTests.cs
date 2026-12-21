@@ -323,7 +323,7 @@ public class PurchaseSolicitationTests
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    private static PurchaseSolicitationService Service(Factory factory)
+    private static PurchaseSolicitationService Service(Factory factory, TimeProvider? clock = null)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
         config["Autentique:StoragePath"] = Directory.CreateTempSubdirectory().FullName;
@@ -331,7 +331,7 @@ public class PurchaseSolicitationTests
         var state = new DriveState(TimeProvider.System);
         // Drive sem credenciais: o serviço trabalha só com o que já está guardado e com PDFs enviados.
         var drive = new GoogleDriveService(new HttpClient(), Options.Create(new GoogleDriveOptions()), state, store, TimeProvider.System);
-        return new(factory, new DriveIndex(drive, state, TimeProvider.System), drive, TimeProvider.System,
+        return new(factory, new DriveIndex(drive, state, TimeProvider.System), drive, clock ?? TimeProvider.System,
             NullLogger<PurchaseSolicitationService>.Instance);
     }
 
@@ -415,5 +415,150 @@ public class PurchaseSolicitationTests
         Assert.Empty(result.Block);
         await Assert.ThrowsAsync<TrackingException>(() => service.CheckAsync(new(key, "7654321", Xml(Key("1004"), "1004")),
             "teste", CancellationToken.None));
+    }
+
+    // ------------------------------------------------------------------ chegada pelas entradas do Soul MV
+
+    private static SolicitationProgress.Arrival Entry(string code, int day, decimal qty, string? note, decimal? value = null) =>
+        new(code, new DateOnly(2026, 12, day), note, "FORNECEDOR DE TESTE", qty, value, SolicitationProgress.FromEntry);
+
+    [Fact]
+    public void ArrivalsFillTheOldestSolicitationFirstAndOnlyAfterIssue()
+    {
+        var demands = new[]
+        {
+            new SolicitationProgress.Demand(1, "000123", new DateOnly(2026, 12, 1), null, "900001", 100),
+            new SolicitationProgress.Demand(2, "123", new DateOnly(2026, 12, 10), null, "900002", 50),
+        };
+        var result = SolicitationProgress.Allocate(demands, [
+            Entry("123", 1, 30, "11", 300), // antes da emissão de nenhuma: dia 1 já vale para a primeira
+            Entry("00123", 5, 90, "12", 900), // completa a primeira (70) e sobra 20, mas a segunda ainda não existia
+            Entry("123", 12, 80, "13", 800), // vai para a segunda até 50; o resto não conta
+            Entry("999", 12, 5, "14"),
+        ]);
+        Assert.Equal(100m, result[1].Received);
+        Assert.Equal(1000m, result[1].Value);
+        Assert.Equal(new DateOnly(2026, 12, 5), result[1].Last);
+        Assert.Equal(new[] { 30m, 70m }, result[1].Arrivals.Select(a => a.Quantity));
+        Assert.Equal(50m, result[2].Received);
+        Assert.Equal(500m, result[2].Value);
+        Assert.Equal("13", Assert.Single(result[2].Arrivals).Invoice);
+    }
+
+    [Fact]
+    public void SameInvoiceInTwoSourcesCountsOnceAndKeepsTheCheckedSolicitation()
+    {
+        var demands = new[]
+        {
+            new SolicitationProgress.Demand(1, "4567", new DateOnly(2026, 12, 1), null, "900001", 100),
+            new SolicitationProgress.Demand(2, "4567", new DateOnly(2026, 12, 2), null, "900002", 100),
+            new SolicitationProgress.Demand(3, "4567", new DateOnly(2026, 12, 3), new DateOnly(2026, 12, 4), "900003", 100),
+        };
+        var result = SolicitationProgress.Allocate(demands, [
+            // A NF 000777 foi conferida contra a segunda e depois lançada no Soul MV em dois lotes: vale a entrada, na segunda.
+            new("4567", new DateOnly(2026, 12, 6), "777", "FORNECEDOR DE TESTE", 60, 61, SolicitationProgress.FromCheck, 2),
+            Entry("4567", 7, 40, "000777", 40), Entry("4567", 7, 20, "777", 20),
+            // Registrada no card e já lançada no Soul MV: não soma de novo.
+            new("4567", new DateOnly(2026, 12, 7), "777", "FORNECEDOR DE TESTE", 60, null, SolicitationProgress.FromRegister),
+            // Só no card: entra na fila sem valor. A terceira foi encerrada no dia 4 e não recebe mais.
+            new("4567", new DateOnly(2026, 12, 8), "888", "FORNECEDOR DE TESTE", 10, null, SolicitationProgress.FromRegister),
+        ]);
+        Assert.Equal(10m, result[1].Received);
+        Assert.Null(result[1].Value);
+        Assert.Equal(SolicitationProgress.FromRegister, Assert.Single(result[1].Arrivals).Origin);
+        Assert.Equal(60m, result[2].Received);
+        Assert.Equal(60m, result[2].Value);
+        Assert.All(result[2].Arrivals, a => Assert.Equal(SolicitationProgress.FromEntry, a.Origin));
+        Assert.Equal(0m, result[3].Received);
+    }
+
+    private static async Task SeedEntries(Factory factory, params (string Code, int Day, decimal Qty, string Note, decimal Value)[] entries)
+    {
+        await using var db = factory.CreateDbContext();
+        var items = entries.Select(e => e.Code).Distinct().ToDictionary(c => c, c => new Fiora.Domain.Entities.Item { Code = c, Name = "Produto " + c, Unit = "UN" });
+        db.Items.AddRange(items.Values);
+        db.StockEntries.AddRange(entries.Select(e => new Fiora.Domain.Entities.StockEntry
+        {
+            Item = items[e.Code], EntryDate = new DateOnly(2026, 12, e.Day), DocumentTypeCode = "1", ProductDescription = "Produto " + e.Code,
+            Unit = "UN", Supplier = "FORNECEDOR DE TESTE", InvoiceNumber = e.Note, Sector = "ALMOX", Quantity = e.Qty, TotalValue = e.Value,
+            UnitPrice = e.Value / e.Qty,
+        }));
+        // Entrada que não é compra (tipo 2) não conta.
+        db.StockEntries.Add(new Fiora.Domain.Entities.StockEntry { Item = items.Values.First(), EntryDate = new DateOnly(2026, 12, 3), DocumentTypeCode = "2",
+            ProductDescription = "x", Unit = "UN", Supplier = "", Sector = "ALMOX", Quantity = 999, TotalValue = 1 });
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task SoulMvEntriesShowRequestedAndReceivedValuesAndDelays()
+    {
+        var factory = new Factory();
+        var service = Service(factory, new FixedClock(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero)));
+        await service.ImportFileAsync(MvReport(), "R_SOL_COM_ANA_900001.pdf", "7654321", "teste", CancellationToken.None);
+        // Soro: 1.000 em duas notas, a segunda depois da data máxima (08/12). Comprimido: 100 de 300. Ampola: nada.
+        await SeedEntries(factory, ("123", 4, 600, "5001", 2760), ("000123", 11, 400, "5002", 1840), ("4567", 5, 100, "5003", 27));
+
+        var track = await service.TrackAsync(null, false, CancellationToken.None);
+        Assert.Equal(new DateOnly(2026, 12, 21), track.Today);
+        var selected = track.Selected!;
+        Assert.Equal(PurchaseSolicitationService.Partial, selected.Status);
+        Assert.Equal(new[] { 1000m, 100m, 0m }, selected.Lines.Select(l => l.Delivered));
+        Assert.Equal(new decimal?[] { 4500m, 75m, 155m }, selected.Lines.Select(l => l.RequestedValue));
+        Assert.Equal(new decimal?[] { 4600m, 27m, 0m }, selected.Lines.Select(l => l.ReceivedValue));
+        // Atraso: o soro completou 3 dias depois da data máxima; os outros seguem atrasados até hoje (13 dias).
+        Assert.Equal(new[] { 3, 13, 13 }, selected.Lines.Select(l => l.DaysLate));
+        Assert.Equal(new[] { false, true, true }, selected.Lines.Select(l => l.LateOpen));
+        Assert.Equal(4730m, selected.RequestedValue);
+        Assert.Equal(4627m, selected.ReceivedValue);
+        Assert.Equal(2, selected.LateItems);
+        Assert.Equal(13, selected.DaysLate);
+        var summary = Assert.Single(track.Solicitations);
+        Assert.Equal((3, 1, 2), (summary.Items, summary.Complete, summary.LateItems));
+        Assert.Equal(new[] { "5001", "5002" }, selected.Lines[0].Arrivals.Select(a => a.Invoice));
+
+        // A lista da aba OC usa a mesma conta.
+        var open = Assert.Single((await service.ReadAsync(false, true, CancellationToken.None)).Solicitations);
+        Assert.Equal(new[] { 0m, 200m, 50m }, open.Lines.Select(l => l.Missing));
+    }
+
+    [Fact]
+    public async Task ProductSearchFindsSolicitationsByCodeOrDescription()
+    {
+        var factory = new Factory();
+        var service = Service(factory, new FixedClock(new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero)));
+        await service.ImportFileAsync(MvReport(), "R_SOL_COM_ANA_900001.pdf", "7654321", "teste", CancellationToken.None);
+        await service.ImportFileAsync(Solicitation("000321", Item("1", "4567", "COMPRIMIDO DE TESTE 20MG", "CP", "40")),
+            "R_SOL_COM_000321.pdf", "1234567", "teste", CancellationToken.None);
+
+        var byCode = await service.SearchAsync(null, ["0004567"], CancellationToken.None);
+        // Abertas primeiro, da emissão mais recente (10/12) para a mais antiga (01/12).
+        Assert.Equal(new[] { "321", "900001" }, byCode.Lines.Select(l => l.Solicitation.Number));
+        Assert.Equal(new[] { 40m, 300m }, byCode.Lines.Select(l => l.Line.Quantity));
+        var byText = await service.SearchAsync("ampola 10mg", [], CancellationToken.None);
+        Assert.Equal("89012", Assert.Single(byText.Lines).Line.Code);
+        var typedCode = await service.SearchAsync("000123", [], CancellationToken.None);
+        Assert.Equal("000123", Assert.Single(typedCode.Lines).Line.Code);
+        Assert.Empty((await service.SearchAsync("  ", [], CancellationToken.None)).Lines);
+    }
+
+    [Fact]
+    public void PeriodFindsTheQuotationFolderOfEachSolicitationFile()
+    {
+        var folders = new Dictionary<string, DriveFolder>
+        {
+            ["raiz"] = new("raiz", "Compras", null),
+            ["ano"] = new("ano", "2026", "raiz"),
+            ["cot1"] = new("cot1", "ID 1234567 - PEDIDO 0012026", "ano"),
+            ["sub"] = new("sub", "Documentos", "cot1"),
+            ["cot2"] = new("cot2", "ID 7654321", "ano"),
+            ["solta"] = new("solta", "Avulsos 2026", "raiz"),
+        };
+        var snapshot = new DriveSnapshot("raiz", "Compras", folders, [], DateTimeOffset.UnixEpoch);
+        DriveItem File(string name, string parent) => new(name + parent, name, "application/pdf", [parent], 10, DateTimeOffset.UnixEpoch, false);
+        var found = PurchaseSolicitationService.PeriodFolders(snapshot, [
+            File("R_SOL_COM_ANA_900001.pdf", "sub"), File("R_SOL_COM_ANA_900002.pdf", "cot1"), File("R_SOL_COM_900003.pdf", "cot2"),
+            File("Nota fiscal 123.pdf", "cot2"), File("R_SOL_COM_900004.pdf", "solta"), File("R_SOL_COM_900005.pdf", "fora-da-raiz"),
+        ]);
+        Assert.Equal(new[] { ("cot2", "7654321"), ("cot1", "1234567") }, found);
     }
 }

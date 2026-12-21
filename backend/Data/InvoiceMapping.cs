@@ -84,6 +84,7 @@ internal static class InvoiceMapping
         receipt.Property(x => x.Unit).HasMaxLength(20).IsRequired();
         receipt.Property(x => x.Quantity).HasPrecision(18, 4);
         receipt.Property(x => x.Counted).HasPrecision(18, 4);
+        receipt.Property(x => x.Value).HasPrecision(18, 2);
         receipt.Property(x => x.CheckedBy).HasMaxLength(256).IsRequired();
         receipt.HasIndex(x => x.InvoiceKey);
         receipt.HasIndex(x => x.SolicitationId);

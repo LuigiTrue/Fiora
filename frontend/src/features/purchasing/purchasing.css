@@ -204,7 +204,8 @@
 .po-draft { display: flex; align-items: center; justify-content: space-between; gap: .3rem .9rem; flex-wrap: wrap; margin: 0; padding: .5rem .75rem; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--action-tint); font-size: .86rem; }
 .po-draft-discard { min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--action-ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
 .po-draft-discard:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.po-arrivals-caption { margin: .9rem 0 0; }
+.po-arrivals-caption { margin: .9rem 0 0; display: grid; gap: .5rem; justify-items: start; }
+.po-arrivals-caption .po-caption { margin: 0; }
 
 /* Solicitações de compra do Soul MV, no topo da aba OC. */
 .poc-status[data-status=Encerrada] { color: var(--muted-foreground); }
@@ -225,3 +226,14 @@
 }
 /* Descrições do Soul MV são longas: quebram em vez de cortar, inclusive no celular. */
 .sol-card .stk-table tbody th { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+
+/* Busca de produto e prazo das solicitações. */
+.sol-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; }
+.sol-tools .hd-search { flex: 1 1 18rem; max-width: 30rem; }
+.sol-results { display: grid; gap: .5rem; margin-top: .9rem; }
+.sol-results .stk-table tbody th { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.sol-delay { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; white-space: nowrap; }
+.sol-delay svg { color: var(--status-warning); flex-shrink: 0; }
+.sol-delay[data-open] svg { color: var(--destructive); }
+.poc-block .sol-results .stk-table td:last-child { text-align: start; white-space: normal; }
+.hd-cell > .poc-status { justify-self: start; width: fit-content; }

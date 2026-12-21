@@ -7442,6 +7442,17 @@ export interface components {
             missing?: number | null;
             unit?: string | null;
         };
+        SolicitationArrival: {
+            origin: string;
+            /** Format: date */
+            date: string;
+            invoice?: string | null;
+            supplier: string;
+            /** Format: double */
+            quantity: number;
+            /** Format: double */
+            value?: number | null;
+        };
         SolicitationCheckInput: {
             key?: string;
             quotation?: string | null;
@@ -7496,6 +7507,16 @@ export interface components {
             lastPrice?: number | null;
             /** Format: date */
             lastPurchaseOn?: string | null;
+            /** Format: double */
+            requestedValue?: number | null;
+            /** Format: double */
+            receivedValue?: number | null;
+            /** Format: date */
+            lastArrival?: string | null;
+            /** Format: int32 */
+            daysLate: number;
+            lateOpen: boolean;
+            arrivals: components["schemas"]["SolicitationArrival"][];
         };
         SolicitationOverview: {
             solicitations: components["schemas"]["SolicitationView"][];
@@ -7503,6 +7524,23 @@ export interface components {
             total: number;
             scan: components["schemas"]["SolicitationScanStatus"];
             editable: boolean;
+        };
+        SolicitationPeriodInput: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+        };
+        SolicitationProductLine: {
+            solicitation: components["schemas"]["SolicitationSummary"];
+            line: components["schemas"]["SolicitationLineView"];
+        };
+        SolicitationProductSearch: {
+            /** Format: date */
+            today: string;
+            lines: components["schemas"]["SolicitationProductLine"][];
+            /** Format: int32 */
+            total: number;
         };
         SolicitationScanStatus: {
             driveReady: boolean;
@@ -7512,6 +7550,37 @@ export interface components {
             scanned: number;
             /** Format: date-time */
             lastScan?: string | null;
+        };
+        SolicitationSummary: {
+            /** Format: int32 */
+            id: number;
+            number: string;
+            quotation?: string | null;
+            /** Format: date */
+            issuedOn?: string | null;
+            /** Format: date */
+            deadline?: string | null;
+            requester?: string | null;
+            status: string;
+            /** Format: int32 */
+            items: number;
+            /** Format: int32 */
+            complete: number;
+            /** Format: int32 */
+            lateItems: number;
+            /** Format: int32 */
+            daysLate: number;
+            /** Format: double */
+            requestedValue: number;
+            /** Format: double */
+            receivedValue: number;
+            partialValue: boolean;
+        };
+        SolicitationTracking: {
+            /** Format: date */
+            today: string;
+            solicitations: components["schemas"]["SolicitationSummary"][];
+            selected?: components["schemas"]["SolicitationView"];
         };
         SolicitationView: {
             /** Format: int32 */
@@ -7538,6 +7607,15 @@ export interface components {
             closed: boolean;
             lines: components["schemas"]["SolicitationLineView"][];
             invoices: components["schemas"]["SolicitationInvoiceView"][];
+            /** Format: double */
+            requestedValue: number;
+            /** Format: double */
+            receivedValue: number;
+            partialValue: boolean;
+            /** Format: int32 */
+            lateItems: number;
+            /** Format: int32 */
+            daysLate: number;
         };
         AbcClassSummary: {
             class?: string;
