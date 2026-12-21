@@ -2,23 +2,14 @@ import type { MouseEvent, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 
-export function PageHeader({
-  eyebrow,
-  title,
-  description,
-  children,
-}: {
-  eyebrow: string
-  title: string
-  description?: string
-  children?: ReactNode
-}) {
+/** Cabeçalho das telas, igual ao da referência: sobretítulo, título e uma linha de descrição; ações à direita, uma embaixo da outra. */
+export function PageHeader({ eyebrow, title, description, children }: { eyebrow: string; title: string; description: string; children?: ReactNode }) {
   return (
     <div className="page-heading">
       <div className="min-w-0">
         <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>
-        {description && <p className="page-description">{description}</p>}
+        <p className="page-description">{description}</p>
       </div>
       <div className="page-actions">{children}</div>
     </div>

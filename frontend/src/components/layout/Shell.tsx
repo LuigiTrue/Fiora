@@ -11,7 +11,7 @@ import { Menu, Search, ChevronDown, LogOut } from 'lucide-react'
 import { useProfile } from '@/features/settings/preferences'
 import { activeFilters } from '@/lib/stockFilters'
 import { useStockItemsReturn } from '@/lib/useProductHref'
-import { groups, homePage, pageForPath, productPath, returnTarget, stockItemsPath } from '@/modules'
+import { homePage, pageForPath, productPath, returnTarget, stockItemsPath } from '@/modules'
 
 export function Shell() {
   const { user } = useSession()
@@ -120,8 +120,9 @@ function AuthenticatedShell({ user }: { user: Session }) {
         <main id="main-content" className="main-content">
           {!ownHeader && (
             <PageHeader
+              eyebrow={page.eyebrow ?? 'FIORA'}
               title={page.name}
-              eyebrow={(groups.find((g) => g.paths.includes(page.path))?.label || 'Sistema').toUpperCase()}
+              description={page.description ?? ''}
             >
               <PageActionsSlot />
             </PageHeader>

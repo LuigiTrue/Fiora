@@ -79,11 +79,14 @@ import { PageActions } from '@/components/layout/PageActions'
 </PageActions>
 ```
 
-Só a Visão Geral e a Ficha do Produto (`ownHeader` no `Shell`) escrevem o próprio `<PageHeader eyebrow title>`.
+Só a Visão Geral e a Ficha do Produto (`ownHeader` no `Shell`) escrevem o próprio `<PageHeader eyebrow title description>`.
 
-- **`eyebrow`**: grupo do menu, em caixa alta. **`title`**: o mesmo nome do menu (`modules.ts`); em página de detalhe, o nome do registro.
-- **`description`**: só dado que identifica o registro ("Código 01234 · CP · Antibiótico"). Não explique a tela ali.
-- **Ações** (`children`): ficam ao lado do título, com no máximo uma principal.
+O componente e as medidas são os do repositório do Lovable: não mude um sem o outro.
+
+- **Os três textos são obrigatórios** e ficam em `modules.ts`, junto da rota.
+- **`eyebrow`**: a área, em caixa alta ("CONTROLE DE SUPRIMENTOS"). **`title`**: o mesmo nome do menu; em página de detalhe, o nome do registro.
+- **`description`**: uma linha, com até 12 palavras, sobre o que se resolve na tela. Em página de detalhe, o que identifica o registro ("Código 01234 · CP · Antibiótico"). Instrução de uso não entra ali.
+- **Ações** (`children`): à direita do título, uma embaixo da outra, com no máximo uma principal.
 - `components/layout/Shell.tsx` já monta o cabeçalho das telas sem cabeçalho próprio. Confira antes de adicionar outro, para não duplicar o `h1`.
 
 Dentro da página, cada bloco é um `SectionPanel`, e cada indicador é um `StatCard`.
@@ -145,6 +148,7 @@ Modelo: Ficha do Produto (`features/product/ProductSheetPage.tsx`). Use `PageTab
 - Ordem: busca, seleções, "Limpar filtros" (só com filtro ativo). Ficam entre o título do painel e a tabela.
 - Todos se combinam. Mudar um deles volta para a página 1.
 - O estado fica na URL, para sobreviver à ida à Ficha e ao recarregar. Modelo: Itens em estoque (`lib/stockFilters.ts` e `features/stock-items/`). O caminho de navegação mostra os filtros ligados, e `ItemName` já leva a volta para a lista.
+- Período: `components/shared/PeriodFilter`, com o limite conferido também na API (`lib/period.ts`).
 - Muitos filtros: deixe à vista os quatro mais usados e guarde o resto em "Mais filtros". Os ligados viram etiquetas que se tiram com um clique.
 - A primeira opção é sempre "Todos" ou "Todas as…", e cada filtro tem rótulo acessível.
 - Link "Ver tudo" abre a tela de destino já filtrada.

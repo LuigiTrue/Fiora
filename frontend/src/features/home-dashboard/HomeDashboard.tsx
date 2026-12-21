@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { period } from '@/features/stock/presentation'
 import { count, moneyCompact, percent, stamp, money } from '@/lib/format'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { homePage } from '@/modules'
 import { CriticalBlock } from './CriticalBlock'
 import { day, plural } from './parts'
 import { RuptureBlock } from './RuptureBlock'
@@ -26,7 +27,7 @@ function jump(event: MouseEvent<HTMLAnchorElement>) {
 }
 
 export function HomeHeader({ panel }: { panel?: HomePanel }) {
-  return <PageHeader eyebrow="ALMOXARIFADO" title="Visão geral">
+  return <PageHeader eyebrow={homePage.eyebrow} title="Visão geral" description={homePage.description}>
     {panel && <About panel={panel} />}
   </PageHeader>
 }
