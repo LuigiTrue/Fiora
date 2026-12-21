@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { Quantity } from '@/components/shared/Quantity'
 import { HistoryPlot } from '@/features/inventory-dashboard/HistoryPlot'
 import { Banknote, CircleGauge, PackageCheck, Search } from 'lucide-react'
 import { getConsumption, type ConsumptionFilter, type ConsumptionRow } from '@/api/consumption'
@@ -65,7 +66,7 @@ export function ConsumptionPanel({ view }: { view: 'dashboard' | 'analysis' | 'p
       {table && <section className="stk-panel"><div className="stk-panel-title"><h2>Produtos com consumo</h2><span>{period(data.month)}</span></div>
         <Table title="Produtos com consumo registrado" columns={['Produto', 'Quantidade', 'Média diária', 'Valor consumido', 'Variação', 'Ficha']}>
           {data.items.map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name ?? 'Sem descrição'} code={item.code ?? ''} /></th>
-            <td data-label="Quantidade">{qty(item.quantity, item.unit)}</td><td data-label="Média diária">{qty(item.average, item.unit)}</td>
+            <td data-label="Quantidade"><Quantity value={item.quantity} unit={item.unit} /></td><td data-label="Média diária"><Quantity value={item.average} unit={item.unit} /></td>
             <td data-label="Valor consumido">{brl(item.value)}</td><td data-label="Variação">{percent(item.variation)}</td>
             <td data-label="Ficha"><ItemDetails item={item} month={data.month} /></td></tr>)}
         </Table>

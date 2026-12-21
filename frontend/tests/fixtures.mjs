@@ -386,6 +386,18 @@ function indicatorsWithPicks(picks) {
   return copy
 }
 
+/** Situação dos dados: as unidades vêm como estão gravadas; a tela decide quais ainda não têm sigla. */
+export const dataHealth = {
+  asOf: '2026-01-31', checks: [],
+  sources: [{ key: 'espelho', name: 'Espelho de estoque (PDF)', cadence: 'Diária', status: 'EmDia', coveredThrough: '2026-01-31',
+    importedAt: '2026-01-31T15:00:00Z', lagDays: 0, detail: 'Posição por lote de 31/01/2026.', impact: 'Saldo e cobertura.' }],
+  units: [
+    { unit: 'COMPRIMI DO', products: 1250, exampleCode: '001030', exampleName: 'Comprimido de teste 500 mg' },
+    { unit: 'AMPOLA', products: 310, exampleCode: '000123', exampleName: 'Ampola de teste 10 mg/2 mL' },
+    { unit: 'CX C/ 50UN', products: 2, exampleCode: '000789', exampleName: 'Luva de teste tamanho M' },
+  ],
+}
+
 export async function mockServices(page) {
   const picks = new Map()
   const checks = []
@@ -459,6 +471,7 @@ export async function mockServices(page) {
         categories: [],
       },
       '/api/inicio/painel': panel,
+      '/api/inteligencia/saude-dados': dataHealth,
       '/api/estoque/consumo': {
         month: '2026-01-01',
         history: [],

@@ -1,0 +1,4 @@
+/* A sigla não ganha o sublinhado pontilhado do navegador: em tabela, ele vira ruído em toda linha. */
+.unit { text-decoration: none; }
+abbr.unit { cursor: help; }
+.qty { white-space: nowrap; }

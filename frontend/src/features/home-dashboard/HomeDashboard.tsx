@@ -7,17 +7,13 @@ import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { period } from '@/features/stock/presentation'
-import { count, moneyCompact, percent } from '@/lib/format'
+import { count, moneyCompact, percent, stamp, money } from '@/lib/format'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { CriticalBlock } from './CriticalBlock'
 import { day, plural } from './parts'
 import { RuptureBlock } from './RuptureBlock'
 import { SlowBlock } from './SlowBlock'
 import { TransferBlock } from './TransferBlock'
-
-const stamp = (iso: string | null) => iso
-  ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) + ' (Brasília)'
-  : null
 
 /** O atalho do KPI rola até o bloco e leva o foco ao título, sem animar quando o sistema pede menos movimento. */
 function jump(event: MouseEvent<HTMLAnchorElement>) {
@@ -30,7 +26,7 @@ function jump(event: MouseEvent<HTMLAnchorElement>) {
 }
 
 export function HomeHeader({ panel }: { panel?: HomePanel }) {
-  return <PageHeader eyebrow="ALMOXARIFADO" title="Visão geral" description="O que acaba, o que pode faltar, o que está parado e o que está guardado no lugar errado.">
+  return <PageHeader eyebrow="ALMOXARIFADO" title="Visão geral">
     {panel && <About panel={panel} />}
   </PageHeader>
 }
@@ -60,7 +56,7 @@ function Freshness({ panel: { freshness: f, rules } }: { panel: HomePanel }) {
   const sectors = f.sectorFrom && f.sectorTo ? `${period(f.sectorFrom)} a ${period(f.sectorTo)}` : null
   return <>
     <ul className="hd-freshness" aria-label="Atualização dos dados">
-      <li><CalendarDays size={15} aria-hidden="true" />Espelho de estoque <strong>{stamp(f.mirrorAt) ?? 'indisponível'}</strong></li>
+      <li><CalendarDays size={15} aria-hidden="true" />Espelho de estoque <strong>{stamp(f.mirrorAt, 'indisponível')}</strong></li>
       <li><Activity size={15} aria-hidden="true" />Consumo diário {f.consumptionThrough
         ? <><strong>até {day(f.consumptionThrough)}</strong><span>· {f.coveredDays} de {rules.windowDays} dias com registro</span></>
         : <strong>sem registro</strong>}</li>
@@ -85,7 +81,7 @@ function Kpis({ panel: { kpis, rules, ruptureWindows } }: { panel: HomePanel }) 
     <StatCard href="#ruptura" onNavigate={jump} icon={CalendarClock} title={`Podem faltar em ${months} meses`} value={count(kpis.rupture)}
       unit={kpis.rupture === 1 ? 'produto' : 'produtos'} tone={soon > 0 ? 'warning' : undefined}
       description={soon > 0 ? `${count(soon)} já no primeiro mês` : 'Nenhum no primeiro mês'} />
-    <StatCard href="#baixo-giro" onNavigate={jump} icon={Hourglass} title="Parado em baixo giro" value={moneyCompact(kpis.idleValue, kpis.idleItems ? 'Sem preço' : 'R$ 0,00')}
+    <StatCard href="#baixo-giro" onNavigate={jump} icon={Hourglass} title="Parado em baixo giro" value={moneyCompact(kpis.idleValue, kpis.idleItems ? 'Sem preço' : 'R$ 0,00')} exact={money(kpis.idleValue)}
       description={kpis.idleItems ? `${plural(kpis.idleItems, 'produto')}${kpis.idleUnpriced ? ` · ${count(kpis.idleUnpriced)} sem preço` : ''}` : 'Nenhum produto parado'} />
     <StatCard href="#transferencias" onNavigate={jump} icon={ArrowLeftRight} title="Transferências sugeridas" value={count(kpis.transfers)}
       unit={kpis.transfers === 1 ? 'sugestão' : 'sugestões'}
@@ -133,6 +129,5 @@ export function HomeDashboard() {
       <RuptureBlock panel={data} />
       <SlowBlock panel={data} />
       <TransferBlock panel={data} />
-      <p className="hd-caption hd-footnote">Calculado em {day(data.today)}. Produtos filhos entram somados no produto mestre.</p>
     </div></>
 }

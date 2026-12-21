@@ -10,6 +10,7 @@ import { ItemName, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { count, money, percent, quantity } from '@/lib/format'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { unitLabel } from '@/lib/units'
 import { Delay, arrivalLabel, delayText, value } from './SolicitationParts'
 import '@/features/home-dashboard/home.css'
 import '@/features/product/product.css'
@@ -54,7 +55,7 @@ function Items({ s, today, filter, setFilter }: { s: Solicitation; today: string
   const paged = usePaged(rows)
   const title = 'Itens da solicitação'
   return <SectionPanel id="sol-itens" className="hd-block" title={title}
-    description="Quantidade e valor solicitados no Soul MV contra o que chegou. Atraso: dias depois da data máxima, até hoje para o que falta ou até a chegada que completou o item."
+    description="Atraso: dias depois da data máxima da solicitação."
     action={<span className="hd-summary">{plural(s.lines.length, 'item', 'itens')}<small>solicitados</small></span>}>
     <div className="hd-tools">
       <SearchField label="Buscar código ou produto" value={term} onChange={v => { setTerm(v); paged.reset() }} />
@@ -63,7 +64,7 @@ function Items({ s, today, filter, setFilter }: { s: Solicitation; today: string
     <Table title={title} numeric={[1, 2, 3, 4]}
       columns={['Produto', 'Quantidade solicitada', 'Quantidade recebida', 'Valor solicitado', 'Valor recebido', 'Atrasos']}>
       {paged.rows.map(l => <tr key={l.id} data-pending={l.pending || undefined}>
-        <th scope="row"><ItemName name={l.description} code={l.code} detail={l.unit} /></th>
+        <th scope="row"><ItemName name={l.description} code={l.code} unit={l.unit} /></th>
         <td className="numeric" data-label="Quantidade solicitada">{quantity(l.quantity)}</td>
         <td className="numeric" data-label="Quantidade recebida">{l.delivered > 0
           ? <span className="hd-cell">{quantity(l.delivered)}<small>{l.pending ? `faltam ${quantity(l.missing)}` : 'completo'}</small></span>
@@ -83,7 +84,7 @@ function Items({ s, today, filter, setFilter }: { s: Solicitation; today: string
           { header: 'Quantidade recebida', width: 14 }, { header: 'Falta', width: 12 }, { header: 'Valor solicitado', width: 16 },
           { header: 'Valor recebido', width: 16 }, { header: 'Atraso (dias)', width: 12 }, { header: 'Prazo', width: 26 }, { header: 'Chegadas', width: 60 },
         ],
-        rows: rows.map(l => [l.code, l.description, l.unit, l.quantity, l.delivered, l.missing, l.requestedValue ?? '', l.receivedValue ?? '',
+        rows: rows.map(l => [l.code, l.description, unitLabel(l.unit), l.quantity, l.delivered, l.missing, l.requestedValue ?? '', l.receivedValue ?? '',
           l.daysLate || '', delayText(l, s.deadline, s.closed).text, l.arrivals.map(a => `${arrivalLabel(a)} (${quantity(a.quantity)})`).join('; ')]),
       })} />
     </TableFooter>

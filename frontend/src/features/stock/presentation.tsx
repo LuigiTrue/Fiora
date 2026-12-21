@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { CalendarDays, type LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { productHref } from '@/modules'
+import { Unit } from '@/components/shared/Quantity'
 import type { Criticality } from './contracts'
 import './stock.css'
 
@@ -66,15 +67,15 @@ export function Table({ title, columns, numeric = [], children }: { title: strin
 }
 /**
  * Nome e código do produto. O nome abre a ficha do produto (/Estoque/Produto/:codigo), que mostra o mestre da família.
- * `detail` vai depois do código (unidade); `link={false}` para código que não é do cadastro (produto de nota ainda não lançado).
+ * A unidade vai depois do código; `link={false}` para código que não é do cadastro (produto de nota ainda não lançado).
  */
 /** Código do estoque com o nome definido em Configurações → Estoques, quando ele diz mais que o código. */
 export function StockName({ code, name }: { code: string; name?: string | null }) {
   return <>{code}{name && name.trim() !== code && <small className="stk-code">{name}</small>}</>
 }
 
-export function ItemName({ name, code, detail, link = true }: { name: string; code: string; detail?: string; link?: boolean }) {
+export function ItemName({ name, code, unit, link = true }: { name: string; code: string; unit?: string | null; link?: boolean }) {
   const label = <strong>{name}</strong>
   return <>{link && code ? <Link className="item-link" to={productHref(code)}>{label}</Link> : label}
-    <small className="stk-code">{detail ? code + ' · ' + detail : code}</small></>
+    <small className="stk-code">{code}{unit?.trim() && <> · <Unit unit={unit} /></>}</small></>
 }

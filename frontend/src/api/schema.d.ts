@@ -8111,9 +8111,10 @@ export interface components {
         };
         DataHealthReport: {
             /** Format: date */
-            asOf?: string;
-            sources?: components["schemas"]["SourceHealth"][];
-            checks?: components["schemas"]["QualityCheck"][];
+            asOf: string;
+            sources: components["schemas"]["SourceHealth"][];
+            checks: components["schemas"]["QualityCheck"][];
+            units: components["schemas"]["UnitUse"][];
         };
         DateRangeDto: {
             /** Format: date */
@@ -10445,6 +10446,13 @@ export interface components {
             kind: string;
             key: string;
             sandbox: boolean;
+        };
+        UnitUse: {
+            unit: string;
+            /** Format: int32 */
+            products: number;
+            exampleCode: string;
+            exampleName: string;
         };
     };
     responses: never;

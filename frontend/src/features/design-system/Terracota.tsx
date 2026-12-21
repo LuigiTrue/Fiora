@@ -3,6 +3,8 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { Tabs } from 'radix-ui'
 import { Boxes, Plus, Menu, PackageX } from 'lucide-react'
 import { PageHeader, SectionPanel, StatCard } from '@/components/fiora/shared'
+import { unitPrice } from '@/lib/format'
+import { Quantity, Rate, Unit } from '@/components/shared/Quantity'
 import { LogisticsIllustration } from '@/components/fiora/logistics-illustration'
 import { Breadcrumb } from '@/components/layout/Breadcrumb'
 import { Sidebar, navigation, ModuleSearch } from '@/components/layout/Sidebar'
@@ -203,11 +205,20 @@ function Library() {
                 </tr>
                 <tr>
                   <td>
-                    <ItemName name="Produto de nota sem cadastro" code="NF-0002" detail="CX" link={false} />
+                    <ItemName name="Produto de nota sem cadastro" code="NF-0002" unit="CX" link={false} />
                   </td>
                   <td>3</td>
                   <td>Sem link para a ficha</td>
                 </tr>
+              </Table>
+            </SectionPanel>
+            <SectionPanel title="Números e unidades">
+              <Table title="Números e unidades" columns={['Dado', 'Valor do banco', 'Na tela']} numeric={[2]}>
+                <tr><th scope="row">Quantidade</th><td>1250.4 COMPRIMI DO</td><td className="numeric"><Quantity value={1250.4} unit="COMPRIMI DO" /></td></tr>
+                <tr><th scope="row">Volume abaixo de 10</th><td>0.5 LITRO</td><td className="numeric"><Quantity value={0.5} unit="LITRO" /></td></tr>
+                <tr><th scope="row">Média por dia</th><td>12.44 AMPOLA</td><td className="numeric"><Rate value={12.44} unit="AMPOLA" /></td></tr>
+                <tr><th scope="row">Preço unitário</th><td>0.0375</td><td className="numeric">{unitPrice(0.0375)}</td></tr>
+                <tr><th scope="row">Unidade sem sigla</th><td>CX C/ 50UN</td><td className="numeric"><Unit unit="CX C/ 50UN" /></td></tr>
               </Table>
             </SectionPanel>
             <CatalogBars />

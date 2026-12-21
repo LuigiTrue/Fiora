@@ -1,13 +1,14 @@
 import { useId, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
+import { Quantity } from '@/components/shared/Quantity'
 import { loadProductSettings, roleLabel, suggestionLabel, type Catalog, type Product, type StockSite } from '@/api/productSettings'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useNotifications } from '@/components/layout/Notifications'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { productHref } from '@/modules'
-import { brl, qty } from '@/features/stock/presentation'
+import { brl } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { RuleForm } from './ProductRuleForm'
 import { SettingsLoading } from './SettingsLoading'
@@ -19,7 +20,7 @@ function ProductEditor({ product, catalog, saved }: { product: Product; catalog:
   const title = useId()
   const count = product.issues.length
   return <>
-    <p className="cfg-meta">Saldo atual · {qty(product.balance, product.unit)} · {brl(product.stockValue)}</p>
+    <p className="cfg-meta">Saldo atual · <Quantity value={product.balance} unit={product.unit} /> · {brl(product.stockValue)}</p>
     {count > 0 && <Alert className="cfg-alert" role="group" aria-labelledby={title}><TriangleAlert aria-hidden="true" />
       <AlertTitle id={title}>{count === 1 ? '1 alerta para revisar' : `${count} alertas para revisar`}</AlertTitle>
       <AlertDescription><ul className="cfg-issues">{product.issues.map(issue => <li key={issue}>{issue}</li>)}</ul></AlertDescription>
@@ -49,7 +50,7 @@ function Products({ catalog, reload }: { catalog: Catalog; reload: () => Promise
     <ul className="cfg-list">{records.map(p => <Entry key={p.id} name={p.name} code={p.code} description="Produto"
       open={open === p.id} onOpenChange={value => setOpen(value ? p.id : undefined)}
       details={<><span className="cfg-class">{p.settings.defaultStock ?? 'Sem vínculo'}{others(p) > 0 && <small> +{others(p)} {others(p) === 1 ? 'estoque' : 'estoques'}</small>}{p.issues.length > 0 && <small> · {p.issues.length} {p.issues.length === 1 ? 'alerta' : 'alertas'}</small>}</span>
-        <span className="cfg-min">{p.settings.minimum == null ? 'Sem mínimo' : qty(p.settings.minimum, p.settings.targetUnit ?? p.unit)}</span></>}>
+        <span className="cfg-min">{p.settings.minimum == null ? 'Sem mínimo' : <Quantity value={p.settings.minimum} unit={p.settings.targetUnit ?? p.unit} />}</span></>}>
       {() => <ProductEditor product={p} catalog={catalog} saved={async () => {
         setOpen(undefined)
         notify('Configuração do produto salva.')

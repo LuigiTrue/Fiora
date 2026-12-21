@@ -3,11 +3,11 @@ import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { money as formatMoney } from '@/lib/format'
+import { money as formatMoney, stamp as formatStamp } from '@/lib/format'
 
 export const money = (n?: number | null) => formatMoney(n, 'A conferir')
 export const date = (s?: string | null) => s ? s.slice(0,10).split('-').reverse().join('/') : '—'
-export const stamp = (s?: string | null) => s ? new Date(s).toLocaleString('pt-BR',{dateStyle:'short', timeStyle:'short'}) : 'Ainda não realizada'
+export const stamp = (s?: string | null) => formatStamp(s, 'Ainda não realizada')
 export const problem = (e: unknown) => e instanceof ApiError ? e.message : 'Aiiiim luiginho… o servidor não respondeu. Confere a conexão e tenta de novo.'
 export const priorities = ['Vencida','Crítica','Alta','Moderada','Normal','Indeterminada']
 export const kinds = ['NF assinada','Contrato','Número da cotação','Cotação','Pagamento','Boleto','Cartão','Identificação','Situação fiscal']

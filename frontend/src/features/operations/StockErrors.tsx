@@ -1,12 +1,13 @@
 import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { Quantity } from '@/components/shared/Quantity'
 import type { Session, SupplySite } from '@/api/client'
 import { readCounts, saveCount, type CountRow } from '@/api/stockChecks'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Unavailable } from '@/components/shared/Unavailable'
 import { StockSelect } from '@/features/stock/StockSelect'
-import { date, ItemName, qty, Table } from '@/features/stock/presentation'
+import { date, ItemName, Table } from '@/features/stock/presentation'
 import { percent } from '@/lib/format'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -43,7 +44,7 @@ export function CountForm({ site, row, saved }: { site: SupplySite; row: CountRo
   return <form onSubmit={submit} className="op-form"><div className="op-fields">
     <label>Contagem física de {row.name} no {site} ({row.unit})<Input type="number" min="0" step="0.001" required
       disabled={busy} value={value} onChange={e => { ticket.current = ''; setValue(e.target.value) }} /></label></div>
-    <p className="stk-caption">Saldo no sistema: {qty(row.balance, row.unit)}.</p>
+    <p className="stk-caption">Saldo no sistema: <Quantity value={row.balance} unit={row.unit} />.</p>
     <Button disabled={busy} variant="outline">{busy ? 'Registrando…' : 'Registrar contagem'}</Button>
     {error && <p role="alert">{error}</p>}</form>
 }

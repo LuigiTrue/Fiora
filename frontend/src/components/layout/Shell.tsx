@@ -6,6 +6,7 @@ import { NotificationBell, NotificationsProvider, useNotifications } from './Not
 import { Breadcrumb } from './Breadcrumb'
 import { Sidebar, ModuleSearch, navigation } from './Sidebar'
 import { PageHeader } from '@/components/fiora/shared'
+import { PageActionsProvider, PageActionsSlot } from './PageActions'
 import { Menu, Search, ChevronDown, LogOut } from 'lucide-react'
 import { useProfile } from '@/features/settings/preferences'
 import { groups, homePage, pageForPath, productPath, returnTarget } from '@/modules'
@@ -16,7 +17,9 @@ export function Shell() {
   if (!user) return <Navigate replace to="/Login" state={{ from: location.pathname + location.search }} />
   return (
     <NotificationsProvider key={user.username}>
-      <AuthenticatedShell user={user} />
+      <PageActionsProvider>
+        <AuthenticatedShell user={user} />
+      </PageActionsProvider>
     </NotificationsProvider>
   )
 }
@@ -114,7 +117,9 @@ function AuthenticatedShell({ user }: { user: Session }) {
             <PageHeader
               title={page.name}
               eyebrow={(groups.find((g) => g.paths.includes(page.path))?.label || 'Sistema').toUpperCase()}
-            />
+            >
+              <PageActionsSlot />
+            </PageHeader>
           )}
           <Outlet />
         </main>

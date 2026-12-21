@@ -71,10 +71,15 @@ Números em tabela e card usam algarismos tabulares (`.numeric`, `.stat-value`).
 Toda tela principal usa `PageHeader` (`components/fiora/shared.tsx`) e tem um único `h1`.
 
 ```tsx
-<PageHeader eyebrow="COMPRAS" title="Pedido de Compras">
+// O Shell já escreve o PageHeader das telas do menu. A tela só preenche o espaço dos botões:
+import { PageActions } from '@/components/layout/PageActions'
+
+<PageActions>
   <Button onClick={novo}><Plus aria-hidden="true" />Novo pedido</Button>
-</PageHeader>
+</PageActions>
 ```
+
+Só a Visão Geral e a Ficha do Produto (`ownHeader` no `Shell`) escrevem o próprio `<PageHeader eyebrow title>`.
 
 - **`eyebrow`**: grupo do menu, em caixa alta. **`title`**: o mesmo nome do menu (`modules.ts`); em página de detalhe, o nome do registro.
 - **`description`**: só dado que identifica o registro ("Código 01234 · CP · Antibiótico"). Não explique a tela ali.
@@ -161,22 +166,22 @@ Use `lib/format.ts`. Não chame `toLocaleString`, `toFixed` ou `Intl.NumberForma
 | Fração de unidade contável abaixo de 1 | Até 1 casa, para não virar zero | 0,5 CP | `quantity` |
 | Média por dia ou mês | Até 1 casa; positivo mínimo vira "< 0,1" | 12,4 CP | `rate` |
 | Dinheiro | 2 casas | R$ 1.234,50 | `money` |
-| Preço unitário abaixo de R$ 0,10 | Até 4 casas | R$ 0,0375 | `unitPrice` * |
+| Preço unitário abaixo de R$ 0,10 | Até 4 casas | R$ 0,0375 | `unitPrice` |
 | Percentual | Até 1 casa | 12,5% | `percent` |
 | Dias de cobertura | Inteiro, sem arredondar para cima; acima de 365, "> 1 ano" | 14 dias | `days` |
-| Contagem de registros | Inteiro com milhar | 1.250 | `count` |
-| Quantidade em card, a partir de 10 mil | Abreviado, até 1 casa | 12,4 mil · 1,2 mi | `countCompact` * |
+| Contagem de registros | Inteiro com milhar | 1.250 · 3 lotes | `count` · `plural` |
+| Quantidade em card, a partir de 10 mil | Abreviado, até 1 casa | 12,4 mil · 1,2 mi | `countCompact` |
 | Dinheiro em card, a partir de 10 mil | Abreviado, até 1 casa | R$ 12,4 mil | `moneyCompact` |
 
-\* Criadas na Fase 1.
+Em célula, card ou texto JSX use `<Quantity value unit />` e `<Rate value unit />` (`components/shared/Quantity.tsx`): já trazem a sigla com tooltip e, quando a tela arredonda, o valor exato em `title`. As funções ficam para `aria-label`, `title` e texto corrido.
 
 - A cobertura é truncada de propósito: 14,6 dias ainda é crítico quando o limite é 15.
 - Número abreviado só em card e eixo de gráfico, com o valor exato em `title`. Em tabela, sempre o valor completo.
-- Data: `dd/mm/aaaa`.
+- Data: `dd/mm/aaaa` (`date`). Data e hora: `stamp`, sempre no horário de Brasília.
 
 ## 7. Unidades de medida
 
-O banco traz a mesma unidade escrita de vários jeitos ("COMPRIMIDO", "COMPRIMI DO", "COMPRIDO"). Mostre sempre a sigla, com a descrição completa em tooltip, por meio de `lib/units.ts` (criado na Fase 1, fonte única do mapa).
+O banco traz a mesma unidade escrita de vários jeitos ("COMPRIMIDO", "COMPRIMI DO", "COMPRIDO"). Mostre sempre a sigla, com a descrição completa em tooltip, por meio de `lib/units.ts`, fonte única do mapa: `<Unit unit />` em JSX, `unitLabel(unit)` em texto e na exportação.
 
 | Sigla | Descrição | Sigla | Descrição |
 | --- | --- | --- | --- |
@@ -187,9 +192,13 @@ O banco traz a mesma unidade escrita de vários jeitos ("COMPRIMIDO", "COMPRIMI 
 | FA | Frasco-ampola | RL | Rolo |
 | FR | Frasco | GL | Galão |
 | CX | Caixa | PAR | Par |
-| ML, L | Mililitro, litro | G, KG | Grama, quilograma |
+| PC | Peça | SER | Seringa |
+| KIT | Kit | JG, CJ | Jogo, conjunto |
+| BL | Blister | SACHE | Sachê |
+| LATA, POTE | Lata, pote | FD, RESMA, DZ | Fardo, resma, dúzia |
+| ML, L | Mililitro, litro | G, KG, M | Grama, quilograma, metro |
 
-- A comparação ignora caixa, acento, espaço e ponto. Erro de digitação só é tolerado em palavra longa: entre siglas curtas, uma letra separa AMP de CAP.
+- A comparação ignora caixa, acento, espaço e ponto. Erro de digitação só é tolerado em palavra longa: entre siglas curtas, uma letra separa AMP de CAP. Peso, volume e comprimento só valem na grafia exata.
 - Unidade desconhecida aparece como veio e entra na lista de não mapeadas (Atualização de dados → Situação). Não adivinhe: trocar a unidade muda o significado da quantidade.
 - É só exibição. O banco, a API e os cálculos continuam com o valor original; a equivalência usada nas contas fica em `backend/Models/Analytics/FamilyMatching.cs`.
 

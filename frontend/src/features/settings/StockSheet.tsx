@@ -11,10 +11,11 @@ import { useNotifications } from '@/components/layout/Notifications'
 import { qty } from '@/features/stock/presentation'
 import { productHref } from '@/modules'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { plural } from '@/lib/format'
+import { unitLabel } from '@/lib/units'
 import { matches, SearchField } from './SettingsParts'
 
 const failure = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 /**
  * Painel do estoque em Configurações → Estoques: nome mostrado nas telas, entrada no pedido de compras e produtos
@@ -163,7 +164,7 @@ function ProductsField({ sheet, catalog, saved, notify }: { sheet: StockProducts
       <SearchField label="Buscar produto para vincular, por nome ou código" value={search} change={setSearch} />
       {term.length >= 2 && (found.length ? <>
         <ul className="cfg-product-list" aria-label="Produtos encontrados">{found.slice(0, visibleResults).map(p =>
-          <ProductRow key={p.id} name={p.name} detail={[p.code, p.unit].join(' · ')} busy={busy === p.id}
+          <ProductRow key={p.id} name={p.name} detail={[p.code, unitLabel(p.unit)].join(' · ')} busy={busy === p.id}
             action={<Button type="button" size="sm" variant="outline" disabled={busy === p.id} aria-label={'Vincular ' + p.name}
               onClick={() => void save({ itemId: p.id, name: p.name }, true)}>Vincular</Button>} />)}</ul>
         {found.length > visibleResults && <p className="cfg-meta">Mostrando {visibleResults} de {found.length}. Digite mais do nome ou o código para achar o produto.</p>}

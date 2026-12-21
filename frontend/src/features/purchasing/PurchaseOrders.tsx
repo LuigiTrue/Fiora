@@ -2,6 +2,7 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { AlertTriangle, Clock3, PackageCheck, Truck } from 'lucide-react'
 import { cancelPurchaseOrder, readPurchaseOrders, registerPurchaseOrder, type ApprovedWithoutOrder, type OrdersOverview,
   type PurchaseOrder, type PurchaseOrderStatus } from '@/api/purchaseOrders'
+import { Quantity } from '@/components/shared/Quantity'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -98,7 +99,7 @@ function Pending({ rows, data, reload }: { rows: ApprovedWithoutOrder[]; data: O
         {rows.map(r => <tr key={r.requestId + r.itemId}>
           <th scope="row"><ItemName name={r.name} code={r.code} /></th>
           <td data-label="Pedido">{r.request}<small className="stk-code">Referência {date(r.reference)}</small></td>
-          <td data-label="Aprovado">{qty(r.approved, r.unit)}</td>
+          <td data-label="Aprovado"><Quantity value={r.approved} unit={r.unit} /></td>
           <td>{data.editable && <Register reasons={data.reasons} today={data.today} trigger="Registrar OC" done={reload}
             draft={{ code: r.code, requestId: r.requestId, quantity: String(r.approved), emergency: false, title: 'Registrar OC de ' + r.name,
               detail: `Aprovado no pedido ${r.request}: ${qty(r.approved, r.unit)}. Informe a OC emitida no Soul MV.` }} />}</td>
@@ -122,7 +123,7 @@ function Orders({ orders, editable, reload }: { orders: PurchaseOrder[]; editabl
           <th scope="row">{o.number}<small className="stk-code">{o.emergency ? 'Emergencial · ' + o.emergencyReason : o.request ?? 'Sem pedido'}</small></th>
           <td data-label="Produto"><ItemName name={o.name} code={o.code} /></td>
           <td data-label="Fornecedor">{o.supplier}<small className="stk-code">Emitida em {date(o.issuedOn)}</small></td>
-          <td data-label="Recebido">{qty(o.received, o.unit)} de {qty(o.quantity)}
+          <td data-label="Recebido"><Quantity value={o.received} unit={o.unit} /> de {qty(o.quantity)}
             {o.deliveries.length > 0 && <small className="stk-code">{o.deliveries.map(d => `${date(d.date)}${d.invoice ? ' · NF ' + d.invoice : ''}`).join('; ')}</small>}</td>
           <td data-label="Situação"><span className="poc-status" data-status={o.status}>{statusNames[o.status]}</span><small className="stk-code">{situation(o)}</small></td>
           <td>{editable && !o.cancelled && o.status !== 'Entregue' && <Cancel order={o} done={reload} />}</td>

@@ -3,6 +3,7 @@ import type { Kind, Registration } from '@/api/imports'
 import { date, period, Table } from '@/features/stock/presentation'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { stamp } from '@/lib/format'
 import { monthStatus, type Receipt } from './model'
 
 export function ImportSkeleton() {
@@ -27,7 +28,7 @@ export function History({ kind, records, receipts, today, loading, error, refres
       <p className="stk-caption">Comprovantes desta sessão. Cada exportação atualiza a posição de estoque vigente.</p>
       <Table title="Espelhos de estoque importados" columns={['Arquivo', 'Registrado em', 'Produtos', 'Situação']}>
         {receipts.length === 0 && <tr><td colSpan={4}>Sem novidade: nenhuma importação nesta sessão.</td></tr>}
-        {receipts.map((row, i) => <tr key={i}><th scope="row">{row.name}</th><td data-label="Registrado em">{new Date(row.at).toLocaleString('pt-BR')}</td>
+        {receipts.map((row, i) => <tr key={i}><th scope="row">{row.name}</th><td data-label="Registrado em">{stamp(row.at)}</td>
           <td data-label="Produtos">{row.items}</td><td data-label="Situação">Importado</td></tr>)}</Table></section>
   }
   if (loading) return <ImportSkeleton />
@@ -48,7 +49,7 @@ export function History({ kind, records, receipts, today, loading, error, refres
         return <tr key={month}><th scope="row">{label}</th>
           <td data-label="Situação"><span className="stk-tag">{status}</span></td>
           <td data-label="Arquivo registrado">{saved?.fileName ?? '—'}{saved?.registeredAt && <small className="stk-code">
-            {new Date(saved.registeredAt).toLocaleString('pt-BR')}</small>}</td>
+            {stamp(saved.registeredAt)}</small>}</td>
           <td data-label={kind === 'Entradas' ? 'Movimentos' : 'Cobertura até'}>{kind === 'Entradas' ? saved?.entryCount ?? '—' : saved?.through ? date(saved.through) : '—'}</td>
           {allowed && <td data-label="Ação"><Button variant="outline" aria-label={action + ' de ' + label}
             onClick={e => onSelect({ month, previousFile: saved ? saved.fileName || 'Arquivo registrado' : undefined, trigger: e.currentTarget })}>

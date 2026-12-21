@@ -3,6 +3,7 @@ import { quotationsLabel, solicitationStatus, type SolicitationArrival, type Sol
 import { day, plural } from '@/features/home-dashboard/parts'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { money, quantity } from '@/lib/format'
+import { unitLabel } from '@/lib/units'
 
 /** Situação do prazo de um item contra a data máxima da solicitação. */
 export function delayText(line: SolicitationLine, deadline: string | null | undefined, closed = false) {
@@ -36,9 +37,9 @@ export function MatchTable({ title, rows, product = true }: {
   return <Table title={title} numeric={product ? [2, 3, 4] : [1, 2, 3]}
     columns={[...(product ? ['Produto'] : []), 'Solicitação', 'Solicitado', 'Recebido', 'Falta', 'Situação']}>
     {rows.map(({ solicitation: s, line: l }) => <tr key={s.id + '-' + l.id} data-pending={l.pending || undefined}>
-      {product && <th scope="row"><ItemName name={l.description} code={l.code} detail={l.unit} /></th>}
+      {product && <th scope="row"><ItemName name={l.description} code={l.code} unit={l.unit} /></th>}
       <Cell scope={product ? undefined : 'row'} data-label="Solicitação"><span className="hd-cell"><span>{s.number}{s.quotations.length > 0 && <span className="hd-muted"> · {quotationsLabel(s.quotations)}</span>}</span>
-        <small>{[s.issuedOn && 'Emitida em ' + day(s.issuedOn), s.requester, !product && l.unit && 'em ' + l.unit].filter(Boolean).join(' · ')}</small></span></Cell>
+        <small>{[s.issuedOn && 'Emitida em ' + day(s.issuedOn), s.requester, !product && l.unit && 'em ' + unitLabel(l.unit)].filter(Boolean).join(' · ')}</small></span></Cell>
       <td data-label="Solicitado" className="numeric">{quantity(l.quantity)}</td>
       <td data-label="Recebido" className="numeric"><span className="hd-cell">{quantity(l.delivered)}
         {l.lastArrival && <small>última em {day(l.lastArrival)}</small>}</span></td>

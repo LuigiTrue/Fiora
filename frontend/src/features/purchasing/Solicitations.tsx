@@ -10,19 +10,15 @@ import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { useNotifications } from '@/components/layout/Notifications'
 import { SearchField } from '@/features/home-dashboard/parts'
 import { brasiliaDay } from '@/features/imports/model'
-import { date, qty, Table } from '@/features/stock/presentation'
+import { date, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
-import { money } from '@/lib/format'
+import { money, unitPrice, plural, stamp } from '@/lib/format'
+import { Quantity } from '@/components/shared/Quantity'
 import { MatchTable } from './SolicitationParts'
 import '@/features/home-dashboard/home.css'
 
-/** Último preço como o Soul MV imprime: comprimidos chegam a 4 casas (R$ 0,0270). */
-const unitPrice = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 })
-
 type View = 'open' | 'all'
 const statusNames = solicitationStatus
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 function Upload({ done }: { done: () => Promise<void> }) {
   const [open, setOpen] = useState(false)
@@ -47,12 +43,12 @@ function Upload({ done }: { done: () => Promise<void> }) {
   return <Dialog open={open} onOpenChange={next => { setOpen(next); if (next) { setFile(undefined); setQuotation(''); setError('') } }}>
     <DialogTrigger asChild><Button variant="outline" size="sm"><FileUp />Enviar PDF</Button></DialogTrigger>
     <DialogContent className="kit-dialog"><DialogTitle>Enviar solicitação de compra</DialogTitle>
-      <DialogDescription>Use quando o arquivo não estiver na pasta da cotação no Drive. É o relatório de solicitação de compra gerado no Soul MV, em PDF.</DialogDescription>
+      <DialogDescription>Use quando o relatório do Soul MV não estiver na pasta da cotação no Drive.</DialogDescription>
       <form className="kit-form" onSubmit={submit}><fieldset disabled={busy} className="poc-form">
         <label className="kit-field">Arquivo PDF<Input required type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0])} /></label>
         <label className="kit-field">Cotação<Input required inputMode="numeric" maxLength={7} pattern="[0-9]{7}" placeholder="7 dígitos" value={quotation}
           onChange={e => setQuotation(e.target.value.replace(/[^0-9]/g, ''))} aria-describedby="sol-quote-help" />
-          <small id="sol-quote-help" className="po-caption">O relatório do Soul MV não traz a cotação. Informe os 7 dígitos para a NF da cotação encontrar esta solicitação.</small></label>
+          <small id="sol-quote-help" className="po-caption">A NF da cotação encontra a solicitação por este número.</small></label>
         {error && <p role="alert" className="kit-error">{error}</p>}
         <footer className="kit-actions"><DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
           <Button type="submit" disabled={!file}>{busy ? 'Lendo o PDF…' : 'Ler e guardar'}</Button></footer>
@@ -83,13 +79,13 @@ function Period({ done }: { done: () => Promise<void> }) {
   return <Dialog open={open} onOpenChange={next => { if (!busy) { setOpen(next); setError('') } }}>
     <DialogTrigger asChild><Button variant="outline" size="sm"><CalendarRange />Atualizar por período</Button></DialogTrigger>
     <DialogContent className="kit-dialog"><DialogTitle>Atualizar por período</DialogTitle>
-      <DialogDescription>Procura no Drive os PDFs salvos ou alterados no período nas pastas de cotação e lê cada um até achar a solicitação de compra, pelo número do cabeçalho. Até 93 dias por vez.</DialogDescription>
+      <DialogDescription>Lê os PDFs salvos nas pastas de cotação no período. Até 93 dias por vez.</DialogDescription>
       <form className="kit-form" onSubmit={submit}><fieldset disabled={busy} className="poc-form">
         <div className="poc-pair">
           <label className="kit-field">De<Input required type="date" max={range.to} value={range.from} onChange={e => setRange({ ...range, from: e.target.value })} /></label>
           <label className="kit-field">Até<Input required type="date" min={range.from} max={today} value={range.to} onChange={e => setRange({ ...range, to: e.target.value })} /></label>
         </div>
-        <small className="po-caption">Vale o dia em que o PDF foi salvo na pasta da cotação, não a data impressa na solicitação. Períodos com muitas pastas são lidos em partes: repita até a mensagem dizer que tudo foi lido.</small>
+        <small className="po-caption">Vale o dia em que o PDF foi salvo no Drive. Com muitas pastas, repita até tudo ser lido.</small>
         {error && <p role="alert" className="kit-error">{error}</p>}
         <footer className="kit-actions"><DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
           <Button type="submit">{busy ? 'Lendo o Drive…' : 'Ler o período'}</Button></footer>
@@ -161,12 +157,12 @@ function Card({ item, editable, done }: { item: Solicitation; editable: boolean;
     </header>
     <Table title={'Itens da ' + title} columns={['Produto', 'Solicitado', 'Recebido', 'Falta']} numeric={[1, 2, 3]}>
       {item.lines.map(l => <tr key={l.id} data-pending={l.pending || undefined}>
-        <th scope="row"><strong>{l.description}</strong><small className="stk-code">{[l.code, l.abc && 'classe ' + l.abc, l.unit && 'em ' + l.unit].filter(Boolean).join(' · ')}</small>
+        <th scope="row"><strong>{l.description}</strong><small className="stk-code">{[l.code, l.abc && 'classe ' + l.abc].filter(Boolean).join(' · ')}</small>
           {l.lastSupplier && <small className="stk-code">Última compra: {l.lastSupplier}{l.lastPrice != null && ', ' + unitPrice(l.lastPrice) + ' cada'}
             {l.lastPurchaseOn && ' em ' + date(l.lastPurchaseOn)}</small>}</th>
-        <td data-label="Solicitado" className="numeric">{qty(l.quantity)}</td>
-        <td data-label="Recebido" className="numeric">{qty(l.delivered)}</td>
-        <td data-label="Falta" className="numeric">{l.missing > 0 ? qty(l.missing) : '—'}</td>
+        <td data-label="Solicitado" className="numeric"><Quantity value={l.quantity} unit={l.unit} /></td>
+        <td data-label="Recebido" className="numeric"><Quantity value={l.delivered} unit={l.unit} /></td>
+        <td data-label="Falta" className="numeric">{l.missing > 0 ? <Quantity value={l.missing} unit={l.unit} /> : '—'}</td>
       </tr>)}
     </Table>
     <footer className="sol-foot">
@@ -214,8 +210,7 @@ export function Solicitations() {
   const { scan } = data
   return <section className="poc-block" aria-labelledby="sol-title">
     <header className="po-panel-head"><div><h3 id="sol-title">Solicitações de compra em aberto</h3>
-      <p className="po-caption">Lidas das pastas de cotação no Drive: cada PDF é lido até aparecer a solicitação, pelo número do cabeçalho. Reaproveitada em outra cotação, ela não se repete. O recebido vem das entradas do Soul MV, das NFs conferidas e do Registro de Produtos.</p>
-      <p className="po-caption">{scan.driveReady ? `${scan.scanned} de ${scan.folders} pastas de cotação lidas` + (scan.lastScan ? ` · última leitura ${when(scan.lastScan)}` : '')
+      <p className="po-caption">{scan.driveReady ? `${scan.scanned} de ${scan.folders} pastas de cotação lidas` + (scan.lastScan ? ` · última leitura ${stamp(scan.lastScan)}` : '')
         : 'Google Drive desconectado: as pastas não estão sendo lidas. Envie o PDF ou conecte o Drive em Configurações.'}</p></div>
       <div className="sol-actions">
         {data.editable && scan.driveReady && <Button variant="outline" size="sm" disabled={sweeping} onClick={() => void sweep()}>

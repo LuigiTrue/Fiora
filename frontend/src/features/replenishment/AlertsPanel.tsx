@@ -1,12 +1,13 @@
 import { Fragment, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowDownUp, CalendarClock, CalendarX2, ClipboardList, type LucideIcon } from 'lucide-react'
+import { Quantity } from '@/components/shared/Quantity'
 import { siteLabel, type AlertKind, type AlertLot, type ReplenishmentAlert, type ReplenishmentAlerts } from '@/api/replenishmentPlan'
 import { StatCard } from '@/components/fiora/shared'
 import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { percent, quantity, rate } from '@/lib/format'
+import { count as formatCount, percent, quantity, rate } from '@/lib/format'
 import { date, ItemName } from '@/features/stock/presentation'
 import { Context, PanelSkeleton, RefreshButton } from './DailyPanel'
 import { Note, plural } from './parts'
@@ -25,27 +26,27 @@ const sections: Section[] = [
   {
     id: 'expired', kinds: ['Expired'], icon: CalendarX2, card: 'Lotes vencidos', title: 'Lotes vencidos com saldo', column: 'Lotes vencidos',
     critical: true, eyebrow: () => 'RETIRAR DO USO',
-    about: () => 'Lotes com validade anterior a hoje e saldo no espelho. Retire do estoque de uso e siga o procedimento de vencidos.',
+    about: () => 'Retire do estoque de uso e siga o procedimento de vencidos.',
   },
   {
     id: 'fefo', kinds: ['FefoOrder'], icon: ArrowDownUp, card: 'FEFO fora de ordem', title: 'Lotes que saíram fora da ordem FEFO',
     column: 'Saída fora de ordem', eyebrow: d => `SAÍDAS DOS ÚLTIMOS ${d.usageDays} DIAS`,
-    about: () => 'Entre dois espelhos seguidos, saiu um lote enquanto outro, que vence antes, continuava no estoque. Aparece a última saída de cada produto enquanto o lote que devia sair tiver saldo.',
+    about: () => 'Saiu um lote enquanto outro, que vence antes, continuava no estoque.',
   },
   {
     id: 'unused', kinds: ['ExpiresUnused'], icon: CalendarClock, card: 'Vencem antes de acabar', title: 'Lotes que vencem antes de acabar',
     column: 'Sobra no vencimento', eyebrow: d => `PRÓXIMOS ${d.expiryDays} DIAS`,
-    about: () => 'Na ordem FEFO e no consumo atual, estes lotes vencem com saldo. No 1059 vale o consumo do 997 e do 998 somados. Avalie remanejar para quem consome.',
+    about: () => 'No consumo atual, estes lotes vencem com saldo. Avalie remanejar para quem consome.',
   },
   {
     id: 'stock', kinds: ['NegativeBalance', 'LowAccuracy'], icon: ClipboardList, card: 'Saldo, contagem e cadastro',
     title: 'Saldo negativo e contagens com erro', column: 'Situação', eyebrow: () => 'SALDO E CONTAGEM',
-    about: d => `Lote com saldo abaixo de zero no espelho e produto com menos de ${d.accuracyTarget}% de contagens certas nos últimos ${d.accuracyDays} dias.`,
+    about: d => `Saldo abaixo de zero ou menos de ${d.accuracyTarget}% de contagens certas em ${d.accuracyDays} dias.`,
   },
   {
     id: 'setup', kinds: ['ControlledInHub', 'DirectInHub', 'UnlinkedBalance', 'UnitMismatch'], icon: ClipboardList, card: '',
     title: 'Saldo fora do lugar e unidade do consumo', column: 'Situação', eyebrow: () => 'CADASTRO',
-    about: () => 'Saldo em estoque que não deveria guardar o produto e consumo que veio em outra unidade. Corrija o cadastro ou transfira o saldo.',
+    about: () => 'Corrija o cadastro ou transfira o saldo.',
   },
 ]
 
@@ -68,7 +69,7 @@ const Batch = ({ name }: { name: string }) => <span className="rp-batch">{name}<
 /** "3 AMP do lote D2 (vence 01/06/2027) e 2 AMP do lote D3 (vence 01/07/2027)" */
 function listed(lots: AlertLot[], unit: string) {
   return lots.map((l, i) => <Fragment key={l.batch}>
-    {i === 0 ? '' : i === lots.length - 1 ? ' e ' : ', '}{quantity(l.quantity, unit)} do lote <Batch name={l.batch} />
+    {i === 0 ? '' : i === lots.length - 1 ? ' e ' : ', '}<Quantity value={l.quantity} unit={unit} /> do lote <Batch name={l.batch} />
     {l.expiry ? ` (vence ${date(l.expiry)})` : ''}
   </Fragment>)
 }
@@ -95,7 +96,7 @@ function Detail({ alert: a, data }: { alert: ReplenishmentAlert; data: Replenish
         <p>Saída de {listed(a.lots, a.unit)}{a.day ? ` no espelho de ${shortDay(a.day)}` : ''}
           {a.first && <>, com o lote <Batch name={a.first.batch} /> ainda no estoque</>}.</p>
         {a.first && <p className="rp-alert-do"><strong>Use o lote <Batch name={a.first.batch} /> primeiro</strong>: vence {a.first.expiry ? `em ${date(a.first.expiry)}` : 'antes'} e ainda
-          tem {quantity(a.first.quantity, a.unit)}.</p>}
+          tem <Quantity value={a.first.quantity} unit={a.unit} />.</p>}
       </>
     case 'ExpiresUnused':
       return <>
@@ -141,7 +142,7 @@ function SectionCard({ section, index, alerts, data }: { section: Section; index
       <caption className="sr-only">{section.title}</caption>
       <thead><tr><th scope="col">Produto</th><th scope="col" className="rp-col-site">Estoque</th><th scope="col" className="rp-col-detail">{section.column}</th></tr></thead>
       <tbody>{alerts.map(a => <tr key={`${a.kind}-${a.site}-${a.itemId}`}>
-        <th scope="row"><ItemName name={a.name} code={a.code} detail={a.unit} /></th>
+        <th scope="row"><ItemName name={a.name} code={a.code} unit={a.unit} /></th>
         <td data-label="Estoque">{siteLabel(a.site)}</td>
         <td data-label={section.column} className="rp-cell-note rp-alert-detail"><Detail alert={a} data={data} /></td>
       </tr>)}</tbody>
@@ -175,7 +176,7 @@ export function AlertsPanel({ data, refreshing, refresh }: { data: Replenishment
         options={[{ value: 'all', label: `Todos (${data.alerts.length})` }, ...sites.map(site => ({ value: site, label: `${site} (${count(site)})` }))]} />
       <RefreshButton refreshing={refreshing} onClick={refresh} />
     </div>
-    <Context mirrorAt={data.mirrorAt} extra={`Saídas: últimos ${data.usageDays} dias · Vencimentos: próximos ${data.expiryDays} dias · Contagens: ${data.accuracyDays} dias, meta de ${data.accuracyTarget}%`} />
+    <Context mirrorAt={data.mirrorAt} />
     {!data.mirrorAt && <Note tone="warning">Sem espelho de estoque importado, não há lote nem saldo para conferir.{' '}
       <Link to="/DataUpdates">Importe o espelho em Atualização de dados</Link>.</Note>}
     {data.mirrorAt && !fefoReady && <Note>A ordem FEFO compara espelhos seguidos e há {plural(data.mirrorDays, 'espelho', 'espelhos')} nos
@@ -186,7 +187,7 @@ export function AlertsPanel({ data, refreshing, refresh }: { data: Replenishment
       const n = card.alerts.length
       const waiting = card.id === 'fefo' && !fefoReady
       return <StatCard key={card.id} title={card.card} icon={card.icon} description={card.description}
-        value={waiting ? '—' : n.toLocaleString('pt-BR')} unit={waiting ? undefined : n === 1 ? 'aviso' : 'avisos'}
+        value={waiting ? '—' : formatCount(n)} unit={waiting ? undefined : n === 1 ? 'aviso' : 'avisos'}
         tone={waiting ? undefined : n ? (card.id === 'stock' && card.alerts.every(a => a.level === 'Info') ? undefined : card.tone) : 'regular'}
         href={n ? `#rp-alerts-${blocks.find(b => b.section.kinds.includes(card.alerts[0].kind))?.section.id}` : undefined} onNavigate={jump} />
     })}</div>

@@ -5,6 +5,7 @@ import { testTrello, trelloStatus, type TrelloConnection, type TrelloStatus } fr
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
+import { stamp } from '@/lib/format'
 
 const fieldTypes: Record<string, string> = {
   list: 'Lista de opções', checkbox: 'Caixa de seleção', text: 'Texto', number: 'Número', date: 'Data',
@@ -131,7 +132,7 @@ export default function TrelloSettings() {
   const connection = status?.connection
   const message = busy ? (status ? 'Testando conexão…' : 'Verificando configuração…') :
     error ? 'Falha na consulta' : !ready ? 'Configuração pendente' : connection ?
-      'Conectado · Verificado em ' + new Date(connection.checkedAt).toLocaleString('pt-BR') : 'Aguardando teste'
+      'Conectado · Verificado em ' + stamp(connection.checkedAt) : 'Aguardando teste'
   return <section className="stk-panel grid gap-5" aria-labelledby="trello-title" aria-busy={busy}>
     <div className="stk-panel-title">
       <div>

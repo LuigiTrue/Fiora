@@ -410,3 +410,13 @@ test('Reposição: avisos dos três estoques e contagens no Operacional', async 
   await expect(page.locator('.rp-alerts-group tbody tr')).toHaveCount(6)
   await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
 })
+
+test('Unidades: sigla com a descrição e lista das que faltam no mapa', async ({ page }) => {
+  await page.goto('/Estoque/Produto/000123')
+  await expect(page.locator('abbr[title="Ampola"]').first()).toHaveText('AMP')
+  await page.goto('/DataUpdates?aba=Situacao')
+  const missing = page.getByRole('region', { name: 'Unidades sem sigla' })
+  await expect(missing.getByText('1 de 3 unidades')).toBeVisible()
+  await expect(missing.getByRole('row', { name: /CX C\/ 50UN/ })).toBeVisible()
+  await expect(missing.getByText('COMPRIMI DO')).toHaveCount(0)
+})

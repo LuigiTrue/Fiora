@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   CalendarDays, CircleDashed, Clock3, Coins, FileQuestion, FileText, PackageCheck, PackageOpen, Receipt, ShoppingCart, Truck, type LucideIcon,
 } from 'lucide-react'
+import { Quantity } from '@/components/shared/Quantity'
 import { readArrivals, type ArrivalLine, type ArrivalOverview, type ArrivalStatus } from '@/api/arrivals'
 import { ocLabel, ocsLabel } from '@/api/purchaseOrders'
 import { SectionPanel, StatCard } from '@/components/fiora/shared'
@@ -11,9 +12,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Empty, ExportButtons, SearchField, TableFooter, day, matches, plural, usePaged } from '@/features/home-dashboard/parts'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
-import { count, money, percent, quantity } from '@/lib/format'
+import { count, money, percent } from '@/lib/format'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { trackingPath } from '@/modules'
+import { unitLabel } from '@/lib/units'
 import '@/features/home-dashboard/home.css'
 import '@/features/product/product.css'
 import './arrivals.css'
@@ -72,7 +74,7 @@ function Recent({ data }: { data: ArrivalOverview }) {
       ? <ol className="arv-timeline">{data.recent.map((e, i) => <li key={e.itemId + e.invoice + e.receivedOn + i}>
         <time dateTime={e.receivedOn}>{day(e.receivedOn)}</time>
         <div><strong>{e.name}</strong><small>{e.code} · NF {e.invoice} · {e.supplier}{e.order ? ' · ' + ocLabel(e.order) : ''}</small></div>
-        <span className="arv-qty">{quantity(e.quantity, e.unit)}</span>
+        <span className="arv-qty"><Quantity value={e.quantity} unit={e.unit} /></span>
       </li>)}</ol>
       : <Empty icon={Receipt} title="Nenhuma chegada registrada">Registre os produtos de cada nota em <Link to={trackingPath}>Acompanhamento de NFs</Link>, na aba Registro de Produtos do card, informando a OC.</Empty>}
   </SectionPanel>
@@ -98,15 +100,15 @@ function Items({ data, filter, setFilter, stage, setStage }: {
     </div>
     <Table title={title} numeric={[1, 2, 3, 4]} columns={['Produto', 'Aprovado', 'Nas OCs', 'Recebido', 'Falta', 'Situação', 'Fornecedor']}>
       {paged.rows.map(l => <tr key={l.itemId} data-status={l.status}>
-        <th scope="row"><ItemName name={l.name} code={l.code} detail={l.stage} /></th>
-        <td className="numeric" data-label="Aprovado">{quantity(l.approved, l.unit)}</td>
+        <th scope="row"><ItemName name={l.name} code={l.code} unit={l.unit} /></th>
+        <td className="numeric" data-label="Aprovado"><Quantity value={l.approved} unit={l.unit} /></td>
         <td className="numeric" data-label="Nas OCs">{l.orders.length
-          ? <span className="hd-cell">{quantity(l.ordered, l.unit)}<small>{ocsLabel(l.orders)}</small></span>
+          ? <span className="hd-cell"><Quantity value={l.ordered} unit={l.unit} /><small>{ocsLabel(l.orders)}</small></span>
           : <span className="hd-muted">Sem OC</span>}</td>
         <td className="numeric" data-label="Recebido">{l.received > 0
-          ? <span className="hd-cell">{quantity(l.received, l.unit)}{l.lastArrival && <small>última em {day(l.lastArrival)}</small>}</span>
+          ? <span className="hd-cell"><Quantity value={l.received} unit={l.unit} />{l.lastArrival && <small>última em {day(l.lastArrival)}</small>}</span>
           : <span className="hd-muted">Nada ainda</span>}</td>
-        <td className="numeric" data-label="Falta">{l.orders.length ? quantity(l.missing, l.unit) : '—'}</td>
+        <td className="numeric" data-label="Falta">{l.orders.length ? <Quantity value={l.missing} unit={l.unit} /> : '—'}</td>
         <td data-label="Situação"><Status line={l} /></td>
         <td data-label="Fornecedor">{l.suppliers.length ? l.suppliers.join('; ') : <span className="hd-muted">—</span>}</td>
       </tr>)}
@@ -122,7 +124,7 @@ function Items({ data, filter, setFilter, stage, setStage }: {
           { header: 'Situação', width: 16 }, { header: 'Entrega prevista', width: 16 }, { header: 'Dias de atraso', width: 14 },
           { header: 'Última chegada', width: 16 }, { header: 'OCs', width: 20 }, { header: 'Fornecedor', width: 30 },
         ],
-        rows: rows.map(l => [l.code, l.name, l.stage, l.unit, l.approved, l.ordered, l.received, l.missing, statuses[l.status].label,
+        rows: rows.map(l => [l.code, l.name, l.stage, unitLabel(l.unit), l.approved, l.ordered, l.received, l.missing, statuses[l.status].label,
           day(l.promisedOn, ''), l.daysLate || '', day(l.lastArrival, ''), l.orders.join(', '), l.suppliers.join('; ')]),
       })} />
     </TableFooter>
@@ -138,7 +140,7 @@ function Loose({ data }: { data: ArrivalOverview }) {
       {data.loose.map((e, i) => <tr key={e.itemId + e.invoice + e.receivedOn + i}>
         <th scope="row">{day(e.receivedOn)}</th>
         <td data-label="Produto"><ItemName name={e.name} code={e.code} /></td>
-        <td className="numeric" data-label="Quantidade">{quantity(e.quantity, e.unit)}</td>
+        <td className="numeric" data-label="Quantidade"><Quantity value={e.quantity} unit={e.unit} /></td>
         <td data-label="Nota e fornecedor"><span className="hd-cell"><span>NF {e.invoice}</span><small>{e.supplier}</small></span></td>
         <td data-label="OC informada">{e.order ? <span className="hd-cell"><span>{e.order}</span><small>Não registrada para o produto</small></span> : <span className="hd-muted">Nenhuma</span>}</td>
       </tr>)}

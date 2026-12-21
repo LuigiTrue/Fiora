@@ -5,7 +5,7 @@ import { StatCard } from '@/components/fiora/shared'
 import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { quantity, rate } from '@/lib/format'
+import { count as formatCount, quantity, rate } from '@/lib/format'
 import { date } from '@/features/stock/presentation'
 import { Context, PlanNotes, RefreshButton } from './DailyPanel'
 import { plural, tally } from './parts'
@@ -67,19 +67,18 @@ export function HubPanel({ plan, days: chosen, choose, refreshing, refresh, me, 
     <Context mirrorAt={plan.mirrorAt} consumption={plan.consumption} extra={`Pedido para ${plural(days, 'dia', 'dias')} do 997 e do 998`} />
     <PlanNotes mirrorAt={plan.mirrorAt} consumption={plan.consumption} review={load.review} />
     <div className="stats-grid rp-stats">
-      <StatCard title="A pedir" value={load.open.toLocaleString('pt-BR')} unit={load.open === 1 ? 'produto' : 'produtos'} icon={PackagePlus}
+      <StatCard title="A pedir" value={formatCount(load.open)} unit={load.open === 1 ? 'produto' : 'produtos'} icon={PackagePlus}
         tone={load.open ? 'warning' : 'regular'} description={`Para o 1059 cobrir ${plural(days, 'dia', 'dias')}`} />
-      <StatCard title="Sem saldo nas origens" value={load.shortage.toLocaleString('pt-BR')} unit={load.shortage === 1 ? 'produto' : 'produtos'}
+      <StatCard title="Sem saldo nas origens" value={formatCount(load.shortage)} unit={load.shortage === 1 ? 'produto' : 'produtos'}
         icon={Siren} tone={load.shortage ? 'critical' : 'regular'} description={load.shortage ? 'A CAF ou o Almoxarifado não cobrem' : 'Todo o pedido tem origem'} />
-      <StatCard title="Solicitados" value={load.separated.toLocaleString('pt-BR')} unit={load.separated === 1 ? 'produto' : 'produtos'}
+      <StatCard title="Solicitados" value={formatCount(load.separated)} unit={load.separated === 1 ? 'produto' : 'produtos'}
         icon={PackageCheck} tone="regular" description="Saem da lista até o próximo espelho" />
-      <StatCard title="Vencem no prazo" value={expiring.toLocaleString('pt-BR')} unit={expiring === 1 ? 'produto' : 'produtos'} icon={CalendarClock}
+      <StatCard title="Vencem no prazo" value={formatCount(expiring)} unit={expiring === 1 ? 'produto' : 'produtos'} icon={CalendarClock}
         tone={expiring ? 'warning' : 'regular'} description={`Lote do 1059 vence em até ${plural(days, 'dia', 'dias')}`} />
     </div>
     <RequestList site={hub} products={plan.products} editable={plan.editable} me={me} busy={busy} mark={actions.mark} undo={actions.undo}
       markAll={actions.markAll} today={plan.today} titleId="rp-hub-title" title="Solicitar para o 1059" detail={detail}
-      intro={<>O 1059 entrega ao 997 e ao 998 o consumo de {plural(days, 'dia', 'dias')} e fecha o prazo com a meta de 2 dias de cada um.
-        Uma solicitação à CAF e outra ao Almoxarifado, por tipo; lote do 1059 que vence antes de sair não conta.</>}
+      intro="Uma solicitação à CAF e outra ao Almoxarifado, por tipo."
       empty={`Sem novidade: o 1059 já cobre ${plural(days, 'dia', 'dias')} do 997 e do 998.`} />
   </div>
 }

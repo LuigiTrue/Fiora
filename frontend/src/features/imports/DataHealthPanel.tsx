@@ -1,10 +1,11 @@
 import { ChevronRight } from 'lucide-react'
-import { dataHealth, type QualityCheck, type SourceHealth } from '@/api/intelligence'
+import { dataHealth, type QualityCheck, type SourceHealth, type UnitUse } from '@/api/intelligence'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { date, Table } from '@/features/stock/presentation'
-import { count as formatCount } from '@/lib/format'
+import { count as formatCount, stamp } from '@/lib/format'
+import { unitInfo } from '@/lib/units'
 
 const statusLabel: Record<string, string> = { EmDia: 'Em dia', Atencao: 'Atenção', Atrasado: 'Atrasado', SemDados: 'Sem dados' }
 const count = (n: number, one: string, many: string) => formatCount(n) + ' ' + (n === 1 ? one : many)
@@ -26,14 +27,13 @@ function Sources({ sources }: { sources: SourceHealth[] }) {
   return <section className="stk-panel" aria-labelledby="imp-health-sources">
     <div className="stk-panel-title"><h2 id="imp-health-sources">Fontes de dados</h2>
       <span className="stk-caption">{current} de {sources.length} em dia</span></div>
-    <p className="stk-caption">As fontes diárias ficam em dia quando cobrem a data de hoje. Preços são mensais e ficam em dia com o mês anterior importado.</p>
     <Table title="Atualidade das fontes de dados" columns={['Fonte', 'Rotina', 'Situação', 'Dados até', 'Importado em', 'Afeta']}>
       {sources.map(source => <tr key={source.key}>
         <th scope="row">{source.name}<small className="stk-code">{source.detail}</small></th>
         <td data-label="Rotina" className="imp-nowrap">{source.cadence}</td>
         <td data-label="Situação"><span className="imp-status" data-status={source.status}>{statusLabel[source.status] ?? source.status}{lag(source)}</span></td>
         <td data-label="Dados até" className="imp-nowrap">{source.coveredThrough ? date(source.coveredThrough) : '—'}</td>
-        <td data-label="Importado em">{source.importedAt ? new Date(source.importedAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—'}</td>
+        <td data-label="Importado em">{stamp(source.importedAt)}</td>
         <td data-label="Afeta">{source.impact}</td>
       </tr>)}
     </Table>
@@ -68,6 +68,22 @@ function Checks({ checks }: { checks: QualityCheck[] }) {
   </section>
 }
 
+/** Unidades gravadas que o mapa de siglas ainda não reconhece: aparecem na tela como vieram do Soul MV. */
+function Units({ units }: { units: UnitUse[] }) {
+  const unknown = units.filter(u => !unitInfo(u.unit))
+  return <section className="stk-panel" aria-labelledby="imp-health-units">
+    <div className="stk-panel-title"><h2 id="imp-health-units">Unidades sem sigla</h2>
+      <span className="stk-caption">{unknown.length === 0 ? 'Sem novidade' : `${formatCount(unknown.length)} de ${count(units.length, 'unidade', 'unidades')}`}</span></div>
+    {unknown.length === 0 ? <p className="stk-caption">Todas as unidades do cadastro e das entradas recentes têm sigla.</p>
+      : <><p className="stk-caption">Aparecem como vieram do Soul MV. Diga a sigla certa para incluir no mapa.</p>
+        <Table title="Unidades sem sigla" columns={['Unidade no banco', 'Produtos', 'Exemplo']} numeric={[1]}>
+          {unknown.map(u => <tr key={u.unit}><th scope="row">{u.unit || 'Em branco'}</th>
+            <td data-label="Produtos" className="numeric">{formatCount(u.products)}</td>
+            <td data-label="Exemplo">{u.exampleName}<small className="stk-code">{u.exampleCode}</small></td></tr>)}
+        </Table></>}
+  </section>
+}
+
 export function DataHealthPanel() {
   const { data, loading, error, retry } = useServiceRead(dataHealth)
   if (loading) return <DataHealthSkeleton />
@@ -79,5 +95,6 @@ export function DataHealthPanel() {
       <Button variant="outline" onClick={retry}>Atualizar situação</Button></div>
     <Sources sources={data.sources} />
     <Checks checks={data.checks} />
+    <Units units={data.units} />
   </div>
 }

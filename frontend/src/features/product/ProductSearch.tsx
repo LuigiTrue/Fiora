@@ -4,6 +4,7 @@ import { LoaderCircle, Search } from 'lucide-react'
 import { searchProducts, type ProductHit } from '@/api/products'
 import { Input } from '@/components/ui/input'
 import { productHref } from '@/modules'
+import { Unit } from '@/components/shared/Quantity'
 import './product-search.css'
 
 type Result = { term: string; hits?: ProductHit[]; error?: boolean }
@@ -95,7 +96,7 @@ export function ProductSearch({ label = 'Buscar produto pelo código ou nome', o
           onPointerDown={e => e.preventDefault()} onClick={() => choose(hit)} onPointerMove={() => setActive(i)}>
           <span className="pd-hit-name">{hit.name}</span>
           <span className="pd-hit-meta">
-            <span>{hit.code} · {hit.unit}</span>
+            <span>{hit.code} · <Unit unit={hit.unit} /></span>
             {hit.masterCode && <span>Filho de {hit.masterCode} · {hit.masterName}</span>}
             {!hit.active && <span className="stk-tag">Inativo</span>}
           </span>

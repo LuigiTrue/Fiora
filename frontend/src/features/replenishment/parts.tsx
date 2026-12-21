@@ -3,17 +3,16 @@ import {
   doneLabel, siteLabel, statusLabels, statusTone, type DailyPlan, type DailyProduct, type PickView, type ReplenishmentLine,
   type ReplenishmentLot, type ReplenishmentStatus,
 } from '@/api/replenishmentPlan'
+import { Quantity } from '@/components/shared/Quantity'
 import { kindPlurals, type ProductKind } from '@/api/productTypes'
 import { days, quantity } from '@/lib/format'
 import { date, noExpiry } from '@/features/stock/presentation'
 
+export { plural, stamp as moment } from '@/lib/format'
+
 export const failure = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
-export const plural = (count: number, one: string, many: string) => `${count.toLocaleString('pt-BR')} ${count === 1 ? one : many}`
 export const lineKey = (site: string, itemId: number, source: string | null) => `${site}:${itemId}:${source ?? ''}`
 const time = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })
-export const moment = (iso: string) => new Date(iso).toLocaleString('pt-BR', {
-  day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo',
-})
 
 /** Grupos por tipo, na ordem da solicitação no Soul MV; sem tipo por último. */
 export const kindOrder: (ProductKind | null)[] = ['Medication', 'Solution', 'Material', null]
@@ -61,7 +60,7 @@ export function StatusTag({ status }: { status: ReplenishmentStatus }) {
 export function Lots({ lots, unit, className = '' }: { lots: ReplenishmentLot[]; unit: string; className?: string }) {
   return <ul className={'rp-lots ' + className}>{lots.map(lot => <li key={lot.batch}>
     <span className="rp-lot-batch">Lote {lot.batch}</span>
-    <span className="rp-lot-qty">{quantity(lot.quantity, unit)}</span>
+    <span className="rp-lot-qty"><Quantity value={lot.quantity} unit={unit} /></span>
     <small>{expiryText(lot.expiry)}</small>
   </li>)}</ul>
 }

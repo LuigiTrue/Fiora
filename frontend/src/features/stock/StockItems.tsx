@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Quantity } from '@/components/shared/Quantity'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { PendingProducts } from '@/features/invoices/PendingProducts'
 import { Dialog, Tabs } from 'radix-ui'
@@ -35,16 +36,16 @@ function ItemDetails({ product, data }: { product: ProductStock; data: StockItem
       <h3>Posição e consumo</h3>
       <dl className="stk-facts">
         <div><dt>Preço unitário do estoque</dt><dd>{brl(line?.unitPrice)}</dd></div>
-        <div><dt>Limites mínimo / máximo</dt><dd>{qty(line?.minimum)} / {qty(line?.maximum,product.unit)}</dd></div>
-        <div><dt>Consumo em {period(reference)}</dt><dd>{qty(consumption?.quantity, product.unit)}</dd></div>
-        <div><dt>Consumo médio diário</dt><dd>{qty(consumption?.average, product.unit + '/dia')}</dd></div>
+        <div><dt>Limites mínimo / máximo</dt><dd>{qty(line?.minimum)} / <Quantity value={line?.maximum} unit={product.unit} /></dd></div>
+        <div><dt>Consumo em {period(reference)}</dt><dd><Quantity value={consumption?.quantity} unit={product.unit} /></dd></div>
+        <div><dt>Consumo médio diário</dt><dd><Quantity value={consumption?.average} unit={product.unit + '/dia'} /></dd></div>
         <div><dt>Cobertura do consumo</dt><dd>{consumption ? qty(consumption.days, 'dias') + (consumption.complete ? ' · Completa' : ' · Parcial') : 'Sem registro'}</dd></div>
       </dl>
       <h3>Lotes e vencimentos</h3>
       {product.batches.length ? product.batches.map(b => <section key={b.batch + b.validity} className="stk-lot">
-        <header><strong>{b.batch}</strong><strong>{qty(b.locations.reduce((n, l) => n + l.quantity, 0), product.unit)}</strong></header>
+        <header><strong>{b.batch}</strong><strong><Quantity value={b.locations.reduce((n, l) => n + l.quantity, 0)} unit={product.unit} /></strong></header>
         <p>{noExpiry(b.validity) ? 'Sem validade' : b.validity ? 'Validade em ' + date(b.validity) : 'Validade não informada'}</p>
-        <dl>{b.locations.map(l => <div key={l.locationId}><dt>{locations[l.locationId] ?? l.locationId}</dt><dd>{qty(l.quantity, product.unit)}</dd></div>)}</dl>
+        <dl>{b.locations.map(l => <div key={l.locationId}><dt>{locations[l.locationId] ?? l.locationId}</dt><dd><Quantity value={l.quantity} unit={product.unit} /></dd></div>)}</dl>
       </section>) : <p>Nenhum lote registrado. Ou acabou, ou alguém dispensou sem lançar.</p>}
     </>}
   </>
@@ -89,7 +90,7 @@ function Position({ data = itemsDemo }: { data?: StockItemsData }) {
           <th>Saldo total</th><th>Valor do saldo</th><th>Situação</th><th><span className="sr-only">Detalhes</span></th>
         </tr></thead><tbody>{rows.map(p => {
           const line = lines.find(l => l.code === p.code)
-          return <tr key={p.code}><th scope="row"><ItemName name={p.name} code={p.code} link={false} /></th><td data-label="Saldo total">{qty(p.totalStock,p.unit)}</td><td data-label="Valor">{line ? brl(line.value) : 'Sem avaliação'}</td>
+          return <tr key={p.code}><th scope="row"><ItemName name={p.name} code={p.code} link={false} /></th><td data-label="Saldo total"><Quantity value={p.totalStock} unit={p.unit} /></td><td data-label="Valor">{line ? brl(line.value) : 'Sem avaliação'}</td>
             <td><span className="stk-tag" data-alert={line?.status === 'Reposição' || line?.status === 'Ruptura'}>{line?.status ?? 'Sem avaliação'}</span></td><td><ItemSheet data={data} product={p} /></td></tr>
         })}</tbody></table></div>
       {!rows.length && <p className="stk-empty">Procuramos em todas as prateleiras e nada. <button onClick={() => { setQuery(''); setLocation('') }}>Limpar filtros</button></p>}

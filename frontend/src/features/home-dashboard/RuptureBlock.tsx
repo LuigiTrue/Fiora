@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
 import { CalendarCheck } from 'lucide-react'
+import { Quantity, Rate } from '@/components/shared/Quantity'
 import type { HomePanel } from '@/api/dashboard'
 import { SectionPanel } from '@/components/fiora/shared'
 import { BarList } from '@/components/shared/BarList'
 import { ItemName, Table } from '@/features/stock/presentation'
-import { count, quantity, rate } from '@/lib/format'
+import { count, rate } from '@/lib/format'
+import { unitLabel } from '@/lib/units'
 import { reference } from './CriticalBlock'
 import { Classes, day, Empty, ExportButtons, matches, OpenOrders, plural, SearchField, shortDay, TableFooter, usePaged } from './parts'
 
@@ -19,7 +21,6 @@ export function RuptureBlock({ panel }: { panel: HomePanel }) {
   const months = Math.round(rules.horizonDays / 30)
   const title = `O que pode faltar nos próximos ${months} meses?`
   return <SectionPanel id="ruptura" className="hd-block" title={title}
-    description={`Projeção dia a dia: estoque de todos os locais + pedidos com entrega prevista − consumo esperado (a maior média entre 30 e ${rules.windowDays} dias). Pedido com entrega vencida não entra. Os críticos ficam no quadro acima.`}
     action={rupture.length > 0 && <span className="hd-summary">{plural(rupture.length, 'produto')}<small>em {months} meses</small></span>}>
     {rupture.length ? <>
       <div className="hd-chart">
@@ -40,8 +41,8 @@ export function RuptureBlock({ panel }: { panel: HomePanel }) {
         columns={['Produto', 'Estoque', 'Consumo previsto/dia', 'Ruptura prevista', 'Pedido em aberto', 'ABC · XYZ']}>
         {paged.rows.map(r => <tr key={r.itemId}>
           <th scope="row"><ItemName name={r.name} code={r.code} /></th>
-          <td className="numeric" data-label="Estoque">{quantity(r.stock, r.unit)}</td>
-          <td className="numeric" data-label="Consumo previsto/dia">{rate(r.dailyRate, r.unit)}</td>
+          <td className="numeric" data-label="Estoque"><Quantity value={r.stock} unit={r.unit} /></td>
+          <td className="numeric" data-label="Consumo previsto/dia"><Rate value={r.dailyRate} unit={r.unit} /></td>
           <td data-label="Ruptura prevista"><span className="hd-cell">{day(r.ruptureOn)}<small>em {plural(r.days, 'dia')} · mês {r.month}</small></span></td>
           <td data-label="Pedido em aberto"><OpenOrders incoming={r.incoming} late={r.lateQuantity} unit={r.unit} /></td>
           <td data-label="ABC · XYZ"><Classes abc={r.abc} xyz={r.xyz} /></td>
@@ -57,7 +58,7 @@ export function RuptureBlock({ panel }: { panel: HomePanel }) {
             { header: 'Ruptura prevista', width: 16 }, { header: 'Dias até a ruptura', width: 18 }, { header: 'Mês', width: 6 },
             { header: 'Pedido no prazo', width: 16 }, { header: 'Entrega vencida', width: 16 }, { header: 'ABC', width: 6 }, { header: 'XYZ', width: 6 },
           ],
-          rows: rows.map(r => [r.code, r.name, r.category, r.unit, r.stock, r.dailyRate, day(r.ruptureOn), r.days, r.month,
+          rows: rows.map(r => [r.code, r.name, r.category, unitLabel(r.unit), r.stock, r.dailyRate, day(r.ruptureOn), r.days, r.month,
             r.incoming, r.lateQuantity, r.abc ?? '', r.xyz == null ? '' : 'XYZ'[r.xyz]]),
         })} />
       </TableFooter>

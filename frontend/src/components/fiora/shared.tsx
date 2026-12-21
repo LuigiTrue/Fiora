@@ -28,6 +28,7 @@ export function PageHeader({
 export function StatCard({
   title,
   value,
+  exact,
   unit,
   description,
   icon: Icon,
@@ -37,8 +38,10 @@ export function StatCard({
 }: {
   title: string
   value: string
+  /** Valor completo no title, quando o número do cartão está abreviado. */
+  exact?: string
   /** Unidade ao lado do número, como na referência ("12 produtos"). */
-  unit?: string
+  unit?: ReactNode
   description: string
   icon: LucideIcon
   /** Ponto de estado na legenda; o texto continua dizendo o estado. */
@@ -54,7 +57,7 @@ export function StatCard({
         <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
       </div>
       <div className="stat-value">
-        <span data-long={value.length > 10}>{value}</span>
+        <span data-long={value.length > 10} title={exact}>{value}</span>
         {unit && <small>{unit}</small>}
       </div>
       <div className="stat-description">

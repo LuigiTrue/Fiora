@@ -22,7 +22,11 @@ public sealed record CheckExample(string Code, string Name, string Detail);
 public sealed record QualityCheck(string Key, string Title, CheckSeverity Severity, int Count, string Impact,
     IReadOnlyList<CheckExample> Examples);
 
-public sealed record DataHealthReport(DateOnly AsOf, IReadOnlyList<SourceHealth> Sources, IReadOnlyList<QualityCheck> Checks);
+/// <summary>Unidade como está gravada e onde aparece. O cliente mostra as que ainda não têm sigla.</summary>
+public sealed record UnitUse(string Unit, int Products, string ExampleCode, string ExampleName);
+
+public sealed record DataHealthReport(DateOnly AsOf, IReadOnlyList<SourceHealth> Sources, IReadOnlyList<QualityCheck> Checks,
+    IReadOnlyList<UnitUse> Units);
 
 /// <summary>
 /// S9: atualidade das fontes e qualidade dos dados usados pelos serviços analíticos.
@@ -52,8 +56,9 @@ public sealed class DataHealthService(IDbContextFactory<AppDbContext> factory, T
         };
         checks.AddRange(await LotChecksAsync(db, today, token));
         checks.Add(await PendingCategoriesAsync(db, token));
+        var units = await UnitsAsync(db, today, token);
         if (tx != null) await tx.CommitAsync(token);
-        return new(today, sources, checks);
+        return new(today, sources, checks, units);
     }
 
     // ---- Fontes ----
@@ -236,5 +241,24 @@ public sealed class DataHealthService(IDbContextFactory<AppDbContext> factory, T
             "Itens sem categoria ficam fora da geração de pedidos por etapa e dos filtros por grupo.",
             rows.Take(ExampleLimit).Select(r => new CheckExample(r.Code, r.Name,
                 r.ItemType == ItemType.UnconfirmedUse ? "Uso não confirmado." : "Classificação legada.")).ToList());
+    }
+
+    // ---- Unidades ----
+
+    /// <summary>Unidades distintas do cadastro e das entradas recentes, sem normalizar: a sigla é só de exibição.</summary>
+    private static async Task<List<UnitUse>> UnitsAsync(AppDbContext db, DateOnly today, CancellationToken token)
+    {
+        var since = today.AddDays(-EntryWindowDays);
+        var catalog = await db.Items.AsNoTracking().Where(i => i.IsActive)
+            .Select(i => new { i.Unit, i.Code, i.Name }).ToListAsync(token);
+        var entries = await db.StockEntries.AsNoTracking().Where(e => e.EntryDate >= since && e.Item.IsActive)
+            .Select(e => new { e.Unit, e.Item.Code, e.Item.Name }).Distinct().ToListAsync(token);
+        return catalog.Concat(entries).GroupBy(r => r.Unit.Trim())
+            .Select(g =>
+            {
+                var example = g.OrderBy(r => r.Code, StringComparer.Ordinal).First();
+                return new UnitUse(g.Key, g.Select(r => r.Code).Distinct().Count(), example.Code, example.Name);
+            })
+            .OrderByDescending(u => u.Products).ThenBy(u => u.Unit, StringComparer.Ordinal).ToList();
     }
 }

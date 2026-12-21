@@ -9,7 +9,7 @@ import { useServiceRead } from '@/lib/useServiceRead'
 import { brl, ItemName, level as className, Metric, period, qty, Table } from './presentation'
 import { StockLoading } from './StockLoading'
 import { StockSelect } from './StockSelect'
-import { percent as formatPercent } from '@/lib/format'
+import { percent as formatPercent, stamp } from '@/lib/format'
 
 const pageSize = 25
 const regularityNames: Record<Regularity, string> = { Regular: 'Regular', Variavel: 'Variável', Irregular: 'Irregular', Insuficiente: 'Dados insuficientes' }
@@ -98,8 +98,8 @@ export function AbcPanel({ analysis }: { analysis: Analysis }) {
         <div className="stk-panel-title"><h2>Participação no valor consumido</h2><span>{range(data.from, data.to)}</span></div>
         {data.total > 0 && <div className="stk-stack" aria-hidden="true">{data.classes.filter(c => c.value > 0).map(c =>
           <span key={c.class} data-class={c.class} style={{ flexGrow: c.value }}>{c.class}</span>)}</div>}
-        <p className="stk-caption">Valor conhecido de {brl(data.total)}. A classe A reúne os produtos que somam 80% do valor; a B, os 15% seguintes; a C, o restante.
-          {unpriced > 0 && ` ${qty(unpriced)} ${unpriced === 1 ? 'produto tem' : 'produtos têm'} competências sem preço, que ficam fora do valor.`}
+        <p className="stk-caption">{brl(data.total)} consumidos. A: 80% do valor; B: os 15% seguintes; C: o restante.
+          {unpriced > 0 && ` ${qty(unpriced)} ${unpriced === 1 ? 'produto tem' : 'produtos têm'} meses sem preço, fora do valor.`}
           {data.emptyMonths.length > 0 && ` Sem consumo importado em ${data.emptyMonths.map(period).join(', ')}.`}</p>
         <div className="stk-abc"><Table title="Produtos por valor consumido" columns={['#', 'Produto', 'Classe', 'Valor consumido', 'Participação', 'Regularidade e padrão', 'Criticidade']}>
           {pager.rows.map(item => <tr key={item.code}>
@@ -150,7 +150,7 @@ export function CriticalityPanel({ analysis }: { analysis: Analysis }) {
       </Tools>
       <section className="stk-panel">
         <div className="stk-panel-title"><h2>Classe ABC e criticidade</h2><span>{qty(pending)} de {qty(catalog.length)} sem criticidade</span></div>
-        <p className="stk-caption">Produtos com consumo em {range(data.from, data.to)}. Z indica alta criticidade. A classe é definida pela Farmácia; comece pelos itens A.</p>
+        <p className="stk-caption">Consumo de {range(data.from, data.to)}. Z é a criticidade mais alta.</p>
         <Table title="Produtos por classe ABC e criticidade" columns={['Classe ABC', 'Z', 'Y', 'X', 'Sem criticidade', 'Total']}>
           {rowClasses.map(c => <tr key={c ?? 'none'}><th scope="row">{c ? 'Classe ' + c : 'Sem valor conhecido'}</th>
             {([2, 1, 0, null] as Criticality[]).map(x => <td key={String(x)} data-label={x == null ? 'Sem criticidade' : level(x)}>{qty(count(c, x))}</td>)}
@@ -223,7 +223,7 @@ function CriticalityDialog({ item, canEdit, onSaved, reload }: { item: AbcXyzIte
         : history.data!.length === 0 ? <p className="stk-caption">Sem novidade: ninguém mexeu nessa classificação.</p>
         : <ol className="stk-changes">{history.data!.map(h => <li key={h.version}>
           <strong>{level(h.previous)} → {level(h.current)}</strong>
-          <small>{new Date(h.changedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · {h.changedBy}</small>
+          <small>{stamp(h.changedAt)} · {h.changedBy}</small>
           {h.reason && <p>{h.reason}</p>}
         </li>)}</ol>}
     </DialogContent>

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { PackageCheck, Trash2 } from 'lucide-react'
+import { Quantity, Unit } from '@/components/shared/Quantity'
 import type { ProductHit } from '@/api/products'
 import { ocLabel } from '@/api/purchaseOrders'
 import { addInvoiceProduct, invoiceProducts, productOrders, removeInvoiceProduct, type InvoiceProducts as List, type OrderOption } from '@/api/tracking'
@@ -8,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProductSearch } from '@/features/product/ProductSearch'
 import { qty } from '@/lib/format'
+import { unitLabel } from '@/lib/units'
 import { date, problem, stamp } from './shared'
 
 type Form = { quantity: string; receivedOn: string; order: string }
@@ -67,11 +69,11 @@ export function InvoiceProducts({ id }: { id: number }) {
         <p className="text-muted-foreground">Um registro por produto e OC. Se o mesmo produto veio por duas OCs, registre duas vezes.</p></div>
       {picked
         ? <div className="nfp-picked"><div className="grid min-w-0"><strong className="wrap-anywhere">{picked.name}</strong>
-            <span className="text-muted-foreground">{picked.code} · {picked.unit}</span></div>
+            <span className="text-muted-foreground">{picked.code} · <Unit unit={picked.unit} /></span></div>
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setPicked(undefined)}>Trocar produto</Button></div>
         : <ProductSearch label="Produto da nota, por código ou nome" onPick={hit => { setPicked(hit); setForm(f => ({ ...f, order: '' })) }} />}
       <div className="nfp-fields">
-        <label>Quantidade recebida{picked ? ` (${picked.unit})` : ''}<Input type="number" min={0} step="any" inputMode="decimal" required value={form.quantity}
+        <label>Quantidade recebida{picked ? ` (${unitLabel(picked.unit)})` : ''}<Input type="number" min={0} step="any" inputMode="decimal" required value={form.quantity}
           onChange={e => setForm({ ...form, quantity: e.target.value })} /></label>
         <label>Recebido em<Input type="date" required max={list.today} value={form.receivedOn} onChange={e => setForm({ ...form, receivedOn: e.target.value })} /></label>
         <label>OC (opcional)<Input maxLength={50} value={form.order} placeholder="Número no Soul MV" autoComplete="off"
@@ -84,7 +86,7 @@ export function InvoiceProducts({ id }: { id: number }) {
           : <><span className="text-muted-foreground" id={'nfp-orders-' + id}>OCs registradas deste produto:</span>
             <ul aria-labelledby={'nfp-orders-' + id}>{options.options!.map(o => <li key={o.id}>
               <button type="button" aria-pressed={form.order.trim() === o.number} onClick={() => setForm({ ...form, order: o.number })}>
-                <strong>{o.number}</strong> {o.supplier} · {qty(o.registered)} de {qty(o.quantity, picked.unit)} nas NFs · prevista {date(o.promisedOn)}
+                <strong>{o.number}</strong> {o.supplier} · {qty(o.registered)} de <Quantity value={o.quantity} unit={picked.unit} /> nas NFs · prevista {date(o.promisedOn)}
               </button></li>)}</ul></>}
       </div>}
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -102,7 +104,7 @@ export function InvoiceProducts({ id }: { id: number }) {
             <span className="text-xs text-muted-foreground">{r.code} · recebido em {date(r.receivedOn)} · por {r.createdBy}, {stamp(r.createdAt)}</span>
             <span className="text-xs">{r.orderNumber ? (r.orderId ? `${ocLabel(r.orderNumber)} · ${r.orderSupplier} · ${qty(r.orderQuantity, r.unit)} na OC · prevista ${date(r.promisedOn)}`
               : `${ocLabel(r.orderNumber)} · não registrada no Fiora`) : 'Sem OC informada'}</span></div>
-          <strong className="nfp-qty">{qty(r.quantity, r.unit)}</strong>
+          <strong className="nfp-qty"><Quantity value={r.quantity} unit={r.unit} /></strong>
           {removing === r.id
             ? <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" disabled={busy} onClick={() => setRemoving(undefined)}>Manter</Button>
               <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove(r.id)}>Remover registro</Button></div>

@@ -1,9 +1,10 @@
 import { useState } from 'react'
+import { Quantity } from '@/components/shared/Quantity'
 import { matches } from '@/features/settings/catalog'
 import { ProductSearch } from './ProductSearch'
 import { Button } from '@/components/ui/button'
 import { usePreviewLoading } from '@/lib/usePreviewLoading'
-import { ItemName, qty, Table } from '@/features/stock/presentation'
+import { ItemName, Table } from '@/features/stock/presentation'
 import { InvoiceLoading } from './InvoiceLoading'
 import { confirmPosting, useInvoices } from './ledger'
 
@@ -20,7 +21,7 @@ export function PendingProducts({ username }: { username: string }) {
     <ProductSearch value={query} onChange={setQuery} />
     {visible.length ? <Table title="Produtos não lançados no sistema" columns={['Produto', 'Quantidade', 'Nota / Fornecedor', 'Lançamento']}>
       {visible.map(({ invoice, line }) => <tr key={invoice.id + '/' + line.code}><th scope="row"><ItemName name={line.name} code={line.code} link={false} /></th>
-        <td data-label="Quantidade">{qty(line.quantity, line.unit)}</td>
+        <td data-label="Quantidade"><Quantity value={line.quantity} unit={line.unit} /></td>
         <td data-label="Nota / Fornecedor">{invoice.number}<small className="stk-code">{invoice.supplier}</small></td>
         <td><Button variant="outline" size="sm" disabled={store.busy} aria-label={'Confirmar lançamento de ' + line.name + ' da nota ' + invoice.number}
           onClick={() => void store.commit(confirmPosting(invoice.id, line.code), 'Lançamento confirmado no hospital.')}>Confirmar lançamento</Button></td>

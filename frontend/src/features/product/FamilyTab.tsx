@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Link2, Link2Off, Lock, Sparkles } from 'lucide-react'
+import { Quantity, Unit } from '@/components/shared/Quantity'
 import { confirmLink, rejectLink, type ProductHit, type ProductSheet, type SheetMember } from '@/api/products'
 import { SectionPanel } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Empty, plural } from '@/features/home-dashboard/parts'
 import { Table } from '@/features/stock/presentation'
-import { money, percent, quantity } from '@/lib/format'
+import { money, percent } from '@/lib/format'
 import { productHref } from '@/modules'
 import { ProductSearch } from './ProductSearch'
 
@@ -69,24 +70,24 @@ export function FamilyTab({ sheet, reload }: { sheet: ProductSheet; reload: () =
     {message && <p className={message.error ? 'pd-message pd-message-error' : 'pd-message'} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
     <SectionPanel className="hd-block" title="Produtos da família"
       description={children.length
-        ? `O mestre soma os filhos: estoque, consumo, cobertura e compras desta ficha são da família inteira. Participação pelo ${basis}.`
-        : 'Este produto não tem filhos vinculados. Lote, validade e reposição continuam no código de cada produto.'}
+        ? `Esta ficha soma a família inteira. Participação pelo ${basis}.`
+        : 'Este produto não tem filhos vinculados.'}
       action={<span className="hd-summary">{children.length ? plural(children.length, 'filho') : 'Sem filhos'}<small>vinculados ao mestre</small></span>}>
       <Table title="Produtos da família" columns={['Produto', 'Estoque', 'Utilizável', family.shareMonthly ? 'Consumo em 6 meses' : `Consumo em ${family.shareDays} dias`, 'Participação', 'Último preço',
         ...(editable && children.length ? [<span className="sr-only" key="acao">Vínculo</span>] : [])]} numeric={[1, 2, 3, 4, 5]}>
         {family.members.map(m => <tr key={m.itemId} data-highlight={m.code === highlight || undefined}>
           <th scope="row"><span className="hd-cell">
             {m.code === product.code ? <strong>{m.name}</strong> : <Link className="item-link" to={productHref(m.code)}><strong>{m.name}</strong></Link>}
-            <small>{m.code} · {m.unit}</small>
+            <small>{m.code} · <Unit unit={m.unit} /></small>
             <span className="pd-tags">
               {m.isMaster && <span className="stk-tag">Mestre</span>}
               {m.code === highlight && <span className="stk-tag pd-opened">Código aberto</span>}
               {!m.active && <span className="stk-tag">Inativo</span>}
             </span>
           </span></th>
-          <td data-label="Estoque" className="numeric">{quantity(m.stock, m.unit)}</td>
-          <td data-label="Utilizável" className="numeric">{quantity(m.usable, m.unit)}</td>
-          <td data-label={family.shareMonthly ? 'Consumo em 6 meses' : `Consumo em ${family.shareDays} dias`} className="numeric">{quantity(m.consumption, m.unit)}</td>
+          <td data-label="Estoque" className="numeric"><Quantity value={m.stock} unit={m.unit} /></td>
+          <td data-label="Utilizável" className="numeric"><Quantity value={m.usable} unit={m.unit} /></td>
+          <td data-label={family.shareMonthly ? 'Consumo em 6 meses' : `Consumo em ${family.shareDays} dias`} className="numeric"><Quantity value={m.consumption} unit={m.unit} /></td>
           <td data-label="Participação" className="numeric">{m.share == null ? <span className="hd-muted">Sem consumo</span>
             : <span className="pd-share"><i aria-hidden="true" style={{ width: `calc(3.5rem * ${m.share.toFixed(3)})` }} />{percent(m.share, { fraction: true })}</span>}</td>
           <td data-label="Último preço" className="numeric">{m.lastPurchase
@@ -97,11 +98,11 @@ export function FamilyTab({ sheet, reload }: { sheet: ProductSheet; reload: () =
       </Table>
     </SectionPanel>
     <SectionPanel className="hd-block" title="Sugestões de vínculo"
-      description="O vinculador compara descrição sem acento, princípio, dose, forma e unidade. Só o vínculo confirmado entra nos cálculos.">
+      description="Só o vínculo confirmado entra nos cálculos.">
       {family.suggestions.length
         ? <ul className="pd-suggestions">{family.suggestions.map(s => <li key={s.itemId + '-' + s.masterItemId}>
           <div>
-            <p><strong>{s.name}</strong> <span className="hd-muted">({s.code} · {s.unit})</span></p>
+            <p><strong>{s.name}</strong> <span className="hd-muted">({s.code} · <Unit unit={s.unit} />)</span></p>
             <p>Filho de <strong>{s.masterName}</strong> <span className="hd-muted">({s.masterCode})</span></p>
             <small><span className="stk-tag">{s.high ? 'Alta semelhança' : 'Revisar'}</span> {s.evidence}</small>
           </div>
@@ -116,11 +117,11 @@ export function FamilyTab({ sheet, reload }: { sheet: ProductSheet; reload: () =
     </SectionPanel>
     {editable
       ? <SectionPanel className="hd-block" title="Vincular outro produto"
-        description={`Escolha o produto que deve somar em ${product.code} · ${product.name}. A unidade precisa ser a mesma; filho não tem filhos.`}>
+        description={`Escolha o produto que deve somar em ${product.code} · ${product.name}. A unidade precisa ser a mesma.`}>
         <div className="pd-link">
           <ProductSearch label="Buscar produto para vincular" exclude={family.members.map(m => m.code)} onPick={setPick} />
           {pick && <div className="pd-pick" role="group" aria-label="Produto escolhido">
-            <p>Vincular <strong>{pick.name}</strong> ({pick.code} · {pick.unit}) como filho de <strong>{product.code}</strong>?
+            <p>Vincular <strong>{pick.name}</strong> ({pick.code} · <Unit unit={pick.unit} />) como filho de <strong>{product.code}</strong>?
               {pick.masterCode && <small>Hoje ele é filho de {pick.masterCode} · {pick.masterName}.</small>}</p>
             <div className="pd-actions">
               <Button size="sm" disabled={busy} onClick={async () => {

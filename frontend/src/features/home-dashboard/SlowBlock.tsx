@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { CalendarClock, PackageCheck } from 'lucide-react'
+import { Quantity, Rate } from '@/components/shared/Quantity'
 import type { HomePanel } from '@/api/dashboard'
 import { SectionPanel } from '@/components/fiora/shared'
 import { BarList } from '@/components/shared/BarList'
 import { Input } from '@/components/ui/input'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { days, money, moneyCompact, quantity, rate } from '@/lib/format'
+import { unitLabel } from '@/lib/units'
 import { reference } from './CriticalBlock'
 import { day, Empty, ExportButtons, matches, plural, SearchField, TableFooter, usePaged } from './parts'
 
@@ -34,7 +36,6 @@ export function SlowBlock({ panel }: { panel: HomePanel }) {
   const unpriced = rows.filter(r => r.value == null).length
   const title = 'O que está parado ocupando estoque?'
   return <SectionPanel id="baixo-giro" className="hd-block" title={title}
-    description={`Cobertura acima de ${rules.slowCoverageDays} dias ou nenhum consumo em ${rules.slowWindowDays} dias, somando os lotes válidos de todos os locais. Valor pelo último preço de cada produto.`}
     action={slow.length > 0 && <span className="hd-summary" title={money(kpis.idleValue)}>{moneyCompact(kpis.idleValue, 'Sem preço')}<small>em {plural(kpis.idleItems, 'produto')}</small></span>}>
     {slow.length ? <>
       <div className="hd-tools">
@@ -60,13 +61,13 @@ export function SlowBlock({ panel }: { panel: HomePanel }) {
         columns={['Produto', 'Saldo em todos os locais', 'Valor', 'Média/dia', 'Cobertura', 'Último consumo', `Vence em ${rules.expiryDays} dias`]}>
         {paged.rows.map(r => <tr key={r.itemId}>
           <th scope="row"><ItemName name={r.name} code={r.code} /></th>
-          <td className="numeric" data-label="Saldo em todos os locais">{quantity(r.stock, r.unit)}</td>
+          <td className="numeric" data-label="Saldo em todos os locais"><Quantity value={r.stock} unit={r.unit} /></td>
           <td className="numeric" data-label="Valor"><span className="hd-cell">{money(r.value)}{r.partialValue && r.value != null && <small>sem o preço de um item da família</small>}</span></td>
-          <td className="numeric" data-label="Média/dia">{rate(r.dailyAverage, r.unit)}</td>
+          <td className="numeric" data-label="Média/dia"><Rate value={r.dailyAverage} unit={r.unit} /></td>
           <td data-label="Cobertura">{r.coverage == null ? <span className="hd-muted">Sem consumo</span> : days(r.coverage)}</td>
           <td data-label="Último consumo">{day(r.lastConsumption, 'Sem registro')}</td>
           <td data-label={`Vence em ${rules.expiryDays} dias`}>{r.expiringQuantity > 0
-            ? <span className="hd-cell"><span className="hd-expiry"><CalendarClock size={13} aria-hidden="true" />{quantity(r.expiringQuantity, r.unit)}</span>
+            ? <span className="hd-cell"><span className="hd-expiry"><CalendarClock size={13} aria-hidden="true" /><Quantity value={r.expiringQuantity} unit={r.unit} /></span>
               <small>a partir de {day(r.nextExpiry)}{r.expiringValue != null && ' · ' + money(r.expiringValue)}</small></span>
             : <span className="hd-muted">Nada</span>}</td>
         </tr>)}
@@ -83,7 +84,7 @@ export function SlowBlock({ panel }: { panel: HomePanel }) {
             { header: `Vence em ${rules.expiryDays} dias`, width: 18 }, { header: 'Primeiro vencimento', width: 18 },
             { header: 'Valor a vencer (R$)', width: 18, format: v => money(v) }, { header: 'ABC', width: 6 },
           ],
-          rows: rows.map(r => [r.code, r.name, r.category, r.unit, r.stock, r.value, r.partialValue ? 'Sim' : 'Não', r.dailyAverage, r.coverage,
+          rows: rows.map(r => [r.code, r.name, r.category, unitLabel(r.unit), r.stock, r.value, r.partialValue ? 'Sim' : 'Não', r.dailyAverage, r.coverage,
             day(r.lastConsumption, ''), r.expiringQuantity, day(r.nextExpiry, ''), r.expiringValue, r.abc ?? '']),
         })} />
       </TableFooter>

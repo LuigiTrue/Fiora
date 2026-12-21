@@ -41,7 +41,8 @@ public class StockPdfFlowTests : IClassFixture<ConsumptionDatabase>
             Assert.Equal("138", (await check.Items.SingleAsync()).Code);
             Assert.Equal("RESMA", (await check.Items.SingleAsync()).Unit);
             Assert.Equal("L001", (await check.Batches.SingleAsync()).BatchNumber);
-            Assert.Equal("997", (await check.Locations.SingleAsync()).Code);
+            // Outros testes do mesmo banco deixam locais cadastrados: vale o local do saldo importado.
+            Assert.Equal("997", await check.StockBalances.Select(b => b.Location.Code).SingleAsync());
             Assert.Empty(await check.DailyConsumptions.ToListAsync());
         }
         finally { File.Delete(path); }

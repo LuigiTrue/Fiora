@@ -6,6 +6,7 @@ import { ColumnChart, type Column } from '@/components/shared/ColumnChart'
 import { Empty, shortDay } from '@/features/home-dashboard/parts'
 import { period } from '@/features/stock/presentation'
 import { percent, quantity, rate } from '@/lib/format'
+import { Rate } from '@/components/shared/Quantity'
 
 const monthShort = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' })
 const short = (iso: string) => {
@@ -30,7 +31,7 @@ export function ConsumptionTab({ sheet }: { sheet: ProductSheet }) {
   const sectors = c.sectorFrom && c.sectorTo ? `${period(c.sectorFrom)} a ${period(c.sectorTo)}` : null
   return <div className="pd-stack">
     <SectionPanel className="hd-block" title="Consumo mensal em 12 meses"
-      description="Família somada no mestre. O mês em andamento aparece claro; mês sem relatório importado fica como sem registro, que não é zero."
+      description="Mês em andamento em cor clara; mês sem relatório não é zero."
       action={<span className="hd-summary">{c.monthlyAverage == null ? 'Sem média' : amount(c.monthlyAverage)}<small>média dos meses fechados</small></span>}>
       <div className="hd-chart">
         {c.months.some(m => m.quantity != null)
@@ -49,7 +50,7 @@ export function ConsumptionTab({ sheet }: { sheet: ProductSheet }) {
     <div className="pd-pair">
       <SectionPanel className="hd-block" title="Consumo diário recente"
         description={`Últimos ${c.days.length} dias, até ${c.days.length ? shortDay(c.days[c.days.length - 1].date) : 'hoje'}. ${recorded} com registro.`}
-        action={<span className="hd-summary">{c.dailyAverage == null ? 'Sem média' : rate(c.dailyAverage, unit)}<small>por dia no período</small></span>}>
+        action={<span className="hd-summary">{c.dailyAverage == null ? 'Sem média' : <Rate value={c.dailyAverage} unit={unit} />}<small>por dia no período</small></span>}>
         <div className="hd-chart">
           {recorded > 0
             ? <ColumnChart label={`Consumo diário de ${product.name}`} columns={daily} format={amount} every={7} height={170} values="Ver consumo de cada dia"
@@ -58,7 +59,7 @@ export function ConsumptionTab({ sheet }: { sheet: ProductSheet }) {
             : <Empty icon={CalendarDays} title="Sem consumo diário no período">O relatório diário não trouxe este produto nos últimos {c.days.length} dias.</Empty>}
         </div>
       </SectionPanel>
-      <SectionPanel className="hd-block" title="Consumo por setor" description={sectors ? `Relatório financeiro de ${sectors}.` : 'Relatório financeiro por setor.'}>
+      <SectionPanel className="hd-block" title="Consumo por setor" description={sectors ? `De ${sectors}.` : undefined}>
         <div className="hd-chart">
           {c.sectors.length
             ? <BarList className="pd-sector-bars" label="Consumo por setor" bars={c.sectors.map(s => ({

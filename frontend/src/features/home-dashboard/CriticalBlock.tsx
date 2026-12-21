@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
+import { Quantity, Rate } from '@/components/shared/Quantity'
 import type { HomePanel } from '@/api/dashboard'
 import { SectionPanel } from '@/components/fiora/shared'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
-import { days, quantity, rate } from '@/lib/format'
+import { days, rate, stamp } from '@/lib/format'
+import { unitLabel } from '@/lib/units'
 import { BandLegend, between, Classes, Coverage, day, Empty, ExportButtons, matches, OpenOrders, plural, SearchField, TableFooter, usePaged } from './parts'
 
 type Band = '' | 'urgent' | 'attention'
@@ -22,7 +24,6 @@ export function CriticalBlock({ panel }: { panel: HomePanel }) {
   const urgent = critical.filter(r => r.coverage < rules.urgentDays).length
   const title = 'Produtos com estoque crítico'
   return <SectionPanel id="criticos" className="hd-block" title={title}
-    description={`Cobertura abaixo de ${rules.criticalDays} dias: estoque (lotes válidos em todos os locais) dividido pela média diária de ${consumptionPeriod(panel)}. Inclui produtos sem estoque. Menor cobertura primeiro.`}
     action={critical.length > 0 && <span className="hd-summary">{plural(critical.length, 'produto')}<small>{plural(urgent, 'urgente')}</small></span>}>
     {critical.length ? <>
       <div className="hd-tools">
@@ -38,8 +39,8 @@ export function CriticalBlock({ panel }: { panel: HomePanel }) {
         columns={['Produto', 'Estoque', 'Média/dia', 'Cobertura', 'Ruptura prevista', 'Pedido em aberto', 'ABC · XYZ']}>
         {paged.rows.map(r => <tr key={r.itemId}>
           <th scope="row"><ItemName name={r.name} code={r.code} />{r.monthlyBasis && <small className="hd-note">Média pelos meses fechados</small>}</th>
-          <td className="numeric" data-label="Estoque">{quantity(r.stock, r.unit)}</td>
-          <td className="numeric" data-label="Média/dia">{rate(r.dailyAverage, r.unit)}</td>
+          <td className="numeric" data-label="Estoque"><Quantity value={r.stock} unit={r.unit} /></td>
+          <td className="numeric" data-label="Média/dia"><Rate value={r.dailyAverage} unit={r.unit} /></td>
           <td data-label="Cobertura"><Coverage value={r.coverage} rules={rules} /></td>
           <td data-label="Ruptura prevista">{r.ruptureOn
             ? <span className="hd-cell">{day(r.ruptureOn)}<small>{relative(between(today, r.ruptureOn))}</small></span>
@@ -59,7 +60,7 @@ export function CriticalBlock({ panel }: { panel: HomePanel }) {
             { header: 'Pedido no prazo', width: 16 }, { header: 'Próxima entrega', width: 16 }, { header: 'Entrega vencida', width: 16 },
             { header: 'ABC', width: 6 }, { header: 'XYZ', width: 6 },
           ],
-          rows: rows.map(r => [r.code, r.name, r.category, r.unit, r.stock, r.dailyAverage, r.coverage, day(r.ruptureOn, ''),
+          rows: rows.map(r => [r.code, r.name, r.category, unitLabel(r.unit), r.stock, r.dailyAverage, r.coverage, day(r.ruptureOn, ''),
             r.incoming, day(r.nextDelivery, ''), r.lateQuantity, r.abc ?? '', r.xyz == null ? '' : 'XYZ'[r.xyz]]),
         })} />
       </TableFooter>
@@ -77,8 +78,6 @@ export function consumptionPeriod({ freshness: f, rules }: HomePanel) {
 const relative = (n: number) => n <= 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`
 
 export function reference(panel: HomePanel) {
-  const mirror = panel.freshness.mirrorAt
-    ? new Date(panel.freshness.mirrorAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
-    : 'indisponível'
+  const mirror = stamp(panel.freshness.mirrorAt, 'indisponível')
   return `Calculado em ${day(panel.today)} | Espelho de estoque: ${mirror} | Consumo até ${day(panel.freshness.consumptionThrough, 'sem registro')} | Média da cobertura: ${consumptionPeriod(panel)}`
 }

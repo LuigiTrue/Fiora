@@ -8,6 +8,8 @@ import {
   speciesLabels, type ProductKind, type ProductSpecies, type ProductTypeRow,
 } from '@/api/productTypes'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { count as formatCount, plural } from '@/lib/format'
+import { unitLabel } from '@/lib/units'
 import { SettingsLoading } from './SettingsLoading'
 import { matches, SearchField } from './SettingsParts'
 
@@ -21,7 +23,6 @@ const supplySites = ['997', '998', '1059']
 const kindOptions = kinds.map(value => ({ value, label: kindLabels[value] }))
 const speciesOptions = [{ value: '', label: 'Sem espécie' }, ...allSpecies.map(value => ({ value, label: speciesLabels[value] }))]
 const failure = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback
-const plural = (count: number, one: string, many: string) => `${count.toLocaleString('pt-BR')} ${count === 1 ? one : many}`
 const savedOn = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
 const inSupply = (p: ProductTypeRow) => p.stocks.some(code => supplySites.includes(code))
 const show = (view: View, p: ProductTypeRow) => view === 'all' || (view === 'review' ? p.review
@@ -43,7 +44,7 @@ function TypeRow({ product: p, editable, busy, me, save }: {
   save: (product: ProductTypeRow, kind: ProductKind | null, species: ProductSpecies | null) => Promise<void>
 }) {
   const out = exclusion(p)
-  const detail = [p.code, p.unit, p.stocks.length ? p.stocks.join(' · ') : 'sem estoque vinculado', p.family && 'MV: ' + p.family].filter(Boolean).join(' · ')
+  const detail = [p.code, unitLabel(p.unit), p.stocks.length ? p.stocks.join(' · ') : 'sem estoque vinculado', p.family && 'MV: ' + p.family].filter(Boolean).join(' · ')
   const speciesLocked = !editable || busy || p.kind == null || p.kind === 'Material'
   return <li className="ptype-row" aria-busy={busy}>
     <span className="cfg-name"><strong>{p.name}</strong><small>{detail}</small></span>
@@ -131,12 +132,12 @@ function Types({ initial, editable, me }: { initial: ProductTypeRow[]; editable:
     {editable && confirmable.length > 1 && <div className="cfg-subhead-row ptype-bulk">
       <p className="cfg-meta">Confira a lista e corrija o que estiver errado. O resto dá pra gravar de uma vez.</p>
       {bulk !== 'confirm' && <Button type="button" size="sm" variant="outline" disabled={locked || busy != null} aria-busy={locked}
-        onClick={() => setBulk('confirm')}>{locked ? 'Gravando…' : `Confirmar sugestões (${confirmable.length.toLocaleString('pt-BR')})`}</Button>}
+        onClick={() => setBulk('confirm')}>{locked ? 'Gravando…' : `Confirmar sugestões (${formatCount(confirmable.length)})`}</Button>}
     </div>}
     {bulk === 'confirm' && <div className="cfg-bulk-confirm" role="group" aria-label="Confirmar as sugestões listadas">
-      <p className="cfg-meta">Gravar a sugestão dos {confirmable.length.toLocaleString('pt-BR')} produtos listados? Os sem sugestão continuam a confirmar. Depois dá pra mudar um por um.</p>
+      <p className="cfg-meta">Gravar a sugestão dos {formatCount(confirmable.length)} produtos listados? Os sem sugestão continuam a confirmar. Depois dá pra mudar um por um.</p>
       <div className="cfg-bulk-actions">
-        <Button type="button" size="sm" autoFocus onClick={() => void confirmAll()}>Gravar {confirmable.length.toLocaleString('pt-BR')}</Button>
+        <Button type="button" size="sm" autoFocus onClick={() => void confirmAll()}>Gravar {formatCount(confirmable.length)}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => setBulk(undefined)}>Cancelar</Button>
       </div>
     </div>}
@@ -146,7 +147,7 @@ function Types({ initial, editable, me }: { initial: ProductTypeRow[]; editable:
       {records.slice(0, limit).map(p => <TypeRow key={p.itemId} product={p} editable={editable} me={me}
         busy={busy === p.itemId || locked} save={save} />)}
     </ul>}
-    {records.length > limit && <div className="ptype-more"><p className="cfg-meta">Mostrando {limit.toLocaleString('pt-BR')} de {records.length.toLocaleString('pt-BR')}.</p>
+    {records.length > limit && <div className="ptype-more"><p className="cfg-meta">Mostrando {formatCount(limit)} de {formatCount(records.length)}.</p>
       <Button type="button" variant="outline" size="sm" onClick={() => setLimit(limit + page)}>Mostrar mais {Math.min(page, records.length - limit)}</Button></div>}
     {!records.length && <p className="cfg-empty">{query
       ? <>Nada com esse nome. Confere o código, que zero à esquerda conta. <button onClick={() => setQuery('')}>Limpar busca</button></>

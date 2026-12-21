@@ -6,6 +6,7 @@ import { connectDrive, disconnectDrive, driveStatus, rebuildDriveIndex, testDriv
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
+import { count, stamp } from '@/lib/format'
 
 // Motivos curtos devolvidos pelo retorno da autorização. Nunca exibem texto vindo do Google.
 const reasons: Record<string, string> = {
@@ -20,7 +21,7 @@ const reasons: Record<string, string> = {
   falha: 'O Google autorizou, mas o Fiora não conseguiu ler o Drive com essa conta. Confira se a Google Drive API está ativada e conecte de novo.',
 }
 
-const date = (value?: string | null) => value ? new Date(value).toLocaleString('pt-BR') : ''
+const date = (value?: string | null) => stamp(value, '')
 
 function CopyValue({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState('')
@@ -130,7 +131,7 @@ export default function DriveSettings() {
           <dd className="m-0 mt-1">{index?.rootName || connection?.rootName ? <strong>{index?.rootName || connection?.rootName}</strong>
             : <span className="text-muted-foreground">{status.rootConfigured ? 'Configurada, ainda não lida' : 'Não configurada'}</span>}
             {index && index.folders > 0 && <div className="mt-1 text-muted-foreground">
-              {index.folders.toLocaleString('pt-BR')} pastas · {index.quotations.toLocaleString('pt-BR')} números de cotação</div>}
+              {count(index.folders)} pastas · {count(index.quotations)} números de cotação</div>}
             {index?.error && <div className="mt-1 text-destructive">{index.error}</div>}
           </dd>
         </div>

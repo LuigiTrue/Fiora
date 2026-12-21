@@ -1,5 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { FileCheck2, Scale, Tags } from 'lucide-react'
+import { Quantity } from '@/components/shared/Quantity'
 import { importPosition, readPosition, type PositionOverview, type PositionSummary } from '@/api/positions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -58,8 +59,8 @@ function Differences({ summary }: { summary: PositionSummary }) {
       {summary.differences.slice(0, limit).map(d => <tr key={d.code + d.stockCode}>
         <th scope="row"><ItemName name={d.name} code={d.code} /></th>
         <td data-label="Estoque"><StockName code={d.stockCode} name={d.stockName} /></td>
-        <td data-label="Posição">{d.position == null ? 'Fora da posição' : qty(d.position, d.unit)}</td>
-        <td data-label="Espelho">{d.mirror == null ? 'Fora do espelho' : qty(d.mirror, d.unit)}</td>
+        <td data-label="Posição">{d.position == null ? 'Fora da posição' : <Quantity value={d.position} unit={d.unit} />}</td>
+        <td data-label="Espelho">{d.mirror == null ? 'Fora do espelho' : <Quantity value={d.mirror} unit={d.unit} />}</td>
         <td data-label="Diferença">{signed(d.difference)}</td></tr>)}
     </Table>
     {limit < summary.differences.length && <Button variant="outline" className="pos-more" onClick={() => setLimit(limit + 50)}>
@@ -78,12 +79,12 @@ function Summary({ summary }: { summary: PositionSummary }) {
     </div>
     <section className="stk-panel">
       <div className="stk-panel-title"><div><h2>Conferência com o espelho</h2>
-        <p className="stk-caption">Saldo de cada produto e estoque na posição contra o espelho (R_CONF_LOTE) importado no mesmo dia, somando os lotes. Diferenças maiores primeiro.</p></div></div>
+        <p className="stk-caption">Posição contra o espelho do mesmo dia. Diferenças maiores primeiro.</p></div></div>
       <Differences summary={summary} />
     </section>
     <section className="stk-panel">
       <div className="stk-panel-title"><div><h2>Estoques da posição</h2>
-        <p className="stk-caption">Total de {brl(summary.total)}, conferido com o total geral e o total de cada espécie do relatório.</p></div></div>
+        <p className="stk-caption">Total de {brl(summary.total)}.</p></div></div>
       <Table title="Estoques da posição" columns={['Estoque', 'Produtos', 'Valor', 'Diferenças']}>
         {summary.stocks.map(s => <tr key={s.code}><th scope="row"><StockName code={s.code} name={s.name} /></th><td data-label="Produtos">{s.products}</td>
           <td data-label="Valor">{brl(s.value)}</td><td data-label="Diferenças">{summary.mirrorDay ? s.differences : '—'}</td></tr>)}
@@ -91,12 +92,12 @@ function Summary({ summary }: { summary: PositionSummary }) {
     </section>
     <section className="stk-panel">
       <div className="stk-panel-title"><div><h2>Mínimos e máximos do CAF</h2>
-        <p className="stk-caption">Parâmetros cadastrados no Soul MV para o estoque 999. Ficam só como referência: o pedido do Fiora não usa esses valores.</p></div></div>
+        <p className="stk-caption">Só referência: o pedido do Fiora não usa esses valores.</p></div></div>
       {summary.references.length === 0 ? <p className="stk-empty">Nenhum produto do CAF tem mínimo, máximo ou ponto de pedido nesta posição.</p> :
         <Table title="Mínimos e máximos do CAF" columns={['Produto', 'Mínimo', 'Ponto de pedido', 'Máximo', 'Saldo na posição']}>
           {summary.references.map(r => <tr key={r.code}><th scope="row"><ItemName name={r.name} code={r.code} /></th>
-            <td data-label="Mínimo">{qty(r.minimum, r.unit)}</td><td data-label="Ponto de pedido">{qty(r.reorderPoint, r.unit)}</td>
-            <td data-label="Máximo">{qty(r.maximum, r.unit)}</td><td data-label="Saldo na posição">{qty(r.quantity, r.unit)}</td></tr>)}
+            <td data-label="Mínimo"><Quantity value={r.minimum} unit={r.unit} /></td><td data-label="Ponto de pedido"><Quantity value={r.reorderPoint} unit={r.unit} /></td>
+            <td data-label="Máximo"><Quantity value={r.maximum} unit={r.unit} /></td><td data-label="Saldo na posição"><Quantity value={r.quantity} unit={r.unit} /></td></tr>)}
         </Table>}
     </section>
   </>

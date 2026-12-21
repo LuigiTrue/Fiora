@@ -14,6 +14,7 @@ import { useSession } from '@/auth/SessionProvider'
 import { clearDraft, readDraft, useDraft, writeDraft } from '@/lib/drafts'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { arrivalsHref, withReturn } from '@/modules'
+import { stamp as moment } from '@/lib/format'
 import { DraftNote } from './DraftNote'
 import { ItemReview } from './ItemReview'
 
@@ -33,7 +34,6 @@ const sectionName = (order: Order, section: number) => section === -5 ? 'Pedido 
 const here = () => window.location.pathname + window.location.search
 const storesHref = (code?: string) => withReturn('/Configuracoes?aba=stores' + (code ? '&estoque=' + encodeURIComponent(code) : ''), here())
 export const isPending = (l: OrderLine) => l.recheck || (l.reason == null && (l.limited || l.shortage != null || l.suggested == null))
-const moment = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 const short = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' })
 const monthLabel = (iso: string) => short.format(new Date(iso.slice(0, 10) + 'T00:00:00Z')).replace('.', '')
 /** Ações do pedido rodam em fila, depois das quantidades pendentes, com a versão mais recente do pedido. */
@@ -76,9 +76,8 @@ function Parameters({ stage, order, run }: { stage: Stage; order: Order; run: Ru
   return <details className="po-params" open={restored || undefined}><summary>Parâmetros da etapa</summary>
     <form onSubmit={submit}>
       {restored && <DraftNote discard={() => clear(saved)} />}
-      <p className="po-caption">A necessidade cobre 30 dias após a referência. O prazo de reposição estima quando o novo pedido chega.
-        {form.serviceLevel ? ' A reserva de cada produto vem do nível de serviço da matriz ABC × criticidade e do padrão de demanda; a segurança manual vale só para o produto sem histórico suficiente.'
-          : ' A segurança manual vale igual para todos os produtos da etapa. A memória de cada produto mostra também a proteção pelo nível de serviço, para comparar.'}</p>
+      <p className="po-caption">A necessidade cobre 30 dias após a referência.
+        {form.serviceLevel ? ' A reserva vem da matriz ABC × criticidade de cada produto.' : ' A segurança manual vale igual para toda a etapa.'}</p>
       <div className="po-param-grid">
         <span className="cfg-field">Proteção<StockSelect label="Proteção" value={form.serviceLevel ? 's' : 'm'} onChange={v => setForm({ ...form, serviceLevel: v === 's' })}
           options={[{ value: 'm', label: 'Segurança manual' }, { value: 's', label: 'Nível de serviço do item' }]} /></span>
@@ -110,7 +109,7 @@ function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage
   return <>
     <div className="stk-panel-title"><h3 className="po-stage-title">{stage.name}</h3>
       <span>{stage.complete ? 'Etapa concluída' : stage.pending > 0 ? `${qty(stage.pending)} ${stage.pending === 1 ? 'pendência' : 'pendências'}` : 'Sem pendências'}
-        {stage.generated && ' · calculada em ' + new Date(stage.generated).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span></div>
+        {stage.generated && ' · calculada em ' + moment(stage.generated)}</span></div>
     {order.canEdit && <Parameters key={stage.section} stage={stage} order={order} run={run} />}
     <div className="stk-tools">
       <label className="stk-search"><Search size={16} aria-hidden="true" /><Input type="search" value={search} maxLength={255}
@@ -121,7 +120,7 @@ function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage
       {rows.slice((current - 1) * pageSize, current * pageSize).map(line => {
         const value = quantity(line)
         return <tr key={line.itemId}>
-          <th scope="row"><ItemName name={line.name} code={line.code} detail={line.unit} />
+          <th scope="row"><ItemName name={line.name} code={line.code} unit={line.unit} />
             {(line.critical || line.shortage) && <span className="po-flags">{line.critical && <span className="stk-tag" data-tone="critical">Criticidade Z</span>}
               {line.shortage && <span className="stk-tag" data-tone="risk">Ruptura em {date(line.shortage)}</span>}</span>}</th>
           <td data-label="Últimos 3 meses"><Months line={line} months={order.historyMonths} /></td>
@@ -154,12 +153,11 @@ function Unclassified({ order, run }: { order: Order; run: Run }) {
   const rows = order.unclassified.filter(i => !term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term))
   return <>
     <div className="stk-panel-title"><h3 className="po-stage-title">Produtos sem etapa</h3><span>{qty(order.unclassified.length)} {order.unclassified.length === 1 ? 'produto' : 'produtos'}</span></div>
-    <p className="stk-caption">Produtos ativos sem categoria de compra. Escolha a etapa deste pedido; a escolha vale também para os próximos pedidos.
-      Se um setor faz o pedido do produto, marque-o no estoque do setor em <Link to={storesHref()}>Configurações → Estoques</Link>.</p>
+    <p className="stk-caption">Escolha a etapa; ela vale também para os próximos pedidos. Se um setor faz o pedido, marque em <Link to={storesHref()}>Configurações → Estoques</Link>.</p>
     <div className="stk-tools"><label className="stk-search"><Search size={16} aria-hidden="true" /><Input type="search" value={search} maxLength={255}
       aria-label="Nome ou código do produto" placeholder="Nome ou código do produto" onChange={e => setSearch(e.target.value)} /></label></div>
     <Table title="Produtos sem etapa" columns={['Produto', 'Destino']}>
-      {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code} detail={item.unit} />
+      {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code} unit={item.unit} />
         {item.suggestion && <small className="stk-caption">{item.suggestion}</small>}</th>
         <td data-label="Destino">{order.canEdit ? <StockSelect label={'Destino de ' + item.name} value="" onChange={v => void run(version => classify(order.id, item.itemId, version, Number(v)))}
           options={[{ value: '', label: 'Escolher etapa' }, ...suggestedFirst(destinations(order), item.suggestedSection)]} /> : 'Sem etapa'}</td></tr>)}
@@ -186,8 +184,7 @@ function SectorOrders({ order }: { order: Order }) {
     (!term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term)))
   return <>
     <div className="stk-panel-title"><h3 className="po-stage-title">Pedido dos setores</h3><span>{qty(order.sectorItems.length)} {order.sectorItems.length === 1 ? 'produto' : 'produtos'}</span></div>
-    <p className="stk-caption">Produtos que o próprio setor pede, marcados como <strong>Pedido pelo setor</strong> no estoque dele. Ficam fora da sugestão deste pedido.
-      Se um produto que o setor pede está no cálculo, ele ainda não foi marcado: cadastre no estoque do setor e aplique a mudança aqui.</p>
+    <p className="stk-caption">Produtos que o próprio setor pede. Ficam fora da sugestão deste pedido.</p>
     {groups.length > 0 && <ul className="po-sector-stocks" aria-label="Estoques que fazem pedido próprio">
       {groups.map(g => <li key={g.key}><span><strong>{g.name}</strong><small className="stk-code">{g.code ? 'Estoque ' + g.code : 'Separado antes da configuração por estoque'}</small></span>
         <span className="po-sector-count">{qty(g.count)} {g.count === 1 ? 'produto' : 'produtos'}</span>
@@ -206,7 +203,7 @@ function SectorOrders({ order }: { order: Order }) {
         Se algum setor faz o próprio pedido, marque os produtos dele em Configurações → Estoques.</p>
       : rows.length === 0 ? <p role="status" className="stk-empty">Nenhum produto com esse nome ou código neste estoque.</p>
       : <Table title="Produtos pedidos pelos setores" columns={['Produto', 'Pedido por']}>
-        {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code} detail={item.unit} /></th>
+        {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code} unit={item.unit} /></th>
           <td data-label="Pedido por">{item.sector}</td></tr>)}
       </Table>}
     {rows.length > 50 && <p className="stk-caption">Mostrando 50 de {qty(rows.length)}. Use a busca ou o filtro de estoque para encontrar os demais.</p>}

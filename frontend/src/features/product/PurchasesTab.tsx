@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { ArrowDownRight, ArrowUpRight, ClipboardList, Clock3, FileText, Minus, PackageCheck, ShoppingCart } from 'lucide-react'
+import { Quantity, Unit } from '@/components/shared/Quantity'
 import type { ProductSheet } from '@/api/products'
 import { searchSolicitations } from '@/api/solicitations'
 import { Button } from '@/components/ui/button'
@@ -10,7 +11,8 @@ import { useServiceRead } from '@/lib/useServiceRead'
 import { SectionPanel } from '@/components/fiora/shared'
 import { Empty, day, plural } from '@/features/home-dashboard/parts'
 import { Table } from '@/features/stock/presentation'
-import { money, percent, quantity } from '@/lib/format'
+import { money, percent, unitPrice } from '@/lib/format'
+import { unitLabel } from '@/lib/units'
 
 const requestStates = { AprovadoSemOc: 'Aprovado, sem OC', EmElaboracao: 'Em elaboração' } as const
 
@@ -48,26 +50,25 @@ export function PurchasesTab({ sheet }: { sheet: ProductSheet }) {
   const prices = p.prices
   const open = p.orders.reduce((sum, o) => sum + o.remaining, 0)
   return <div className="pd-stack">
-    <SectionPanel className="hd-block" title="Preço de compra"
-      description={`Média ponderada pela quantidade das notas dos últimos 12 meses, só nas entradas em ${unit} (em produto de mL, a nota por embalagem entra convertida pelo volume). A variação compara o último preço com a média.`}>
+    <SectionPanel className="hd-block" title="Preço de compra">
       <dl className="pd-facts">
-        <div><dt>Preço médio em 12 meses</dt><dd>{money(prices.average)}</dd><small>{plural(prices.entries, 'nota considerada', 'notas consideradas')}</small></div>
-        <div><dt>Último preço</dt><dd>{money(prices.last)}</dd><small>{prices.lastOn ? 'Nota de ' + day(prices.lastOn) : 'Sem nota no período'}</small></div>
-        <div><dt>Preço anterior</dt><dd>{money(prices.previous)}</dd><small>{prices.previousOn ? 'Nota de ' + day(prices.previousOn) : 'Sem nota anterior'}</small></div>
-        <div><dt>Último contra a média</dt><dd><Variation value={prices.variation} /></dd><small>Positivo: o último preço ficou acima da média</small></div>
+        <div><dt>Preço médio em 12 meses</dt><dd>{unitPrice(prices.average)}</dd><small>{plural(prices.entries, 'nota considerada', 'notas consideradas')}</small></div>
+        <div><dt>Último preço</dt><dd>{unitPrice(prices.last)}</dd><small>{prices.lastOn ? 'Nota de ' + day(prices.lastOn) : 'Sem nota no período'}</small></div>
+        <div><dt>Preço anterior</dt><dd>{unitPrice(prices.previous)}</dd><small>{prices.previousOn ? 'Nota de ' + day(prices.previousOn) : 'Sem nota anterior'}</small></div>
+        <div><dt>Último contra a média</dt><dd><Variation value={prices.variation} /></dd><small>Positivo: acima da média</small></div>
       </dl>
     </SectionPanel>
     <SectionPanel className="hd-block" title="Pedidos em aberto"
       description="Ordens de compra com saldo a receber. As de entrega vencida aparecem primeiro e ficam fora da projeção."
-      action={p.orders.length ? <span className="hd-summary">{quantity(open, unit)}<small>a receber em {plural(p.orders.length, 'pedido')}</small></span> : undefined}>
+      action={p.orders.length ? <span className="hd-summary"><Quantity value={open} unit={unit} /><small>a receber em {plural(p.orders.length, 'pedido')}</small></span> : undefined}>
       {p.orders.length
         ? <Table title="Pedidos em aberto" columns={['Ordem de compra', 'Fornecedor', 'Pedida', 'Recebida', 'Falta', 'Entrega prevista']} numeric={[2, 3, 4]}>
           {p.orders.map(o => <tr key={o.number + o.code}>
             <th scope="row"><span className="hd-cell"><span>{o.number}</span>{many && <small>Produto {o.code}</small>}</span></th>
             <td data-label="Fornecedor">{o.supplier || '—'}</td>
-            <td data-label="Pedida" className="numeric">{quantity(o.quantity, unit)}</td>
-            <td data-label="Recebida" className="numeric">{quantity(o.received, unit)}</td>
-            <td data-label="Falta" className="numeric">{quantity(o.remaining, unit)}</td>
+            <td data-label="Pedida" className="numeric"><Quantity value={o.quantity} unit={unit} /></td>
+            <td data-label="Recebida" className="numeric"><Quantity value={o.received} unit={unit} /></td>
+            <td data-label="Falta" className="numeric"><Quantity value={o.remaining} unit={unit} /></td>
             <td data-label="Entrega prevista">{o.late
               ? <span className="hd-cell"><span>{day(o.promisedOn)}</span><span className="hd-late"><Clock3 size={13} aria-hidden="true" />Entrega vencida</span></span>
               : day(o.promisedOn)}</td>
@@ -83,7 +84,7 @@ export function PurchasesTab({ sheet }: { sheet: ProductSheet }) {
           {p.requests.map(r => <tr key={r.request + r.code + r.state}>
             <th scope="row"><span className="hd-cell"><span>{r.request}</span>{many && <small>Produto {r.code}</small>}</span></th>
             <td data-label="Referência">{day(r.reference)}</td>
-            <td data-label="Quantidade" className="numeric">{quantity(r.quantity, unit, 'Sem quantidade')}</td>
+            <td data-label="Quantidade" className="numeric"><Quantity value={r.quantity} unit={unit} empty="Sem quantidade" /></td>
             <td data-label="Situação">{requestStates[r.state]}</td>
           </tr>)}
         </Table>
@@ -95,8 +96,8 @@ export function PurchasesTab({ sheet }: { sheet: ProductSheet }) {
           {p.entries.map((e, i) => <tr key={e.date + (e.invoice ?? '') + i}>
             <th scope="row"><span className="hd-cell"><span>{day(e.date)}</span>{many && <small>Produto {e.code}</small>}</span></th>
             <td data-label="Nota e fornecedor"><span className="hd-cell"><span>{e.invoice ? 'NF ' + e.invoice : 'Sem número'}</span><small>{e.supplier || 'Fornecedor não informado'}</small></span></td>
-            <td data-label="Quantidade" className="numeric">{quantity(e.quantity, e.unit)}</td>
-            <td data-label="Preço unitário" className="numeric">{money(e.unitPrice)}{e.unit.trim().toUpperCase() !== unit.trim().toUpperCase() && <small className="hd-note">por {e.unit}</small>}</td>
+            <td data-label="Quantidade" className="numeric"><Quantity value={e.quantity} unit={e.unit} /></td>
+            <td data-label="Preço unitário" className="numeric">{unitPrice(e.unitPrice)}{unitLabel(e.unit) !== unitLabel(unit) && <small className="hd-note">por <Unit unit={e.unit} /></small>}</td>
             <td data-label="Total" className="numeric">{money(e.total)}</td>
           </tr>)}
         </Table>

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { PackageCheck } from 'lucide-react'
+import { Quantity, Unit } from '@/components/shared/Quantity'
 import { siteLabel, type DailyProduct, type ReplenishmentLine, type ReplenishmentLot } from '@/api/replenishmentPlan'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -39,14 +40,14 @@ function Adjust({ product, line, busy, save, cancel }: {
   }
   return <form className="rp-adjust" onSubmit={submit} aria-label={'Ajustar separação de ' + product.name}>
     {line.lots.map((lot, i) => <label key={lot.batch}>
-      <span>Lote {lot.batch} <small>({product.unit})</small></span>
+      <span>Lote {lot.batch} <small>(<Unit unit={product.unit} />)</small></span>
       <Input inputMode="decimal" value={amounts[i]} disabled={busy}
         onChange={e => setAmounts(values => values.map((v, j) => j === i ? e.target.value : v))} />
     </label>)}
     <div className="rp-adjust-extra">
       <label htmlFor={id + '-batch'}><span>Outro lote</span><Input id={id + '-batch'} value={batch} maxLength={100} disabled={busy}
         autoComplete="off" onChange={e => setBatch(e.target.value)} /></label>
-      <label htmlFor={id + '-qty'}><span>Quantidade <small>({product.unit})</small></span><Input id={id + '-qty'} inputMode="decimal"
+      <label htmlFor={id + '-qty'}><span>Quantidade <small>(<Unit unit={product.unit} />)</small></span><Input id={id + '-qty'} inputMode="decimal"
         value={extra} disabled={busy} onChange={e => setExtra(e.target.value)} /></label>
     </div>
     {error && <p className="rp-field-error" role="alert">{error}</p>}
@@ -74,8 +75,8 @@ function PickCard({ product, line, site, editable, busy, me, mark, undo }: {
   const unit = product.unit
   if (line.pick) return <li className="rp-pick" data-state="done" aria-busy={busy} ref={card}>
     <div className="rp-pick-head">
-      <span className="rp-pick-name"><ItemName name={product.name} code={product.code} detail={unit} /></span>
-      <span className="rp-pick-qty"><PackageCheck size={16} aria-hidden="true" />{quantity(line.quantity, unit)}</span>
+      <span className="rp-pick-name"><ItemName name={product.name} code={product.code} unit={unit} /></span>
+      <span className="rp-pick-qty"><PackageCheck size={16} aria-hidden="true" /><Quantity value={line.quantity} unit={unit} /></span>
     </div>
     <p className="rp-pick-done">
       <span>{pickedText(line, line.pick, me)} · {line.lots.map(l => `${l.batch} (${quantity(l.quantity, unit)})`).join(', ')}</span>
@@ -86,8 +87,8 @@ function PickCard({ product, line, site, editable, busy, me, mark, undo }: {
   </li>
   return <li className="rp-pick" data-state="pending" aria-busy={busy} ref={card}>
     <div className="rp-pick-head">
-      <span className="rp-pick-name"><ItemName name={product.name} code={product.code} detail={unit} /></span>
-      <span className="rp-pick-qty">{quantity(line.quantity, unit)}</span>
+      <span className="rp-pick-name"><ItemName name={product.name} code={product.code} unit={unit} /></span>
+      <span className="rp-pick-qty"><Quantity value={line.quantity} unit={unit} /></span>
     </div>
     <Lots lots={line.lots} unit={unit} />
     {(others.length > 0 || product.shortfall > 0) && <p className="rp-pick-more">

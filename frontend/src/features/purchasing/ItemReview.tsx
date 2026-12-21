@@ -2,6 +2,7 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
 import { Plus, Trash2 } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
+import { Quantity } from '@/components/shared/Quantity'
 import { patternLabel } from '@/api/intelligence'
 import { adjust, classify, orderItem, verify, type Calculation, type Order, type OrderLine, type Receipt } from '@/api/purchasing'
 import { Button } from '@/components/ui/button'
@@ -9,13 +10,15 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Input } from '@/components/ui/input'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { StockSelect } from '@/features/stock/StockSelect'
-import { brl, date, expiry, period, qty, StockName, Table } from '@/features/stock/presentation'
+import { date, expiry, period, qty, StockName, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { useSession } from '@/auth/SessionProvider'
 import { readDraft, useDraft } from '@/lib/drafts'
 import { DraftNote } from './DraftNote'
 import type { Run } from './OrderReview'
 import { withReturn } from '@/modules'
+import { unitPrice, stamp } from '@/lib/format'
+import { unitLabel } from '@/lib/units'
 
 
 
@@ -46,7 +49,7 @@ function Facts({ calc, unit }: { calc: Calculation; unit: string }) {
     ['Necessidade líquida', u(calc.net)],
     ['Embalagem', calc.evidence.pack ? `${qty(calc.packs)} de ${u(calc.evidence.pack)}` : 'Sem fator de embalagem'],
     ['Quantidade sugerida', calc.suggested == null ? 'Sem sugestão' : u(calc.suggested)],
-    ['Preço unitário', brl(calc.price), calc.priceMonth ? 'Competência ' + period(calc.priceMonth) : undefined],
+    ['Preço unitário', unitPrice(calc.price), calc.priceMonth ? 'Competência ' + period(calc.priceMonth) : undefined],
     ['Curva ABC', calc.abc ? 'Classe ' + calc.abc : 'Sem classe', calc.abcAnalysis ?? undefined],
     ['Criticidade', calc.xyz ?? 'Sem criticidade'],
     ['Ruptura prevista', calc.shortage ? date(calc.shortage) : 'Sem ruptura no horizonte'],
@@ -76,8 +79,7 @@ function Lots({ calc }: { calc: Calculation }) {
   if (calc.lots.length === 0) return <p className="stk-caption">Nenhum lote no último espelho.</p>
   const outside = calc.lots.filter(l => lotUse(l, calc) !== 'No saldo')
   return <>
-    <p className="stk-caption">Contam no saldo só os lotes dentro da validade nos estoques que contam no pedido (Configurações → Estoques).
-      Os lotes de carrinhos e maletas que vencem no horizonte entram na necessidade como troca.
+    <p className="stk-caption">Contam no saldo só os lotes válidos nos estoques que contam no pedido.
       {outside.length > 0 && ` ${outside.length} ${outside.length === 1 ? 'lote ficou' : 'lotes ficaram'} fora (${qty(outside.reduce((s, l) => s + l.quantity, 0))}).`}
       {(calc.expired ?? 0) > 0 && ` Dos lotes no saldo, ${qty(calc.expired)} vencem antes do uso e entram de novo na necessidade.`}</p>
     <Table title="Lotes no último espelho" columns={['Estoque', 'Lote', 'Validade', 'Quantidade', 'Uso no pedido']}>
@@ -106,11 +108,11 @@ function Check({ calc, order, line, run }: { calc: Calculation; order: Order; li
   }
   return <form className="po-check" onSubmit={submit}>
     {restored && <DraftNote discard={() => clear(start)} />}
-    {e.by && <p className="stk-caption">Última conferência por {e.by}{e.at && ' em ' + new Date(e.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p>}
+    {e.by && <p className="stk-caption">Última conferência por {e.by}{e.at && ' em ' + stamp(e.at)}.</p>}
     <div className="po-param-grid">
-      <label className="cfg-field">Fator de embalagem ({line.unit} por embalagem)<Input type="number" min={0} step="any" value={form.pack}
+      <label className="cfg-field">Fator de embalagem ({unitLabel(line.unit)} por embalagem)<Input type="number" min={0} step="any" value={form.pack}
         placeholder="Sem fator" onChange={ev => setForm({ ...form, pack: ev.target.value })} /></label>
-      <label className="cfg-field">Mínimo operacional ({line.unit})<Input type="number" min={0} step="any" required value={form.minimum}
+      <label className="cfg-field">Mínimo operacional ({unitLabel(line.unit)})<Input type="number" min={0} step="any" required value={form.minimum}
         onChange={ev => setForm({ ...form, minimum: ev.target.value })} /></label>
     </div>
     <fieldset className="po-receipts"><legend>OCs em trânsito</legend>
@@ -141,11 +143,11 @@ function Decision({ order, line, run }: { order: Order; line: OrderLine; run: Ru
   }
   return <form className="po-check" onSubmit={submit}>
     {restored && <DraftNote discard={() => clear(start)} />}
-    {line.reason && <p className="stk-caption">Decisão atual: {qty(line.approved, line.unit)} (sugestão anterior {qty(line.beforeAdjustment, line.unit)}). {line.reason}</p>}
+    {line.reason && <p className="stk-caption">Decisão atual: <Quantity value={line.approved} unit={line.unit} /> (sugestão anterior <Quantity value={line.beforeAdjustment} unit={line.unit} />). {line.reason}</p>}
     {line.recheck && <p className="po-notice">A sugestão mudou depois do ajuste. Confirme a quantidade ou registre uma nova decisão.</p>}
-    <label className="cfg-field">Quantidade aprovada ({line.unit})<Input type="number" min={0} step="any" required value={approved}
+    <label className="cfg-field">Quantidade aprovada ({unitLabel(line.unit)})<Input type="number" min={0} step="any" required value={approved}
       onChange={e => set(v => ({ ...v, approved: e.target.value }))} /></label>
-    <small className="stk-caption">Zero exclui o produto da compra e mantém a memória do cálculo.</small>
+    <small className="stk-caption">Zero tira o produto da compra.</small>
     <label className="stk-reason">Justificativa<textarea rows={3} required maxLength={500} value={reason} onChange={e => set(v => ({ ...v, reason: e.target.value }))} /></label>
     <footer className="po-confirm"><Button type="submit">Registrar decisão</Button></footer>
   </form>
@@ -159,7 +161,7 @@ function Move({ order, line, run }: { order: Order; line: OrderLine; run: Run })
     if (section) void run(version => classify(order.id, line.itemId, version, Number(section)))
   }
   return <form className="po-check" onSubmit={submit}>
-    <p className="stk-caption">A etapa escolhida vale também para os próximos pedidos. O cálculo e a conferência deste produto são refeitos na nova etapa.</p>
+    <p className="stk-caption">A etapa vale também para os próximos pedidos. O cálculo deste produto é refeito.</p>
     <StockSelect label="Nova etapa" value={section} onChange={setSection}
       options={[{ value: '', label: 'Escolher etapa' }, ...order.stages.filter(s => s.section !== line.section).map(s => ({ value: String(s.section), label: s.name }))]} />
     <footer className="po-confirm"><Button type="submit" disabled={!section}>Mover para a etapa</Button></footer>
@@ -191,7 +193,7 @@ export function ItemReview({ order, line, run }: { order: Order; line: OrderLine
     <DialogTrigger asChild><Button size="sm" variant="outline" aria-label={'Conferir ' + line.name}>Conferir</Button></DialogTrigger>
     <DialogContent className="po-item-dialog">
       <DialogTitle>{line.name}</DialogTitle>
-      <DialogDescription>{line.code} · {line.unit} · {order.stages.find(s => s.section === line.section)?.name ?? 'Sem etapa'} · {line.status}</DialogDescription>
+      <DialogDescription>{line.code} · {unitLabel(line.unit)} · {order.stages.find(s => s.section === line.section)?.name ?? 'Sem etapa'} · {line.status}</DialogDescription>
       {!calc ? detail.error ? <p role="alert">{detail.error}</p> : <p role="status" className="stk-caption">Fazendo a conta que antes era na calculadora…</p>
         : <Tabs.Root value={tab} onValueChange={setTab}>
           <PageTabList label="Detalhes do produto" tabs={tabs} />

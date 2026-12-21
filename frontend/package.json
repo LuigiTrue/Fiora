@@ -13,6 +13,7 @@
     "api:types": "openapi-typescript http://localhost:5197/openapi/v1.json -o src/api/schema.d.ts",
     "shadcn:mcp": "shadcn mcp",
     "lint": "oxlint src tests",
+    "test": "node --import ./scripts/alias.mjs --test \"scripts/*.test.mjs\"",
     "test:visual": "playwright test --update-snapshots=none"
   },
   "dependencies": {

@@ -1,9 +1,10 @@
+import { Quantity } from '@/components/shared/Quantity'
 import type { ProductSheet, SheetEvent } from '@/api/products'
 import { niceTicks, useChartCursor } from '@/components/shared/ColumnChart'
 import { useChartWidth } from '@/features/design-system/useChartWidth'
 import { between, day } from '@/features/home-dashboard/parts'
 import { Table } from '@/features/stock/presentation'
-import { decimal, quantity } from '@/lib/format'
+import { decimal, quantity, rate } from '@/lib/format'
 
 type Projection = ProductSheet['projection']
 
@@ -44,8 +45,8 @@ export function ProjectionChart({ projection, unit, criticalDays }: { projection
   const focus = active == null ? null : points[active]
   const today = focus ? events.filter(e => e.date === focus.date) : []
   const summary = ruptureOn
-    ? `Com o consumo de ${quantity(projection.rate, unit)} por dia, o estoque acaba em ${day(ruptureOn)}.`
-    : `Com o consumo de ${quantity(projection.rate, unit)} por dia, o estoque não acaba nos próximos ${points.length} dias.`
+    ? `Com o consumo de ${rate(projection.rate, unit)} por dia, o estoque acaba em ${day(ruptureOn)}.`
+    : `Com o consumo de ${rate(projection.rate, unit)} por dia, o estoque não acaba nos próximos ${points.length} dias.`
   const checkpoints = points.filter((_, i) => i > 0 && (i + 1) % 30 === 0)
   return <div className="chart-frame projection-chart" ref={ref}>
     <div className="chart-surface" tabIndex={0} role="group" aria-label={'Estoque projetado. ' + summary + ' Use as setas para percorrer os dias.'}
@@ -65,7 +66,7 @@ export function ProjectionChart({ projection, unit, criticalDays }: { projection
           <text x={x(m.i)} y={base + 18} textAnchor="middle">{m.label}</text></g>)}
         {level > 0 && <g className="chart-reference">
           <line x1={left} x2={right} y1={y(level)} y2={y(level)} />
-          <text className="chart-label" x={right - 4} y={y(level) - 6} textAnchor="end">{criticalDays} dias de consumo · {quantity(level, unit)}</text>
+          <text className="chart-label" x={right - 4} y={y(level) - 6} textAnchor="end">{criticalDays} dias de consumo · <Quantity value={level} unit={unit} /></text>
         </g>}
         {rupture != null && rupture >= 0 && <g className="projection-rupture">
           <line x1={x(rupture)} x2={x(rupture)} y1={top - 10} y2={base} />
@@ -86,7 +87,7 @@ export function ProjectionChart({ projection, unit, criticalDays }: { projection
       </svg>
       {focus && active != null && <div className="chart-tooltip" style={{ left: Math.min(Math.max(x(active), 90), width - 90) }} aria-hidden="true">
         <span>{day(focus.date)}</span>
-        <strong>{quantity(focus.stock, unit)} no fim do dia</strong>
+        <strong><Quantity value={focus.stock} unit={unit} /> no fim do dia</strong>
         {today.map(e => <small key={e.kind + e.reference}>{eventNames[e.kind]}: {describe(e, unit)}</small>)}
       </div>}
       <span className="sr-only" aria-live="polite">{focus ? `${day(focus.date)}: ${quantity(focus.stock, unit)} no fim do dia${today.map(e => '; ' + describe(e, unit)).join('')}` : ''}</span>
@@ -101,10 +102,10 @@ export function ProjectionChart({ projection, unit, criticalDays }: { projection
     <details className="chart-values"><summary>Ver eventos e saldo a cada 30 dias</summary>
       {events.length > 0 && <Table title="Eventos da projeção" columns={['Data', 'Evento', 'Quantidade', 'Saldo no fim do dia']} numeric={[2, 3]}>
         {events.map(e => <tr key={e.kind + e.date + e.reference}><td>{day(e.date)}</td><td>{eventNames[e.kind]}{e.reference && <small className="stk-code">{e.reference}</small>}</td>
-          <td className="numeric">{(e.kind === 'Chegada' ? '+' : '−') + quantity(e.quantity, unit)}</td>
-          <td className="numeric">{quantity(points[index(e.date)]?.stock, unit)}</td></tr>)}
+          <td className="numeric">{e.kind === 'Chegada' ? '+' : '−'}<Quantity value={e.quantity} unit={unit} /></td>
+          <td className="numeric"><Quantity value={points[index(e.date)]?.stock} unit={unit} /></td></tr>)}
       </Table>}
-      <dl>{checkpoints.map(p => <div key={p.date}><dt>{day(p.date)}</dt><dd>{quantity(p.stock, unit)}</dd></div>)}</dl>
+      <dl>{checkpoints.map(p => <div key={p.date}><dt>{day(p.date)}</dt><dd><Quantity value={p.stock} unit={unit} /></dd></div>)}</dl>
     </details>
   </div>
 }

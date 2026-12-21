@@ -1,9 +1,12 @@
+import { unitInfo, unitLabel } from '@/lib/units'
+
 /**
  * Formatação numérica única do Fiora, em pt-BR. É só apresentação: nada aqui arredonda o que vai ao servidor
- * ou o que fica gravado. Regras (docs/decisoes-noite.md, Fase 2):
- * - quantidade: inteiro em unidade contável (UN, AMP, FR, CP, CX…) a partir de 1; até 1 casa nas frações reais;
+ * ou o que fica gravado. Regras (skill design-system, seção Números):
+ * - quantidade: inteiro com milhar; até 1 casa abaixo de 1 e, em mL, L e kg, abaixo de 10; unidade sempre pela sigla (units.ts);
  * - média por dia ou mês: até 1 casa, e "< 0,1" para consumo positivo menor;
- * - dinheiro: sempre 2 casas; compacto nos KPIs (R$ 1,2 mi, R$ 350 mil) com o valor exato em `money` no title;
+ * - dinheiro: 2 casas; preço unitário abaixo de R$ 0,10 com até 4;
+ * - card de resumo: abreviado a partir de 10 mil (12,4 mil; R$ 1,2 mi), com o valor completo no title;
  * - dias de cobertura: inteiro, truncado (14,6 dias ainda é crítico abaixo de 15), e "> 1 ano" acima de 365;
  * - percentual: até 1 casa.
  */
@@ -17,26 +20,32 @@ const fractions = (min: number, max: number) => {
 }
 const integer = fractions(0, 0)
 const upToOne = fractions(0, 1)
+const full = fractions(0, 6)
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const unitCurrency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 })
 const subCent = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumSignificantDigits: 2 })
 const known = (value: Value): value is number => value != null && Number.isFinite(value)
 
-/** Unidades de estoque contadas por peça. As demais (mL, L, g, kg, m…) admitem fração real. */
-const COUNTABLE = new Set([
-  'UN', 'UND', 'UNID', 'UNI', 'UNIDADE', 'PC', 'PECA', 'AMP', 'AMPOLA', 'FR', 'FRS', 'FRASCO', 'FA', 'F/A', 'CP', 'CPR', 'COMP',
-  'CAP', 'CAPS', 'CX', 'CAIXA', 'PCT', 'PACOTE', 'BOLSA', 'BOL', 'ENV', 'ENVELOPE', 'SACHE', 'TB', 'TUBO', 'BISNAGA', 'RL', 'ROLO',
-  'PAR', 'GL', 'GALAO', 'KIT', 'JG', 'JOGO', 'CJ', 'CONJUNTO', 'LATA', 'POTE', 'FD', 'FARDO', 'RESMA', 'BL', 'BLISTER', 'SER', 'SERINGA', 'DZ',
-])
+const withUnit = (text: string, unit?: string | null) => unit?.trim() ? `${text} ${unitLabel(unit)}` : text
 
-export const isCountable = (unit?: string | null) => !!unit && COUNTABLE.has(unit.trim().toUpperCase().replace(/\.$/, ''))
+// Abaixo de 10, a casa decimal ainda pesa na dose ou no volume; acima, a quantidade é inteira em qualquer unidade.
+const MEASURED = new Set(['ML', 'L', 'KG'])
+const fractional = (value: number, unit?: string | null) => Math.abs(value) < 1 || (Math.abs(value) < 10 && MEASURED.has(unitInfo(unit)?.sigla ?? ''))
 
-const withUnit = (text: string, unit?: string | null) => unit?.trim() ? `${text} ${unit.trim()}` : text
-
-/** Quantidade de estoque, consumo ou pedido. Inteiro em unidade contável (a partir de 1); até 1 casa nas demais. */
-export function quantity(value: Value, unit?: string | null, empty = 'Sem registro') {
+/** Só o número da quantidade, sem a unidade (o StatCard e o `Quantity` escrevem a unidade à parte). */
+export function amount(value: Value, unit?: string | null, empty = 'Sem registro') {
   if (!known(value)) return empty
-  return withUnit((isCountable(unit) && Math.abs(value) >= 1 ? integer : upToOne).format(value), unit)
+  if (value > 0 && value < 0.05) return '< 0,1'
+  return (fractional(value, unit) ? upToOne : integer).format(value)
 }
+
+/** Quantidade de estoque, consumo ou pedido: inteiro com milhar; até 1 casa abaixo de 1 e abaixo de 10 em mL, L e kg. */
+export function quantity(value: Value, unit?: string | null, empty = 'Sem registro') {
+  return known(value) ? withUnit(amount(value, unit), unit) : empty
+}
+
+/** Valor completo, para o `title` de um número arredondado ou abreviado. */
+export const exact = (value: number, unit?: string | null) => withUnit(full.format(value), unit)
 
 /** Média por dia ou por mês: até 1 casa. Consumo positivo abaixo de 0,05 aparece como "< 0,1" para não virar zero. */
 export function rate(value: Value, unit?: string | null, empty = 'Sem consumo') {
@@ -51,16 +60,34 @@ export function money(value: Value, empty = 'Sem preço') {
   return value !== 0 && Math.abs(value) < 0.005 ? subCent.format(value) : currency.format(value || 0)
 }
 
-/** Dinheiro compacto para KPI e eixo: R$ 1,2 mi, R$ 350 mil, R$ 1,2 mil, R$ 980,00. Ponha `money(value)` no title. */
-export function moneyCompact(value: Value, empty = 'Sem valor') {
+/** Preço unitário: 2 casas; abaixo de R$ 0,10, até 4, porque em ampola e comprimido o centavo esconde a diferença. */
+export function unitPrice(value: Value, empty = 'Sem preço') {
   if (!known(value)) return empty
   const abs = Math.abs(value)
-  const sign = value < 0 ? '-' : ''
-  if (abs >= 1e9) return `${sign}R$\u00a0${upToOne.format(abs / 1e9)} bi`
-  if (abs >= 1e6) return `${sign}R$\u00a0${upToOne.format(abs / 1e6)} mi`
-  if (abs >= 1e4) return `${sign}R$\u00a0${integer.format(abs / 1e3)} mil`
-  if (abs >= 1e3) return `${sign}R$\u00a0${upToOne.format(abs / 1e3)} mil`
-  return money(value)
+  return abs < 0.1 && abs >= 0.00005 ? unitCurrency.format(value) : money(value)
+}
+
+/** Escala do número abreviado, ou nulo abaixo de 10 mil. 999.960 já arredonda para 1 mi, e não para "1.000 mil". */
+function scaled(value: number) {
+  const abs = Math.abs(value)
+  if (abs < 1e4) return null
+  for (const [size, name] of [[1e9, 'bi'], [1e6, 'mi']] as const)
+    if (Math.round(abs / size * 10) >= 10 && abs >= size * 0.99995) return `${upToOne.format(abs / size)} ${name}`
+  return `${upToOne.format(abs / 1e3)} mil`
+}
+
+/** Dinheiro em card e eixo: R$ 1,2 mi, R$ 12,4 mil; abaixo de 10 mil, o valor completo. Ponha `money(value)` no title. */
+export function moneyCompact(value: Value, empty = 'Sem valor') {
+  if (!known(value)) return empty
+  const text = scaled(value)
+  return text ? `${value < 0 ? '-' : ''}R$\u00a0${text}` : money(value)
+}
+
+/** Quantidade em card: 12,4 mil, 1,2 mi; abaixo de 10 mil, o número completo. Ponha `exact(value)` no title. */
+export function countCompact(value: Value, unit?: string | null, empty = 'Sem registro') {
+  if (!known(value)) return empty
+  const text = scaled(value)
+  return text ? (value < 0 ? '-' : '') + text : amount(value, unit)
 }
 
 /** Dias de cobertura: inteiro truncado; acima de 365, "> 1 ano". */
@@ -84,6 +111,13 @@ export const count = (value: number) => integer.format(value)
 
 /** Número genérico com até 1 casa (giro, prazo médio, razões). */
 export const decimal = (value: number) => upToOne.format(value)
+
+/** Contagem com o substantivo no número certo: "1 produto", "1.250 produtos". */
+export const plural = (n: number, one: string, many = one + 's') => `${count(n)} ${n === 1 ? one : many}`
+
+const moment = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
+/** Instante (data e hora) no horário de Brasília: "21/12/2026, 16:35". */
+export const stamp = (iso: string | null | undefined, empty = '—') => iso ? moment.format(new Date(iso)) : empty
 
 /** Nomes históricos usados pelas telas de estoque e compras. */
 export const brl = (value: Value) => money(value)
