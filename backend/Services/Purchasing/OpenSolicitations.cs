@@ -4,11 +4,16 @@ using Fiora.Domain.Entities;
 
 namespace Fiora.Services.Purchasing;
 
-/// <summary>Item de SC aberta: ainda falta receber <c>Missing</c>. <c>Expected</c> é a data máxima do relatório do Soul MV.</summary>
-public sealed record OpenSolicitationLine(int SolicitationId, int LineId, string Number, DateOnly IssuedOn, DateOnly? Expected, string Code,
-    decimal Requested, decimal Received, decimal Missing, string? Supplier)
+/// <summary>
+/// Item de SC aberta: ainda falta receber <c>Missing</c>. <c>Expected</c> é a data de entrega combinada com o fornecedor e fica
+/// vazia até alguém informar; <c>Deadline</c> é a data máxima do relatório do Soul MV.
+/// </summary>
+public sealed record OpenSolicitationLine(int SolicitationId, int LineId, string Number, DateOnly IssuedOn, DateOnly? Expected, DateOnly? Deadline,
+    string Code, decimal Requested, decimal Received, decimal Missing, string? Supplier)
 {
-    public bool Late(DateOnly today) => Expected is DateOnly day && day < today;
+    /// <summary>Data que vale para dizer se atrasou: a combinada ou, sem ela, a máxima da SC.</summary>
+    public DateOnly? Due => Expected ?? Deadline;
+    public bool Late(DateOnly today) => Due < today;
 }
 
 /// <summary>
@@ -37,6 +42,6 @@ public static class OpenSolicitations
          let received = progress.GetValueOrDefault(l.Id)?.Received ?? 0
          where l.Quantity - received > 0
          orderby issued, s.Id, l.Position
-         select new OpenSolicitationLine(s.Id, l.Id, s.Number, issued, s.Deadline, l.Code, l.Quantity, received, l.Quantity - received,
+         select new OpenSolicitationLine(s.Id, l.Id, s.Number, issued, null, s.Deadline, l.Code, l.Quantity, received, l.Quantity - received,
              string.IsNullOrWhiteSpace(l.LastSupplier) ? null : l.LastSupplier.Trim())).ToList();
 }

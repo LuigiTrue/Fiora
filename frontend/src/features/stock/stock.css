@@ -100,14 +100,9 @@
 .stk-sk-title { height: 1.2rem; max-width: 13rem; }
 .stk-sk-value { width: 78%; height: 1.8rem; }
 .stk-sk-filter { width: min(100%,10rem); height: 2.45rem; }
-.stk-sk-table, .stk-sk-chart { margin-top: 1rem; }
-.stk-sk-table > div, .stk-sk-chart > div { display: grid; gap: 1rem; align-items: center; border-bottom: 1px solid var(--border); padding: .85rem 0; grid-template-columns: 2fr 1fr 1fr; }
-.stk-sk-chart > div { grid-template-columns: 3fr 1fr; padding: .5rem 0; border: 0; }
-.stk-sk-chart > div:nth-child(even) > span:first-child { width: 84%; }
-.stk-sk-tabs { display: flex; flex-wrap: wrap; gap: .45rem; padding: .35rem 0; margin-bottom: 1rem; }
-.stk-sk-tabs > span { height: 2.4rem; width: 5.5rem; }
+.stk-sk-table { margin-top: 1rem; }
+.stk-sk-table > div { display: grid; gap: 1rem; align-items: center; border-bottom: 1px solid var(--border); padding: .85rem 0; grid-template-columns: 2fr 1fr 1fr; }
 .stk-sk-segments { margin-top: 1rem; height: 1.6rem; width: 100%; }
-.stk-sk-sheet-title { display: grid; gap: .6rem; padding: 1rem 0; }
 @media (prefers-reduced-motion:no-preference) {
   /* Transições retomam do ponto atual quando o usuário reabre durante a saída; fv-exit-hold só segura a desmontagem do Radix. */
   .stk-overlay { transition: opacity 140ms cubic-bezier(.23,1,.32,1); @starting-style { opacity: 0; } }

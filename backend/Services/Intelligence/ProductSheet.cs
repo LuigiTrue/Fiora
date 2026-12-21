@@ -328,8 +328,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         // Nota em embalagem ("FR 500ML") vale para produto em mL quando o volume é conhecido: a ficha mostra a nota como veio,
         // e a média de preço usa a nota convertida para a unidade do cadastro.
         // Fora do mL a ficha segue só com a mesma unidade, como antes: caixa não vira ampola.
-        decimal? Factor(SheetEntryRow e) => FamilyMatching.SameUnit(e.Unit, unitOf[e.ItemId]) ? 1m
-            : PackagePricing.IsMilliliter(unitOf[e.ItemId]) ? PackagePricing.Factor(e.Unit, unitOf[e.ItemId], byId[e.ItemId].Name, byId[e.ItemId].Milliliters) : null;
+        decimal? Factor(SheetEntryRow e) => PackagePricing.EntryFactor(e.Unit, unitOf[e.ItemId], byId[e.ItemId].Name, byId[e.ItemId].Milliliters);
         var comparable = entries.Where(e => e.Quantity > 0 && e.UnitPrice > 0 && Factor(e) is > 0).ToList();
         var converted = comparable.Select(e => Factor(e) is decimal f && f != 1 ? e with { Quantity = e.Quantity * f, UnitPrice = e.UnitPrice / f } : e).ToList();
         SheetPrice? Purchase(SheetEntryRow? e) => e is null ? null : new(e.UnitPrice, e.Date, codeOf[e.ItemId], e.Supplier, e.Unit);

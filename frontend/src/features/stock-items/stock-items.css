@@ -2,7 +2,8 @@
 /* Cartões da mesma altura, com e sem link. */
 .si-kpis > [role=listitem] { display: flex; min-width: 0; }
 .si-kpis .stat-card, .si-kpis .stat-link { width: 100%; }
-.si-results td[data-label="Situação"] { min-width: 10rem; }
+.si-results .stk-table :is(th, td):not(:first-child, :last-child) { padding-inline: 12px; }
+.si-results .stk-table thead th { white-space: nowrap; }
 .si-situations { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 14px; }
 .si-count { font-variant-numeric: tabular-nums; opacity: .75; }
 .si-sk-situation { height: 32px; width: 7.5rem; }
@@ -21,7 +22,7 @@
 .si-results[data-stale=true] { opacity: .6; }
 @media (prefers-reduced-motion: no-preference) { .si-results { transition: opacity var(--transition-fast); } }
 @media (max-width: 640px) {
-  .si-results td[data-label="Situação"] { min-width: 0; }
+  .si-results .stk-table tbody :is(th, td):not(:first-child, :last-child) { padding-inline: 0; }
   .si-situations { padding: 0 15px 12px; }
   .si-more { margin: 0 15px 14px; padding: 12px; }
   .si-more .stk-select, .si-supplier { flex: 1 1 100%; max-width: none; }

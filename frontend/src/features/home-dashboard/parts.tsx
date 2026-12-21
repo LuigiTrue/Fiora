@@ -4,7 +4,7 @@ import { Quantity } from '@/components/shared/Quantity'
 import type { DashboardRules, Xyz } from '@/api/dashboard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { exportTable, type ExportTable } from '@/features/inventory-dashboard/exportGrid'
+import { exportTable, type ExportTable } from '@/lib/exportTable'
 import { date } from '@/features/stock/presentation'
 import { days, plural } from '@/lib/format'
 import './home.css'
@@ -76,13 +76,13 @@ export function Coverage({ value, rules }: { value: number; rules: DashboardRule
   const urgent = value < rules.urgentDays
   const Icon = urgent ? OctagonAlert : TriangleAlert
   return <span className="hd-band" data-band={urgent ? 'urgent' : 'attention'}>
-    <Icon size={14} aria-hidden="true" />{days(value)}<span className="sr-only">{urgent ? ', urgente' : ', atenção'}</span></span>
+    <Icon size={14} aria-hidden="true" />{days(value)}<span className="sr-only">{urgent ? ', urgente' : ', crítico'}</span></span>
 }
 
 export function BandLegend({ rules }: { rules: DashboardRules }) {
   return <p className="hd-legend">
     <span><span className="hd-band" data-band="urgent"><OctagonAlert size={13} aria-hidden="true" />Urgente</span> menos de {rules.urgentDays} dias</span>
-    <span><span className="hd-band" data-band="attention"><TriangleAlert size={13} aria-hidden="true" />Atenção</span> {rules.urgentDays} a {rules.criticalDays - 1} dias</span>
+    <span><span className="hd-band" data-band="attention"><TriangleAlert size={13} aria-hidden="true" />Crítico</span> {rules.urgentDays} a {rules.criticalDays - 1} dias</span>
   </p>
 }
 

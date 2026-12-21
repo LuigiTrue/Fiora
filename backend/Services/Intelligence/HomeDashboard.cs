@@ -48,8 +48,11 @@ public sealed record SlowProduct(int ItemId, string Code, string Name, string Un
 public sealed record TransferSuggestion(int ItemId, string Code, string Name, string Unit, string FromCode, string FromName,
     decimal Quantity, string ToCode, string ToName, string Rule, string Reason);
 
+/// <summary>Produto crítico que alguém retirou da lista. Volta sozinho em <c>ReturnsOn</c>.</summary>
+public sealed record DismissedProduct(CriticalProduct Product, string? Reason, string By, DateTimeOffset At, DateOnly ReturnsOn);
+
 public sealed record HomePanel(DateOnly Today, DashboardFreshness Freshness, DashboardRules Rules, DashboardKpis Kpis,
-    IReadOnlyList<CriticalProduct> Critical, IReadOnlyList<RuptureProduct> Rupture, IReadOnlyList<RuptureWindow> RuptureWindows,
+    IReadOnlyList<CriticalProduct> Critical, IReadOnlyList<DismissedProduct> Dismissed, IReadOnlyList<RuptureProduct> Rupture, IReadOnlyList<RuptureWindow> RuptureWindows,
     IReadOnlyList<SlowProduct> Slow, IReadOnlyList<TransferSuggestion> Transfers);
 
 // Entradas do cálculo, já lidas do banco. Permitem testar as regras com dados sintéticos sem PostgreSQL.
@@ -97,8 +100,9 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         await using var db = await factory.CreateDbContextAsync(token);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var data = await LoadAsync(db, today, token);
+        var dismissals = await CriticalDismissals.ActiveAsync(db, today, token);
         await tx.CommitAsync(token);
-        return Build(data);
+        return Build(data, dismissals);
     }
 
     /// <summary>
@@ -323,11 +327,12 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             c.Expiry.GetValueOrDefault(info.Code) ?? [], target);
     }
 
-    public static HomePanel Build(HomeData d)
+    public static HomePanel Build(HomeData d, IReadOnlyDictionary<int, CriticalDismissal>? dismissals = null)
     {
         var c = new Context(d);
         var names = d.Locations.GroupBy(l => l.Code).ToDictionary(g => g.Key, g => g.First().Name);
         var critical = new List<CriticalProduct>();
+        var dismissed = new List<DismissedProduct>();
         var rupture = new List<RuptureProduct>();
         var slow = new List<SlowProduct>();
         var transfers = new List<TransferSuggestion>();
@@ -344,8 +349,12 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             else if (s.Coverage is decimal coverage)
             {
                 if (coverage < StockRules.CriticalCoverageDays)
-                    critical.Add(new(id, info.Code, info.Name, info.Unit, category, s.Total, Round(s.Average180), Round(coverage), s.RuptureOn,
-                        incoming, s.Incoming.Select(o => (DateOnly?)o.PromisedOn).Min(), late, abc, info.Criticality, s.MonthlyBasis));
+                {
+                    var row = new CriticalProduct(id, info.Code, info.Name, info.Unit, category, s.Total, Round(s.Average180), Round(coverage), s.RuptureOn,
+                        incoming, s.Incoming.Select(o => (DateOnly?)o.PromisedOn).Min(), late, abc, info.Criticality, s.MonthlyBasis);
+                    if (dismissals?.GetValueOrDefault(id) is { } removed) dismissed.Add(new(row, removed.Reason, removed.DismissedBy, removed.DismissedAt, removed.ReturnsOn));
+                    else critical.Add(row);
+                }
                 else if (s.RuptureOn is DateOnly on)
                 {
                     var days = on.DayNumber - d.Today.DayNumber;
@@ -381,6 +390,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
                 slow.Any(x => x.Value.HasValue) ? slow.Sum(x => x.Value ?? 0) : null, slow.Count, slow.Count(x => x.PartialValue),
                 transfers.Count, transfers.Select(t => t.ItemId).Distinct().Count()),
             critical.OrderBy(x => x.Coverage).ThenBy(x => x.Name, StringComparer.Ordinal).ToList(),
+            dismissed.OrderBy(x => x.ReturnsOn).ThenBy(x => x.Product.Name, StringComparer.Ordinal).ToList(),
             rupture.OrderBy(x => x.RuptureOn).ThenBy(x => x.Name, StringComparer.Ordinal).ToList(), windows,
             slow.OrderByDescending(x => x.Value ?? -1).ThenByDescending(x => x.Stock).ThenBy(x => x.Name, StringComparer.Ordinal).ToList(),
             transfers.OrderBy(t => Array.IndexOf(rulesOrder, t.Rule)).ThenBy(t => t.Name, StringComparer.Ordinal).ThenBy(t => t.FromCode, StringComparer.Ordinal).ToList());

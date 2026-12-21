@@ -51,8 +51,8 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
         OpenSolicitationLine[] requests =
         [
             // Código sem os zeros à esquerda, como o relatório pode trazer, no filho da família.
-            new(1, 11, "700", Today.AddDays(-40), Today.AddDays(-5), "102", 100, 40, 60, null),
-            new(2, 12, "701", Today.AddDays(-10), Today.AddDays(5), "00105", 50, 0, 50, null),
+            new(1, 11, "700", Today.AddDays(-40), null, Today.AddDays(-5), "102", 100, 40, 60, null),
+            new(2, 12, "701", Today.AddDays(-10), Today.AddDays(5), Today.AddDays(-2), "00105", 50, 0, 50, null),
         ];
         return StockItemsService.Prepare(home, links, requests, [(102, Today.AddDays(-30), "FORNECEDOR A"), (101, Today.AddDays(-90), "FORNECEDOR B"),
             (105, Today.AddDays(-9), "Fornecedor Ç")]);

@@ -38,6 +38,14 @@ public static partial class PackagePricing
         return named.Count == 1 ? named[0] : null;
     }
 
+    /// <summary>
+    /// Fator para comparar preços de notas: a mesma unidade do cadastro ou, em produto de mL, a embalagem com volume conhecido.
+    /// Fora do mL, nota em outra unidade fica de fora: caixa não vira ampola.
+    /// </summary>
+    public static decimal? EntryFactor(string entryUnit, string itemUnit, string? itemName, decimal? millilitersPerPackage) =>
+        FamilyMatching.SameUnit(entryUnit, itemUnit) ? 1m
+            : IsMilliliter(itemUnit) ? Factor(entryUnit, itemUnit, itemName, millilitersPerPackage) : null;
+
     /// <summary>Volumes em mL escritos no texto, na ordem em que aparecem.</summary>
     public static List<decimal> Volumes(string text) => Volume().Matches(FamilyMatching.Normalize(text))
         .Select(m => Number(m.Groups[1].Value) * (m.Groups[2].Value == "ML" ? 1m : 1000m)).Where(v => v > 0).ToList();

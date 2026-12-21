@@ -222,21 +222,6 @@ public sealed class ProductFamilyTests(ConsumptionDatabase database) : IClassFix
         Assert.DoesNotContain(xyz.Items, i => children.Contains(i.ItemId ?? 0));
         Assert.Equal(master, xyz.Items.Single(i => i.Code == "90001").ItemId);
 
-        var consumption = new StockConsumptionQueryService(database);
-        var overview = await consumption.GetOverviewAsync(month, "", ConsumptionRowFilter.All, 1, default);
-        Assert.Equal(["80001", "90001"], overview.Rows.Items.Select(r => r.Code).Order());
-        var row = overview.Rows.Items.Single(r => r.Code == "90001");
-        Assert.Equal(450m, row.Quantity);
-        Assert.Equal(1080m, row.Value);
-        Assert.Equal(2, overview.History.Single(h => h.Month == month).ItemCount);
-        // Buscar pelo fabricante de um filho encontra a família inteira.
-        Assert.Equal("90001", Assert.Single((await consumption.GetOverviewAsync(month, "hipolabor", ConsumptionRowFilter.All, 1, default)).Rows.Items).Code);
-        var history = await consumption.GetItemAsync(month.AddDays(29), children[1], default);
-        Assert.NotNull(history);
-        Assert.Equal(master, history.Item.ItemId);
-        Assert.Equal(15m, history.Days[^1].Quantity);
-        Assert.Equal(450m, Assert.Single(history.Months).TotalQuantity);
-
         var purchases = new PurchaseRequestService(database, TimeProvider.System);
         var request = new PurchaseRequest { Id = Guid.NewGuid(), Description = "Família", Owner = "Compras", Reference = reference };
         var policies = Enumerable.Range(0, Sections.Current.Length).Select(_ => new Coverage { Days = 30, Lead = 2 }).ToArray();

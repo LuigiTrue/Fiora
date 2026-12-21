@@ -133,6 +133,15 @@ builder.Services.AddScoped<Fiora.Services.Drive.DriveIndex>();
 builder.Services.AddScoped<Fiora.Services.Drive.QuotationLocator>();
 builder.Services.AddScoped<Fiora.Services.Purchasing.PurchaseSolicitationService>();
 builder.Services.AddHostedService<Fiora.Services.Drive.DriveIndexWorker>();
+builder.Services.AddHttpClient<Fiora.Services.Intelligence.IpcaService>(client =>
+{
+    client.BaseAddress = new Uri("https://api.bcb.gov.br/");
+    client.Timeout = TimeSpan.FromSeconds(20);
+    client.MaxResponseContentBufferSize = 1024 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddHostedService<Fiora.Services.Intelligence.IpcaWorker>();
+builder.Services.AddScoped<Fiora.Services.Intelligence.StockAttentionService>();
+builder.Services.AddScoped<Fiora.Services.Intelligence.CriticalDismissals>();
 builder.Services.AddScoped<Fiora.Services.Documents.SupportingPdf>();
 builder.Services.AddSingleton<PortalDanfeLimit>();
 builder.Services.AddHttpClient<IPortalDanfeService, PortalDanfeService>(client =>
@@ -149,7 +158,6 @@ builder.Services.AddScoped<IUserSettingsService, UserSettingsService>();
 builder.Services.AddScoped<IJsonImportService, JsonImportService>();
 
 // Consultas, análises e importadores.
-builder.Services.AddScoped<IStockConsumptionQueryService, StockConsumptionQueryService>();
 builder.Services.AddScoped<IStockExpiryRiskService, StockExpiryRiskService>();
 builder.Services.AddScoped<IStockTransferQueryService, StockTransferQueryService>();
 builder.Services.AddScoped<IConsumptionAnalysisService, ConsumptionAnalysisService>();

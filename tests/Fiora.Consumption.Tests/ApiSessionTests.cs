@@ -192,7 +192,7 @@ public sealed class ApiSessionTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/importacoes/Financeiro/confirmacao", new PreviewTicket("invalid"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(capture, new { chave = "teste" })).StatusCode);
         Assert.True((await users.RemoveFromRoleAsync(user, AuthRoles.Consulta)).Succeeded);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/estoque/consumo")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/estoque/itens")).StatusCode);
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/auth/logout", null)).StatusCode);
         await CsrfAsync(client);

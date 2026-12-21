@@ -448,8 +448,26 @@ function stockItemsPage(query) {
   }
 }
 
+// Atenção (Análise de estoque): produtos inventados, um com duas ocorrências.
+const alertRow = (itemId, code, name, kinds, more = {}) => ({ itemId, code, name, unit: 'UN', group: 7, stock: 300, dailyAverage: 10, coverage: 30, ruptureOn: '2026-03-02',
+  lastConsumption: '2026-01-30', value: 900, abc: 'B', xyz: 1, kinds, delivery: null, price: null, ...more })
+const attention = {
+  today: '2026-01-31', limits: { coverageDays: 180, priceIncrease: 10 }, ipcaThrough: '2025-12-01', rules: panel.rules, freshness: panel.freshness,
+  rows: [
+    alertRow(901, '000901', 'Cateter de teste 20G', ['CriticoSemSc', 'Preco'], { stock: 50, coverage: 5, ruptureOn: '2026-02-05',
+      price: { current: 1.38, currentOn: '2026-01-12', supplier: 'Fornecedor de teste A', average: 1.15, purchases: 4, increase: 0.2, previous: 1.1, previousOn: '2025-11-03', previousCorrected: 1.12 } }),
+    alertRow(902, '000902', 'Soro de teste 500 mL', ['AcabaAntes'], { delivery: { solicitationId: 2, lineId: 20, number: '7002', missing: 600, expected: '2026-03-15' } }),
+    alertRow(903, '000903', 'Luva de teste M', ['SemPrazo'], { delivery: { solicitationId: 3, lineId: 30, number: '7003', missing: 80, expected: null } }),
+    alertRow(904, '000904', 'Gorro de teste', ['Excesso'], { group: 9, stock: 9000, coverage: 900, ruptureOn: null, abc: 'C' }),
+    alertRow(905, '000905', 'Touca de teste', ['Excesso'], { group: 9, stock: 40, coverage: null, dailyAverage: 0, ruptureOn: null, lastConsumption: null, abc: null, xyz: null }),
+  ],
+}
+attention.counts = ['CriticoSemSc', 'AcabaAntes', 'SemPrazo', 'Preco', 'Excesso'].map((kind) => ({ kind, products: attention.rows.filter((r) => r.kinds.includes(kind)).length }))
+
 export async function mockServices(page) {
   const picks = new Map()
+  const dismissed = new Map()
+  let limits = attention.limits
   const checks = []
   await page.route(/\/api\//, (route) => {
     const url = new URL(route.request().url())
@@ -482,6 +500,19 @@ export async function mockServices(page) {
       }
       return route.fulfill({ json: countSheet(counting[1], checks) })
     }
+    const critical = path.match(/^\/api\/estoque\/criticos\/(\d+)\/(retirada|retorno)$/)
+    if (critical) {
+      if (critical[2] === 'retirada') dismissed.set(Number(critical[1]), JSON.parse(route.request().postData() ?? '{}').reason ?? null)
+      else dismissed.delete(Number(critical[1]))
+      return route.fulfill({ status: 204, body: '' })
+    }
+    if (path === '/api/inicio/painel') return route.fulfill({ json: { ...panel, critical: panel.critical.filter((r) => !dismissed.has(r.itemId)),
+      dismissed: panel.critical.filter((r) => dismissed.has(r.itemId)).map((product) => ({ product, reason: dismissed.get(product.itemId), by: 'teste', at: '2026-01-31T15:00:00Z', returnsOn: '2026-02-15' })) } })
+    if (path === '/api/estoque/atencao') return route.fulfill({ json: { ...attention, limits } })
+    if (path === '/api/estoque/atencao/limites') {
+      if (route.request().method() === 'POST') limits = JSON.parse(route.request().postData() ?? '{}')
+      return route.fulfill({ json: limits })
+    }
     if (path === '/api/estoque/itens') return route.fulfill({ json: stockItemsPage(url.searchParams) })
     if (path === '/api/estoque/produtos') {
       const term = (url.searchParams.get('busca') ?? '').toLowerCase()
@@ -510,24 +541,14 @@ export async function mockServices(page) {
         month: '2026-01-01',
         today: '2026-01-31',
         updated: '2026-01-31T15:00:00Z',
-        criticalDays: 7,
-        excessDays: 60,
-        critical: 0,
-        evaluable: 0,
         risk: 0,
         riskLots: 0,
+        unpricedLots: 0,
         turnover: 1.5,
         accuracy: [{ month: '2026-01-01', percent: 98, checkedItems: 98, scope: 100, checks: 100 }],
-        rows: [],
         categories: [],
       },
-      '/api/inicio/painel': panel,
       '/api/inteligencia/saude-dados': dataHealth,
-      '/api/estoque/consumo': {
-        month: '2026-01-01',
-        history: [],
-        rows: { pageNumber: 1, pageSize: 25, totalCount: 0, items: [] },
-      },
     }
     return route.fulfill({ status: data[path] ? 200 : 404, json: data[path] ?? {} })
   })

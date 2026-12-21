@@ -12,12 +12,15 @@ export type RuptureWindow = Fields<Schema['RuptureWindow']>
 export type SlowProduct = Fields<Schema['SlowProduct'], 'value' | 'coverage' | 'lastConsumption' | 'expiringValue' | 'nextExpiry' | 'abc'>
 export type TransferSuggestion = Fields<Schema['TransferSuggestion']>
 export type DashboardRules = Fields<Schema['DashboardRules']>
+/** Crítico retirado da lista: volta sozinho em `returnsOn`. */
+export type DismissedProduct = { product: CriticalProduct; reason: string | null; by: string; at: string; returnsOn: string }
 export type HomePanel = {
   today: string
   freshness: Fields<Schema['DashboardFreshness'], 'mirrorAt' | 'consumptionThrough' | 'sectorFrom' | 'sectorTo' | 'coverageFrom' | 'coverageTo'>
   rules: DashboardRules
   kpis: Fields<Schema['DashboardKpis'], 'idleValue'>
   critical: CriticalProduct[]
+  dismissed: DismissedProduct[]
   rupture: RuptureProduct[]
   ruptureWindows: RuptureWindow[]
   slow: SlowProduct[]

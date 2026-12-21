@@ -180,7 +180,7 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
                 expiries.Count > 0 ? expiries[0] : null,
                 Round(state.Members.SelectMany(m => balances[m]).Where(b => b.Expiry < today).Sum(b => b.Quantity)),
                 lines.Count == 0 ? null : new(lines.Select(l => l.SolicitationId).Distinct().Count(), lines[^1].Number, Round(lines.Sum(l => l.Missing)),
-                    lines.Min(l => l.Expected), lines.Any(l => l.Late(today))),
+                    lines.Min(l => l.Due), lines.Any(l => l.Late(today))),
                 supplier, null);
             return new StockItemEntry(row, state.Valid.GroupBy(b => b.Location).ToDictionary(g => g.Key, g => Round(g.Sum(b => b.Quantity))),
                 expiries, members.Select(m => (m.Code, m.Name)).ToList());

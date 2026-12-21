@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { Quantity, Rate } from '@/components/shared/Quantity'
-import type { HomePanel } from '@/api/dashboard'
+import type { CriticalProduct, HomePanel } from '@/api/dashboard'
 import { SectionPanel } from '@/components/fiora/shared'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
@@ -11,7 +11,8 @@ import { BandLegend, between, Classes, Coverage, day, Empty, ExportButtons, matc
 
 type Band = '' | 'urgent' | 'attention'
 
-export function CriticalBlock({ panel }: { panel: HomePanel }) {
+/** `action` acrescenta uma última coluna com a ação da linha (a retirada da lista, em Análise de estoque). */
+export function CriticalBlock({ panel, action }: { panel: HomePanel; action?: (row: CriticalProduct) => ReactNode }) {
   const { critical, rules, today } = panel
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
@@ -32,11 +33,11 @@ export function CriticalBlock({ panel }: { panel: HomePanel }) {
           options={[{ value: '', label: 'Todas as categorias' }, ...categories.map(value => ({ value, label: value }))]} />
         <StockSelect label="Filtrar faixa de cobertura" value={band} onChange={v => { setBand(v as Band); paged.reset() }}
           options={[{ value: '', label: 'Todas as faixas' }, { value: 'urgent', label: `Urgente · menos de ${rules.urgentDays} dias` },
-            { value: 'attention', label: `Atenção · ${rules.urgentDays} a ${rules.criticalDays - 1} dias` }]} />
+            { value: 'attention', label: `Crítico · ${rules.urgentDays} a ${rules.criticalDays - 1} dias` }]} />
       </div>
       <BandLegend rules={rules} />
       <Table title={`Produtos com cobertura abaixo de ${rules.criticalDays} dias`} numeric={[1, 2]}
-        columns={['Produto', 'Estoque', 'Média/dia', 'Cobertura', 'Ruptura prevista', 'Pedido em aberto', 'ABC · XYZ']}>
+        columns={['Produto', 'Estoque', 'Média/dia', 'Cobertura', 'Ruptura prevista', 'Pedido em aberto', 'ABC · XYZ', ...(action ? ['Ação'] : [])]}>
         {paged.rows.map(r => <tr key={r.itemId}>
           <th scope="row"><ItemName name={r.name} code={r.code} />{r.monthlyBasis && <small className="hd-note">Média pelos meses fechados</small>}</th>
           <td className="numeric" data-label="Estoque"><Quantity value={r.stock} unit={r.unit} /></td>
@@ -47,6 +48,7 @@ export function CriticalBlock({ panel }: { panel: HomePanel }) {
             : <span className="hd-muted">Pedidos cobrem {rules.horizonDays} dias</span>}</td>
           <td data-label="Pedido em aberto"><OpenOrders incoming={r.incoming} next={r.nextDelivery} late={r.lateQuantity} unit={r.unit} /></td>
           <td data-label="ABC · XYZ"><Classes abc={r.abc} xyz={r.xyz} /></td>
+          {action && <td data-label="Ação">{action(r)}</td>}
         </tr>)}
       </Table>
       {!rows.length && <p className="hd-filtered" role="status">Nenhum produto com esses filtros. Tira algum e tenta de novo.</p>}

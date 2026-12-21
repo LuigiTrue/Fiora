@@ -9,7 +9,9 @@ export const stockItemsPath = '/Estoque/Itens'
 export const productPath = '/Estoque/Produto'
 export const productTitle = 'Ficha do produto'
 export const productHref = (code: string) => productPath + '/' + encodeURIComponent(code)
-export const canCapture = (roles: string[]) => roles.some(role => ['Admin', 'Farmacia', 'Almoxarifado'].includes(role))
+/** Perfis que gravam (a mesma regra da API, política EditOperations). A Consulta só lê. */
+export const canEditOperations = (roles: string[]) => roles.some(role => ['Admin', 'Farmacia', 'Almoxarifado'].includes(role))
+export const canCapture = canEditOperations
 
 export const modules = [
   { path: stockItemsPath, name: 'Itens em estoque', restricted: true, aliases: ['/Replacement/ReplacementGrid'] },

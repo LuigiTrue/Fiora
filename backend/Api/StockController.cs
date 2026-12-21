@@ -1,10 +1,7 @@
 using Fiora.Services.Implementatios;
-using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Fiora.Models.Analytics;
 using Fiora.Services.Import;
-using Fiora.Services.Interfaces;
 
 namespace Fiora.Api;
 
@@ -29,11 +26,4 @@ public sealed class StockController : ControllerBase
     [HttpGet("itens")]
     public Task<Fiora.Services.Intelligence.StockItemsPage> Items([FromServices] Fiora.Services.Intelligence.StockItemsService service,
         [FromQuery] Fiora.Services.Intelligence.StockItemsFilter filter, CancellationToken token) => service.ReadAsync(filter, token);
-
-    [HttpGet("consumo")]
-    public Task<ConsumptionOverview> Consumption([FromServices] IStockConsumptionQueryService query,
-        [FromServices] TimeProvider clock, CancellationToken token, [FromQuery, StringLength(255)] string busca = "",
-        [FromQuery, EnumDataType(typeof(ConsumptionRowFilter))] ConsumptionRowFilter filtro = ConsumptionRowFilter.All,
-        [FromQuery, Range(1, int.MaxValue)] int pagina = 1) =>
-        query.GetOverviewAsync(ReportCalendar.Today(clock), busca, filtro, pagina, token);
 }

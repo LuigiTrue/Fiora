@@ -291,17 +291,11 @@
   .app-sidebar, .topbar-actions, .app-footer { display: none; }
   .app-workspace { margin: 0; }
 }
-.ind-dashboard .section-panel { padding: 0; }
-.ind-dashboard .section-panel > :not(.section-heading) { margin: 0 20px 20px; }
 .stk-panel h2 { font-size: 21px; letter-spacing: -.45px; }
 @media (max-width: 850px) {
   .app-topbar .topbar-actions { gap: 7px; }
 }
 .nav-child[aria-current=page], .nav-child:hover { text-decoration: underline; }
-@media (max-width: 640px) {
-  .page-heading:has(.ind-month) { grid-template-columns: minmax(0, 1fr); }
-  .page-actions:has(.ind-month) { align-items: flex-start; flex-wrap: wrap; flex-direction: row; }
-}
 
 @media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
   .app-sidebar { transition: transform 200ms cubic-bezier(.32,.72,0,1), visibility 0s linear 200ms; }

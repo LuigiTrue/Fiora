@@ -4191,61 +4191,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/estoque/consumo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    busca?: string;
-                    filtro?: components["schemas"]["ConsumptionRowFilter"];
-                    pagina?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ConsumptionOverview"];
-                        "application/json": components["schemas"]["ConsumptionOverview"];
-                        "text/json": components["schemas"]["ConsumptionOverview"];
-                    };
-                };
-                /** @description Sessão ausente ou inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Perfil sem permissão */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/trello/status": {
         parameters: {
             query?: never;
@@ -7838,28 +7783,6 @@ export interface components {
             consumptionPeriod?: components["schemas"]["DateRangeDto"];
             issues?: components["schemas"]["ConsumptionImportIssueDto"][];
         };
-        ConsumptionItemRow: {
-            /** Format: int32 */
-            itemId?: number;
-            code?: string;
-            name?: string;
-            unit?: string;
-            /** Format: double */
-            quantity?: number;
-            /** Format: double */
-            average?: number | null;
-            /** Format: int32 */
-            days?: number;
-            complete?: boolean;
-            /** Format: double */
-            price?: number | null;
-            /** Format: double */
-            previousQuantity?: number | null;
-            /** Format: double */
-            readonly value?: number | null;
-            /** Format: double */
-            readonly variation?: number | null;
-        };
         ConsumptionItemRowPagedResultDto: {
             items?: components["schemas"]["ConsumptionItemRow"][];
             /** Format: int32 */
@@ -7869,36 +7792,17 @@ export interface components {
             /** Format: int64 */
             totalCount?: number;
         };
-        ConsumptionMonth: {
-            /** Format: date */
-            month?: string;
-            /** Format: int32 */
-            itemCount?: number;
-            /** Format: int32 */
-            pricedItems?: number;
-            /** Format: int32 */
-            partialItems?: number;
-            /** Format: double */
-            knownValue?: number | null;
-        };
         /**
          * Format: int32
          * @enum {integer}
          */
         ConsumptionOperationStatus: 0 | 1 | 2 | 3 | 4;
-        ConsumptionOverview: {
-            /** Format: date */
-            month?: string;
-            history?: components["schemas"]["ConsumptionMonth"][];
-            rows?: components["schemas"]["ConsumptionItemRowPagedResultDto"];
-        };
         /** @enum {string} */
         ConsumptionRegularity: "Regular" | "Variavel" | "Irregular" | "Insuficiente";
         /**
          * Format: int32
          * @enum {integer}
          */
-        ConsumptionRowFilter: 0 | 1 | 2 | 3 | 4 | 5;
         ConsumptionWindow: {
             /** Format: date */
             from?: string | null;
@@ -8077,18 +7981,6 @@ export interface components {
             /** Format: int32 */
             transferProducts?: number;
         };
-        DashboardRow: {
-            code?: string;
-            name?: string;
-            site?: string;
-            unit?: string;
-            abc?: string | null;
-            /** Format: double */
-            usable?: number;
-            /** Format: double */
-            coverage?: number | null;
-            status?: string;
-        };
         DashboardRules: {
             /** Format: int32 */
             criticalDays?: number;
@@ -8224,15 +8116,16 @@ export interface components {
         };
         HomePanel: {
             /** Format: date */
-            today?: string;
-            freshness?: components["schemas"]["DashboardFreshness"];
-            rules?: components["schemas"]["DashboardRules"];
-            kpis?: components["schemas"]["DashboardKpis"];
-            critical?: components["schemas"]["CriticalProduct"][];
-            rupture?: components["schemas"]["RuptureProduct"][];
-            ruptureWindows?: components["schemas"]["RuptureWindow"][];
-            slow?: components["schemas"]["SlowProduct"][];
-            transfers?: components["schemas"]["TransferSuggestion"][];
+            today: string;
+            freshness: components["schemas"]["DashboardFreshness"];
+            rules: components["schemas"]["DashboardRules"];
+            kpis: components["schemas"]["DashboardKpis"];
+            critical: components["schemas"]["CriticalProduct"][];
+            dismissed: components["schemas"]["DismissedProduct"][];
+            rupture: components["schemas"]["RuptureProduct"][];
+            ruptureWindows: components["schemas"]["RuptureWindow"][];
+            slow: components["schemas"]["SlowProduct"][];
+            transfers: components["schemas"]["TransferSuggestion"][];
         };
         HubPlan: {
             /** Format: date */
@@ -9470,31 +9363,22 @@ export interface components {
         };
         StockIndicators: {
             /** Format: date */
-            today?: string;
+            today: string;
             /** Format: date-time */
-            updated?: string | null;
+            updated: string | null;
             /** Format: date */
-            month?: string;
-            accuracy?: components["schemas"]["AccuracyPoint"][];
+            month: string;
+            accuracy: components["schemas"]["AccuracyPoint"][];
             /** Format: double */
-            turnover?: number | null;
-            turnoverReason?: string | null;
-            categories?: components["schemas"]["CategoryTurn"][];
+            turnover: number | null;
+            turnoverReason: string | null;
+            categories: components["schemas"]["CategoryTurn"][];
             /** Format: double */
-            risk?: number | null;
+            risk: number | null;
             /** Format: int32 */
-            unpricedLots?: number;
+            unpricedLots: number;
             /** Format: int32 */
-            riskLots?: number;
-            /** Format: int32 */
-            critical?: number;
-            /** Format: int32 */
-            evaluable?: number;
-            /** Format: int32 */
-            criticalDays?: number;
-            /** Format: int32 */
-            excessDays?: number;
-            rows?: components["schemas"]["DashboardRow"][];
+            riskLots: number;
         };
         StockSettingsCatalog: {
             products?: components["schemas"]["ConfiguredProduct"][];
@@ -10545,6 +10429,96 @@ export interface components {
             situation: components["schemas"]["StockSituation"];
             /** Format: int32 */
             products: number;
+        };
+        AttentionKind: "CriticoSemSc" | "AcabaAntes" | "SemPrazo" | "Preco" | "Excesso";
+        AttentionDelivery: {
+            /** Format: int32 */
+            solicitationId: number;
+            /** Format: int32 */
+            lineId: number;
+            number: string;
+            /** Format: double */
+            missing: number;
+            /** Format: date */
+            expected: string | null;
+        };
+        AttentionPrice: {
+            /** Format: double */
+            current: number;
+            /** Format: date */
+            currentOn: string;
+            supplier: string;
+            /** Format: double */
+            average: number;
+            /** Format: int32 */
+            purchases: number;
+            /** Format: double */
+            increase: number;
+            /** Format: double */
+            previous: number;
+            /** Format: date */
+            previousOn: string;
+            /** Format: double */
+            previousCorrected: number;
+        };
+        AttentionRow: {
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            group: components["schemas"]["ItemType"];
+            /** Format: double */
+            stock: number;
+            /** Format: double */
+            dailyAverage: number;
+            /** Format: double */
+            coverage: number | null;
+            /** Format: date */
+            ruptureOn: string | null;
+            /** Format: date */
+            lastConsumption: string | null;
+            /** Format: double */
+            value: number | null;
+            abc: string | null;
+            xyz: components["schemas"]["XyzCriticality"];
+            kinds: components["schemas"]["AttentionKind"][];
+            delivery: components["schemas"]["AttentionDelivery"];
+            price: components["schemas"]["AttentionPrice"];
+        };
+        AttentionCount: {
+            kind: components["schemas"]["AttentionKind"];
+            /** Format: int32 */
+            products: number;
+        };
+        AlertLimits: {
+            /** Format: int32 */
+            coverageDays: number;
+            /** Format: double */
+            priceIncrease: number;
+        };
+        AttentionReport: {
+            /** Format: date */
+            today: string;
+            rows: components["schemas"]["AttentionRow"][];
+            counts: components["schemas"]["AttentionCount"][];
+            limits: components["schemas"]["AlertLimits"];
+            /** Format: date */
+            ipcaThrough: string | null;
+            rules: components["schemas"]["DashboardRules"];
+            freshness: components["schemas"]["DashboardFreshness"];
+        };
+        DismissalInput: {
+            reason: string | null;
+        };
+        DismissedProduct: {
+            product: components["schemas"]["CriticalProduct"];
+            reason: string | null;
+            by: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: date */
+            returnsOn: string;
         };
     };
     responses: never;

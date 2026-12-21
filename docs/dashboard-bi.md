@@ -38,6 +38,8 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 
 ## Bloco 2 — Produtos com estoque crítico
 
+Produto retirado da lista em Análise de estoque fica fora daqui e das contagens por 15 dias ([como funciona](analise-estoque.md#críticos)). Ele volta em `dismissed`.
+
 | | |
 | --- | --- |
 | Pergunta | Que produtos acabam antes de uma compra normal chegar? |
@@ -97,7 +99,7 @@ O consumo por setor vem do relatório financeiro (R_SAI_SETOR_ESP_CONSO), que pa
 
 ## O que saiu do Início
 
-O consumo valorizado e o histórico estão na Análise de estoque, aba Consumo. A acurácia já tinha aba própria na Análise, com mais detalhe. A grade "Estoque por item e local" foi para a aba **Cobertura por local** da Análise, com a competência da curva ABC. O diretório de módulos continua no fim da página.
+O consumo de cada produto está na Ficha. A acurácia tem aba própria na Análise de estoque. A grade "Estoque por item e local" deu lugar a [Itens em estoque](itens-em-estoque.md).
 
 ## Testes
 

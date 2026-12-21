@@ -12,13 +12,12 @@ public sealed class StockDashboardTests(ConsumptionDatabase database) : IClassFi
     }
 
     [PostgresFact]
-    public async Task UsesOneClosePerMonthAndKeepsCurrentLocalDemandSeparate()
+    public async Task UsesOneClosePerMonthForTurnoverAccuracyAndExpiryRisk()
     {
         var month = new DateOnly(2026, 11, 1);
         var clock = new Clock();
         var dashboard = new StockDashboard(database, clock);
         var empty = await dashboard.ReadAsync(month, default);
-        Assert.Empty(empty.Rows);
         Assert.Null(empty.Risk);
         Assert.Null(empty.Turnover);
         await using var db = database.CreateDbContext();
@@ -50,10 +49,6 @@ public sealed class StockDashboardTests(ConsumptionDatabase database) : IClassFi
         Assert.Equal(1m, Assert.Single(panel.Categories).Turns);
         Assert.Equal(50m, panel.Accuracy[^1].Percent);
         Assert.Equal(1, panel.Accuracy[^1].CheckedItems);
-        Assert.Equal(1, panel.Critical);
-        Assert.Equal(1, panel.Evaluable);
-        Assert.Equal(5m, Assert.Single(panel.Rows, r => r.Site.StartsWith("997")).Coverage);
-        Assert.Null(Assert.Single(panel.Rows, r => r.Site.StartsWith("1059")).Coverage);
         Assert.Equal(96m, panel.Risk);
         Assert.Null((await dashboard.ReadAsync(month.AddMonths(-1), default)).Turnover);
     }
