@@ -328,7 +328,7 @@ test('Reposição: pedido do 1059 com a cobertura da hora e indicadores', async 
   await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
 })
 
-test('Reposição: avisos dos três estoques e contagens no Operacional', async ({ page }) => {
+test('Reposição: avisos dos três estoques e contagens', async ({ page }) => {
   await page.goto('/Reposicao?aba=avisos')
   await expect(page.getByRole('tab', { name: 'Avisos' })).toHaveAttribute('aria-selected', 'true')
   const site = page.getByRole('group', { name: 'Estoque' })
@@ -375,17 +375,17 @@ test('Reposição: avisos dos três estoques e contagens no Operacional', async 
   await expect(card('FEFO fora de ordem')).toContainText('0avisos')
   await expect(page.getByRole('region', { name: 'Saldo negativo e contagens com erro' }))
     .toContainText('4 contagens certas de 6 (66,7%). Meta: 95%.')
-  await page.getByRole('link', { name: 'Ver em Registro de erros de estoque' }).click()
+  await page.getByRole('button', { name: 'Ver em Contagens' }).click()
 
-  // O Operacional abre no estoque do aviso; a contagem entra na acurácia do estoque escolhido.
-  await expect(page).toHaveURL(/\/Operacional\?estoque=998$/)
-  await expect(page.getByRole('tab', { name: 'Registro de erros de estoque' })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByText('Contagens de 22/11/2026 a 19/12/2026.')).toBeVisible()
+  // Contagens abre no estoque do aviso; a contagem entra na acurácia do estoque escolhido.
+  await expect(page).toHaveURL(/\/Reposicao\?aba=contagens&estoque=998$/)
+  await expect(page.getByRole('tab', { name: 'Contagens' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('#rp-counts-title')).toBeFocused()
+  await expect(page.getByText('De 22/11/2026 a 19/12/2026')).toBeVisible()
   const accuracy = page.getByRole('table', { name: 'Acurácia por produto' })
   await expect(accuracy.getByRole('row', { name: /Fio de sutura de teste 3-0/ }).getByRole('cell')).toHaveText(['6', '2', '66,7%'])
-  await page.getByRole('combobox', { name: 'Estoque' }).click()
-  await page.getByRole('option', { name: 'Estoque 997' }).click()
-  await expect(page).toHaveURL(/\/Operacional\?estoque=997$/)
+  await page.getByRole('radio', { name: '997', exact: true }).click()
+  await expect(page).toHaveURL(/\/Reposicao\?aba=contagens&estoque=997$/)
   await expect(accuracy.locator('tbody tr')).toHaveCount(2)
   const tablet = accuracy.getByRole('row', { name: /Comprimido de teste 500 mg/ })
   await expect(tablet.getByRole('cell')).toHaveText(['4', '1', '75%'])
@@ -393,12 +393,18 @@ test('Reposição: avisos dos três estoques e contagens no Operacional', async 
   await page.getByRole('combobox', { name: 'Produto' }).selectOption({ label: 'Comprimido de teste 500 mg · 004030' })
   await expect(page.getByText('Saldo no sistema: 10 CP.')).toBeVisible()
   await page.getByLabel('Contagem física de Comprimido de teste 500 mg no 997 (CP)').fill('10')
-  await page.locator('#op-count-form').getByRole('button', { name: 'Registrar contagem' }).click()
+  await page.locator('#rp-count').getByRole('button', { name: 'Registrar contagem' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Contagem registrada. Acurácia recalculada.' })).toBeVisible()
   await expect(tablet.getByRole('cell')).toHaveText(['5', '1', '80%'])
-  await page.getByRole('combobox', { name: 'Estoque' }).click()
-  await page.getByRole('option', { name: 'Estoque 1059' }).click()
-  await expect(page.getByText('Nenhuma contagem registrada no estoque 1059 desde 22/11/2026.')).toBeVisible()
+  await page.getByRole('radio', { name: '1059', exact: true }).click()
+  await expect(page.getByText('Nenhuma contagem registrada no 1059 desde 22/11/2026.')).toBeVisible()
+  // O estoque da contagem não vai para as outras abas, e a tela Operacional deixou de existir.
+  await page.getByRole('tab', { name: 'Avisos' }).click()
+  await expect(page).toHaveURL(/\/Reposicao\?aba=avisos$/)
+  await page.goto('/Operacional')
+  await expect(page.getByRole('heading', { name: 'Essa página sumiu igual caneta do almoxarifado.' })).toBeVisible()
+  await page.goto('/Reposicao?aba=contagens')
+  await expect(page.locator('#rp-counts-title')).toHaveText('Farmácia Central (997)')
 
   // No celular, os avisos e as contagens cabem na largura.
   await page.setViewportSize({ width: 390, height: 844 })

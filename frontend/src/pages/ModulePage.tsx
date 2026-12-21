@@ -15,7 +15,6 @@ const CapturePage = lazy(() => import('@/features/capture/CapturePage'))
 const DataUpdates = lazy(() => import('@/features/imports/DataUpdatesPage'))
 const StockAnalysis = lazy(() => import('@/features/stock/StockAnalysis'))
 const PurchasingPage = lazy(() => import('@/features/purchasing/PurchasingPage'))
-const OperationsPage = lazy(() => import('@/features/operations/OperationsPage'))
 const ReplenishmentPage = lazy(() => import('@/features/replenishment/ReplenishmentPage'))
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'))
 
@@ -43,7 +42,6 @@ function ModuleContent({ name, user }: { name: string; user: Session }) {
     case 'Atualização de dados': return <DataUpdates user={user} />
     case 'Pedidos de compras': return <PurchasingPage />
     case 'Reposição': return <ReplenishmentPage user={user} />
-    case 'Operacional': return <OperationsPage user={user} />
     case 'Configurações': return <SettingsPage user={user} />
     default: return <Notice>Esse módulo ainda não saiu do almoxarifado. Volta pelo menu.</Notice>
   }

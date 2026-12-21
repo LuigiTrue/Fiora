@@ -202,6 +202,14 @@
   .rp-group-actions [data-slot=button] { min-height: 2.5rem; }
 }
 
+/* Contagens: produto escolhido e quantidade física, sobre a tabela de acurácia. */
+.rp-count { display: grid; gap: 1rem; max-width: 34rem; margin: 0 0 1.25rem; padding: 1rem 0; border-block: 1px solid var(--border); }
+.rp-count label { display: grid; gap: .35rem; font-size: .85rem; font-weight: 500; }
+.rp-count :is(input, select) { width: 100%; height: 2.55rem; min-width: 0; }
+.rp-count-form { display: grid; gap: .8rem; justify-items: start; }
+.rp-count-form label { width: 100%; }
+.rp-count-form p { margin: 0; }
+
 /* Impressão: só o bloco pedido (ou a aba toda), com a coluna para conferir à mão. */
 @media print {
   html.rp-printing .page-heading, html.rp-printing .rp-header, html.rp-printing .rp-context, html.rp-printing .rp-note,

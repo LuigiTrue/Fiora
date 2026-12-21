@@ -16,7 +16,6 @@ export const modules = [
   { path: trackingPath, name: trackingTitle, restricted: true, aliases: [] },
   { path: capturePath, name: captureTitle, restricted: true, aliases: [] },
   { path: '/Reposicao', name: 'Reposição', restricted: true, aliases: [] },
-  { path: '/Operacional', name: 'Operacional', restricted: true, aliases: [] },
   { path: '/Configuracoes', name: 'Configurações', restricted: false, aliases: ['/User/Settings'] },
 ] as const
 
@@ -37,7 +36,7 @@ export function pageForPath(pathname: string) {
 
 export const groups = [
   { label: 'Estoque', paths: ['/Estoque/Itens', '/StockAnalysis', '/DataUpdates', productPath] },
-  { label: 'Operações', paths: ['/PedidoCompras', capturePath, trackingPath, '/Reposicao', '/Operacional'] },
+  { label: 'Operações', paths: ['/PedidoCompras', capturePath, trackingPath, '/Reposicao'] },
 ]
 
 /** Endereço do pedido de compras aberto, com a aba escolhida. Serve de volta para Configurações. */

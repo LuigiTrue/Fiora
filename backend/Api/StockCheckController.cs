@@ -6,7 +6,7 @@ using Fiora.Services.Replenishment;
 
 namespace Fiora.Api;
 
-/// <summary>Contagens físicas do 997, do 998 e do 1059 (Operacional → Registro de erros de estoque). Ver docs/reposicao.md.</summary>
+/// <summary>Contagens físicas do 997, do 998 e do 1059 (Reposição → Contagens). Ver docs/reposicao.md.</summary>
 [ApiController, Authorize(Policy = Access.ReadModules), Route("api/reposicao/{estoque}/contagens")]
 public sealed class StockCheckController(StockCheckService checks) : ControllerBase
 {

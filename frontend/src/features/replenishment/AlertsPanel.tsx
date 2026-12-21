@@ -1,5 +1,6 @@
 import { Fragment, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import type { SupplySite } from '@/api/client'
 import { ArrowDownUp, CalendarClock, CalendarX2, ClipboardList, type LucideIcon } from 'lucide-react'
 import { Quantity } from '@/components/shared/Quantity'
 import { siteLabel, type AlertKind, type AlertLot, type ReplenishmentAlert, type ReplenishmentAlerts } from '@/api/replenishmentPlan'
@@ -12,6 +13,7 @@ import { date, ItemName } from '@/features/stock/presentation'
 import { Context, PanelSkeleton, RefreshButton } from './DailyPanel'
 import { Note, plural } from './parts'
 
+type OpenCounts = (site: SupplySite) => void
 type Filter = 'all' | '997' | '998' | '1059'
 const sites = ['997', '998', '1059'] as const
 const shortDay = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
@@ -86,7 +88,7 @@ function Settings({ tab, children }: { tab: 'products' | 'stores' | 'types'; chi
 }
 
 /** O que aconteceu, com lote, quantidade e data, e o que fazer: avisos de lote afetam o paciente e ficam sem rodeio. */
-function Detail({ alert: a, data }: { alert: ReplenishmentAlert; data: ReplenishmentAlerts }) {
+function Detail({ alert: a, data, openCounts }: { alert: ReplenishmentAlert; data: ReplenishmentAlerts; openCounts: OpenCounts }) {
   const amount = quantity(a.amount, a.unit)
   switch (a.kind) {
     case 'Expired':
@@ -112,7 +114,7 @@ function Detail({ alert: a, data }: { alert: ReplenishmentAlert; data: Replenish
     case 'LowAccuracy': {
       const checks = a.checks ?? 0
       return <p>{plural(a.matches ?? 0, 'contagem certa', 'contagens certas')} de {checks} ({percent(checks ? 100 * (a.matches ?? 0) / checks : null)}).
-        Meta: {data.accuracyTarget}%. <Link className="rp-text-button rp-alert-link" to={`/Operacional?estoque=${a.site}`}>Ver em Registro de erros de estoque</Link></p>
+        Meta: {data.accuracyTarget}%. <button type="button" className="rp-text-button rp-alert-link" onClick={() => openCounts(a.site as SupplySite)}>Ver em Contagens</button></p>
     }
     case 'ControlledInHub':
       return <p>Controlado com {amount} no 1059. O Fracionamento não guarda controlados: confira o tipo ou transfira o saldo.{' '}
@@ -129,7 +131,9 @@ function Detail({ alert: a, data }: { alert: ReplenishmentAlert; data: Replenish
   }
 }
 
-function SectionCard({ section, index, alerts, data }: { section: Section; index: number; alerts: ReplenishmentAlert[]; data: ReplenishmentAlerts }) {
+function SectionCard({ section, index, alerts, data, openCounts }: {
+  section: Section; index: number; alerts: ReplenishmentAlert[]; data: ReplenishmentAlerts; openCounts: OpenCounts
+}) {
   const id = `rp-alerts-${section.id}`
   return <Card id={id} className="rp-group rp-alerts-group" data-tone={section.critical ? 'critical' : undefined} role="region" aria-labelledby={`${id}-title`}>
     <header className="rp-group-head">
@@ -144,7 +148,7 @@ function SectionCard({ section, index, alerts, data }: { section: Section; index
       <tbody>{alerts.map(a => <tr key={`${a.kind}-${a.site}-${a.itemId}`}>
         <th scope="row"><ItemName name={a.name} code={a.code} unit={a.unit} /></th>
         <td data-label="Estoque">{siteLabel(a.site)}</td>
-        <td data-label={section.column} className="rp-cell-note rp-alert-detail"><Detail alert={a} data={data} /></td>
+        <td data-label={section.column} className="rp-cell-note rp-alert-detail"><Detail alert={a} data={data} openCounts={openCounts} /></td>
       </tr>)}</tbody>
     </table>
   </Card>
@@ -154,7 +158,9 @@ function SectionCard({ section, index, alerts, data }: { section: Section; index
  * Avisos do 997, do 998 e do 1059 numa lista só: lotes vencidos, saídas fora de FEFO, lotes que vencem parados, saldo
  * negativo, contagens com erro e cadastro. O farmacêutico vê tudo sem abrir produto por produto.
  */
-export function AlertsPanel({ data, refreshing, refresh }: { data: ReplenishmentAlerts; refreshing: boolean; refresh: () => void }) {
+export function AlertsPanel({ data, refreshing, refresh, openCounts }: {
+  data: ReplenishmentAlerts; refreshing: boolean; refresh: () => void; openCounts: OpenCounts
+}) {
   const [filter, setFilter] = useState<Filter>('all')
   const count = (site: string) => data.alerts.filter(a => a.site === site).length
   const shown = filter === 'all' ? data.alerts : data.alerts.filter(a => a.site === filter)
@@ -193,7 +199,7 @@ export function AlertsPanel({ data, refreshing, refresh }: { data: Replenishment
     })}</div>
     {blocks.length === 0
       ? <p className="rp-empty">Sem novidade: nenhum aviso {where}.</p>
-      : <div className="rp-alerts">{blocks.map(b => <SectionCard key={b.section.id} section={b.section} alerts={b.alerts} data={data}
+      : <div className="rp-alerts">{blocks.map(b => <SectionCard key={b.section.id} section={b.section} alerts={b.alerts} data={data} openCounts={openCounts}
           index={blocks.filter(o => !o.section.critical).indexOf(b)} />)}</div>}
   </div>
 }

@@ -59,7 +59,6 @@ export function Sidebar({
     { name: 'Compras', paths: ['/PedidoCompras'] },
     { name: 'Notas fiscais', paths: [trackingPath, capturePath], icon: FileText },
     { name: 'Reposição', paths: ['/Reposicao'] },
-    { name: 'Operacional', paths: ['/Operacional'] },
   ]
   const [expanded, expand] = useState<string>()
   const ref = useRef<HTMLElement>(null)
