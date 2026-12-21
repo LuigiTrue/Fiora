@@ -8,7 +8,8 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 | --- | --- | --- |
 | `CriticalCoverageDays` | 15 | Crítico: cobertura abaixo disso |
 | `UrgentCoverageDays` | 7 | Faixa de perigo dentro dos críticos |
-| `AverageWindowDays` / `MinimumCoveredDays` / `FallbackMonths` | 90 / 30 / 6 | Média diária e a base mensal de reserva |
+| `CoverageWindowDays` | 180 | Média diária da cobertura (estoque crítico e situação da ficha) |
+| `AverageWindowDays` / `MinimumCoveredDays` / `FallbackMonths` | 90 / 30 / 6 | Média da projeção e do baixo giro, mínimo de dias do diário e a base mensal de reserva |
 | `RuptureHorizonDays` / `RuptureWindowDays` / `RuptureWindows` | 180 / 30 / 6 | Projeção de ruptura em janelas de 30 dias |
 | `SlowCoverageDays` / `SlowWindowDays` | 180 / 180 | Baixo giro |
 | `ExpiryAlertDays` | 90 | Alerta de validade no baixo giro |
@@ -18,10 +19,10 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 ## Bases comuns
 
 - **Estoque utilizável.** Soma dos lotes com validade a partir de hoje nos estoques que contam no pedido de compras (`PurchaseScope`: 996, 997, 998, 999, 1059, 1103, 1765, 1458 e os gravados como "conta no pedido"). Lote vencido não conta.
-- **Média diária.** Soma do consumo diário dos últimos 90 dias até a última data importada, dividida pelos dias com registro no período (dia sem linha do produto conta como zero). Com menos de 30 dias de diário nos últimos 90, a média usa as competências completas dos últimos 6 meses (quantidade ÷ dias), e a tela avisa "Média pelos meses fechados".
+- **Média diária.** Soma do consumo diário da janela até a última data importada, dividida pelos dias com registro na janela (dia sem linha do produto conta como zero). A cobertura usa 180 dias (6 meses); a projeção usa a maior média entre 30 e 90 dias e, sem consumo nos 90, a de 180. Com menos de 30 dias de diário nos últimos 90, a média usa as competências completas dos últimos 6 meses (quantidade ÷ dias), e a tela avisa "Média pelos meses fechados".
 - **Unidade.** Se a unidade do relatório de consumo de algum membro difere da unidade do mestre, o produto sai de críticos e ruptura (somar unidades diferentes daria um número falso). A contagem aparece no aviso do topo (`freshness.unitMismatch`).
 - **Pedidos em aberto.** `PurchaseOrderService.TransitAsync`: saldo a receber das OCs abertas. Entrega prevista depois de hoje entra na projeção; entrega vencida (fornecedor atrasado) aparece à parte e não entra.
-- **Produtos avaliados.** Os itens ativos e os inativos com consumo nos últimos 3 meses (diário dos últimos 90 dias ou, na base mensal, uma das 3 últimas competências). A importação do espelho inativa o item que não vem no relatório, ou seja, sem saldo; sem essa regra, o produto zerado que continua sendo consumido sumiria dos críticos justamente quando acaba.
+- **Produtos avaliados.** Os itens ativos e os inativos com consumo nos últimos 6 meses (diário dos últimos 180 dias ou, na base mensal, uma das 6 competências fechadas). A importação do espelho inativa o item que não vem no relatório, ou seja, sem saldo; sem essa regra, o produto zerado que continua sendo consumido sumiria dos críticos justamente quando acaba.
 - **Atualização.** O topo mostra a hora do espelho de estoque, até quando vai o consumo diário (com dias de registro na janela) e o período do consumo por setor.
 
 ## Bloco 1 — Faixa de KPIs
@@ -35,14 +36,14 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 | Ordem | Hierarquia fixa: críticos → ruptura → baixo giro → transferências |
 | Ação esperada | Clicar no cartão leva ao bloco e põe o foco no título dele |
 
-## Bloco 2 — O que acaba nos próximos 15 dias?
+## Bloco 2 — Produtos com estoque crítico
 
 | | |
 | --- | --- |
 | Pergunta | Que produtos acabam antes de uma compra normal chegar? |
-| Métrica | Cobertura = estoque válido em todos os locais ÷ média diária de 90 dias |
-| Regra | Cobertura abaixo de 15 dias, com média positiva. Estoque zerado com consumo nos últimos 3 meses entra com cobertura 0 e ruptura hoje. Faixas: abaixo de 7 dias **urgente** (perigo), de 7 a 14 **atenção**. A data de ruptura prevista sai da mesma projeção do bloco 3 |
-| Colunas | Produto (nome e código), estoque (todos os locais), média/dia, cobertura com faixa, ruptura prevista, pedido em aberto (no prazo, próxima entrega e entrega vencida), ABC · XYZ |
+| Métrica | Cobertura = estoque válido em todos os locais ÷ média diária de 6 meses. A descrição do bloco e a exportação mostram o período do consumo (`freshness.coverageFrom` a `coverageTo`: do primeiro dia com registro nos últimos 180 até o último importado, ou as 6 competências fechadas) |
+| Regra | Cobertura abaixo de 15 dias, com média positiva. Estoque zerado com consumo nos últimos 6 meses entra com cobertura 0 e ruptura hoje. Faixas: abaixo de 7 dias **urgente** (perigo), de 7 a 14 **atenção**. A data de ruptura prevista sai da mesma projeção do bloco 3 |
+| Colunas | Produto (nome e código), estoque (todos os locais), média/dia de 6 meses, cobertura com faixa, ruptura prevista, pedido em aberto (no prazo, próxima entrega e entrega vencida), ABC · XYZ |
 | Corte | Busca por código ou nome, categoria e faixa |
 | Ordem | Menor cobertura primeiro (servidor) |
 | Ação esperada | Cobrar entrega vencida, pedir reposição urgente ou remanejar estoque. Exporta Excel e PDF com o recorte filtrado |

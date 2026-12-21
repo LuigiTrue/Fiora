@@ -83,7 +83,8 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         var families = ProductFamilies.From([(2, 1, "10002", "10001"), (3, 1, "10003", "10001"), (4, 1, "10004", "10001")]);
         return new(Today, new DateTime(2026, 12, 17, 11, 0, 0, DateTimeKind.Utc), Today.AddDays(-1), covered90, Math.Min(covered90, 30),
             items, families, Locations, balances, usage, months, orders, sectors, new(2026, 6, 1), new(2026, 11, 1), expiry,
-            new Dictionary<string, string> { ["10001"] = "A", ["10006"] = "B" }, code => prices.TryGetValue(code, out var p) ? p : null);
+            new Dictionary<string, string> { ["10001"] = "A", ["10006"] = "B" }, code => prices.TryGetValue(code, out var p) ? p : null,
+            Covered180: covered90 * 2, CoverageFrom: Today.AddDays(-covered90 * 2));
     }
 
     [Fact]
@@ -200,32 +201,53 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
     }
 
     [Fact]
-    public void ZeroStockWithRecentConsumptionIsCriticalEvenWhenTheMirrorInactivatedIt()
+    public void ZeroStockWithConsumptionInSixMonthsIsCriticalEvenWhenTheMirrorInactivatedIt()
     {
-        // O espelho inativa o item sem saldo. Com 90 UN em 90 dias, sem saldo, ele acaba hoje: cobertura 0, urgente.
-        // Sem consumo nos 90 dias (só no semestre), o item inativo continua fora do painel.
+        // O espelho inativa o item sem saldo. Fio: 180 UN em 180 dias, sem saldo, acaba hoje (cobertura 0, urgente).
+        // Sonda: só consumiu há 4 meses (fora dos 90, dentro dos 180) e também entra. Avental velho: nada em 6 meses, fica fora.
         var data = Scenario() with
         {
             Items = [.. Scenario().Items, Item(12, "FIO DE KIRSCHNER 2,0 X 300 MM", "UN") with { Active = false },
-                Item(13, "SONDA ANTIGA", "UN") with { Active = false }],
+                Item(13, "SONDA URETRAL 12", "UN") with { Active = false }, Item(14, "AVENTAL VELHO", "UN") with { Active = false }],
             Usage = [.. Scenario().Usage, new DashboardUsage(12, 90, 30, 180, Today.AddDays(-2)),
-                new DashboardUsage(13, 0, 0, 40, Today.AddDays(-120))],
+                new DashboardUsage(13, 0, 0, 36, Today.AddDays(-120))],
         };
         var panel = HomeDashboardService.Build(data);
         var wire = panel.Critical.Single(c => c.Code == "10012");
         Assert.Equal((0m, 1m, 0m, Today), (wire.Stock, wire.DailyAverage, wire.Coverage, wire.RuptureOn));
-        Assert.DoesNotContain(panel.Critical, c => c.Code == "10013");
-        Assert.DoesNotContain(panel.Slow, s => s.Code == "10013");
+        var probe = panel.Critical.Single(c => c.Code == "10013");
+        // 36 ÷ 180 = 0,2 UN/dia; sem consumo nos 90 dias, a projeção usa a mesma média e rompe hoje.
+        Assert.Equal((0.2m, 0m, Today), (probe.DailyAverage, probe.Coverage, probe.RuptureOn));
+        Assert.DoesNotContain(panel.Critical, c => c.Code == "10014");
+        Assert.Equal((Today.AddDays(-180), Today.AddDays(-1)), (panel.Freshness.CoverageFrom, panel.Freshness.CoverageTo));
 
-        // Base mensal: entra quem consumiu numa das 3 últimas competências.
+        // Base mensal: entra quem consumiu numa das 6 competências fechadas, de junho a novembro.
         var monthly = data with
         {
             Covered90 = 10,
-            Months = [.. data.Months, new DashboardMonth(12, new(2026, 10, 1), 31, 31, "UN"), new DashboardMonth(13, new(2026, 7, 1), 31, 31, "UN")],
+            Months = [.. data.Months, new DashboardMonth(12, new(2026, 7, 1), 31, 31, "UN")],
         };
         var fallback = HomeDashboardService.Build(monthly);
         Assert.Contains(fallback.Critical, c => c.Code == "10012");
         Assert.DoesNotContain(fallback.Critical, c => c.Code == "10013");
+        Assert.Equal((new DateOnly(2026, 6, 1), new DateOnly(2026, 11, 30)), (fallback.Freshness.CoverageFrom, fallback.Freshness.CoverageTo));
+    }
+
+    [Fact]
+    public void CoverageUsesTheSixMonthAverage()
+    {
+        // Luva: 5000 UN; 90 UN nos últimos 90 dias e 900 nos 180. Média de 6 meses = 5 UN/dia: 1000 dias de cobertura.
+        // Heparina nova: 40 AMP; 90 AMP em 90 dias, 540 em 180 = 3 AMP/dia: 13,3 dias, crítica pela média de 6 meses
+        // (pela de 90 dias, 1 AMP/dia, daria 40 dias).
+        var data = Scenario() with
+        {
+            Items = [.. Scenario().Items, Item(12, "HEPARINA 5000UI/ML", "AMP", ItemType.MedicationsAndPharmaceuticalSolutions)],
+            Balances = [.. Scenario().Balances, new DashboardBalance(12, "996", 40, Far)],
+            Usage = [.. Scenario().Usage, new DashboardUsage(12, 90, 30, 540, Today.AddDays(-1))],
+        };
+        var heparin = HomeDashboardService.Build(data).Critical.Single(c => c.Code == "10012");
+        Assert.Equal((3m, 13.333m), (heparin.DailyAverage, heparin.Coverage));
+        Assert.Equal(180, HomeDashboardService.Rules().CoverageDays);
     }
 
     [Fact]

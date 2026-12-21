@@ -47,7 +47,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height })
     await page.goto('/Home')
     await expect(page.locator('.hd-kpis .stat-card')).toHaveCount(4)
-    await expect(page.getByRole('heading', { name: 'O que acaba nos próximos 15 dias?' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Produtos com estoque crítico' })).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot('dashboard-' + width + 'x' + height + '.png')
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width)

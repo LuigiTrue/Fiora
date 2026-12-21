@@ -6,10 +6,10 @@ const windows = [1, 2, 3, 4, 5, 6].map((month, i) => {
 export const panel = {
   today: '2026-01-31',
   freshness: {
-    mirrorAt: '2026-01-31T15:00:00Z', consumptionThrough: '2026-01-30', coveredDays: 88, monthlyBasis: false,
+    mirrorAt: '2026-01-31T15:00:00Z', consumptionThrough: '2026-01-30', coveredDays: 88, monthlyBasis: false, coverageFrom: '2025-08-04', coverageTo: '2026-01-30',
     sectorFrom: '2025-08-01', sectorTo: '2026-01-01', unitMismatch: 1,
   },
-  rules: { criticalDays: 15, urgentDays: 7, windowDays: 90, horizonDays: 180, slowCoverageDays: 180, slowWindowDays: 180, concentration: 0.9, expiryDays: 90 },
+  rules: { criticalDays: 15, urgentDays: 7, windowDays: 90, horizonDays: 180, slowCoverageDays: 180, slowWindowDays: 180, concentration: 0.9, expiryDays: 90, coverageDays: 180 },
   kpis: { critical: 3, urgent: 1, rupture: 4, idleValue: 18450.5, idleItems: 4, idleUnpriced: 1, transfers: 3, transferProducts: 3 },
   critical: [
     { itemId: 1, code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', category: 'Controlados', stock: 70, dailyAverage: 12.5,

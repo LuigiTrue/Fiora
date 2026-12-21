@@ -76,7 +76,7 @@ function About({ sheet: { thresholds: t } }: { sheet: ProductSheet }) {
       <div className="connection-details"><Database size={30} aria-hidden="true" />
         <dl>
           <div><dt>Estoque e cobertura</dt><dd>Estoque total soma os lotes válidos de todos os locais, onde quer que estejam guardados;
-            a cobertura divide esse total pela média diária de {t.windowDays} dias, com dia sem registro contando como zero. Abaixo de {t.criticalDays} dias é crítico;
+            a cobertura divide esse total pela média diária de {Math.round(t.coverageDays / 30)} meses, com dia sem registro contando como zero. Abaixo de {t.criticalDays} dias é crítico;
             abaixo de {t.urgentDays}, urgente. Utilizável é a parte nos estoques do pedido de compras, só para referência.</dd></div>
           <div><dt>Projeção</dt><dd>Simulação dia a dia por {t.horizonDays} dias: o consumo segue a maior média entre 30 e {t.windowDays} dias, os lotes vencem na
             validade e os pedidos no prazo entram na data prevista. Pedido com entrega vencida fica de fora.</dd></div>

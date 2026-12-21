@@ -8054,6 +8054,10 @@ export interface components {
             sectorTo?: string | null;
             /** Format: int32 */
             unitMismatch?: number;
+            /** Format: date */
+            coverageFrom?: string | null;
+            /** Format: date */
+            coverageTo?: string | null;
         };
         DashboardKpis: {
             /** Format: int32 */
@@ -8102,6 +8106,8 @@ export interface components {
             concentration?: number;
             /** Format: int32 */
             expiryDays?: number;
+            /** Format: int32 */
+            coverageDays?: number;
         };
         DataHealthReport: {
             /** Format: date */

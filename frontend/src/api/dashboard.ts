@@ -14,7 +14,7 @@ export type TransferSuggestion = Fields<Schema['TransferSuggestion']>
 export type DashboardRules = Fields<Schema['DashboardRules']>
 export type HomePanel = {
   today: string
-  freshness: Fields<Schema['DashboardFreshness'], 'mirrorAt' | 'consumptionThrough' | 'sectorFrom' | 'sectorTo'>
+  freshness: Fields<Schema['DashboardFreshness'], 'mirrorAt' | 'consumptionThrough' | 'sectorFrom' | 'sectorTo' | 'coverageFrom' | 'coverageTo'>
   rules: DashboardRules
   kpis: Fields<Schema['DashboardKpis'], 'idleValue'>
   critical: CriticalProduct[]

@@ -215,7 +215,7 @@ Em `/DataUpdates` ou `/DateUpdates`, escolha o ano e use **Anexar arquivo** ou *
 
 ### Painel do Início
 
-Em **Início**, o painel responde quatro perguntas, em ordem de urgência: o que acaba nos próximos 15 dias, o que pode faltar nos próximos 6 meses, o que está parado ocupando estoque e o que está guardado no lugar errado. O servidor calcula tudo, somando os filhos no produto mestre. O topo informa a hora do espelho de estoque, até quando vai o consumo diário e o período do consumo por setor; **Sobre os dados** explica as regras. Clique num cartão de KPI para ir ao bloco. Em cada bloco, use a busca e os filtros e exporte o recorte em Excel ou PDF. Clique no nome de um produto para abrir a ficha. As regras, os limites e os estados estão em [Dashboard de BI do Início](dashboard-bi.md).
+Em **Início**, o painel responde quatro perguntas, em ordem de urgência: que produtos têm estoque crítico (cobertura abaixo de 15 dias pela média de 6 meses, inclusive os zerados), o que pode faltar nos próximos 6 meses, o que está parado ocupando estoque e o que está guardado no lugar errado. O servidor calcula tudo, somando os filhos no produto mestre. O topo informa a hora do espelho de estoque, até quando vai o consumo diário e o período do consumo por setor; **Sobre os dados** explica as regras. Clique num cartão de KPI para ir ao bloco. Em cada bloco, use a busca e os filtros e exporte o recorte em Excel ou PDF. Clique no nome de um produto para abrir a ficha. As regras, os limites e os estados estão em [Dashboard de BI do Início](dashboard-bi.md).
 
 O consumo valorizado e o histórico ficam na **Análise de estoque**, aba **Consumo**, e a acurácia na aba **Acurácia**.
 

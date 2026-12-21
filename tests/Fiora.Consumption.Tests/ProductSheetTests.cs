@@ -56,7 +56,8 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         var prices = new Dictionary<string, decimal> { ["10002"] = 2m, ["10003"] = 2.5m };
         var home = new HomeData(Today, new DateTime(2026, 12, 17, 11, 0, 0, DateTimeKind.Utc), Today.AddDays(-1), 90, 30, items, families,
             Locations, balances, usage, [], orders, [new DashboardSector("10002", "12", "UTI ADULTO", 300), new DashboardSector("10003", "13", "CENTRO CIRURGICO", 100)],
-            new(2026, 6, 1), new(2026, 11, 1), expiry, new Dictionary<string, string> { ["10001"] = "A" }, code => prices.TryGetValue(code, out var p) ? p : null);
+            new(2026, 6, 1), new(2026, 11, 1), expiry, new Dictionary<string, string> { ["10001"] = "A" }, code => prices.TryGetValue(code, out var p) ? p : null,
+            Covered180: 180, CoverageFrom: Today.AddDays(-180));
 
         var lots = new[]
         {
@@ -220,8 +221,8 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         Assert.Equal(SheetStatus.Urgente, ProductSheetService.Status(baseState with { Coverage = 6.9m }));
         Assert.Equal(SheetStatus.Regular, ProductSheetService.Status(baseState with { Coverage = 15m }));
         Assert.Equal(SheetStatus.Excesso, ProductSheetService.Status(baseState with { Coverage = 91m }));
-        Assert.Equal(SheetStatus.SemConsumo, ProductSheetService.Status(baseState with { Coverage = null, Average90 = 0 }));
-        Assert.Equal(SheetStatus.SemMovimento, ProductSheetService.Status(baseState with { Coverage = null, Average90 = 0, Total = 0 }));
+        Assert.Equal(SheetStatus.SemConsumo, ProductSheetService.Status(baseState with { Coverage = null, Average180 = 0, Average90 = 0 }));
+        Assert.Equal(SheetStatus.SemMovimento, ProductSheetService.Status(baseState with { Coverage = null, Average180 = 0, Average90 = 0, Total = 0 }));
         Assert.Equal(SheetStatus.UnidadeDivergente, ProductSheetService.Status(baseState with { CompatibleUnit = false }));
     }
 

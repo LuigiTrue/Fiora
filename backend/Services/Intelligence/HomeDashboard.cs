@@ -15,12 +15,14 @@ namespace Fiora.Services.Intelligence;
 // Contrato do painel de BI do Início (docs/dashboard-bi.md). Tudo por mestre de família, calculado no servidor.
 
 /// <summary>Atualidade das fontes que alimentam o painel.</summary>
+/// <c>CoverageFrom</c> e <c>CoverageTo</c> delimitam o consumo da média da cobertura: do primeiro dia com registro nos
+/// últimos 180 até o último importado, ou as 6 competências fechadas na base mensal.
 public sealed record DashboardFreshness(DateTime? MirrorAt, DateOnly? ConsumptionThrough, int CoveredDays, bool MonthlyBasis,
-    DateOnly? SectorFrom, DateOnly? SectorTo, int UnitMismatch);
+    DateOnly? SectorFrom, DateOnly? SectorTo, int UnitMismatch, DateOnly? CoverageFrom, DateOnly? CoverageTo);
 
 /// <summary>Limiares em uso, para a tela explicar cada bloco sem repetir regra.</summary>
 public sealed record DashboardRules(int CriticalDays, int UrgentDays, int WindowDays, int HorizonDays, int SlowCoverageDays,
-    int SlowWindowDays, decimal Concentration, int ExpiryDays);
+    int SlowWindowDays, decimal Concentration, int ExpiryDays, int CoverageDays);
 
 public sealed record DashboardKpis(int Critical, int Urgent, int Rupture, decimal? IdleValue, int IdleItems, int IdleUnpriced,
     int Transfers, int TransferProducts);
@@ -71,7 +73,7 @@ public sealed record TransferTarget(string To, string Rule, string Reason);
 /// <c>Total</c>, o saldo válido em todos os locais, base da cobertura, da ruptura e do baixo giro. Cobertura e ruptura ficam
 /// vazias sem consumo ou com unidade divergente.
 /// </summary>
-public sealed record ProductState(int MasterId, IReadOnlyList<int> Members, decimal Average90, decimal Average30, decimal Rate,
+public sealed record ProductState(int MasterId, IReadOnlyList<int> Members, decimal Average180, decimal Average90, decimal Average30, decimal Rate,
     bool MonthlyBasis, decimal Sum180, DateOnly? LastPositive, bool CompatibleUnit, IReadOnlyList<DashboardBalance> Valid,
     IReadOnlyList<DashboardBalance> Usable, decimal Stock, decimal Total, decimal? Coverage, DateOnly? RuptureOn,
     IReadOnlyList<DashboardOrder> Incoming, IReadOnlyList<DashboardOrder> Late, bool Idle, decimal? Value, bool PartialValue,
@@ -85,7 +87,7 @@ public sealed record HomeData(DateOnly Today, DateTime? MirrorAt, DateOnly? Thro
     IReadOnlyList<DashboardBalance> Balances, IReadOnlyList<DashboardUsage> Usage, IReadOnlyList<DashboardMonth> Months,
     IReadOnlyList<DashboardOrder> Orders, IReadOnlyList<DashboardSector> Sectors, DateOnly? SectorFrom, DateOnly? SectorTo,
     IReadOnlyList<DashboardExpiry> Expiry, IReadOnlyDictionary<string, string> Abc, Func<string, decimal?> Price,
-    IReadOnlyDictionary<int, int>? Linked = null);
+    IReadOnlyDictionary<int, int>? Linked = null, int Covered180 = 0, DateOnly? CoverageFrom = null);
 
 public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
 {
@@ -118,7 +120,8 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
 
         var through = await db.DailyConsumptions.Where(d => d.Date <= today).MaxAsync(d => (DateOnly?)d.Date, token);
         List<DashboardUsage> usage = [];
-        int covered90 = 0, covered30 = 0;
+        int covered90 = 0, covered30 = 0, covered180 = 0;
+        DateOnly? coverageFrom = null;
         if (through is DateOnly last)
         {
             var s180 = last.AddDays(-(StockRules.SlowWindowDays - 1));
@@ -128,6 +131,8 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
                 .GroupBy(d => d.ItemId)
                 .Select(g => new DashboardUsage(g.Key, g.Sum(d => d.Date >= s90 ? d.Quantity : 0m), g.Sum(d => d.Date >= s30 ? d.Quantity : 0m),
                     g.Sum(d => d.Quantity), g.Max(d => d.Quantity > 0 ? (DateOnly?)d.Date : null))).ToListAsync(token);
+            covered180 = await db.DailyConsumptions.Where(d => d.Date >= s180 && d.Date <= last).Select(d => d.Date).Distinct().CountAsync(token);
+            coverageFrom = await db.DailyConsumptions.Where(d => d.Date >= s180 && d.Date <= last).MinAsync(d => (DateOnly?)d.Date, token);
             covered90 = await db.DailyConsumptions.Where(d => d.Date >= s90 && d.Date <= last).Select(d => d.Date).Distinct().CountAsync(token);
             covered30 = await db.DailyConsumptions.Where(d => d.Date >= s30 && d.Date <= last).Select(d => d.Date).Distinct().CountAsync(token);
         }
@@ -164,7 +169,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var linked = (await StockLinks.ReadAsync(db, token, only)).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Count());
         return new(today, mirrorAt, through, covered90, covered30, items, families, locations, balances, usage,
             months.Select(m => new DashboardMonth(m.ItemId, new DateOnly(m.Year, m.Month, 1), m.TotalQuantity, m.RecordedDays, m.ReportUnit)).ToList(),
-            orders, sectors, sectorFrom, sectorTo, expiry, abc, code => costs.UnitPrice(code, current), linked);
+            orders, sectors, sectorFrom, sectorTo, expiry, abc, code => costs.UnitPrice(code, current), linked, covered180, coverageFrom);
     }
 
     private static int Key(DateOnly month) => month.Year * 12 + month.Month;
@@ -222,7 +227,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         return (rupture, days);
     }
 
-    private sealed record Rates(decimal Average90, decimal Average30, decimal Sum180, bool Monthly, DateOnly? LastPositive);
+    private sealed record Rates(decimal Average180, decimal Average90, decimal Average30, decimal Sum180, bool Monthly, DateOnly? LastPositive);
 
     /// <summary>Consultas do cálculo montadas uma vez para todos os mestres.</summary>
     private sealed class Context
@@ -240,11 +245,10 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             Expiry = d.Expiry.GroupBy(e => d.Families.MasterOf(e.Code)).ToDictionary(g => g.Key, g => g.ToList());
             Concentration = HomeDashboardService.Concentration(d, d.Families);
             // O espelho de estoque inativa o item que não vem no relatório (saldo zerado). Item inativo com consumo nos
-            // últimos 3 meses continua no painel: sem saldo e com média, ele é o mais crítico de todos (decisão de 21/12/2026).
-            var recent = new DateOnly(d.Today.Year, d.Today.Month, 1).AddMonths(-3);
+            // últimos 6 meses continua no painel: sem saldo e com média, ele é o mais crítico de todos (decisão de 21/12/2026).
             var consumed = Daily
-                ? d.Usage.Where(u => u.Sum90 > 0).Select(u => u.ItemId).ToHashSet()
-                : d.Months.Where(m => m.Month >= recent && m.Quantity > 0).Select(m => m.ItemId).ToHashSet();
+                ? d.Usage.Where(u => u.Sum180 > 0).Select(u => u.ItemId).ToHashSet()
+                : d.Months.Where(m => m.Quantity > 0).Select(m => m.ItemId).ToHashSet();
             Masters = d.Items.Where(i => i.Active || consumed.Contains(i.Id)).Select(i => d.Families.MasterOf(i.Id)).Distinct()
                 .Where(ById.ContainsKey).ToList();
         }
@@ -269,7 +273,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var d = c.Data;
         var info = c.ById[id];
         var members = d.Families.MembersOf(id);
-        var rates = Rate(members, c.Usage, c.Months, c.Daily, d.Covered90, d.Covered30);
+        var rates = Rate(members, c.Usage, c.Months, c.Daily, d.Covered180, d.Covered90, d.Covered30);
         var reports = members.SelectMany(m => c.Months[m]).Select(m => m.ReportUnit).Where(u => !string.IsNullOrWhiteSpace(u)).ToList();
         var compatible = reports.All(u => FamilyMatching.SameUnit(u!, info.Unit));
         var valid = members.SelectMany(m => c.Balances[m]).Where(b => b.Expiry >= d.Today).ToList();
@@ -278,16 +282,18 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var open = members.SelectMany(m => c.Orders[m]).ToList();
         var incoming = open.Where(o => o.PromisedOn > d.Today).ToList();
         var late = open.Where(o => o.PromisedOn <= d.Today).ToList();
-        var rate = Math.Max(rates.Average30, rates.Average90);
+        // Projeção: a maior média entre 30 e 90 dias; sem consumo nos 90, a de 6 meses (a mesma da cobertura).
+        var rate = Math.Max(rates.Average30, rates.Average90) is var recent && recent > 0 ? recent : rates.Average180;
         // Cobertura e ruptura: estoque válido em todos os locais, onde quer que esteja guardado (decisão de 19/12/2026).
         // Antes só os estoques do pedido de compras contavam, e produto guardado em setor ou em estoque sem marcação
         // aparecia com cobertura zero mesmo com saldo.
         var total = valid.Sum(b => b.Quantity);
         decimal? coverage = null;
         DateOnly? ruptureOn = null;
-        if (rates.Average90 > 0 && compatible)
+        // Cobertura pela média de 6 meses (decisão de 21/12/2026).
+        if (rates.Average180 > 0 && compatible)
         {
-            coverage = total / rates.Average90;
+            coverage = total / rates.Average180;
             ruptureOn = Project(valid.Select(b => (b.Quantity, b.Expiry)), incoming.Select(o => (o.Remaining, o.PromisedOn)),
                 rate, d.Today, StockRules.RuptureHorizonDays);
         }
@@ -305,7 +311,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         // Produto vinculado a dois ou mais estoques mora em todos eles: não há transferência a sugerir (decisão de 17/12/2026).
         var spread = members.Any(m => d.Linked?.GetValueOrDefault(m) >= 2);
         var target = spread ? null : Target(info, members.Select(m => c.ById[m]), c.Concentration.GetValueOrDefault(info.Code), d.Locations);
-        return new(id, members, rates.Average90, rates.Average30, rate, rates.Monthly, rates.Sum180, rates.LastPositive, compatible, valid,
+        return new(id, members, rates.Average180, rates.Average90, rates.Average30, rate, rates.Monthly, rates.Sum180, rates.LastPositive, compatible, valid,
             usable, stock, total, coverage, ruptureOn, incoming, late, idle, partial && value == 0 ? null : Round(value, 2), partial,
             c.Expiry.GetValueOrDefault(info.Code) ?? [], target);
     }
@@ -327,11 +333,11 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             var abc = d.Abc.GetValueOrDefault(info.Code);
             var incoming = s.Incoming.Sum(o => o.Remaining);
             var late = s.Late.Sum(o => o.Remaining);
-            if (s.Average90 > 0 && !s.CompatibleUnit) unitMismatch++;
+            if (s.Average180 > 0 && !s.CompatibleUnit) unitMismatch++;
             else if (s.Coverage is decimal coverage)
             {
                 if (coverage < StockRules.CriticalCoverageDays)
-                    critical.Add(new(id, info.Code, info.Name, info.Unit, category, s.Total, Round(s.Average90), Round(coverage), s.RuptureOn,
+                    critical.Add(new(id, info.Code, info.Name, info.Unit, category, s.Total, Round(s.Average180), Round(coverage), s.RuptureOn,
                         incoming, s.Incoming.Select(o => (DateOnly?)o.PromisedOn).Min(), late, abc, info.Criticality, s.MonthlyBasis));
                 else if (s.RuptureOn is DateOnly on)
                 {
@@ -362,7 +368,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             rupture.Count(r => r.Month == m))).ToList();
         var rulesOrder = new[] { "Controlado", "Abastecimento direto no 997", "Consumo concentrado", "Tipo do produto" };
         return new(d.Today,
-            new(d.MirrorAt, d.Through, d.Covered90, !c.Daily, d.SectorFrom, d.SectorTo, unitMismatch),
+            Freshness(d, unitMismatch),
             Rules(),
             new(critical.Count, critical.Count(x => x.Coverage < StockRules.UrgentCoverageDays), rupture.Count,
                 slow.Any(x => x.Value.HasValue) ? slow.Sum(x => x.Value ?? 0) : null, slow.Count, slow.Count(x => x.PartialValue),
@@ -375,20 +381,29 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
 
     /// <summary>Limiares em uso, devolvidos ao cliente para explicar cada bloco.</summary>
     public static DashboardRules Rules() => new(StockRules.CriticalCoverageDays, StockRules.UrgentCoverageDays, StockRules.AverageWindowDays,
-        StockRules.RuptureHorizonDays, StockRules.SlowCoverageDays, StockRules.SlowWindowDays, StockRules.TransferConcentration, StockRules.ExpiryAlertDays);
+        StockRules.RuptureHorizonDays, StockRules.SlowCoverageDays, StockRules.SlowWindowDays, StockRules.TransferConcentration, StockRules.ExpiryAlertDays,
+        StockRules.CoverageWindowDays);
 
     /// <summary>Atualidade das fontes para uma leitura já feita (a ficha mostra a mesma informação do Início).</summary>
-    public static DashboardFreshness Freshness(HomeData d, int unitMismatch = 0) =>
-        new(d.MirrorAt, d.Through, d.Covered90, !(d.Through.HasValue && d.Covered90 >= StockRules.MinimumCoveredDays), d.SectorFrom, d.SectorTo, unitMismatch);
+    public static DashboardFreshness Freshness(HomeData d, int unitMismatch = 0)
+    {
+        var monthly = !(d.Through.HasValue && d.Covered90 >= StockRules.MinimumCoveredDays);
+        var current = new DateOnly(d.Today.Year, d.Today.Month, 1);
+        var (from, to) = monthly
+            ? ((DateOnly?)current.AddMonths(-StockRules.FallbackMonths), (DateOnly?)current.AddDays(-1))
+            : (d.CoverageFrom ?? d.Through?.AddDays(-(StockRules.CoverageWindowDays - 1)), d.Through);
+        return new(d.MirrorAt, d.Through, d.Covered90, monthly, d.SectorFrom, d.SectorTo, unitMismatch, from, to);
+    }
 
     private static decimal Round(decimal value, int digits = 3) => decimal.Round(value, digits, MidpointRounding.AwayFromZero);
 
     /// <summary>
-    /// Média diária da família. Com pelo menos 30 dias cobertos pelo diário nos últimos 90, divide a soma pelos dias
-    /// cobertos (dia sem registro conta como zero). Sem isso, usa as competências completas dos últimos 6 meses.
+    /// Médias diárias da família (180, 90 e 30 dias). Com pelo menos 30 dias cobertos pelo diário nos últimos 90, divide
+    /// cada soma pelos dias cobertos na janela (dia sem registro conta como zero). Sem isso, as três usam as competências
+    /// completas dos últimos 6 meses.
     /// </summary>
     private static Rates Rate(IReadOnlyList<int> members, IReadOnlyDictionary<int, DashboardUsage> usage, ILookup<int, DashboardMonth> months,
-        bool daily, int covered90, int covered30)
+        bool daily, int covered180, int covered90, int covered30)
     {
         var rows = members.Select(m => usage.GetValueOrDefault(m)).OfType<DashboardUsage>().ToList();
         var last = rows.Max(r => r.LastPositive);
@@ -396,10 +411,11 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             .Select(g => (Quantity: g.Sum(m => m.Quantity), Days: g.Max(m => m.Days > 0 ? m.Days : g.Key.AddMonths(1).AddDays(-1).Day))).ToList();
         var monthlyDays = history.Sum(h => h.Days);
         var monthly = monthlyDays > 0 ? Math.Max(0, history.Sum(h => h.Quantity) / monthlyDays) : 0;
-        if (!daily) return new(monthly, monthly, history.Sum(h => h.Quantity), true, last);
+        if (!daily) return new(monthly, monthly, monthly, history.Sum(h => h.Quantity), true, last);
         var average90 = Math.Max(0, rows.Sum(r => r.Sum90) / covered90);
         var average30 = covered30 >= 15 ? Math.Max(0, rows.Sum(r => r.Sum30) / covered30) : average90;
-        return new(average90, average30, rows.Sum(r => r.Sum180), false, last);
+        var average180 = covered180 > 0 ? Math.Max(0, rows.Sum(r => r.Sum180) / covered180) : average90;
+        return new(average180, average90, average30, rows.Sum(r => r.Sum180), false, last);
     }
 
     private sealed record Dominant(string SectorName, decimal Share, string Location);
