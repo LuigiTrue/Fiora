@@ -16,8 +16,48 @@ public sealed record PartInput(DateOnly? Due, decimal? Amount);
 public sealed record InvoiceInput(string? Key, string Number, string Series, string Supplier, string Cnpj, DateOnly Issued,
     decimal Total, string? Situation, FiscalFacts? Facts, PartInput[] Parts);
 
+/// <summary>Item da NF-e (det/prod): código e descrição do fornecedor, unidade e quantidade comerciais.</summary>
+public sealed record InvoiceXmlItem(string Code, string Description, string Unit, decimal Quantity, decimal? UnitPrice, decimal? Total);
+public sealed record InvoiceXmlItems(string? Key, string Number, string Cnpj, string Supplier, InvoiceXmlItem[] Items);
+
 public static class InvoiceXml
 {
+    private static XElement Info(byte[] bytes)
+    {
+        using var reader = XmlReader.Create(new MemoryStream(bytes), new XmlReaderSettings {
+            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 8 * 1024 * 1024 });
+        var root = XDocument.Load(reader).Root ?? throw new TrackingException("XML vazio.");
+        var ns = root.Name.Namespace;
+        return (root.Name == ns + "nfeProc" ? root.Element(ns + "NFe") : root.Name == ns + "NFe" ? root : null)
+            ?.Element(ns + "infNFe") ?? throw new TrackingException("Selecione um XML de NF-e.");
+    }
+
+    private static decimal? Quantity(string? value) => decimal.TryParse(value, NumberStyles.AllowDecimalPoint,
+        CultureInfo.InvariantCulture, out var amount) && amount < 1000000000000m ? amount : null;
+
+    /// <summary>Itens da NF-e para a conferência com a solicitação de compra. Itens sem quantidade válida ficam de fora.</summary>
+    public static InvoiceXmlItems Items(byte[] bytes)
+    {
+        XElement info;
+        try { info = Info(bytes); }
+        catch (XmlException) { throw new TrackingException("Não foi possível ler o XML da NF-e."); }
+        var ns = info.Name.Namespace;
+        string? Value(XElement? parent, string field) => parent?.Element(ns + field)?.Value.Trim();
+        var key = (string?)info.Attribute("Id");
+        key = key?.StartsWith("NFe") == true ? key[3..] : key;
+        var issuer = info.Element(ns + "emit");
+        var number = int.TryParse(Value(info.Element(ns + "ide"), "nNF"), out var n) ? n.ToString() : "";
+        var items = info.Elements(ns + "det").Select(d => d.Element(ns + "prod")).OfType<XElement>()
+            .Select(p => (Code: Value(p, "cProd") ?? "", Description: Value(p, "xProd") ?? "", Unit: Value(p, "uCom") ?? "",
+                Quantity: Quantity(Value(p, "qCom")), Price: Quantity(Value(p, "vUnCom")), Total: Money(Value(p, "vProd"))))
+            .Where(p => p.Quantity > 0 && p.Description.Length > 0)
+            .Select(p => new InvoiceXmlItem(Cut(p.Code, 60), Cut(p.Description, 500), Cut(p.Unit, 20), p.Quantity!.Value, p.Price, p.Total))
+            .ToArray();
+        return new(key, number, Value(issuer, "CNPJ") ?? "", Value(issuer, "xFant") is { Length: > 0 } fantasy ? fantasy : Value(issuer, "xNome") ?? "", items);
+    }
+
+    private static string Cut(string value, int max) => value.Length > max ? value[..max] : value;
+
     private static decimal? Money(string? value) => decimal.TryParse(value, NumberStyles.AllowDecimalPoint,
         CultureInfo.InvariantCulture, out var amount) && amount < 10000000000000000m ? amount : null;
 

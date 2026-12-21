@@ -7429,6 +7429,104 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CheckFinding: {
+            kind: string;
+            text: string;
+            code?: string | null;
+            description: string;
+            /** Format: double */
+            requested?: number | null;
+            /** Format: double */
+            delivered?: number | null;
+            /** Format: double */
+            missing?: number | null;
+            unit?: string | null;
+        };
+        SolicitationCheckInput: {
+            key?: string;
+            quotation?: string | null;
+            xml?: string;
+        };
+        SolicitationCheckResult: {
+            status: string;
+            message: string;
+            solicitations: string[];
+            findings: components["schemas"]["CheckFinding"][];
+            waiting: components["schemas"]["CheckFinding"][];
+            /** Format: int32 */
+            matched: number;
+            block: string;
+        };
+        SolicitationImport: {
+            /** Format: int32 */
+            read: number;
+            /** Format: int32 */
+            folders: number;
+            numbers: string[];
+            message: string;
+        };
+        SolicitationInvoiceView: {
+            number: string;
+            supplier: string;
+            /** Format: date-time */
+            checkedAt: string;
+            /** Format: int32 */
+            items: number;
+            /** Format: int32 */
+            outside: number;
+        };
+        SolicitationLineView: {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            position: number;
+            code: string;
+            description: string;
+            unit: string;
+            /** Format: double */
+            quantity: number;
+            /** Format: double */
+            delivered: number;
+            /** Format: double */
+            missing: number;
+            pending: boolean;
+        };
+        SolicitationOverview: {
+            solicitations: components["schemas"]["SolicitationView"][];
+            /** Format: int32 */
+            total: number;
+            scan: components["schemas"]["SolicitationScanStatus"];
+            editable: boolean;
+        };
+        SolicitationScanStatus: {
+            driveReady: boolean;
+            /** Format: int32 */
+            folders: number;
+            /** Format: int32 */
+            scanned: number;
+            /** Format: date-time */
+            lastScan?: string | null;
+        };
+        SolicitationView: {
+            /** Format: int32 */
+            id: number;
+            number: string;
+            quotation?: string | null;
+            /** Format: date */
+            issuedOn?: string | null;
+            requester?: string | null;
+            source: string;
+            fileName: string;
+            fileUrl?: string | null;
+            folderName?: string | null;
+            warning?: string | null;
+            /** Format: date-time */
+            readAt: string;
+            status: string;
+            closed: boolean;
+            lines: components["schemas"]["SolicitationLineView"][];
+            invoices: components["schemas"]["SolicitationInvoiceView"][];
+        };
         AbcClassSummary: {
             class?: string;
             /** Format: int32 */

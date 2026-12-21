@@ -205,3 +205,23 @@
 .po-draft-discard { min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--action-ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
 .po-draft-discard:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .po-arrivals-caption { margin: .9rem 0 0; }
+
+/* Solicitações de compra do Soul MV, no topo da aba OC. */
+.poc-status[data-status=Encerrada] { color: var(--muted-foreground); }
+.sol-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.poc-block > header .sol-actions { flex: 0 1 auto; justify-content: flex-end; }
+.sol-list { display: grid; gap: 1rem; margin-top: .9rem; }
+.sol-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: .85rem 1rem; min-width: 0; }
+.sol-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .6rem; }
+.sol-head > div { min-width: 0; flex: 1 1 16rem; }
+.sol-head h4 { margin: 0; font-size: .95rem; overflow-wrap: anywhere; }
+.sol-quote { font-weight: 400; color: var(--muted-foreground); }
+.sol-card tr[data-pending] td:last-child { font-weight: 600; }
+.sol-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-top: .6rem; }
+.sol-foot > p { margin: 0; flex: 1 1 18rem; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .poc-block > header .sol-actions { justify-content: flex-start; }
+  .sol-card { padding: .75rem; }
+}
+/* Descrições do Soul MV são longas: quebram em vez de cortar, inclusive no celular. */
+.sol-card .stk-table tbody th { white-space: normal; overflow-wrap: anywhere; min-width: 0; }

@@ -195,6 +195,18 @@ Prefixo `/api/google-drive`, política `EditOperations` e respostas sem cache. R
 
 Erros: 400 para entrada inválida, 401/403 para sessão, perfil ou acesso recusado pelo Google, 404 para pasta ou arquivo fora do índice, 409 para índice ainda não montado ou em construção, 413 para arquivo grande demais, 429 para limite do Google ou nova reconstrução manual antes de um minuto, 502 para resposta inválida do Google, 503 para configuração ausente ou Drive desconectado e 504 para tempo esgotado.
 
+## Solicitações de compra
+
+Prefixo `/api/compras/solicitacoes`, respostas sem cache. Leitura exige `ReadModules`; escrita exige `EditOperations` e o token CSRF. Veja [solicitações de compra](solicitacoes-compra.md).
+
+| Método e rota | Contrato |
+| --- | --- |
+| GET `/` | `SolicitationOverview`: solicitações abertas e parciais (com `?todas=true`, também entregues e encerradas), total guardado, situação da leitura do Drive (`SolicitationScanStatus`) e `editable`. Cada `SolicitationView` traz itens com solicitado, entregue e falta e as NFs conferidas. |
+| POST `/drive` | Lê agora as pastas de cotação pendentes (até 40). Uma leitura manual por minuto (429). Retorna `SolicitationImport`. |
+| POST `/arquivo` | Multipart com `pdf` (até 20 MiB) e `quotation` opcional (7 dígitos). Guarda as solicitações reconhecidas. 422 quando o PDF não tem solicitação. Retorna `SolicitationImport`. |
+| POST `/{id}/encerramento` e `/{id}/reabertura` | Tira ou devolve a solicitação à lista de abertas. 204 ou 404. |
+| POST `/conferencia` | `SolicitationCheckInput` com `key`, `quotation` e o texto do `xml` da NF. Confere com as solicitações da cotação, grava a entrega (substituindo uma conferência anterior da mesma chave) e retorna `SolicitationCheckResult` com `status` (`confere`, `divergente`, `sem-cotacao`, `sem-solicitacao`), divergências e o `block` para a descrição do cartão. 400 para chave ou XML inválido ou de outra NF. |
+
 ## Documentos de apoio
 
 Prefixo `/api/documentos-apoio`, política `EditOperations`, respostas sem cache e CSRF nos POST. A análise e a separação de páginas funcionam sem HTTPS; envio, registro, conferência e versão exigem HTTPS, como o Autentique.

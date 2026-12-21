@@ -1,0 +1,79 @@
+namespace Fiora.Domain.Entities;
+
+/// <summary>
+/// Solicitação de compra do Soul MV (R_SOL_COM), lida do PDF guardado na pasta da cotação no Google Drive
+/// ou enviado à mão. Guarda o que foi pedido, por produto, para conferir as NFs que chegam pela mesma cotação.
+/// O número é o da solicitação no Soul MV, com os zeros iniciais como vieram no arquivo.
+/// </summary>
+public sealed class PurchaseSolicitation
+{
+    public int Id { get; set; }
+    public string Number { get; set; } = "";
+    /// <summary>Cotação de sete dígitos: a do nome da pasta do Drive ou a lida no PDF.</summary>
+    public string? Quotation { get; set; }
+    public DateOnly? IssuedOn { get; set; }
+    /// <summary>Setor ou estoque solicitante, quando o arquivo traz.</summary>
+    public string? Requester { get; set; }
+    /// <summary>"Google Drive" ou "Arquivo".</summary>
+    public string Source { get; set; } = "";
+    public string? FileId { get; set; }
+    public string FileName { get; set; } = "";
+    public DateTimeOffset? FileModified { get; set; }
+    public string? FolderId { get; set; }
+    public string? FolderName { get; set; }
+    public int Pages { get; set; }
+    /// <summary>Aviso da leitura (itens sem quantidade, páginas sem itens). Vazio quando a leitura fechou.</summary>
+    public string? Warning { get; set; }
+    public string ReadBy { get; set; } = "";
+    public DateTimeOffset ReadAt { get; set; }
+    /// <summary>Encerrada à mão: sai da lista de abertas mesmo com saldo (item cancelado no Soul MV, por exemplo).</summary>
+    public DateTimeOffset? ClosedAt { get; set; }
+    public string? ClosedBy { get; set; }
+    public List<PurchaseSolicitationLine> Lines { get; set; } = [];
+}
+
+/// <summary>Item da solicitação. Código do produto como texto, para manter os zeros à esquerda.</summary>
+public sealed class PurchaseSolicitationLine
+{
+    public int Id { get; set; }
+    public int SolicitationId { get; set; }
+    public int Position { get; set; }
+    public string Code { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Unit { get; set; } = "";
+    public decimal Quantity { get; set; }
+}
+
+/// <summary>
+/// Item de uma NF conferido contra a solicitação. Gravado quando o cartão da NF é preparado na captura;
+/// uma nova conferência da mesma chave substitui as linhas anteriores. LineId vazio: item da NF sem par na solicitação.
+/// </summary>
+public sealed class SolicitationReceipt
+{
+    public int Id { get; set; }
+    public int SolicitationId { get; set; }
+    public int? LineId { get; set; }
+    public string InvoiceKey { get; set; } = "";
+    public string InvoiceNumber { get; set; } = "";
+    public string Supplier { get; set; } = "";
+    public string ProductCode { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Unit { get; set; } = "";
+    /// <summary>Quantidade na unidade da NF (qCom).</summary>
+    public decimal Quantity { get; set; }
+    /// <summary>Quantidade que abate o saldo da linha. Igual à da NF, exceto quando a unidade é outra e não se sabe converter (zero).</summary>
+    public decimal Counted { get; set; }
+    public bool SameUnit { get; set; }
+    public string CheckedBy { get; set; } = "";
+    public DateTimeOffset CheckedAt { get; set; }
+}
+
+/// <summary>Pasta de cotação já percorrida pela leitura das solicitações. Controla a varredura incremental do Drive.</summary>
+public sealed class SolicitationFolderScan
+{
+    public string FolderId { get; set; } = "";
+    public string Quotation { get; set; } = "";
+    public DateTimeOffset ScannedAt { get; set; }
+    public int Found { get; set; }
+    public string? Error { get; set; }
+}

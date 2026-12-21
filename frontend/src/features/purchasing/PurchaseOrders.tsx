@@ -10,6 +10,7 @@ import { useNotifications } from '@/components/layout/Notifications'
 import { date, ItemName, Metric, qty, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { Solicitations } from './Solicitations'
 import { decimal, percent } from '@/lib/format'
 
 const statusNames: Record<PurchaseOrderStatus, string> = { Aberta: 'Aberta', Parcial: 'Entrega parcial', Atrasada: 'Atrasada', Entregue: 'Entregue', Cancelada: 'Cancelada' }
@@ -176,6 +177,7 @@ export function PurchaseOrders() {
       <Metric icon={Clock3} label="Aprovados sem OC" value={qty(data.pending.length)} detail="Fora do trânsito do próximo pedido" />
       <Metric icon={emergencies ? AlertTriangle : PackageCheck} label="Compras emergenciais" value={qty(emergencies)} detail="Últimos 12 meses" />
     </div>
+    <Solicitations />
     <Pending rows={data.pending} data={data} reload={reload} />
     <Orders orders={data.orders} editable={data.editable} reload={reload} />
     <Suppliers rows={data.suppliers} />
