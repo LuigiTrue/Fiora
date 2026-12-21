@@ -351,7 +351,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         var status = Status(state);
         var alerts = Alerts(d, state, info, family, lots, purchases, entries, names);
         return new(today, product, highlight, status, rules, kpis, family, locations, lots, consumption, projection, purchases, alerts,
-            HomeDashboardService.Rules(), HomeDashboardService.Freshness(home, state.Average90 > 0 && !state.CompatibleUnit ? 1 : 0));
+            HomeDashboardService.Rules(), HomeDashboardService.Freshness(home, state.Average180 > 0 && !state.CompatibleUnit ? 1 : 0));
     }
 
     private static decimal Round(decimal value, int digits = 3) => decimal.Round(value, digits, MidpointRounding.AwayFromZero);
@@ -373,7 +373,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
     /// <summary>Situação pela cobertura do painel: crítico abaixo de 15 dias (urgente abaixo de 7) e excesso acima de 90.</summary>
     public static SheetStatus Status(ProductState s)
     {
-        if (s.Average90 > 0 && !s.CompatibleUnit) return SheetStatus.UnidadeDivergente;
+        if (s.Average180 > 0 && !s.CompatibleUnit) return SheetStatus.UnidadeDivergente;
         if (s.Coverage is decimal coverage)
             return coverage < StockRules.UrgentCoverageDays ? SheetStatus.Urgente
                 : coverage < StockRules.CriticalCoverageDays ? SheetStatus.Critico
@@ -457,7 +457,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
     private static SheetProjection Projection(SheetData d, ProductState state)
     {
         var level = Round(state.Rate * StockRules.CriticalCoverageDays);
-        if (state.Average90 <= 0 || !state.CompatibleUnit) return new(false, Round(state.Rate), level, null, [], []);
+        if (state.Average180 <= 0 || !state.CompatibleUnit) return new(false, Round(state.Rate), level, null, [], []);
         var today = d.Home.Today;
         var (rupture, days) = HomeDashboardService.Simulate(state.Valid.Select(b => (b.Quantity, b.Expiry)),
             state.Incoming.Select(o => (o.Remaining, o.PromisedOn)), state.Rate, today, StockRules.RuptureHorizonDays);
@@ -506,7 +506,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         if (late.Count > 0)
             alerts.Add(new(AlertKind.EntregaVencida, AlertLevel.Atencao, Quantity: late.Sum(o => o.Remaining), Date: late.Min(o => o.PromisedOn),
                 Count: late.Count, Reference: string.Join(", ", late.Select(o => o.Number).Distinct())));
-        if (s.Average90 > 0 && !s.CompatibleUnit)
+        if (s.Average180 > 0 && !s.CompatibleUnit)
         {
             // As mesmas competências que decidem a compatibilidade no painel.
             var reported = d.Home.Months.Select(m => m.ReportUnit).Where(u => !string.IsNullOrWhiteSpace(u) && !FamilyMatching.SameUnit(u!, info.Unit))

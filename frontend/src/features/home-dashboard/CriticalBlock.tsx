@@ -20,9 +20,9 @@ export function CriticalBlock({ panel }: { panel: HomePanel }) {
     (!band || (r.coverage < rules.urgentDays) === (band === 'urgent'))), [critical, search, category, band, rules.urgentDays])
   const paged = usePaged(rows)
   const urgent = critical.filter(r => r.coverage < rules.urgentDays).length
-  const title = `O que acaba nos próximos ${rules.criticalDays} dias?`
+  const title = 'Produtos com estoque crítico'
   return <SectionPanel id="criticos" className="hd-block" title={title}
-    description={`Estoque (lotes válidos em todos os locais) dividido pela média diária de ${rules.windowDays} dias. Menor cobertura primeiro.`}
+    description={`Cobertura abaixo de ${rules.criticalDays} dias: estoque (lotes válidos em todos os locais) dividido pela média diária de ${consumptionPeriod(panel)}. Inclui produtos sem estoque. Menor cobertura primeiro.`}
     action={critical.length > 0 && <span className="hd-summary">{plural(critical.length, 'produto')}<small>{plural(urgent, 'urgente')}</small></span>}>
     {critical.length ? <>
       <div className="hd-tools">
@@ -68,11 +68,17 @@ export function CriticalBlock({ panel }: { panel: HomePanel }) {
   </SectionPanel>
 }
 
+/** Período do consumo da média: as datas vêm do servidor (180 dias do diário ou os 6 meses fechados). */
+export function consumptionPeriod({ freshness: f, rules }: HomePanel) {
+  const months = Math.round(rules.coverageDays / 30)
+  return f.coverageFrom && f.coverageTo ? `${months} meses (consumo de ${day(f.coverageFrom)} a ${day(f.coverageTo)})` : `${months} meses`
+}
+
 const relative = (n: number) => n <= 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`
 
 export function reference(panel: HomePanel) {
   const mirror = panel.freshness.mirrorAt
     ? new Date(panel.freshness.mirrorAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
     : 'indisponível'
-  return `Calculado em ${day(panel.today)} | Espelho de estoque: ${mirror} | Consumo até ${day(panel.freshness.consumptionThrough, 'sem registro')}`
+  return `Calculado em ${day(panel.today)} | Espelho de estoque: ${mirror} | Consumo até ${day(panel.freshness.consumptionThrough, 'sem registro')} | Média da cobertura: ${consumptionPeriod(panel)}`
 }

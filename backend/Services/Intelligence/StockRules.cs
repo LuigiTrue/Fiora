@@ -12,8 +12,14 @@ public static class StockRules
     /// <summary>Cobertura acima deste número de dias é excesso no painel legado de estoque.</summary>
     public const int ExcessCoverageDays = 90;
 
-    /// <summary>Janela do consumo médio diário da cobertura.</summary>
+    /// <summary>Janela do consumo médio diário da projeção de ruptura e do baixo giro.</summary>
     public const int AverageWindowDays = 90;
+
+    /// <summary>
+    /// Janela do consumo médio diário da cobertura (estoque crítico e situação da ficha): 6 meses. Produto sem saldo e com
+    /// consumo nesta janela continua avaliado, mesmo inativado pelo espelho de estoque.
+    /// </summary>
+    public const int CoverageWindowDays = 180;
 
     /// <summary>Mínimo de dias cobertos pelo diário na janela; abaixo disso a média vem das competências mensais.</summary>
     public const int MinimumCoveredDays = 30;
