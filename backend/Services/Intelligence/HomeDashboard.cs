@@ -239,7 +239,14 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             Daily = d.Through.HasValue && d.Covered90 >= StockRules.MinimumCoveredDays;
             Expiry = d.Expiry.GroupBy(e => d.Families.MasterOf(e.Code)).ToDictionary(g => g.Key, g => g.ToList());
             Concentration = HomeDashboardService.Concentration(d, d.Families);
-            Masters = d.Items.Where(i => i.Active).Select(i => d.Families.MasterOf(i.Id)).Distinct().Where(ById.ContainsKey).ToList();
+            // O espelho de estoque inativa o item que não vem no relatório (saldo zerado). Item inativo com consumo nos
+            // últimos 3 meses continua no painel: sem saldo e com média, ele é o mais crítico de todos (decisão de 21/12/2026).
+            var recent = new DateOnly(d.Today.Year, d.Today.Month, 1).AddMonths(-3);
+            var consumed = Daily
+                ? d.Usage.Where(u => u.Sum90 > 0).Select(u => u.ItemId).ToHashSet()
+                : d.Months.Where(m => m.Month >= recent && m.Quantity > 0).Select(m => m.ItemId).ToHashSet();
+            Masters = d.Items.Where(i => i.Active || consumed.Contains(i.Id)).Select(i => d.Families.MasterOf(i.Id)).Distinct()
+                .Where(ById.ContainsKey).ToList();
         }
         public HomeData Data { get; }
         public PurchaseScope Scope { get; }

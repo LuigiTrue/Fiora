@@ -200,6 +200,35 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
     }
 
     [Fact]
+    public void ZeroStockWithRecentConsumptionIsCriticalEvenWhenTheMirrorInactivatedIt()
+    {
+        // O espelho inativa o item sem saldo. Com 90 UN em 90 dias, sem saldo, ele acaba hoje: cobertura 0, urgente.
+        // Sem consumo nos 90 dias (só no semestre), o item inativo continua fora do painel.
+        var data = Scenario() with
+        {
+            Items = [.. Scenario().Items, Item(12, "FIO DE KIRSCHNER 2,0 X 300 MM", "UN") with { Active = false },
+                Item(13, "SONDA ANTIGA", "UN") with { Active = false }],
+            Usage = [.. Scenario().Usage, new DashboardUsage(12, 90, 30, 180, Today.AddDays(-2)),
+                new DashboardUsage(13, 0, 0, 40, Today.AddDays(-120))],
+        };
+        var panel = HomeDashboardService.Build(data);
+        var wire = panel.Critical.Single(c => c.Code == "10012");
+        Assert.Equal((0m, 1m, 0m, Today), (wire.Stock, wire.DailyAverage, wire.Coverage, wire.RuptureOn));
+        Assert.DoesNotContain(panel.Critical, c => c.Code == "10013");
+        Assert.DoesNotContain(panel.Slow, s => s.Code == "10013");
+
+        // Base mensal: entra quem consumiu numa das 3 últimas competências.
+        var monthly = data with
+        {
+            Covered90 = 10,
+            Months = [.. data.Months, new DashboardMonth(12, new(2026, 10, 1), 31, 31, "UN"), new DashboardMonth(13, new(2026, 7, 1), 31, 31, "UN")],
+        };
+        var fallback = HomeDashboardService.Build(monthly);
+        Assert.Contains(fallback.Critical, c => c.Code == "10012");
+        Assert.DoesNotContain(fallback.Critical, c => c.Code == "10013");
+    }
+
+    [Fact]
     public void IncompatibleReportUnitStaysOutOfCoverageAndIsCounted()
     {
         var panel = HomeDashboardService.Build(Scenario());

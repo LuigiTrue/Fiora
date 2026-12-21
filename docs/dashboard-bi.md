@@ -21,6 +21,7 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 - **Média diária.** Soma do consumo diário dos últimos 90 dias até a última data importada, dividida pelos dias com registro no período (dia sem linha do produto conta como zero). Com menos de 30 dias de diário nos últimos 90, a média usa as competências completas dos últimos 6 meses (quantidade ÷ dias), e a tela avisa "Média pelos meses fechados".
 - **Unidade.** Se a unidade do relatório de consumo de algum membro difere da unidade do mestre, o produto sai de críticos e ruptura (somar unidades diferentes daria um número falso). A contagem aparece no aviso do topo (`freshness.unitMismatch`).
 - **Pedidos em aberto.** `PurchaseOrderService.TransitAsync`: saldo a receber das OCs abertas. Entrega prevista depois de hoje entra na projeção; entrega vencida (fornecedor atrasado) aparece à parte e não entra.
+- **Produtos avaliados.** Os itens ativos e os inativos com consumo nos últimos 3 meses (diário dos últimos 90 dias ou, na base mensal, uma das 3 últimas competências). A importação do espelho inativa o item que não vem no relatório, ou seja, sem saldo; sem essa regra, o produto zerado que continua sendo consumido sumiria dos críticos justamente quando acaba.
 - **Atualização.** O topo mostra a hora do espelho de estoque, até quando vai o consumo diário (com dias de registro na janela) e o período do consumo por setor.
 
 ## Bloco 1 — Faixa de KPIs
@@ -40,7 +41,7 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 | --- | --- |
 | Pergunta | Que produtos acabam antes de uma compra normal chegar? |
 | Métrica | Cobertura = estoque válido em todos os locais ÷ média diária de 90 dias |
-| Regra | Cobertura abaixo de 15 dias, com média positiva. Faixas: abaixo de 7 dias **urgente** (perigo), de 7 a 14 **atenção**. A data de ruptura prevista sai da mesma projeção do bloco 3 |
+| Regra | Cobertura abaixo de 15 dias, com média positiva. Estoque zerado com consumo nos últimos 3 meses entra com cobertura 0 e ruptura hoje. Faixas: abaixo de 7 dias **urgente** (perigo), de 7 a 14 **atenção**. A data de ruptura prevista sai da mesma projeção do bloco 3 |
 | Colunas | Produto (nome e código), estoque (todos os locais), média/dia, cobertura com faixa, ruptura prevista, pedido em aberto (no prazo, próxima entrega e entrega vencida), ABC · XYZ |
 | Corte | Busca por código ou nome, categoria e faixa |
 | Ordem | Menor cobertura primeiro (servidor) |
@@ -99,4 +100,4 @@ O consumo valorizado e o histórico estão na Análise de estoque, aba Consumo. 
 
 ## Testes
 
-`tests/Fiora.Consumption.Tests/HomeDashboardTests.cs` cobre o cálculo puro (família Midazolam com três filhos, base mensal, projeção FEFO, pedidos no prazo e vencidos, baixo giro com valor parcial e validade, regras de transferência, unidade divergente) e a integração com PostgreSQL. `MonthlyPriceImportTests.SectorQuantitiesArePersistedAndReplacedWithTheMonth` cobre a gravação por setor. No frontend, `tests/visual.spec.mjs` exercita atalhos, filtro por mês, faixa e valor mínimo com os dados sintéticos de `tests/fixtures.mjs`.
+`tests/Fiora.Consumption.Tests/HomeDashboardTests.cs` cobre o cálculo puro (família Midazolam com três filhos, base mensal, projeção FEFO, pedidos no prazo e vencidos, baixo giro com valor parcial e validade, regras de transferência, unidade divergente, estoque zerado de item inativado pelo espelho) e a integração com PostgreSQL. `MonthlyPriceImportTests.SectorQuantitiesArePersistedAndReplacedWithTheMonth` cobre a gravação por setor. No frontend, `tests/visual.spec.mjs` exercita atalhos, filtro por mês, faixa e valor mínimo com os dados sintéticos de `tests/fixtures.mjs`.
