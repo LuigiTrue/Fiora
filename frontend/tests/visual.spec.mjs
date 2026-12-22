@@ -46,7 +46,7 @@ for (const [width, height] of [
   test('Dashboard ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await page.goto('/Home')
-    await expect(page.locator('.hd-kpis .stat-card')).toHaveCount(4)
+    await expect(page.locator('.hd-kpis .stat-card')).toHaveCount(8)
     await expect(page.getByRole('heading', { name: 'Produtos com estoque crítico' })).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await expect(page).toHaveScreenshot('dashboard-' + width + 'x' + height + '.png')
@@ -86,30 +86,58 @@ test('Navegação entre módulos, perfil e permissões', async ({ page }) => {
   await expect(page.getByText(/Seu perfil ainda não tem acesso aos indicadores de estoque/)).toBeVisible()
 })
 
-test('Painel do Início: atalhos e filtros', async ({ page }) => {
+test('Visão geral: indicadores das áreas, abas e atalhos', async ({ page }) => {
   await page.goto('/Home')
+  // O cartão abre a aba dele e leva o foco ao título.
   await page.getByRole('link', { name: /Podem faltar em 6 meses/ }).click()
-  await expect(page.getByRole('heading', { name: 'O que pode faltar nos próximos 6 meses?' })).toBeFocused()
+  await expect(page).toHaveURL(/\/Home\?aba=ruptura$/)
+  await expect(page.getByRole('heading', { name: 'Podem faltar em 6 meses' })).toBeFocused()
   const rupture = page.getByRole('region', { name: 'Produtos com ruptura prevista em 6 meses' })
   await expect(rupture.locator('tbody tr')).toHaveCount(4)
   const second = page.getByRole('button', { name: /^Mês 2,/ })
   await second.click()
   await expect(second).toHaveAttribute('aria-pressed', 'true')
   await expect(rupture.locator('tbody tr')).toHaveCount(2)
-  await page.getByRole('button', { name: 'Ver os 6 meses' }).click()
+  await page.getByRole('button', { name: 'Tirar filtro' }).click()
   await expect(rupture.locator('tbody tr')).toHaveCount(4)
-  const critical = page.getByRole('region', { name: 'Produtos com cobertura abaixo de 15 dias' })
-  await page.getByRole('combobox', { name: 'Filtrar faixa de cobertura' }).click()
-  await page.getByRole('option', { name: /^Urgente/ }).click()
-  await expect(critical.locator('tbody tr')).toHaveCount(1)
-  await expect(critical.getByText('000123')).toBeVisible()
-  const slow = page.getByRole('region', { name: 'Produtos parados em baixo giro' })
-  await page.getByLabel('Valor mínimo (R$)').fill('1.000')
-  await expect(slow.locator('tbody tr')).toHaveCount(2)
-  await page.getByLabel('Valor mínimo (R$)').fill('abc')
-  await expect(page.getByText(/Use só números/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ver tudo em Itens em estoque' })).toHaveAttribute('href', '/Estoque/Itens?situacao=Ruptura&ordem=Ruptura')
+  // As abas guardam a escolha no endereço; a primeira fica sem parâmetro.
+  await page.getByRole('tab', { name: 'Parados' }).click()
+  await expect(page).toHaveURL(/\?aba=parados$/)
+  await expect(page.getByRole('list', { name: /^Maior valor parado/ }).getByRole('listitem')).toHaveCount(3)
+  await expect(page.getByRole('region', { name: 'Produtos parados que vencem em 90 dias' }).locator('tbody tr')).toHaveCount(1)
+  await page.reload()
+  await expect(page.getByRole('tab', { name: 'Parados' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: 'Lugar errado' }).click()
+  await expect(page.getByRole('region', { name: 'Sugestões de transferência' }).locator('tbody tr')).toHaveCount(3)
+  await page.getByRole('tab', { name: 'Críticos' }).click()
+  await expect(page).toHaveURL(/\/Home$/)
+  await expect(page.getByRole('region', { name: 'Produtos com cobertura abaixo de 15 dias' }).locator('tbody tr')).toHaveCount(3)
+  const areas = page.getByRole('navigation', { name: 'Compras, notas e reposição' })
+  await expect(areas.getByRole('link', { name: /Entregas atrasadas/ })).toHaveAttribute('href', '/PedidoCompras/Entregas?prazo=atrasada')
+  await expect(areas.getByRole('link', { name: /Faltas na reposição/ })).toContainText('997: 4 · 998: 2')
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
+  for (const { name } of [{ name: 'Críticos' }, { name: 'Podem faltar' }, { name: 'Parados' }, { name: 'Lugar errado' }]) {
+    await page.getByRole('tab', { name }).click()
+    await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
+  }
+  // A nota com pendência abre o acompanhamento já filtrado, e o filtro sai do endereço ao limpar.
+  const asked = page.waitForRequest((r) => r.url().endsWith('/api/acompanhamento/painel') && r.postDataJSON().metric === 'open')
+  await areas.getByRole('link', { name: /Notas com pendência/ }).click()
+  await asked
+  await expect(page).toHaveURL(/\/NotasFiscais\/Acompanhamento\?pendencia=pendentes$/)
+  await page.getByRole('button', { name: 'Limpar filtros' }).first().click()
+  await expect(page).toHaveURL(/\/NotasFiscais\/Acompanhamento$/)
+})
+
+test('Visão geral: uma área fora do ar não derruba o resto', async ({ page }) => {
+  await page.route('**/api/inicio/areas', (route) => route.fulfill({ status: 503, json: { title: 'Indisponível', status: 503 } }))
+  await page.goto('/Home')
+  await expect(page.getByRole('alert')).toContainText('compras, notas e reposição não carregaram')
+  await expect(page.getByRole('region', { name: 'Produtos com cobertura abaixo de 15 dias' }).locator('tbody tr')).toHaveCount(3)
+  await page.unroute('**/api/inicio/areas')
+  await page.getByRole('button', { name: 'Tentar de novo' }).click()
+  await expect(page.getByRole('link', { name: /SCs em aberto/ })).toContainText('38 itens a receber')
 })
 
 test('Ficha do produto: link, busca, filho e abas', async ({ page }) => {

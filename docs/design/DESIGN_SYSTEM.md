@@ -19,7 +19,7 @@ O Fiora-Design usa TanStack Start/Router, Vite 8.1.7, React ^19.2, TypeScript ^5
 | styles.css | styles/tokens.css, globals.css, application.css e brand.css | Aliases de ação, gráficos e formulários atendem aos módulos existentes |
 | AppShell | components/layout/Shell, Sidebar, Breadcrumb e Notifications | React Router, perfis, módulos permitidos, busca por /, notificações reais e saída |
 | Wordmark e favicon | brand/Brand e public/brand | Versões compacta e inversa para menu e autenticação |
-| Dashboard | pages/HomePage e features/home-dashboard | Painel de BI calculado no servidor (`/api/inicio/painel`): KPIs como atalhos, quatro blocos com títulos em forma de pergunta, barras, filtros e exportação. A ilustração ficou só no catálogo |
+| Visão geral | pages/HomePage e features/home-dashboard | Calculada no servidor (`/api/inicio/painel` e `/api/inicio/areas`): duas filas de cartões-atalho e quatro abas (`PageTabList`) com lista curta, gráfico que filtra e **Ver tudo**. A ilustração ficou só no catálogo |
 | PageHeader, StatCard e SectionPanel | components/fiora/shared | PageHeader igual ao da referência: sobretítulo, título e uma linha de descrição, os três obrigatórios e escritos em `modules.ts`. StatCard aceita `href` (cartão-atalho), `unit` e `tone`; SectionPanel aceita `id` (região nomeada com título focável) |
 | ConnectionHelp | features/home-dashboard (Sobre os dados) | Explica as regras de cobertura, ruptura, baixo giro e transferência e a atualidade de cada base |
 | Barras de uma série | components/shared/BarList | Barra fina na primária com o valor na ponta; com `onSelect`, cada linha filtra a tabela ao lado, que é a versão acessível |

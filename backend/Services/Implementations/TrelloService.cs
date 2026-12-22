@@ -250,7 +250,7 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
             JsonContent.Create(new { desc = description }), HttpMethod.Put);
     }
 
-    private const string TrackingFields = "fields=name,idBoard,desc,idList,shortUrl,closed,isTemplate,due" +
+    private const string TrackingFields = "fields=name,idBoard,desc,idList,shortUrl,closed,isTemplate,due,labels" +
         "&attachments=true&attachment_fields=name,mimeType,bytes,isUpload&checklists=all&checkItem_fields=name,state,pos";
 
     private TrackingCard ReadTrackingCard(JsonElement c, string boardId)
@@ -266,7 +266,9 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
                 Text(a,"id"),Text(a,"name"),Optional(a,"mimeType"),
                 a.TryGetProperty("bytes",out var b) && b.ValueKind == JsonValueKind.Number ? b.GetInt64() : null,
                 a.GetProperty("isUpload").GetBoolean())).ToArray(), tasks,
-            c.TryGetProperty("due",out var due) && due.ValueKind == JsonValueKind.String ? due.GetDateTimeOffset() : null);
+            c.TryGetProperty("due",out var due) && due.ValueKind == JsonValueKind.String ? due.GetDateTimeOffset() : null,
+            c.TryGetProperty("labels",out var labels) && labels.ValueKind == JsonValueKind.Array
+                ? labels.EnumerateArray().Select(l => Optional(l,"name") ?? "").Where(l => l.Length > 0).ToArray() : null);
     }
 
     public async Task<TrackingCard[]> TrackingCardsAsync(string boardId, string listId, CancellationToken token)

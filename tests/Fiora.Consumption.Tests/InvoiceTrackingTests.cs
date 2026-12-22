@@ -54,6 +54,8 @@ public sealed class InvoiceTrackingTests : IDisposable
         public bool Other;
         public HttpStatusCode? DirectFailure;
         public object[]? Attachments;
+        public string[] Labels = [];
+        public string[] Items = [];
         public readonly List<string> Deleted = [];
         public HttpStatusCode DeleteStatus = HttpStatusCode.OK;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken ct)
@@ -81,7 +83,9 @@ public sealed class InvoiceTrackingTests : IDisposable
                 checklists = Array.Empty<object>(), attachments = Array.Empty<object>() };
             object Card(string id) => new { id, name = "NF 2849 - TESTE", idBoard = Board, shortUrl = "https://trello.com/c/abcd1234",
                 desc = "Fornecedor: TESTE\nNF-e 2849 · Série 1", idList = Away ? "end" : Source, closed = Archived, isTemplate = false,
-                checklists = new[] { new { name = "Documentos",checkItems = new[] { new { id = "item",name = "NF assinada",state = Checked ? "complete" : "incomplete" } } } },
+                labels = Labels.Select(name => new { id = "label", name, color = "red" }).ToArray(),
+                checklists = new[] { new { name = "Documentos",checkItems = Items.Prepend("NF assinada").Select(name =>
+                    new { id = "item", name, state = Checked ? "complete" : "incomplete" }).ToArray() } },
                 attachments = Attachments ?? new object[] {
                     new { id = "a",name = "Boleto 2849.pdf",isUpload = true,bytes = 2024,mimeType = "application/pdf" } } };
             object Move(int i, string from, string to) => new { id = "move"+i, date = DateTimeOffset.UtcNow.AddDays(-4+i),
@@ -401,6 +405,78 @@ public sealed class InvoiceTrackingTests : IDisposable
         Assert.Equal(400,(await Assert.ThrowsAsync<TrelloException>(()=>documents.Replace("operator",Id,key,"OUTRA 1111 - ASSINADA fedcba9876543210.pdf",default))).Status);
         Assert.Equal(409,(await Assert.ThrowsAsync<TrelloException>(()=>documents.Replace("operator",Id,key,"TESTE 2849 - COTAÇÃO - ASSINADA 0000000000000000.pdf",default))).Status);
         Assert.Equal(409,(await Assert.ThrowsAsync<TrelloException>(()=>documents.Replace("operator",Id,"wrong",current,default))).Status);
+    }
+
+    [Fact]
+    public async Task CardLabelsBecomeOneCorrectionLetterInsteadOfTheXmlIssues()
+    {
+        transport.Labels=["Urgente","SEM  COTAÇÃO","Sem contrato de gestão"];
+        var entry=await register.Import(Input(),"operator","XML",default);
+        await sync.Run(null,default);
+        var row=Assert.Single((await Query()).Rows);
+        Assert.Contains(InvoiceRules.Correction,row.Issues);
+        Assert.DoesNotContain("Contrato",row.Issues);
+        Assert.DoesNotContain("Número da cotação",row.Issues);
+        Assert.Contains(row.Problems,p=>p.Label=="Carta de correção: sem cotação e sem contrato de gestão" && !p.Unverified);
+        Assert.Equal(1,(await Query(new() { Metric="correction" })).Count);
+
+        // Uma edição no Fiora não relê o cartão: as etiquetas da última leitura continuam valendo.
+        var detail=await register.Detail(entry.Id,default);
+        await register.Review(entry.Id,new(detail.Revision,"Modalidade","Pix","conferido",clock.Today,null,null),"operator",default);
+        row=Assert.Single((await Query()).Rows);
+        Assert.Contains(InvoiceRules.Correction,row.Issues);
+        Assert.DoesNotContain("Contrato",row.Issues);
+
+        // A etiqueta sai quando a carta chega. O XML segue sem o contrato, e a pendência não volta por isso.
+        transport.Labels=["SEM COTAÇÃO"];
+        await sync.Run(null,default);
+        row=Assert.Single((await Query()).Rows);
+        Assert.Contains(row.Problems,p=>p.Label=="Carta de correção: sem cotação");
+        Assert.DoesNotContain("Contrato",row.Issues);
+        transport.Labels=[];
+        await sync.Run(null,default);
+        await sync.Run(null,default);
+        row=Assert.Single((await Query()).Rows);
+        Assert.DoesNotContain(InvoiceRules.Correction,row.Issues);
+        Assert.DoesNotContain("Contrato",row.Issues);
+        Assert.DoesNotContain("Número da cotação",row.Issues);
+        Assert.Equal(0,(await Query(new() { Metric="correction" })).Count);
+
+        transport.Labels=["SEM CONTRATO DE GESTÃO"];
+        await sync.Run(null,default);
+        Assert.Contains(InvoiceRules.Correction,Assert.Single((await Query()).Rows).Issues);
+    }
+
+    [Fact]
+    public async Task CorrectionLetterRegisteredByHandStaysResolvedWhileTheLabelIsOnTheCard()
+    {
+        transport.Labels=["SEM CONTRATO DE GESTÃO"];
+        var entry=await register.Import(Input(),"operator","XML",default);
+        await sync.Run(null,default);
+        var detail=await register.Detail(entry.Id,default);
+        await register.Review(entry.Id,new(detail.Revision,"Carta de correção",InvoiceRules.Correction,"CC-e 1",clock.Today,null,null),"operator",default);
+        foreach (var _ in new[] { 1,2 })
+        {
+            var row=Assert.Single((await Query()).Rows);
+            Assert.DoesNotContain(InvoiceRules.Correction,row.Issues);
+            Assert.DoesNotContain("Contrato",row.Issues);
+            await sync.Run(null,default);
+        }
+    }
+
+    [Fact]
+    public async Task UncheckedItemsBeyondTheDocumentsAreOnePendingIssue()
+    {
+        transport.Items=["Conferência física","Boleto"];
+        await register.Import(Input(),"operator","XML",default);
+        await sync.Run(null,default);
+        var row=Assert.Single((await Query()).Rows);
+        Assert.Contains(row.Problems,p=>p.Label=="Falta no checklist: Conferência física");
+        Assert.Contains("NF assinada",row.Issues);
+        Assert.Equal(1,(await Query(new() { Metric="checklist" })).Count);
+        transport.Checked=true;
+        await sync.Run(null,default);
+        Assert.DoesNotContain(InvoiceRules.Checklist,Assert.Single((await Query()).Rows).Issues);
     }
 
     [Fact]

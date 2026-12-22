@@ -1,30 +1,22 @@
-import type { MouseEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams, Link } from 'react-router-dom'
+import { Tabs } from 'radix-ui'
 import { Activity, ArrowLeftRight, Building2, CalendarClock, CalendarDays, CircleHelp, Database, Hourglass, PackageX, TriangleAlert } from 'lucide-react'
 import { readPanel, type HomePanel } from '@/api/dashboard'
 import { PageHeader, StatCard } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { PageTabList } from '@/components/ui/PageTabList'
 import { Skeleton } from '@/components/ui/skeleton'
 import { period } from '@/features/stock/presentation'
 import { count, moneyCompact, percent, stamp, money } from '@/lib/format'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { homePage } from '@/modules'
-import { CriticalBlock } from './CriticalBlock'
+import { AreaCards } from './AreaCards'
+import { CardsSkeleton, TabSkeleton } from './HomeSkeleton'
+import { HomeTabContent, homeTabs, type HomeTab } from './HomeTabs'
 import { day, plural } from './parts'
-import { RuptureBlock } from './RuptureBlock'
-import { SlowBlock } from './SlowBlock'
-import { TransferBlock } from './TransferBlock'
-
-/** O atalho do KPI rola até o bloco e leva o foco ao título, sem animar quando o sistema pede menos movimento. */
-function jump(event: MouseEvent<HTMLAnchorElement>) {
-  const target = document.getElementById(event.currentTarget.hash.slice(1))
-  if (!target) return
-  event.preventDefault()
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
-  document.getElementById(target.id + '-title')?.focus({ preventScroll: true })
-}
 
 export function HomeHeader({ panel }: { panel?: HomePanel }) {
   return <PageHeader eyebrow={homePage.eyebrow} title="Visão geral" description={homePage.description}>
@@ -39,6 +31,8 @@ function About({ panel: { rules } }: { panel: HomePanel }) {
       <DialogDescription>Tudo sai do servidor, com os filhos somados no produto mestre.</DialogDescription></DialogHeader>
       <div className="connection-details"><Database size={30} aria-hidden="true" />
         <dl>
+          <div><dt>Compras, notas e reposição</dt><dd>SCs dos últimos 3 meses com saldo a receber; notas na lista do Trello com algo faltando; produtos do 997 e do 998
+            críticos ou sem saldo. Cada cartão abre a tela com os detalhes.</dd></div>
           <div><dt>Produtos com estoque crítico</dt><dd>Cobertura abaixo de {rules.criticalDays} dias: estoque (lotes válidos em todos os locais) dividido pela média
             diária de {Math.round(rules.coverageDays / 30)} meses; dia sem registro conta como zero. Produto sem estoque e com consumo nesse período também entra. Com menos de 30 dias de consumo diário, a média usa os últimos 6 meses fechados.
             Abaixo de {rules.urgentDays} dias é urgente.</dd></div>
@@ -57,7 +51,7 @@ function Freshness({ panel: { freshness: f, rules } }: { panel: HomePanel }) {
   const sectors = f.sectorFrom && f.sectorTo ? `${period(f.sectorFrom)} a ${period(f.sectorTo)}` : null
   return <>
     <ul className="hd-freshness" aria-label="Atualização dos dados">
-      <li><CalendarDays size={15} aria-hidden="true" />Espelho de estoque <strong>{stamp(f.mirrorAt, 'indisponível')}</strong></li>
+      <li><CalendarDays size={15} aria-hidden="true" /><Link to="/DataUpdates">Espelho de estoque</Link> <strong>{stamp(f.mirrorAt, 'indisponível')}</strong></li>
       <li><Activity size={15} aria-hidden="true" />Consumo diário {f.consumptionThrough
         ? <><strong>até {day(f.consumptionThrough)}</strong><span>· {f.coveredDays} de {rules.windowDays} dias com registro</span></>
         : <strong>sem registro</strong>}</li>
@@ -72,63 +66,65 @@ function Freshness({ panel: { freshness: f, rules } }: { panel: HomePanel }) {
   </>
 }
 
-function Kpis({ panel: { kpis, rules, ruptureWindows } }: { panel: HomePanel }) {
+const tabHref = (tab: HomeTab) => tab === 'criticos' ? homePage.path : `${homePage.path}?aba=${tab}`
+
+/** Cada cartão abre a aba que detalha o número. */
+function Kpis({ panel: { kpis, rules, ruptureWindows }, open }: { panel: HomePanel; open: (tab: HomeTab) => void }) {
   const soon = ruptureWindows.find(w => w.month === 1)?.products ?? 0
   const months = Math.round(rules.horizonDays / 30)
-  return <nav className="stats-grid hd-kpis" aria-label="Resumo do painel">
-    <StatCard href="#criticos" onNavigate={jump} icon={PackageX} title={`Acabam em ${rules.criticalDays} dias`} value={count(kpis.critical)}
+  return <nav className="stats-grid hd-kpis" aria-label="Estoque">
+    <StatCard href={tabHref('criticos')} onNavigate={() => open('criticos')} icon={PackageX} title={`Acabam em ${rules.criticalDays} dias`} value={count(kpis.critical)}
       unit={kpis.critical === 1 ? 'produto' : 'produtos'} tone={kpis.urgent > 0 ? 'critical' : kpis.critical > 0 ? 'warning' : 'regular'}
       description={kpis.urgent > 0 ? `${plural(kpis.urgent, 'acaba', 'acabam')} em menos de ${rules.urgentDays} dias` : kpis.critical ? `Nenhum abaixo de ${rules.urgentDays} dias` : 'Sem produto crítico'} />
-    <StatCard href="#ruptura" onNavigate={jump} icon={CalendarClock} title={`Podem faltar em ${months} meses`} value={count(kpis.rupture)}
+    <StatCard href={tabHref('ruptura')} onNavigate={() => open('ruptura')} icon={CalendarClock} title={`Podem faltar em ${months} meses`} value={count(kpis.rupture)}
       unit={kpis.rupture === 1 ? 'produto' : 'produtos'} tone={soon > 0 ? 'warning' : undefined}
       description={soon > 0 ? `${count(soon)} já no primeiro mês` : 'Nenhum no primeiro mês'} />
-    <StatCard href="#baixo-giro" onNavigate={jump} icon={Hourglass} title="Parado em baixo giro" value={moneyCompact(kpis.idleValue, kpis.idleItems ? 'Sem preço' : 'R$ 0,00')} exact={money(kpis.idleValue)}
+    <StatCard href={tabHref('parados')} onNavigate={() => open('parados')} icon={Hourglass} title="Parado em baixo giro" value={moneyCompact(kpis.idleValue, kpis.idleItems ? 'Sem preço' : 'R$ 0,00')} exact={money(kpis.idleValue)}
       description={kpis.idleItems ? `${plural(kpis.idleItems, 'produto')}${kpis.idleUnpriced ? ` · ${count(kpis.idleUnpriced)} sem preço` : ''}` : 'Nenhum produto parado'} />
-    <StatCard href="#transferencias" onNavigate={jump} icon={ArrowLeftRight} title="Transferências sugeridas" value={count(kpis.transfers)}
+    <StatCard href={tabHref('transferencias')} onNavigate={() => open('transferencias')} icon={ArrowLeftRight} title="Transferências sugeridas" value={count(kpis.transfers)}
       unit={kpis.transfers === 1 ? 'sugestão' : 'sugestões'}
       description={kpis.transferProducts ? `${plural(kpis.transferProducts, 'produto')} fora do estoque indicado` : 'Tudo no estoque indicado'} />
   </nav>
 }
 
-function BlockSkeleton({ chart = false }: { chart?: boolean }) {
-  return <Card className="section-panel hd-block hd-skeleton" aria-hidden="true">
-    <div className="section-heading"><div className="hd-skeleton-heading"><Skeleton className="hd-sk-title" /><Skeleton className="hd-sk-text" /></div></div>
-    {chart && <div className="hd-chart">{Array.from({ length: 6 }, (_, i) => <div key={i} className="hd-sk-bar"><Skeleton /><Skeleton /></div>)}</div>}
-    <div className="hd-tools"><Skeleton className="hd-sk-search" /><Skeleton className="hd-sk-filter" /></div>
-    <div className="hd-sk-rows">{Array.from({ length: 5 }, (_, i) => <div key={i}><Skeleton /><Skeleton /><Skeleton /><Skeleton /></div>)}</div>
-  </Card>
-}
-
-export function HomeSkeleton() {
-  return <div className="hd-page" aria-busy="true">
-    <span className="sr-only" role="status">Juntando as planilhas soltas…</span>
-    <div className="hd-freshness" aria-hidden="true"><Skeleton className="hd-sk-stamp" /><Skeleton className="hd-sk-stamp" /><Skeleton className="hd-sk-stamp" /></div>
-    <div className="stats-grid hd-kpis" aria-hidden="true">{Array.from({ length: 4 }, (_, i) => <Card key={i} className="stat-card hd-skeleton">
-      <Skeleton className="hd-sk-text" /><Skeleton className="hd-sk-value" /><Skeleton className="hd-sk-text" /></Card>)}</div>
-    <BlockSkeleton /><BlockSkeleton chart /><BlockSkeleton chart /><BlockSkeleton />
-  </div>
+function StampSkeleton() {
+  return <div className="hd-freshness" aria-hidden="true"><Skeleton className="hd-sk-stamp" /><Skeleton className="hd-sk-stamp" /><Skeleton className="hd-sk-stamp" /></div>
 }
 
 export function HomeDashboard() {
   const { data, loading, error, retry } = useServiceRead(readPanel)
-  if (loading) return <><HomeHeader /><HomeSkeleton /></>
-  if (error || !data) {
-    // Mensagem do servidor em português aparece; erro técnico do navegador ("Failed to fetch") vira instrução.
-    const detail = error && !/fetch|network|abort/i.test(error) ? error : 'Confere a conexão e tenta de novo em alguns segundos.'
-    return <><HomeHeader />
-      <Card className="section-panel hd-error"><div className="section-heading"><div>
-        <h2>O painel não carregou</h2>
-        <p role="alert">Aiiiim luiginho… {detail}</p></div>
-        <Button variant="outline" onClick={retry}>Tentar de novo</Button></div></Card></>
-  }
+  const [params, setParams] = useSearchParams()
+  const tab = homeTabs.find(t => t.id === params.get('aba'))?.id ?? homeTabs[0].id
+  // Vindo de um cartão, a página desce até a aba e o foco vai para o título dela, sem animar quando o sistema pede menos movimento.
+  const target = useRef<HomeTab | null>(null)
+  const [asked, setAsked] = useState(0)
+  useEffect(() => {
+    if (target.current !== tab) return
+    target.current = null
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    // O conteúdo da aba entra na página logo depois da troca: espera o próximo quadro para achar o título.
+    requestAnimationFrame(() => {
+      document.getElementById('hd-tabs')?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
+      document.getElementById(tab + '-title')?.focus({ preventScroll: true })
+    })
+  }, [tab, asked])
+  const open = (next: HomeTab) => { target.current = next; setAsked(n => n + 1) }
+  const choose = (next: string) => setParams(next === homeTabs[0].id ? {} : { aba: next }, { replace: true })
+  // Mensagem do servidor em português aparece; erro técnico do navegador ("Failed to fetch") vira instrução.
+  const detail = error && !/fetch|network|abort/i.test(error) ? error : 'Confere a conexão e tenta de novo em alguns segundos.'
+  const failed = !loading && (error || !data)
   return <><HomeHeader panel={data} />
-    <div className="hd-page">
-      <span className="sr-only" role="status">Painel carregado.</span>
-      <Freshness panel={data} />
-      <Kpis panel={data} />
-      <CriticalBlock panel={data} />
-      <RuptureBlock panel={data} />
-      <SlowBlock panel={data} />
-      <TransferBlock panel={data} />
+    <div className="hd-page" aria-busy={loading || undefined}>
+      <span className="sr-only" role="status">{loading ? 'Juntando as planilhas soltas…' : data ? 'Painel carregado.' : ''}</span>
+      {loading ? <><StampSkeleton /><CardsSkeleton /></> : data && <><Freshness panel={data} /><Kpis panel={data} open={open} /></>}
+      <AreaCards />
+      {failed ? <Card className="section-panel hd-error"><div className="section-heading"><div>
+        <h2>O painel de estoque não carregou</h2>
+        <p role="alert">Aiiiim luiginho… {detail}</p></div>
+        <Button variant="outline" onClick={retry}>Tentar de novo</Button></div></Card>
+        : <Tabs.Root id="hd-tabs" className="hd-tabs" value={tab} onValueChange={choose}>
+          <PageTabList label="Assuntos do estoque" tabs={homeTabs} />
+          {homeTabs.map(t => <Tabs.Content key={t.id} value={t.id}>{data ? <HomeTabContent tab={t.id} panel={data} /> : <TabSkeleton />}</Tabs.Content>)}
+        </Tabs.Root>}
     </div></>
 }

@@ -10,7 +10,7 @@ export const date = (s?: string | null) => s ? s.slice(0,10).split('-').reverse(
 export const stamp = (s?: string | null) => formatStamp(s, 'Ainda não realizada')
 export const problem = (e: unknown) => e instanceof ApiError ? e.message : 'Aiiiim luiginho… o servidor não respondeu. Confere a conexão e tenta de novo.'
 export const priorities = ['Vencida','Crítica','Alta','Moderada','Normal','Indeterminada']
-export const kinds = ['NF assinada','Contrato','Número da cotação','Cotação','Pagamento','Boleto','Cartão','Identificação','Situação fiscal']
+export const kinds = ['Carta de correção','NF assinada','Contrato','Número da cotação','Cotação','Pagamento','Boleto','Checklist','Cartão','Identificação','Situação fiscal']
 
 export function Select({label,options,value,onChange,placeholder}: {
   label:string; options:string[]; value?:string|null; onChange:(v:string)=>void; placeholder?:string

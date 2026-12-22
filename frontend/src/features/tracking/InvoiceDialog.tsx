@@ -111,7 +111,7 @@ export function InvoiceDialog({id,refresh,close,username}:{id:number;username:st
               <span className="text-xs text-muted-foreground wrap-anywhere">{i.evidence} · desde {date(i.identified)}</span>
               {i.notes && <span className="wrap-anywhere">{i.notes}</span>}</div>
             {!(action && value===i.kind) && <div className="flex flex-wrap gap-1">
-              {['Contrato','Número da cotação'].includes(i.kind) && <Button size="sm" variant="ghost" disabled={busy} onClick={()=>choose('Carta de correção',i.kind)}>Carta de correção</Button>}
+              {['Contrato','Número da cotação','Carta de correção'].includes(i.kind) && <Button size="sm" variant="ghost" disabled={busy} onClick={()=>choose('Carta de correção',i.kind)}>Carta de correção</Button>}
               <Button variant="ghost" size="sm" disabled={busy} onClick={()=>choose('Resolver',i.kind)}>Já resolvido</Button>
             </div>}
           </div>

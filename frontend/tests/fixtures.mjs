@@ -590,8 +590,12 @@ export async function mockServices(page) {
     const data = {
       '/api/auth/csrf': { token: 'local' },
       '/api/estoque/configuracoes/tipos': productTypes,
+      '/api/inicio/areas': {
+        today: '2026-01-31', purchases: { open: 12, items: 38, late: 5, withoutTerm: 9 }, invoices: { listed: 32, pending: 14, readAt: '2026-01-31T14:00:00Z' },
+        replenishment: [{ site: '997', products: 4 }, { site: '998', products: 2 }],
+      },
       '/api/acompanhamento/painel': {
-        metrics: ['all', 'open', 'late', 'urgent', 'sent', 'sentValue', 'openValue', 'review', 'slip', 'contract'].map(
+        metrics: ['all', 'open', 'late', 'urgent', 'sent', 'sentValue', 'openValue', 'review', 'slip', 'contract', 'correction'].map(
           (id) => ({ id, label: id, value: 0, currency: id.endsWith('Value') }),
         ),
         rows: [], count: 0, page: 1, pages: 1, stale: 0, categories: [], priorities: [], suppliers: [], timeline: [],

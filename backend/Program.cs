@@ -174,6 +174,7 @@ builder.Services.AddScoped<Fiora.Services.Intelligence.DataHealthService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.AbcXyzService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.ProductFamilyService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.HomeDashboardService>();
+builder.Services.AddScoped<Fiora.Services.Intelligence.AreaIndicatorsService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.StockItemsService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.ProductSheetService>();
 builder.Services.AddScoped<IItemCatalogService, ItemCatalogService>();

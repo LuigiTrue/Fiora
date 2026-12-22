@@ -300,6 +300,11 @@ public class DailyReplenishmentTests(ConsumptionDatabase database) : IClassFixtu
         Assert.Equal("Medication:1/0/0/0/0 Solution:1/0/0/0/0 Material:0/0/0/0/0", Bands(Surgical));
         Assert.Equal("Medication:0/0/0/1/0 Solution:1/0/0/0/0 Material:1/0/0/0/0", Bands(Hub));
 
+        // A Visão geral lê só as faixas do 997 e do 998, com os mesmos números.
+        var levels = await service.LevelsAsync(token);
+        Assert.Equal([Pharmacy, Surgical], levels.Select(l => l.Site));
+        foreach (var level in levels) Assert.Equal(indicators.Stocks.Single(s => s.Site == level.Site).Kinds, level.Kinds);
+
         // Espelhos de ontem e de hoje contra as metas de hoje; a separação de hoje para o 997 saiu do 1059.
         Assert.Equal(28, indicators.History.Length);
         SupplyDay Day(int offset, string site) => indicators.History.Single(h => h.Day == Today.AddDays(offset) && h.Site == site);

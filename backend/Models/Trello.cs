@@ -114,5 +114,5 @@ public sealed record InvoiceCardPlan(
     TrelloCardLink? Card, PaymentTemplate? Template = null, PaymentTemplate[]? Templates = null);
 
 public sealed record TrackingCard(string Id, string Title, string Description, string ListId, string Url,
-    bool Closed, TrelloAttachment[] Attachments, CardTask[]? Tasks = null, DateTimeOffset? Due = null);
+    bool Closed, TrelloAttachment[] Attachments, CardTask[]? Tasks = null, DateTimeOffset? Due = null, string[]? Labels = null);
 public sealed record ListMove(string Id, string From, string To, DateTimeOffset At);

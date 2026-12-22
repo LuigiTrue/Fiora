@@ -27,6 +27,12 @@ export type HomePanel = {
   transfers: TransferSuggestion[]
 }
 
+/** Indicadores das outras áreas. `invoices` vem vazio para o perfil que não abre o acompanhamento de notas. */
+export type AreaIndicators = Omit<Schema['AreaIndicators'], 'invoices'> & { invoices: Schema['InvoiceArea'] | null }
+export async function readAreas(signal: AbortSignal): Promise<AreaIndicators> {
+  return (await request('/api/inicio/areas', { signal })).json()
+}
+
 /** Painel do Início: todo o cálculo (cobertura, projeção, baixo giro e transferências) é feito no servidor. */
 export async function readPanel(signal: AbortSignal): Promise<HomePanel> {
   return (await request('/api/inicio/painel', { signal })).json()

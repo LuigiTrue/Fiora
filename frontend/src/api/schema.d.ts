@@ -10404,6 +10404,36 @@ export interface components {
             /** Format: date */
             expected: string | null;
         };
+        AreaIndicators: {
+            /** Format: date */
+            today: string;
+            purchases: components["schemas"]["PurchaseArea"];
+            invoices: components["schemas"]["InvoiceArea"];
+            replenishment: components["schemas"]["SiteShortage"][];
+        };
+        PurchaseArea: {
+            /** Format: int32 */
+            open: number;
+            /** Format: int32 */
+            items: number;
+            /** Format: int32 */
+            late: number;
+            /** Format: int32 */
+            withoutTerm: number;
+        };
+        InvoiceArea: {
+            /** Format: int32 */
+            listed: number;
+            /** Format: int32 */
+            pending: number;
+            /** Format: date-time */
+            readAt: string | null;
+        };
+        SiteShortage: {
+            site: string;
+            /** Format: int32 */
+            products: number;
+        };
     };
     responses: never;
     parameters: never;

@@ -1,5 +1,6 @@
 import { afterBatch, syncWithFolder } from '../capture/syncDocuments'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Tabs } from 'radix-ui'
 import { ArrowDown, ArrowUp, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, Copy, ExternalLink, FileText, ListFilter, Plus, RefreshCw, Settings2, Timer } from 'lucide-react'
 import { panel, type Filter, type Panel } from '@/api/tracking'
@@ -12,12 +13,13 @@ import { ImportForm, Settings } from './Forms'
 import { InvoiceDialog } from './InvoiceDialog'
 import { date, kinds, Loading, money, priorities, problem, Select, Share, stamp } from './shared'
 import { count } from '@/lib/format'
+import { readPendency, withPendency } from '@/lib/trackingFilters'
 import './tracking.css'
 
 const tabs=[{id:'queue',label:'Notas fiscais'},{id:'analysis',label:'Análises'}]
 const icons:Record<string,typeof FileText>={all:FileText,open:CircleAlert,late:Timer,urgent:CalendarClock}
 const main=['all','open','late','urgent']
-const gaps=['signed','slip','quote','number','contract','divergent','payment']
+const gaps=['correction','signed','slip','quote','number','contract','divergent','payment','checklist']
 const columns=[['number','Nota'],['due','Vencimento'],['total','Valor'],['issues','O que falta'],['','Trello']]
 const initial:Filter={page:1,dateField:'Emissão',sort:'due',period:'Dia'}
 type Row=Panel['rows'][number]
@@ -82,7 +84,11 @@ function Queue({data,filter,change,open,clear}:{data:Panel;filter:Filter;change:
 
 export default function TrackingPage({admin,username}:{admin:boolean;username:string}) {
   const [data,setData]=useState<Panel>()
-  const [filter,setFilter]=useState(initial)
+  const [fields,setFields]=useState(initial)
+  // A pendência escolhida fica no endereço: o cartão da Visão geral abre a lista já filtrada, e recarregar não perde o filtro.
+  const [params,setParams]=useSearchParams()
+  const metric=readPendency(params)
+  const filter=useMemo<Filter>(()=>({...fields,metric}),[fields,metric])
   const [tab,setTab]=useState('queue')
   const [expanded,setExpanded]=useState(false)
   const [loading,setLoading]=useState(true)
@@ -112,7 +118,11 @@ export default function TrackingPage({admin,username}:{admin:boolean;username:st
   },[data,username])
   const refresh=()=>setVersion(v=>v+1)
   const close=()=>setModal(undefined)
-  const change=(patch:Filter)=>setFilter(f=>({...f,page:1,...patch}))
+  const change=({metric:next,...patch}:Filter)=>{
+    setFields(f=>({...f,page:1,...patch}))
+    if(next!==undefined) setParams(withPendency(params,next),{replace:true})
+  }
+  const clear=()=>{setFields(initial);setParams(withPendency(params),{replace:true})}
   const drill=(patch:Filter)=>{change(patch);setTab('queue')}
   useEffect(()=>{
     const controller=new AbortController()
@@ -152,10 +162,10 @@ export default function TrackingPage({admin,username}:{admin:boolean;username:st
   },[modal,busy])
   const metrics=data?.metrics ?? []
   const pick=(ids:string[])=>ids.flatMap(id=>metrics.filter(m=>m.id===id))
-  const fields=[filter.kind,filter.supplier,filter.priority,filter.operation,filter.from,filter.until].filter(Boolean)
-  const filtered=fields.length>0 || !!filter.search || (!!filter.metric && filter.metric!=='all')
-  const pressed=(id:string)=>id===(filter.metric||'all')
-  const toggle=(id:string)=>drill({metric:id===filter.metric?'all':id})
+  const chosen=[filter.kind,filter.supplier,filter.priority,filter.operation,filter.from,filter.until].filter(Boolean)
+  const filtered=chosen.length>0 || !!filter.search || !!metric
+  const pressed=(id:string)=>id===(metric??'all')
+  const toggle=(id:string)=>drill({metric:id===metric?'all':id})
   const missing=pick(gaps).filter(m=>m.value>0 || pressed(m.id))
   return <Tabs.Root value={tab} onValueChange={setTab} className="track grid min-w-0 gap-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -190,12 +200,12 @@ export default function TrackingPage({admin,username}:{admin:boolean;username:st
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Input className="track-search min-w-48 flex-1 bg-card" type="search" aria-label="Pesquisar nota" placeholder="Número, fornecedor ou cotação" value={filter.search ?? ''} onChange={e=>change({search:e.target.value})}/>
-        <Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}><ListFilter/>Filtros{fields.length?' ('+fields.length+')':''}</Button>
-        {filtered && <Button variant="ghost" onClick={()=>setFilter(initial)}>Limpar filtros</Button>}
+        <Button variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}><ListFilter/>Filtros{chosen.length?' ('+chosen.length+')':''}</Button>
+        {filtered && <Button variant="ghost" onClick={clear}>Limpar filtros</Button>}
         <Button variant="outline" disabled={!!busy || !data || loading} onClick={()=>void run('share')}><Copy/>Lista do que falta</Button>
       </div>
-      {fields.length>0 && !expanded && <span className="text-xs text-muted-foreground">
-        {filter.from || filter.until ? filter.dateField+' · ' : ''}{fields.join(' · ')}</span>}
+      {chosen.length>0 && !expanded && <span className="text-xs text-muted-foreground">
+        {filter.from || filter.until ? filter.dateField+' · ' : ''}{chosen.join(' · ')}</span>}
       {expanded && <Card className="track-filters grid grid-cols-1 gap-3 p-6 sm:grid-cols-2 lg:grid-cols-4">
         <Select label="Período por" options={['Emissão','Entrada','Vencimento','Encaminhamento']} value={filter.dateField} onChange={dateField=>change({dateField})}/>
         <label>De<Input type="date" value={filter.from ?? ''} onChange={e=>change({from:e.target.value||null})}/></label>
@@ -207,7 +217,7 @@ export default function TrackingPage({admin,username}:{admin:boolean;username:st
       </Card>}
     </div>
     {data && <>
-      <Tabs.Content className="min-w-0" value="queue"><Queue data={data} filter={filter} change={change} open={setModal} clear={filtered?()=>setFilter(initial):undefined}/></Tabs.Content>
+      <Tabs.Content className="min-w-0" value="queue"><Queue data={data} filter={filter} change={change} open={setModal} clear={filtered?clear:undefined}/></Tabs.Content>
       <Tabs.Content className="min-w-0" value="analysis"><Analysis data={data} filter={filter} change={change} drill={drill} totals={pick(['sent','sentValue','openValue','review'])}/></Tabs.Content>
       {modal==='options' && admin && <Settings options={data.options} close={close} refresh={refresh}/>}
     </>}

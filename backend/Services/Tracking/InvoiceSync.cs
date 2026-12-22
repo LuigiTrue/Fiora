@@ -204,7 +204,7 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
                     {
                         var history = await Retry(() => trello.MovesAsync(board.Board.Id,card.Id,ct),ct);
                         TrelloFlow.Observe(n,card,source,board.Lists,history,clock);
-                        rules.Evaluate(n,register.Facts(n),card.ListId == source ? card.Tasks : null);
+                        rules.Evaluate(n,register.Facts(n),card.ListId == source ? card.Tasks : null,card.ListId == source ? card.Labels : null);
                     }
                     n.SyncedAt = clock.Now;
                     n.SyncError = null;

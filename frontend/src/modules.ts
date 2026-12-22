@@ -1,4 +1,5 @@
 import { activeFilters } from './lib/stockFilters'
+import type { Pendency } from './lib/trackingFilters'
 
 export const trackingPath = '/NotasFiscais/Acompanhamento'
 export const trackingTitle = 'Acompanhamento de Notas Fiscais'
@@ -67,6 +68,9 @@ export const deliveriesHref = (filters: { sc?: string; prazo?: string; de?: stri
   const query = new URLSearchParams(filters).toString()
   return deliveriesPath + (query && '?' + query)
 }
+
+/** Acompanhamento de NFs já filtrado por uma pendência. */
+export const trackingHref = (pendency: Pendency) => trackingPath + '?pendencia=' + pendency
 
 /**
  * Lê o `?voltar=` de uma tela aberta a partir de outra (a Ficha aberta de Itens em estoque, o atalho para Configurações).
