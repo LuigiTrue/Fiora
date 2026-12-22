@@ -1,7 +1,8 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { Tabs } from 'radix-ui'
+import { Link, useLocation } from 'react-router-dom'
 import {
-  Activity, CalendarClock, CalendarDays, CircleHelp, Coins, Database, Gauge, Clock3, PackageSearch, Receipt, SearchX, TriangleAlert, Users,
+  Activity, CalendarClock, CalendarDays, CircleHelp, Coins, Database, Gauge, Clock3, PackageSearch, Receipt, SearchX, Settings2, TriangleAlert, Users,
   Warehouse,
 } from 'lucide-react'
 import { Quantity, Unit } from '@/components/shared/Quantity'
@@ -16,6 +17,7 @@ import { days, money, quantity, rate, countCompact, exact, moneyCompact, unitPri
 import { useLatest } from '@/lib/useLatest'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { unitInfo } from '@/lib/units'
+import { productSettingsHref } from '@/modules'
 import { AlertList } from './Alerts'
 import { ConsumptionTab } from './ConsumptionTab'
 import { FamilyTab } from './FamilyTab'
@@ -45,9 +47,9 @@ function StatusBadge({ sheet }: { sheet: ProductSheet }) {
 }
 
 function About({ sheet: { thresholds: t } }: { sheet: ProductSheet }) {
-  return <Dialog><DialogTrigger asChild><Button variant="outline" size="sm"><CircleHelp aria-hidden="true" />Como a ficha calcula</Button></DialogTrigger>
+  return <Dialog><DialogTrigger asChild><Button variant="outline"><CircleHelp size={16} aria-hidden="true" />Como a ficha calcula</Button></DialogTrigger>
     <DialogContent className="hd-about"><DialogHeader><DialogTitle>Como a ficha calcula</DialogTitle>
-      <DialogDescription>As mesmas regras do painel do Início, com os filhos somados no mestre.</DialogDescription></DialogHeader>
+      <DialogDescription>As mesmas regras da Visão geral, com os filhos somados no mestre.</DialogDescription></DialogHeader>
       <div className="connection-details"><Database size={30} aria-hidden="true" />
         <dl>
           <div><dt>Estoque e cobertura</dt><dd>Estoque total soma os lotes válidos de todos os locais, onde quer que estejam guardados;
@@ -112,6 +114,7 @@ function Freshness({ sheet: { freshness: f, today } }: { sheet: ProductSheet }) 
 function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; reload: () => void; refreshing: boolean; failure?: string }) {
   const [tab, setTab] = useState<Tab>('resumo')
   const { product, family, highlight } = sheet
+  const { pathname, search } = useLocation()
   const opened = highlight ? family.members.find(m => m.code === highlight) : undefined
   const children = family.members.length - 1
   function open(next: Tab) {
@@ -126,6 +129,7 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
     <div className="pd-top"><ProductSearch /></div>
     <PageHeader eyebrow="FICHA DO PRODUTO" title={product.name} description={`Código ${product.code} · ${unitInfo(product.unit)?.name ?? product.unit} · ${product.category}`}>
       <About sheet={sheet} />
+      {sheet.editable && <Button variant="outline" asChild><Link to={productSettingsHref(product.code, pathname + search)}><Settings2 size={16} aria-hidden="true" />Configurar</Link></Button>}
     </PageHeader>
     <div className="pd-identity">
       <StatusBadge sheet={sheet} />

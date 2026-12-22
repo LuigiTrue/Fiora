@@ -72,6 +72,9 @@ export const deliveriesHref = (filters: { sc?: string; prazo?: string; de?: stri
 /** Acompanhamento de NFs já filtrado por uma pendência. */
 export const trackingHref = (pendency: Pendency) => trackingPath + '?pendencia=' + pendency
 
+/** Configurações já no produto, com a volta para a tela de origem. */
+export const productSettingsHref = (code: string, from: string) => withReturn('/Configuracoes?produto=' + encodeURIComponent(code), from)
+
 /**
  * Lê o `?voltar=` de uma tela aberta a partir de outra (a Ficha aberta de Itens em estoque, o atalho para Configurações).
  * Só aceita caminhos internos conhecidos, para o link não levar para fora do Fiora. `trail` são os filtros da lista de origem.

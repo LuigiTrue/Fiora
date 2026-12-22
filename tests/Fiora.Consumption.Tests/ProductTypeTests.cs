@@ -169,4 +169,38 @@ public class ProductTypeTests(ConsumptionDatabase database) : IClassFixture<Cons
         Assert.Equal(TypeBasis.Saved, resolved[soro.ItemId].Basis);
         Assert.Equal(TypeBasis.Name, resolved[omeprazol.ItemId].Basis);
     }
+
+    /// <summary>A tela recebe só o começo da lista; contagens e códigos a confirmar vêm completos.</summary>
+    [Fact]
+    public void PageFiltersOnTheServerAndKeepsFullCounts()
+    {
+        static ProductTypeRow Row(int id, string code, string name, ProductKind? kind, TypeBasis basis, string[] stocks,
+            ProductSpecies? species = null, bool direct = false) =>
+            new(id, code, name, "UN", kind, species, basis, basis is TypeBasis.Name or TypeBasis.None, new(kind, species, basis), stocks, direct, null, null, null);
+        var catalog = new ProductTypeCatalog([
+            Row(1, "0001", "Água destilada 500 ML", ProductKind.Solution, TypeBasis.Name, ["997"]),
+            Row(2, "0002", "Morfina 10 MG", ProductKind.Medication, TypeBasis.Name, ["997"], ProductSpecies.Controlled),
+            Row(3, "0003", "Produto sem tipo", null, TypeBasis.None, ["1059"]),
+            Row(4, "0004", "Luva", ProductKind.Material, TypeBasis.Saved, ["998"]),
+            Row(5, "0005", "Avental", ProductKind.Material, TypeBasis.Name, ["2210"]),
+            Row(6, "0006", "Dipirona 500 MG", ProductKind.Medication, TypeBasis.Species, ["997"], direct: true),
+        ], true);
+
+        // Sem lista pedida, abre nos que faltam confirmar, só dos estoques da reposição.
+        var page = catalog.Page(null, false, null, 2);
+        Assert.Equal((ProductTypeView.Review, 3, 5), (page.View, page.Total, page.Scope));
+        Assert.Equal([1, 2], page.Products.Select(p => p.ItemId));
+        Assert.Equal([1, 2], page.Confirmable);
+        Assert.Equal(new ProductTypeCounts(0, 1, 1, 2, 3), page.Counts);
+
+        Assert.Equal([2, 6], catalog.Page(ProductTypeView.Excluded, false, null, 40).Products.Select(p => p.ItemId));
+        Assert.Equal([4], catalog.Page(ProductTypeView.Saved, false, "", 40).Products.Select(p => p.ItemId));
+        Assert.Equal(6, catalog.Page(ProductTypeView.All, true, null, 40).Total);
+        Assert.Equal([1], catalog.Page(ProductTypeView.All, true, "agua dest", 40).Products.Select(p => p.ItemId));
+        Assert.Empty(catalog.Page(ProductTypeView.All, true, null, 40).Confirmable);
+
+        // Nada a confirmar: abre em todos.
+        var done = new ProductTypeCatalog([.. catalog.Products.Where(p => !p.Review)], false).Page(null, false, null, 40);
+        Assert.Equal((ProductTypeView.All, 2, false), (done.View, done.Total, done.Editable));
+    }
 }

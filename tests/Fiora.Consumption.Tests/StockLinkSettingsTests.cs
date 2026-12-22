@@ -39,7 +39,7 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
 
         // Padrão fora da reposição, também no 998 e no 997: os dois são criados se faltarem.
         Assert.Equal(204, await settings.SaveAsync(item.Id, Input(0, 0, "1102", "998", "1102", "997"), CancellationToken.None));
-        var product = Assert.Single((await settings.ReadAsync(true, CancellationToken.None)).Products, p => p.Id == item.Id);
+        var product = (await settings.ProductAsync("0042", CancellationToken.None))!;
         Assert.Equal("1102", product.Settings.DefaultStock);
         Assert.Equal(["1102", "997", "998"], product.Settings.Stocks!);
         Assert.Equal(1, product.Settings.CatalogVersion);
@@ -64,7 +64,7 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
 
         // Sem a lista (cliente antigo), os vínculos ficam como estão; trocar o padrão inclui o novo.
         Assert.Equal(204, await settings.SaveAsync(item.Id, Input(3, 2, "997", null), CancellationToken.None));
-        product = Assert.Single((await settings.ReadAsync(true, CancellationToken.None)).Products, p => p.Id == item.Id);
+        product = (await settings.ProductAsync("0042", CancellationToken.None))!;
         Assert.Equal(["997", "1102"], product.Settings.Stocks!);
 
         async Task<ItemCatalogSettings> Catalog()
@@ -77,6 +77,47 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
             await using var read = database.CreateDbContext();
             return await read.ItemStockLinks.CountAsync(l => l.ItemId == item.Id);
         }
+    }
+
+    /// <summary>A tela recebe só o começo de cada lista; as contagens e os códigos para vincular de uma vez vêm completos.</summary>
+    [PostgresFact]
+    public async Task ListsArriveInPartsWithFullCounts()
+    {
+        await database.ClearAsync();
+        await using var db = database.CreateDbContext();
+        var ward = new Location { Code = "2310", Name = "Higienização de teste", PurchaseRole = PurchaseStockRole.Purchase };
+        Item New(string code, string name) => new() { Code = code, Name = name, Unit = "UN", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+        var items = new[] { New("0301", "Avental"), New("0302", "Balde"), New("0303", "Esponja"), New("0304", "Luva de borracha"), New("0305", "Sabonete líquido") };
+        db.Add(ward);
+        db.AddRange(items);
+        await db.SaveChangesAsync();
+        db.Add(new ItemCatalogSettings { ItemId = items[1].Id, LocationOnly = true, DefaultLocationId = ward.Id });
+        foreach (var loose in items.Take(1).Concat(items.Skip(2).Take(1)))
+            db.Add(new StockBalance { Item = loose, Location = ward, Quantity = 5, UpdatedAt = DateTime.UtcNow,
+                Batch = new Batch { Item = loose, BatchNumber = "L" + loose.Code, Validity = Batch.NoExpiry, CreatedAt = DateTime.UtcNow } });
+        await db.SaveChangesAsync();
+        var settings = new StockProductSettings(database, TimeProvider.System);
+        var token = CancellationToken.None;
+        await settings.LinkStockProductsAsync(ward.Id, [items[3].Id, items[4].Id], token);
+
+        // Catálogo: o começo em ordem de nome, com o total e quantos têm alerta (todos sem estoque padrão, menos o balde).
+        var page = await settings.ProductsAsync(false, 2, token);
+        Assert.Equal((5, 4), (page.Total, page.Review));
+        Assert.Equal(["0301", "0302"], page.Products.Select(p => p.Code));
+        page = await settings.ProductsAsync(true, 2, token);
+        Assert.Equal((4, 4), (page.Total, page.Review));
+        Assert.Equal(["0301", "0303"], page.Products.Select(p => p.Code));
+
+        // Um produto pelo código exato: sem o zero inicial é outro código.
+        Assert.Equal("2310", (await settings.ProductAsync("0302", token))!.Settings.DefaultStock);
+        Assert.Null(await settings.ProductAsync("302", token));
+
+        // Estoque: a busca filtra só os vinculados; as contagens não mudam com ela.
+        var sheet = (await settings.StockProductsAsync(ward.Id, token, limit: 1, loose: 1))!;
+        Assert.Equal((3, 3, 1, 1), (sheet.Linked, sheet.Found, sheet.Products.Length, sheet.Loose.Length));
+        Assert.Equal(new[] { items[0].Id, items[2].Id }, sheet.LooseIds);
+        sheet = (await settings.StockProductsAsync(ward.Id, token, "liquido"))!;
+        Assert.Equal((3, 1, "0305"), (sheet.Linked, sheet.Found, Assert.Single(sheet.Products).Code));
     }
 
     /// <summary>
@@ -106,6 +147,7 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         Assert.Equal(new StockLinksResult(StockProductResult.Saved, 2), saved);
         var sheet = (await settings.StockProductsAsync(ward.Id, token))!;
         Assert.All(sheet.Products, p => Assert.True(p.Linked));
+        Assert.Equal((4, 1, 0), (sheet.Linked, sheet.SectorOrders, sheet.LooseIds.Length));
         Assert.True(Assert.Single(sheet.Products, p => p.ItemId == glove.Id).SectorOrder);
         Assert.False(Assert.Single(sheet.Products, p => p.ItemId == soap.Id).SectorOrder);
         Assert.Equal(1, await CatalogVersion(soap.Id));
@@ -156,10 +198,10 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         // Sem vínculo, aparecem os produtos com saldo aqui e os que a aba "Quem pede" mandava para a CME; o padrão já é vínculo.
         var sheet = (await settings.StockProductsAsync(cme.Id, token))!;
         Assert.Equal(("1055", "CME Central", (PurchaseStockRole?)null), (sheet.Code, sheet.Name, sheet.Role));
-        Assert.Equal(["0104", "0101", "0102"], sheet.Products.Select(p => p.Code));
-        Assert.True(sheet.Products[0] is { Linked: true, IsDefault: true, SectorOrder: false });
-        Assert.Equal("A aba Quem pede mandava este produto para o setor deste estoque.", sheet.Products[1].Hint);
-        Assert.Equal(("Tem saldo neste estoque.", 12m), (sheet.Products[2].Hint, sheet.Products[2].Balance));
+        Assert.True(Assert.Single(sheet.Products) is { Code: "0104", Linked: true, IsDefault: true, SectorOrder: false });
+        Assert.Equal(["0101", "0102"], sheet.Loose.Select(p => p.Code));
+        Assert.Equal("A aba Quem pede mandava este produto para o setor deste estoque.", sheet.Loose[0].Hint);
+        Assert.Equal(("Tem saldo neste estoque.", 12m), (sheet.Loose[1].Hint, sheet.Loose[1].Balance));
         Assert.Null(await settings.StockProductsAsync(-1, token));
 
         // Vincular muda a versão do catálogo do produto; marcar o setor exige o estoque incluído no pedido.
@@ -185,7 +227,7 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         Assert.Equal(StockProductResult.Saved, await settings.SaveStockProductAsync(cme.Id, tape.Id, Link(true), token));
         Assert.Equal(StockProductResult.Saved, await settings.SaveStockProductAsync(cme.Id, box.Id, Link(true), token));
         Assert.Equal(new[] { tape.Id, box.Id }.Order(), (await SectorOrders()).Keys.Order());
-        var site = Assert.Single((await settings.ReadAsync(true, token)).Locations, s => s.Code == "1055");
+        var site = Assert.Single((await settings.SitesAsync(true, token)).Sites, s => s.Code == "1055");
         Assert.Equal(("CME Central", 3, 2), (site.Name, site.Linked, site.SectorOrders));
 
         // O padrão só sai pela tela do produto; estoque desativado não recebe vínculo novo.
@@ -204,7 +246,7 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         Assert.True(await settings.SavePurchaseRoleAsync(cme.Id, PurchaseStockRole.Purchase, token));
         Assert.Equal(2, (await SectorOrders()).Count);
 
-        static StockProduct Single(StockProducts? sheet, Item item) => Assert.Single(sheet!.Products, p => p.ItemId == item.Id);
+        static StockProduct Single(StockProducts? sheet, Item item) => Assert.Single(sheet!.Products.Concat(sheet.Loose), p => p.ItemId == item.Id);
         async Task<int> CatalogVersion(int id)
         {
             await using var read = database.CreateDbContext();

@@ -192,19 +192,46 @@ const typeRow = (itemId, code, name, unit, kind, basis, stocks, extra = {}) => {
   return { itemId, code, name, unit, kind, species: null, basis, review: basis === 'Name' || basis === 'None', suggestion, stocks,
     directTo997: false, family: null, updatedBy: null, updatedAt: null, ...extra }
 }
-export const productTypes = {
-  editable: true,
-  products: [
-    typeRow(31, '003010', 'Ampola de teste controlada 10 mg', 'AMP', 'Medication', 'Name', ['997'], { species: 'Controlled' }),
-    typeRow(32, '003020', 'Ampola de teste direta no 997', 'AMP', 'Medication', 'Species', ['997'], { directTo997: true, family: 'MEDICAMENTOS' }),
-    typeRow(33, '003030', 'Avental de teste descartável', 'UN', 'Material', 'Catalog', ['2210']),
-    typeRow(34, '003040', 'Comprimido de teste 500 mg', 'CP', 'Medication', 'Species', ['997', '1059'], { family: 'MEDICAMENTOS' }),
-    typeRow(35, '003050', 'Frasco de teste 250 mL', 'FR', 'Medication', 'Saved', ['997'], { updatedBy: 'outra', updatedAt: '2026-01-20T14:00:00Z' }),
-    typeRow(36, '003060', 'Luva de teste tamanho M', 'UN', 'Material', 'Catalog', ['998', '1059']),
-    typeRow(37, '003070', 'Produto de teste sem tipo', 'UN', null, 'None', ['1059']),
-    typeRow(38, '003080', 'Solução de teste 0,9% bolsa 500 mL', 'FR', 'Solution', 'Name', ['997', '998', '1059'], { family: 'MEDICAMENTOS' }),
-  ],
+export const productTypes = [
+  typeRow(31, '003010', 'Ampola de teste controlada 10 mg', 'AMP', 'Medication', 'Name', ['997'], { species: 'Controlled' }),
+  typeRow(32, '003020', 'Ampola de teste direta no 997', 'AMP', 'Medication', 'Species', ['997'], { directTo997: true, family: 'MEDICAMENTOS' }),
+  typeRow(33, '003030', 'Avental de teste descartável', 'UN', 'Material', 'Catalog', ['2210']),
+  typeRow(34, '003040', 'Comprimido de teste 500 mg', 'CP', 'Medication', 'Species', ['997', '1059'], { family: 'MEDICAMENTOS' }),
+  typeRow(35, '003050', 'Frasco de teste 250 mL', 'FR', 'Medication', 'Saved', ['997'], { updatedBy: 'outra', updatedAt: '2026-01-20T14:00:00Z' }),
+  typeRow(36, '003060', 'Luva de teste tamanho M', 'UN', 'Material', 'Catalog', ['998', '1059']),
+  typeRow(37, '003070', 'Produto de teste sem tipo', 'UN', null, 'None', ['1059']),
+  typeRow(38, '003080', 'Solução de teste 0,9% bolsa 500 mL', 'FR', 'Solution', 'Name', ['997', '998', '1059'], { family: 'MEDICAMENTOS' }),
+]
+
+const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const inSupply = (p) => p.stocks.some((code) => ['997', '998', '1059'].includes(code))
+const outOfSupply = (p) => p.species === 'Controlled' || p.directTo997
+/** A lista de tipos como a API devolve: filtrada, cortada no limite e com as contagens completas. */
+function typePage(products, query) {
+  const scope = products.filter((p) => query.get('catalogo') === 'true' || inSupply(p))
+  const view = query.get('situacao') ?? (scope.some((p) => p.review) ? 'Review' : 'All')
+  const show = { Review: (p) => p.review, Saved: (p) => p.basis === 'Saved', Excluded: outOfSupply, All: () => true }[view]
+  const rows = scope.filter((p) => show(p) && plain(p.code + ' ' + p.name).includes(plain(query.get('busca') ?? '')))
+  const total = (kind) => scope.filter((p) => p.kind === kind && !outOfSupply(p)).length
+  return { view, products: rows.slice(0, Number(query.get('limite'))), total: rows.length, scope: scope.length, editable: true,
+    confirmable: view === 'Review' ? rows.filter((p) => p.kind).map((p) => p.itemId) : [],
+    counts: { medications: total('Medication'), solutions: total('Solution'), materials: total('Material'), excluded: scope.filter(outOfSupply).length, review: scope.filter((p) => p.review).length } }
 }
+
+// Catálogo de Configurações: 45 produtos inventados, para a lista chegar em duas partes.
+const settingsRow = (n, code, name, extra = {}, issues = []) => ({ id: 700 + n, code, name, unit: 'UN', balance: 120, stockValue: 240, issues,
+  settings: { version: 0, sourceUnit: null, targetUnit: null, factor: 1, minimum: null, minimumLocationId: null, priceFactor: 1, directTo997: null, defaultStock: '997', catalogVersion: 1, stocks: ['997'], ...extra } })
+export const settingsProducts = [
+  settingsRow(1, '000123', 'Ampola de teste 10 mg/2 mL (M)', { minimum: 100 }, ['Abaixo do mínimo em todos os estoques: 70 de 100 UN.']),
+  settingsRow(2, '000456', 'Avental de teste', { defaultStock: null, stocks: [] }, ['Selecione o estoque padrão para incluir o produto na reposição.']),
+  ...Array.from({ length: 43 }, (_, i) => settingsRow(i + 3, String(5000 + i).padStart(6, '0'), `Produto de teste ${String(i + 1).padStart(2, '0')}`)),
+]
+const site = (id, code, name, role, extra = {}) => ({ id, code, name, purchaseRole: role, roleSaved: role != null, products: 3, suggestedRole: null, similar: [], linked: 0, sectorOrders: 0, suggestionReason: null, ...extra })
+export const settingsSites = [site(1, '997', 'Farmácia de teste', 0, { linked: 45 }), site(2, '1055', 'CME de teste', 0, { linked: 50, sectorOrders: 1 }), site(3, '990', 'Carrinho de teste', null)]
+const linkedProducts = Array.from({ length: 50 }, (_, i) => ({ itemId: 800 + i, code: String(8000 + i).padStart(6, '0'), name: `Vinculado de teste ${String(i + 1).padStart(2, '0')}`,
+  unit: 'UN', linked: true, isDefault: i === 0, sectorOrder: i === 1, inherited: false, balance: i, hint: null }))
+const looseProducts = Array.from({ length: 3 }, (_, i) => ({ itemId: 900 + i, code: String(9000 + i).padStart(6, '0'), name: `Solto de teste ${i + 1}`,
+  unit: 'UN', linked: false, isDefault: false, sectorOrder: false, inherited: false, balance: 5, hint: 'Tem saldo neste estoque.' }))
 
 // Reposição diária com dados sintéticos: nomes inventados, uma situação de cada (do 1059, da CAF, do Almoxarifado, parcial,
 // sem saldo, sem tipo, já separado, abastecido).
@@ -513,6 +540,8 @@ export async function mockServices(page) {
   let limits = attention.limits
   const checks = []
   let deliveries = deliveryRows()
+  let types = productTypes
+  let loose = looseProducts
   const changes = []
   await page.route(/\/api\//, (route) => {
     const url = new URL(route.request().url())
@@ -584,12 +613,35 @@ export async function mockServices(page) {
       if (!members.some((m) => m.code === code)) return route.fulfill({ status: 404, json: { title: 'Produto não encontrado.', status: 404 } })
       return route.fulfill({ json: productSheet(code === '000123' ? null : code) })
     }
-    if (path === '/api/estoque/configuracoes/tipos/confirmacao')
-      return route.fulfill({ json: { confirmed: JSON.parse(route.request().postData() ?? '{}').itemIds?.length ?? 0 } })
-    if (path.startsWith('/api/estoque/configuracoes/tipos/')) return route.fulfill({ status: 204, body: '' })
+    if (path.startsWith('/api/estoque/configuracoes/')) {
+      const query = new URL(route.request().url()).searchParams
+      const rest = path.slice('/api/estoque/configuracoes/'.length)
+      const input = JSON.parse(route.request().postData() ?? '{}')
+      const save = (ids, change) => { types = types.map((p) => ids.includes(p.itemId) ? { ...p, ...change(p), basis: 'Saved', review: false, updatedBy: 'teste', updatedAt: '2026-01-31T15:00:00Z' } : p) }
+      if (rest === 'tipos') return route.fulfill({ json: typePage(types, query) })
+      if (rest === 'tipos/confirmacao') { save(input.itemIds, () => ({})); return route.fulfill({ json: { confirmed: input.itemIds.length } }) }
+      if (rest.startsWith('tipos/')) { save([Number(rest.slice(6))], () => ({ kind: input.kind, species: input.species ?? null })); return route.fulfill({ status: 204, body: '' }) }
+      if (rest === 'estoques') return route.fulfill({ json: { sites: settingsSites, editable: true } })
+      if (rest === 'produtos') {
+        const flagged = settingsProducts.filter((p) => p.issues.length)
+        const rows = query.get('revisao') === 'true' ? flagged : settingsProducts
+        return route.fulfill({ json: { products: rows.slice(0, Number(query.get('limite'))), total: rows.length, review: flagged.length } })
+      }
+      if (rest.startsWith('produtos/')) {
+        const product = settingsProducts.find((p) => p.code === decodeURIComponent(rest.slice(9)))
+        return product ? route.fulfill({ json: product }) : route.fulfill({ status: 404, json: { title: 'Produto não encontrado.', status: 404 } })
+      }
+      if (rest === 'estoques/2/produtos/vinculos') { loose = []; return route.fulfill({ json: { linked: input.itemIds.length } }) }
+      if (/^estoques\/\d+\/produtos$/.test(rest)) {
+        const found = linkedProducts.filter((p) => plain(p.code + ' ' + p.name).includes(plain(query.get('busca') ?? '')))
+        const chosen = settingsSites.find((s) => s.id === Number(rest.split('/')[1]))
+        return route.fulfill({ json: { id: chosen.id, code: chosen.code, name: chosen.name, role: chosen.purchaseRole, linked: linkedProducts.length, sectorOrders: 1, found: found.length,
+          products: found.slice(0, Number(query.get('limite'))), loose: loose.slice(0, Number(query.get('soltos'))), looseIds: loose.map((p) => p.itemId) } })
+      }
+      if (route.request().method() === 'POST') return route.fulfill({ status: 204, body: '' })
+    }
     const data = {
       '/api/auth/csrf': { token: 'local' },
-      '/api/estoque/configuracoes/tipos': productTypes,
       '/api/inicio/areas': {
         today: '2026-01-31', purchases: { open: 12, items: 38, late: 5, withoutTerm: 9 }, invoices: { listed: 32, pending: 14, readAt: '2026-01-31T14:00:00Z' },
         replenishment: [{ site: '997', products: 4 }, { site: '998', products: 2 }],

@@ -3219,57 +3219,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/estoque/configuracoes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["StockSettingsCatalog"];
-                        "application/json": components["schemas"]["StockSettingsCatalog"];
-                        "text/json": components["schemas"]["StockSettingsCatalog"];
-                    };
-                };
-                /** @description Sessão ausente ou inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Perfil sem permissão */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/estoque/configuracoes/{id}": {
         parameters: {
             query?: never;
@@ -6863,57 +6812,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/estoque/configuracoes/tipos": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProductTypeCatalog"];
-                        "application/json": components["schemas"]["ProductTypeCatalog"];
-                        "text/json": components["schemas"]["ProductTypeCatalog"];
-                    };
-                };
-                /** @description Sessão ausente ou inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Perfil sem permissão */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/estoque/configuracoes/tipos/{itemId}": {
         parameters: {
             query?: never;
@@ -8590,10 +8488,6 @@ export interface components {
             editable?: boolean;
         };
         ProductSpecies: "Controlled" | "Antibiotic" | "Antifungal" | "Antiviral" | "HighAlert";
-        ProductTypeCatalog: {
-            products?: components["schemas"]["ProductTypeRow"][];
-            editable?: boolean;
-        };
         ProductTypeConfirmation: {
             itemIds?: number[] | null;
         };
@@ -9374,11 +9268,6 @@ export interface components {
             /** Format: int32 */
             riskLots: number;
         };
-        StockSettingsCatalog: {
-            products?: components["schemas"]["ConfiguredProduct"][];
-            locations?: components["schemas"]["StockSite"][];
-            editable?: boolean;
-        };
         StockSite: {
             /** Format: int32 */
             id?: number;
@@ -9412,11 +9301,19 @@ export interface components {
         };
         StockProducts: {
             /** Format: int32 */
-            id?: number;
-            code?: string;
-            name?: string;
-            role?: components["schemas"]["PurchaseStockRole"] | null;
-            products?: components["schemas"]["StockProduct"][];
+            id: number;
+            code: string;
+            name: string;
+            role: components["schemas"]["PurchaseStockRole"];
+            /** Format: int32 */
+            linked: number;
+            /** Format: int32 */
+            sectorOrders: number;
+            /** Format: int32 */
+            found: number;
+            products: components["schemas"]["StockProduct"][];
+            loose: components["schemas"]["StockProduct"][];
+            looseIds: number[];
         };
         StockProductInput: {
             linked?: boolean;
@@ -10433,6 +10330,41 @@ export interface components {
             site: string;
             /** Format: int32 */
             products: number;
+        };
+        StockSites: {
+            sites: components["schemas"]["StockSite"][];
+            editable: boolean;
+        };
+        ConfiguredProducts: {
+            products: components["schemas"]["ConfiguredProduct"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            review: number;
+        };
+        ProductTypePage: {
+            view: components["schemas"]["ProductTypeView"];
+            products: components["schemas"]["ProductTypeRow"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            scope: number;
+            confirmable: number[];
+            counts: components["schemas"]["ProductTypeCounts"];
+            editable: boolean;
+        };
+        ProductTypeView: "Review" | "Saved" | "Excluded" | "All";
+        ProductTypeCounts: {
+            /** Format: int32 */
+            medications: number;
+            /** Format: int32 */
+            solutions: number;
+            /** Format: int32 */
+            materials: number;
+            /** Format: int32 */
+            excluded: number;
+            /** Format: int32 */
+            review: number;
         };
     };
     responses: never;

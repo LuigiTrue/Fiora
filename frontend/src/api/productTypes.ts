@@ -10,11 +10,14 @@ export type ProductTypeRow = Required<Omit<Schema['ProductTypeRow'], 'kind' | 's
   kind: ProductKind | null; species: ProductSpecies | null; suggestion: ProductTypeSuggestion
   family: string | null; updatedBy: string | null; updatedAt: string | null
 }
-export type ProductTypeCatalog = { products: ProductTypeRow[]; editable: boolean }
+export type ProductTypeView = Schema['ProductTypeView']
+export type ProductTypePage = Omit<Required<Schema['ProductTypePage']>, 'products'> & { products: ProductTypeRow[] }
+export type ProductTypeQuery = { view?: ProductTypeView; catalog: boolean; search: string; limit: number }
 
-/** Tipo em vigor de cada produto: o gravado em Configurações ou, sem ele, a sugestão do Fiora. */
-export async function loadProductTypes(signal?: AbortSignal): Promise<ProductTypeCatalog> {
-  return (await request('/api/estoque/configuracoes/tipos', { signal })).json()
+/** Tipo em vigor de cada produto: o gravado em Configurações ou, sem ele, a sugestão do Fiora. Sem `view`, o servidor escolhe a lista. */
+export async function loadProductTypes({ view, catalog, search, limit }: ProductTypeQuery, signal?: AbortSignal): Promise<ProductTypePage> {
+  const query = new URLSearchParams({ catalogo: String(catalog), limite: String(limit), ...(view && { situacao: view }), ...(search && { busca: search }) })
+  return (await request(`/api/estoque/configuracoes/tipos?${query}`, { signal })).json()
 }
 /** Tipo vazio apaga o gravado e o produto volta à sugestão. */
 export const saveProductType = (itemId: number, kind: ProductKind | null, species: ProductSpecies | null) =>
@@ -34,5 +37,3 @@ const basisLabels: Record<TypeBasis, string> = {
   Saved: 'Gravado', Species: 'Pela espécie do MV', Catalog: 'Pela categoria do catálogo', Name: 'Pelo nome', None: 'Sem sugestão',
 }
 export const basisLabel = (basis: TypeBasis) => basisLabels[basis]
-/** Controlados e itens de abastecimento direto no 997 não passam pelo Fracionamento e ficam fora da reposição. */
-export const excluded = (p: Pick<ProductTypeRow, 'species' | 'directTo997'>) => p.species === 'Controlled' || p.directTo997

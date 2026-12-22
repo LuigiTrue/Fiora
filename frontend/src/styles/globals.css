@@ -253,7 +253,7 @@
   .eyebrow { font-size: 8px; letter-spacing: 1.1px; }
   .environment-badge { display: none; }
   .page-actions { padding-top: 21px; }
-  .page-actions button { font-size: 10px; padding: 0 9px; }
+  .page-actions :is(button, a) { font-size: 10px; padding: 0 9px; }
   .dashboard-banner { min-height: 290px; }
   .banner-copy { width: 100%; padding: 25px 21px; }
   .banner-copy h2 { font-size: 32px; }

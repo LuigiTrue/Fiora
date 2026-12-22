@@ -66,7 +66,7 @@ export function ProjectionChart({ projection, unit, criticalDays }: { projection
           <text x={x(m.i)} y={base + 18} textAnchor="middle">{m.label}</text></g>)}
         {level > 0 && <g className="chart-reference">
           <line x1={left} x2={right} y1={y(level)} y2={y(level)} />
-          <text className="chart-label" x={right - 4} y={y(level) - 6} textAnchor="end">{criticalDays} dias de consumo · <Quantity value={level} unit={unit} /></text>
+          <text className="chart-label" x={right - 4} y={y(level) - 6} textAnchor="end">{criticalDays} dias de consumo · {quantity(level, unit)}</text>
         </g>}
         {rupture != null && rupture >= 0 && <g className="projection-rupture">
           <line x1={x(rupture)} x2={x(rupture)} y1={top - 10} y2={base} />

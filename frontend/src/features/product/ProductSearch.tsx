@@ -44,6 +44,14 @@ export function ProductSearch({ label = 'Buscar produto pelo código ou nome', o
   const hits = (current?.hits ?? []).filter(h => !exclude.includes(h.code))
   const busy = ready && !current
   const expanded = open && ready
+  const certain = hits.find(h => h.code === query) ?? (hits.length === 1 ? hits[0] : undefined)
+  // Enter antes de a lista chegar: fica guardado e abre assim que ela chega, se só um produto servir.
+  const early = useRef('')
+  useEffect(() => {
+    if (!current || early.current !== query) return
+    early.current = ''
+    if (certain) choose(certain)
+  })
   function choose(hit: ProductHit) {
     setOpen(false)
     setActive(-1)
@@ -60,7 +68,7 @@ export function ProductSearch({ label = 'Buscar produto pelo código ou nome', o
       const delta = event.key === 'ArrowDown' ? 1 : -1
       setActive(i => (i + delta + hits.length) % hits.length)
     } else if (event.key === 'Enter') {
-      const hit = hits[active] ?? hits.find(h => h.code === query) ?? (hits.length === 1 ? hits[0] : undefined)
+      const hit = hits[active] ?? certain
       if (hit) {
         event.preventDefault()
         choose(hit)
@@ -68,6 +76,9 @@ export function ProductSearch({ label = 'Buscar produto pelo código ou nome', o
         // Código completo digitado antes de a lista chegar: abre direto; a ficha avisa se o código não existir.
         event.preventDefault()
         navigate(productHref(query))
+      } else if (busy) {
+        event.preventDefault()
+        early.current = query
       }
     } else if (event.key === 'Escape') {
       if (expanded) {
@@ -88,7 +99,7 @@ export function ProductSearch({ label = 'Buscar produto pelo código ou nome', o
       <Input ref={input} type="search" role="combobox" aria-label={label} placeholder={label} value={term} autoFocus={autoFocus}
         aria-expanded={expanded} aria-controls={expanded && hits.length ? id : undefined} aria-autocomplete="list" autoComplete="off" spellCheck={false}
         aria-activedescendant={expanded && hits[active] ? `${id}-${active}` : undefined}
-        onChange={e => { setTerm(e.target.value); setOpen(true); setActive(-1) }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown} />
+        onChange={e => { early.current = ''; setTerm(e.target.value); setOpen(true); setActive(-1) }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown} />
     </label>
     <span className="sr-only" role="status">{expanded ? status : ''}</span>
     {expanded && <div className="pd-search-popup">

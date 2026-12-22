@@ -85,7 +85,7 @@ public class KitServiceTests(ConsumptionDatabase database) : IClassFixture<Consu
 
         // Os dois carrinhos guardam os mesmos produtos: a configuração sugere carrinho, maleta ou kit.
         var settings = new StockProductSettings(database, TimeProvider.System);
-        var sites = (await settings.ReadAsync(true, CancellationToken.None)).Locations;
+        var sites = (await settings.SitesAsync(true, CancellationToken.None)).Sites;
         var a = Assert.Single(sites, s => s.Code == "990");
         Assert.Equal(PurchaseStockRole.Kit, a.SuggestedRole);
         Assert.Equal(["991"], a.Similar!);

@@ -101,13 +101,13 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
         var configured = await service.OpenAsync(header.Id);
         Assert.Empty(configured.PendingStocks);
         Assert.Equal(8 + 19 + 4 + 1, Assert.Single(configured.Lines).Stock);
-        var sites = (await settings.ReadAsync(true, CancellationToken.None)).Locations;
+        var sites = (await settings.SitesAsync(true, CancellationToken.None)).Sites;
         Assert.Contains(sites, s => s.Code == "1234" && s.PurchaseRole == PurchaseStockRole.Purchase && s.RoleSaved);
         Assert.Contains(sites, s => s.Code == "996" && s.PurchaseRole == PurchaseStockRole.Purchase && s.RoleSaved && s.Products == 1);
         // Sem papel, o estoque volta a ficar pendente e fora do saldo.
         Assert.True(await settings.SavePurchaseRoleAsync(other.Id, null, CancellationToken.None));
         Assert.True(await settings.SavePurchaseRoleAsync(pharmacy.Id, included, CancellationToken.None));
-        Assert.Contains((await settings.ReadAsync(true, CancellationToken.None)).Locations,
+        Assert.Contains((await settings.SitesAsync(true, CancellationToken.None)).Sites,
             s => s.Code == "1234" && s.PurchaseRole == null && !s.RoleSaved);
         view = await service.OpenAsync(header.Id);
 

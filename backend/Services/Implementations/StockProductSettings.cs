@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
 using Fiora.Domain.Entities;
 using Fiora.Models.Purchasing;
+using Fiora.Services.Intelligence;
 
 namespace Fiora.Services.Implementatios;
 
@@ -61,20 +62,31 @@ public sealed record StockSite(int Id, string Name, string Code, PurchaseStockRo
 /// <param name="Hint">Para produto sem vínculo: por que ele aparece na lista.</param>
 public sealed record StockProduct(int ItemId, string Code, string Name, string Unit, bool Linked, bool IsDefault, bool SectorOrder,
     bool Inherited, decimal Balance, string? Hint);
-public sealed record StockProducts(int Id, string Code, string Name, PurchaseStockRole? Role, StockProduct[] Products);
+/// <summary>Painel de um estoque: as contagens completas e só as linhas pedidas de cada lista.</summary>
+/// <param name="Linked">Quantos produtos estão vinculados.</param>
+/// <param name="SectorOrders">Quantos vinculados o setor pede.</param>
+/// <param name="Found">Quantos vinculados atendem à busca.</param>
+/// <param name="Products">Primeiros vinculados que atendem à busca.</param>
+/// <param name="Loose">Primeiros produtos sem vínculo, mas ligados ao estoque.</param>
+/// <param name="LooseIds">Todos os sem vínculo, para vincular de uma vez exatamente o que foi contado.</param>
+public sealed record StockProducts(int Id, string Code, string Name, PurchaseStockRole? Role, int Linked, int SectorOrders, int Found,
+    StockProduct[] Products, StockProduct[] Loose, int[] LooseIds);
 public sealed record StockProductInput(bool Linked, bool? SectorOrder);
 public enum StockProductResult { Saved, NotFound, Inactive, NotIncluded, IsDefault }
 /// <summary>Produtos a vincular de uma vez ao estoque, como "Vincular todos" na tela do estoque.</summary>
 public sealed record StockLinksInput(int[]? ItemIds);
 /// <summary>Resultado do vínculo em lote: <c>Linked</c> conta os produtos que ganharam vínculo agora.</summary>
 public sealed record StockLinksResult(StockProductResult Result, int Linked = 0);
-public sealed record StockSettingsCatalog(ConfiguredProduct[] Products, StockSite[] Locations, bool Editable);
+public sealed record StockSites(StockSite[] Sites, bool Editable);
+/// <summary>Trecho do catálogo: as linhas pedidas, quantas a lista tem e quantos produtos têm alerta.</summary>
+public sealed record ConfiguredProducts(ConfiguredProduct[] Products, int Total, int Review);
 
 public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
 {
     private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
 
-    public async Task<StockSettingsCatalog> ReadAsync(bool editable, CancellationToken token)
+    /// <summary>Estoques ativos com papel, contagens e sugestão.</summary>
+    public async Task<StockSites> SitesAsync(bool editable, CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);
         var sites = await db.Locations.Where(l => l.IsActive).OrderBy(l => l.Name)
@@ -97,6 +109,31 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
                 ? s with { SuggestedRole = PurchaseStockRole.Purchase, Similar = [],
                     SuggestionReason = "estava na lista fixa de estoques do pedido usada até 17/12/2026" }
                 : s with { Similar = [] }).ToArray();
+        var linked = (await StockLinks.ReadAsync(db, token)).GroupBy(l => l.LocationId).ToDictionary(g => g.Key, g => g.Count());
+        var ordered = (await StockLinks.SectorOrdersAsync(db, token)).Values.SelectMany(v => v).GroupBy(v => v.Code)
+            .ToDictionary(g => g.Key, g => g.Count());
+        return new(sites.Select(s => s with { Linked = linked.GetValueOrDefault(s.Id), SectorOrders = ordered.GetValueOrDefault(s.Code) }).ToArray(),
+            editable);
+    }
+
+    /// <summary>Primeiros <paramref name="limit"/> produtos em ordem de nome; <paramref name="review"/> traz só os com alerta.</summary>
+    public async Task<ConfiguredProducts> ProductsAsync(bool review, int limit, CancellationToken token)
+    {
+        var all = await ConfiguredAsync(token);
+        var flagged = all.Where(p => p.Issues.Count > 0).ToArray();
+        var rows = review ? flagged : all;
+        return new(rows.Take(limit).ToArray(), rows.Length, flagged.Length);
+    }
+
+    /// <summary>Um produto pelo código, com os zeros iniciais. Nulo quando não existe.</summary>
+    public async Task<ConfiguredProduct?> ProductAsync(string code, CancellationToken token) =>
+        (await ConfiguredAsync(token)).FirstOrDefault(p => p.Code == code);
+
+    // Os alertas comparam cada produto com o valor total do estoque: o cálculo lê o catálogo todo, e a resposta leva só o trecho.
+    private async Task<ConfiguredProduct[]> ConfiguredAsync(CancellationToken token)
+    {
+        await using var db = await factory.CreateDbContextAsync(token);
+        var sites = await db.Locations.Where(l => l.IsActive).ToDictionaryAsync(l => l.Id, l => l.Name, token);
         var items = await db.Items.AsNoTracking().OrderBy(i => i.Name).ThenBy(i => i.Code)
             .Select(i => new { i.Id, i.Code, i.Name, i.Unit, Max = i.CatalogSettings!.MaximumStock,
                 LegacyMinimum = db.Set<PurchaseProduct>().Where(p => p.ItemId == i.Id && p.Minimum > 0).Select(p => (decimal?)p.Minimum).SingleOrDefault(),
@@ -104,12 +141,7 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
                 DefaultStock = db.Locations.Where(l => (int?)l.Id == i.CatalogSettings!.DefaultLocationId).Select(l => l.Code).SingleOrDefault(),
                 Volume = i.CatalogSettings!.MillilitersPerPackage }).ToListAsync(token);
         var rules = await db.Set<StockExportRule>().AsNoTracking().ToDictionaryAsync(r => r.ItemId, token);
-        var allLinks = await StockLinks.ReadAsync(db, token);
-        var links = allLinks.ToLookup(l => l.ItemId);
-        var linkedBySite = allLinks.GroupBy(l => l.LocationId).ToDictionary(g => g.Key, g => g.Count());
-        var ordered = (await StockLinks.SectorOrdersAsync(db, token)).Values.SelectMany(v => v).GroupBy(v => v.Code)
-            .ToDictionary(g => g.Key, g => g.Count());
-        sites = sites.Select(s => s with { Linked = linkedBySite.GetValueOrDefault(s.Id), SectorOrders = ordered.GetValueOrDefault(s.Code) }).ToArray();
+        var links = (await StockLinks.ReadAsync(db, token)).ToLookup(l => l.ItemId);
         var balances = (await db.StockBalances.GroupBy(b => new { b.ItemId, b.LocationId })
             .Select(g => new { g.Key.ItemId, g.Key.LocationId, Quantity = g.Sum(b => b.Quantity) }).ToArrayAsync(token)).ToLookup(b => b.ItemId);
         var today = Fiora.Services.Import.ReportCalendar.Today(clock);
@@ -129,7 +161,7 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
         var valued = items.Select(i => (i.Id, Value: costs.UnitPrice(i.Code, today) *
             balances[i.Id].Sum(b => b.Quantity))).Where(i => i.Value > 0).ToDictionary(i => i.Id, i => i.Value!.Value);
         var totalValue = valued.Values.Sum();
-        var products = items.Select(i =>
+        return items.Select(i =>
         {
             rules.TryGetValue(i.Id, out var r);
             var settings = new ExportSettings(r?.Version ?? 0, r?.SourceUnit, r?.TargetUnit, r?.Factor ?? 1,
@@ -155,7 +187,7 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
                 var quantity = balances[i.Id].Where(b => local == null || b.LocationId == local).Sum(b => b.Quantity);
                 if (quantity < minimum)
                 {
-                    var scope = local == null ? "todos os estoques" : sites.FirstOrDefault(s => s.Id == local)?.Name ?? $"estoque {local}";
+                    var scope = local == null ? "todos os estoques" : sites.GetValueOrDefault(local.Value) ?? $"estoque {local}";
                     issues.Add($"Abaixo do mínimo em {scope}: {quantity.ToString("G29", Pt)} de {minimum.ToString("G29", Pt)} {i.Unit}.");
                 }
             }
@@ -168,7 +200,6 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
             }
             return new ConfiguredProduct(i.Id, i.Code, i.Name, i.Unit, stock, stock * costs.UnitPrice(i.Code, today), settings, issues);
         }).ToArray();
-        return new(products, sites, editable);
     }
 
     /// <summary>Grava o papel do estoque no pedido de compras. Vazio deixa o estoque pendente, fora do saldo.</summary>
@@ -189,9 +220,10 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
 
     /// <summary>
     /// Produtos do estoque: os vinculados (o padrão conta como vínculo) e, sem vínculo, os que têm saldo aqui ou que a aba
-    /// "Quem pede" mandava para o setor deste estoque.
+    /// "Quem pede" mandava para o setor deste estoque. <paramref name="search"/> filtra os vinculados;
+    /// <paramref name="limit"/> e <paramref name="loose"/> dizem quantas linhas de cada lista voltam.
     /// </summary>
-    public async Task<StockProducts?> StockProductsAsync(int id, CancellationToken token)
+    public async Task<StockProducts?> StockProductsAsync(int id, CancellationToken token, string? search = null, int limit = 40, int loose = 40)
     {
         await using var db = await factory.CreateDbContextAsync(token);
         var site = await db.Locations.AsNoTracking().SingleOrDefaultAsync(l => l.Id == id, token);
@@ -216,7 +248,12 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
             return new StockProduct(i.Id, i.Code, i.Name, i.Unit, linked, linked && link!.IsDefault,
                 included && linked && (link!.SectorOrder ?? inherited), included && inherited, balances.GetValueOrDefault(i.Id), hint);
         }).OrderByDescending(p => p.Linked).ThenBy(p => p.Name, StringComparer.Create(Pt, true)).ThenBy(p => p.Code, StringComparer.Ordinal).ToArray();
-        return new(site.Id, site.Code, site.Name, site.PurchaseRole, products);
+        var bound = products.Where(p => p.Linked).ToArray();
+        var free = products.Where(p => !p.Linked).ToArray();
+        var rank = ProductSheetService.Ranker(search ?? "");
+        var found = string.IsNullOrWhiteSpace(search) ? bound : bound.Where(p => rank(p.Code, p.Name) != null).ToArray();
+        return new(site.Id, site.Code, site.Name, site.PurchaseRole, bound.Length, bound.Count(p => p.SectorOrder), found.Length,
+            found.Take(limit).ToArray(), free.Take(loose).ToArray(), free.Select(p => p.ItemId).ToArray());
     }
 
     /// <summary>

@@ -141,6 +141,7 @@ Modelo: Ficha do Produto (`features/product/ProductSheetPage.tsx`). Use `PageTab
 **Tabela**
 - A primeira coluna identifica a linha (`<th scope="row">`). Sem colunas repetidas: código vai sob o nome e unidade vai junto da quantidade.
 - 15 linhas por página. Se a lista pode ser o catálogo inteiro, busca, filtro e paginação acontecem no servidor.
+- Lista de cadastro em Configurações chega de 40 em 40, com `More` (`features/settings/SettingsParts.tsx`): "Mostrando 40 de 1.234." e **Mostrar mais**. Contagens e ações em lote valem para a lista toda, não só para o que está na tela. Para abrir um produto direto, use `ProductSearch`.
 - No celular, a linha vira cartão ou a tabela rola de lado. Não esconda coluna operacional.
 - Código de produto é texto: `01234` nunca perde o zero.
 
