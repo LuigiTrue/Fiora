@@ -86,6 +86,21 @@ test('Navegação entre módulos, perfil e permissões', async ({ page }) => {
   await expect(page.getByText(/Seu perfil ainda não tem acesso aos indicadores de estoque/)).toBeVisible()
 })
 
+test('Visão geral: banner igual ao da referência, no computador e no celular', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/Home')
+  await expect(page.getByRole('heading', { level: 1, name: 'Visão geral' })).toBeVisible()
+  const banner = page.locator('.dashboard-banner')
+  await expect(banner.getByRole('heading', { level: 2, name: 'O cuidado começa no abastecimento.' })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  // A suavização das letras muda de máquina para máquina: tolera isso, e acusa texto, cor, medida ou ilustração diferente.
+  await expect(banner).toHaveScreenshot('banner.png', { threshold: 0.2, maxDiffPixels: 400 })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
+  await banner.getByRole('link', { name: 'Explorar estoque' }).click()
+  await expect(page).toHaveURL(/\/Estoque\/Itens$/)
+})
+
 test('Visão geral: indicadores das áreas, abas e atalhos', async ({ page }) => {
   await page.goto('/Home')
   // O cartão abre a aba dele e leva o foco ao título.

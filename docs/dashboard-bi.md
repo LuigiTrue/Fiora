@@ -1,6 +1,6 @@
 # Visão geral
 
-A Visão geral (`/Home`) reúne os indicadores de todas as áreas e quatro abas curtas sobre o estoque. Cada número leva à tela que mostra os detalhes.
+A Visão geral (`/Home`) reúne os indicadores de todas as áreas e quatro abas curtas sobre o estoque. Cada número leva à tela que mostra os detalhes. Abaixo do cabeçalho fica o banner terracota da referência (`PageBanner`), com o atalho **Explorar estoque**.
 
 | Parte | Origem | Conteúdo |
 | --- | --- | --- |

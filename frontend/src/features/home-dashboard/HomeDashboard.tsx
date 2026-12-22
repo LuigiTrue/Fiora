@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { Tabs } from 'radix-ui'
-import { Activity, ArrowLeftRight, Building2, CalendarClock, CalendarDays, CircleHelp, Database, Hourglass, PackageX, TriangleAlert } from 'lucide-react'
+import { Activity, ArrowLeftRight, ArrowUpRight, Building2, CalendarClock, CalendarDays, CircleHelp, Database, Hourglass, PackageX, TriangleAlert, Warehouse } from 'lucide-react'
 import { readPanel, type HomePanel } from '@/api/dashboard'
+import { PageBanner } from '@/components/fiora/page-banner'
 import { PageHeader, StatCard } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -12,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { period } from '@/features/stock/presentation'
 import { count, moneyCompact, percent, stamp, money } from '@/lib/format'
 import { useServiceRead } from '@/lib/useServiceRead'
-import { homePage } from '@/modules'
+import { homePage, stockItemsPath } from '@/modules'
 import { AreaCards } from './AreaCards'
 import { CardsSkeleton, TabSkeleton } from './HomeSkeleton'
 import { HomeTabContent, homeTabs, type HomeTab } from './HomeTabs'
@@ -22,6 +23,13 @@ export function HomeHeader({ panel }: { panel?: HomePanel }) {
   return <PageHeader eyebrow={homePage.eyebrow} title="Visão geral" description={homePage.description}>
     {panel && <About panel={panel} />}
   </PageHeader>
+}
+
+function HomeBanner() {
+  return <PageBanner icon={Warehouse} context="Gestão hospitalar integrada" title={<>O cuidado começa<br />no abastecimento.</>}
+    description={<>Conecte estoque, compras e documentos.<br />Acompanhe toda a jornada dos seus suprimentos.</>} index="01 / FLUXO DE SUPRIMENTOS">
+    <Button asChild><Link to={stockItemsPath}>Explorar estoque <ArrowUpRight aria-hidden="true" /></Link></Button>
+  </PageBanner>
 }
 
 function About({ panel: { rules } }: { panel: HomePanel }) {
@@ -113,7 +121,7 @@ export function HomeDashboard() {
   // Mensagem do servidor em português aparece; erro técnico do navegador ("Failed to fetch") vira instrução.
   const detail = error && !/fetch|network|abort/i.test(error) ? error : 'Confere a conexão e tenta de novo em alguns segundos.'
   const failed = !loading && (error || !data)
-  return <><HomeHeader panel={data} />
+  return <><HomeHeader panel={data} /><HomeBanner />
     <div className="hd-page" aria-busy={loading || undefined}>
       <span className="sr-only" role="status">{loading ? 'Juntando as planilhas soltas…' : data ? 'Painel carregado.' : ''}</span>
       {loading ? <><StampSkeleton /><CardsSkeleton /></> : data && <><Freshness panel={data} /><Kpis panel={data} open={open} /></>}
