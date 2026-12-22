@@ -61,7 +61,14 @@
 .breadcrumb-root { color: var(--muted-foreground); }
 .breadcrumbs svg { color: var(--input); }
 .breadcrumb-back { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; color: var(--action-ink); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
-.breadcrumbs .breadcrumb-back svg { color: currentColor; }
+.breadcrumbs .breadcrumb-back svg { color: currentColor; flex-shrink: 0; }
+.breadcrumbs > svg { flex-shrink: 0; }
+.breadcrumb-back { min-width: 0; }
+.breadcrumb-back > span:not(.breadcrumb-trail), .breadcrumb-page { flex-shrink: 0; }
+.breadcrumb-page { display: inline-flex; align-items: center; min-height: 32px; color: var(--action-ink); text-decoration: underline; text-underline-offset: .2em; }
+/* Filtros da lista no caminho: uma linha só, com reticências. */
+.breadcrumb-trail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.breadcrumb-back .breadcrumb-trail { font-weight: 400; }
 .topbar-actions { display: flex; align-items: center; gap: 18px; }
 .search-trigger { background: transparent; display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--muted-foreground); }
 .search-trigger kbd { border: 1px solid var(--border); padding: 0 5px; font-size: 11px; margin-left: 18px; }
@@ -76,6 +83,8 @@
 .page-heading h1 { font-size: 34px; letter-spacing: -1.1px; line-height: 1.2; }
 .page-description { font-size: 13px; color: var(--muted-foreground); margin-top: 9px; line-height: 1.5; }
 .page-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 11px; flex-shrink: 0; }
+/* O espaço que a tela preenche não ocupa caixa própria: os botões ficam direto em .page-actions, como na referência. */
+.page-actions-slot { display: contents; }
 .environment-badge { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted-foreground); }
 .fiora-button { transition: transform var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast); }
 .fiora-button:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-brutal-sm); }
@@ -114,6 +123,8 @@
 .table-wrap { overflow-x: auto; }
 .data-table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .data-table th { font-weight: 400; color: var(--muted-foreground); text-align: left; background: var(--muted); padding: 12px 20px; white-space: nowrap; }
+/* A primeira coluna identifica a linha: é célula de dado, não cabeçalho. */
+.data-table tbody th { background: transparent; color: var(--foreground); border-bottom: 1px solid var(--border); white-space: normal; }
 .data-table td { border-bottom: 1px solid var(--border); padding: 12px 20px; }
 .data-table .numeric { text-align: right; font-variant-numeric: tabular-nums; }
 .data-table tbody tr:hover { background: color-mix(in oklab, var(--muted) 25%, var(--card)); }
@@ -242,7 +253,7 @@
   .eyebrow { font-size: 8px; letter-spacing: 1.1px; }
   .environment-badge { display: none; }
   .page-actions { padding-top: 21px; }
-  .page-actions button { font-size: 10px; padding: 0 9px; }
+  .page-actions :is(button, a) { font-size: 10px; padding: 0 9px; }
   .dashboard-banner { min-height: 290px; }
   .banner-copy { width: 100%; padding: 25px 21px; }
   .banner-copy h2 { font-size: 32px; }
@@ -282,17 +293,11 @@
   .app-sidebar, .topbar-actions, .app-footer { display: none; }
   .app-workspace { margin: 0; }
 }
-.ind-dashboard .section-panel { padding: 0; }
-.ind-dashboard .section-panel > :not(.section-heading) { margin: 0 20px 20px; }
 .stk-panel h2 { font-size: 21px; letter-spacing: -.45px; }
 @media (max-width: 850px) {
   .app-topbar .topbar-actions { gap: 7px; }
 }
 .nav-child[aria-current=page], .nav-child:hover { text-decoration: underline; }
-@media (max-width: 640px) {
-  .page-heading:has(.ind-month) { grid-template-columns: minmax(0, 1fr); }
-  .page-actions:has(.ind-month) { align-items: flex-start; flex-wrap: wrap; flex-direction: row; }
-}
 
 @media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
   .app-sidebar { transition: transform 200ms cubic-bezier(.32,.72,0,1), visibility 0s linear 200ms; }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Catalog } from '@/api/productSettings'
+import type { StockSite } from '@/api/productSettings'
 import { matches, SearchField } from './SettingsParts'
 
 const supply = ['997', '998', '1059']
@@ -10,9 +10,9 @@ export type StockOption = { code: string; name: string; supply: boolean; inactiv
  * e os vínculos já salvos em estoques desativados. A ordem fica fixa enquanto o painel está aberto:
  * vinculados primeiro, depois 997, 998 e 1059, e o restante por nome.
  */
-export function stockOptions(catalog: Catalog, linked: string[]): StockOption[] {
+export function stockOptions(sites: StockSite[], linked: string[]): StockOption[] {
   const options = new Map<string, StockOption>()
-  for (const site of catalog.locations)
+  for (const site of sites)
     options.set(site.code, { code: site.code, name: site.name, supply: supply.includes(site.code), inactive: false })
   for (const code of supply)
     if (!options.has(code)) options.set(code, { code, name: `Estoque ${code}`, supply: true, inactive: false })

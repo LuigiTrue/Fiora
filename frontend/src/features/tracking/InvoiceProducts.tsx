@@ -1,20 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { PackageCheck, Trash2 } from 'lucide-react'
+import { Quantity, Unit } from '@/components/shared/Quantity'
 import type { ProductHit } from '@/api/products'
-import { ocLabel } from '@/api/purchaseOrders'
-import { addInvoiceProduct, invoiceProducts, productOrders, removeInvoiceProduct, type InvoiceProducts as List, type OrderOption } from '@/api/tracking'
+import { addInvoiceProduct, invoiceProducts, productSolicitations, removeInvoiceProduct, type InvoiceProducts as List, type SolicitationOption } from '@/api/tracking'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProductSearch } from '@/features/product/ProductSearch'
 import { qty } from '@/lib/format'
+import { unitLabel } from '@/lib/units'
 import { date, problem, stamp } from './shared'
 
 type Form = { quantity: string; receivedOn: string; order: string }
 
 /**
- * Aba Registro de Produtos do card da NF: o que chegou nesta nota, quanto, quando e por qual OC.
- * É de onde o pedido de compras tira as chegadas para o acompanhamento.
+ * Aba Registro de Produtos do card da NF: o que chegou nesta nota, quanto, quando e por qual SC.
+ * O Acompanhamento de Entregas usa este registro como chegada da SC.
  */
 export function InvoiceProducts({ id }: { id: number }) {
   const [list, setList] = useState<List>()
@@ -22,7 +23,7 @@ export function InvoiceProducts({ id }: { id: number }) {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [picked, setPicked] = useState<ProductHit>()
-  const [orders, setOrders] = useState<{ itemId: number; options?: OrderOption[]; error?: boolean }>()
+  const [orders, setOrders] = useState<{ itemId: number; options?: SolicitationOption[]; error?: boolean }>()
   const [form, setForm] = useState<Form>({ quantity: '', receivedOn: '', order: '' })
   const [removing, setRemoving] = useState<number>()
   useEffect(() => {
@@ -34,7 +35,7 @@ export function InvoiceProducts({ id }: { id: number }) {
   useEffect(() => {
     if (!picked) return
     const controller = new AbortController()
-    productOrders(picked.itemId, controller.signal).then(options => setOrders({ itemId: picked.itemId, options }))
+    productSolicitations(picked.itemId, controller.signal).then(options => setOrders({ itemId: picked.itemId, options }))
       .catch(() => { if (!controller.signal.aborted) setOrders({ itemId: picked.itemId, error: true }) })
     return () => controller.abort()
   }, [picked])
@@ -45,8 +46,8 @@ export function InvoiceProducts({ id }: { id: number }) {
     if (!picked || busy) return
     setBusy(true); setError(''); setMessage('')
     try {
-      setList(await addInvoiceProduct(id, { itemId: picked.itemId, quantity: Number(form.quantity), receivedOn: form.receivedOn, orderNumber: form.order.trim() || null }))
-      setMessage(`Registro feito: ${picked.name}. A chegada já conta no acompanhamento do pedido de compras.`)
+      setList(await addInvoiceProduct(id, { itemId: picked.itemId, quantity: Number(form.quantity), receivedOn: form.receivedOn, solicitation: form.order.trim() || null }))
+      setMessage(`Registro feito: ${picked.name}. A chegada já conta no Acompanhamento de Entregas.`)
       setPicked(undefined)
       setForm(f => ({ ...f, quantity: '', order: '' }))
     } catch (e) { setError(problem(e)) } finally { setBusy(false) }
@@ -64,27 +65,27 @@ export function InvoiceProducts({ id }: { id: number }) {
   return <div className="grid gap-5 nfp">
     <form className="grid gap-3" onSubmit={e => void submit(e)} aria-busy={busy}>
       <div><h3>Registrar produto que chegou</h3>
-        <p className="text-muted-foreground">Um registro por produto e OC. Se o mesmo produto veio por duas OCs, registre duas vezes.</p></div>
+        <p className="text-muted-foreground">Um registro por produto e SC. Se o mesmo produto veio por duas SCs, registre duas vezes.</p></div>
       {picked
         ? <div className="nfp-picked"><div className="grid min-w-0"><strong className="wrap-anywhere">{picked.name}</strong>
-            <span className="text-muted-foreground">{picked.code} · {picked.unit}</span></div>
+            <span className="text-muted-foreground">{picked.code} · <Unit unit={picked.unit} /></span></div>
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setPicked(undefined)}>Trocar produto</Button></div>
         : <ProductSearch label="Produto da nota, por código ou nome" onPick={hit => { setPicked(hit); setForm(f => ({ ...f, order: '' })) }} />}
       <div className="nfp-fields">
-        <label>Quantidade recebida{picked ? ` (${picked.unit})` : ''}<Input type="number" min={0} step="any" inputMode="decimal" required value={form.quantity}
+        <label>Quantidade recebida{picked ? ` (${unitLabel(picked.unit)})` : ''}<Input type="number" min={0} step="any" inputMode="decimal" required value={form.quantity}
           onChange={e => setForm({ ...form, quantity: e.target.value })} /></label>
         <label>Recebido em<Input type="date" required max={list.today} value={form.receivedOn} onChange={e => setForm({ ...form, receivedOn: e.target.value })} /></label>
-        <label>OC (opcional)<Input maxLength={50} value={form.order} placeholder="Número no Soul MV" autoComplete="off"
-          onChange={e => setForm({ ...form, order: e.target.value })} /></label>
+        <label>SC (opcional)<Input inputMode="numeric" maxLength={20} value={form.order} placeholder="Número no Soul MV" autoComplete="off"
+          onChange={e => setForm({ ...form, order: e.target.value.replace(/\D/g, '') })} /></label>
       </div>
       {picked && <div className="nfp-orders">
-        {!options ? <span className="text-muted-foreground" role="status">Procurando as OCs deste produto…</span>
-          : options.error ? <span className="text-muted-foreground">As OCs registradas não carregaram. Digite o número da OC, se houver.</span>
-          : options.options!.length === 0 ? <span className="text-muted-foreground">Nenhuma OC registrada no Fiora para este produto. Digite o número, se houver.</span>
-          : <><span className="text-muted-foreground" id={'nfp-orders-' + id}>OCs registradas deste produto:</span>
+        {!options ? <span className="text-muted-foreground" role="status">Procurando as SCs deste produto…</span>
+          : options.error ? <span className="text-muted-foreground">As SCs não carregaram. Digite o número da SC, se houver.</span>
+          : options.options!.length === 0 ? <span className="text-muted-foreground">Nenhuma SC em aberto com este produto. Digite o número, se houver.</span>
+          : <><span className="text-muted-foreground" id={'nfp-orders-' + id}>SCs em aberto deste produto:</span>
             <ul aria-labelledby={'nfp-orders-' + id}>{options.options!.map(o => <li key={o.id}>
               <button type="button" aria-pressed={form.order.trim() === o.number} onClick={() => setForm({ ...form, order: o.number })}>
-                <strong>{o.number}</strong> {o.supplier} · {qty(o.registered)} de {qty(o.quantity, picked.unit)} nas NFs · prevista {date(o.promisedOn)}
+                <strong>{o.number}</strong> {o.supplier ?? 'Fornecedor não informado'} · faltam {qty(o.missing)} de <Quantity value={o.quantity} unit={picked.unit} /> · {o.expected ? 'prevista ' + date(o.expected) : 'sem prazo'}
               </button></li>)}</ul></>}
       </div>}
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -96,13 +97,13 @@ export function InvoiceProducts({ id }: { id: number }) {
     <section className="grid gap-2" aria-labelledby={'nfp-list-' + id}>
       <h3 id={'nfp-list-' + id}>Produtos desta nota{list.rows.length > 0 && <span className="text-muted-foreground"> · {list.rows.length} {list.rows.length === 1 ? 'registro' : 'registros'}, {items} {items === 1 ? 'produto' : 'produtos'}</span>}</h3>
       {list.rows.length === 0
-        ? <p className="text-muted-foreground">Nenhum produto registrado nesta nota. Registre o que chegou para o pedido de compras acompanhar a entrega.</p>
+        ? <p className="text-muted-foreground">Nenhum produto registrado nesta nota. Registre o que chegou para a entrega contar na SC.</p>
         : <ul className="track-issues">{list.rows.map(r => <li key={r.id} className="nfp-row">
           <div className="grid min-w-0 gap-0.5"><strong className="wrap-anywhere">{r.name}</strong>
             <span className="text-xs text-muted-foreground">{r.code} · recebido em {date(r.receivedOn)} · por {r.createdBy}, {stamp(r.createdAt)}</span>
-            <span className="text-xs">{r.orderNumber ? (r.orderId ? `${ocLabel(r.orderNumber)} · ${r.orderSupplier} · ${qty(r.orderQuantity, r.unit)} na OC · prevista ${date(r.promisedOn)}`
-              : `${ocLabel(r.orderNumber)} · não registrada no Fiora`) : 'Sem OC informada'}</span></div>
-          <strong className="nfp-qty">{qty(r.quantity, r.unit)}</strong>
+            <span className="text-xs">{!r.solicitation ? 'Sem SC informada' : !r.solicitationId ? `SC ${r.solicitation} · não encontrada para este produto`
+              : [`SC ${r.solicitation}`, r.solicitationSupplier, qty(r.solicitationQuantity, r.unit) + ' na SC', r.expected ? 'prevista ' + date(r.expected) : 'sem prazo'].filter(Boolean).join(' · ')}</span></div>
+          <strong className="nfp-qty"><Quantity value={r.quantity} unit={r.unit} /></strong>
           {removing === r.id
             ? <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" disabled={busy} onClick={() => setRemoving(undefined)}>Manter</Button>
               <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove(r.id)}>Remover registro</Button></div>

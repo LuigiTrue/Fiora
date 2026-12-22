@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { Clock3, Download, FileText, OctagonAlert, Search, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Quantity } from '@/components/shared/Quantity'
 import type { DashboardRules, Xyz } from '@/api/dashboard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { exportTable, type ExportTable } from '@/features/inventory-dashboard/exportGrid'
+import { exportTable, type ExportTable } from '@/lib/exportTable'
 import { date } from '@/features/stock/presentation'
-import { count, days, quantity } from '@/lib/format'
+import { days, plural } from '@/lib/format'
 import './home.css'
 
 export const PAGE_SIZE = 15
@@ -16,7 +17,7 @@ export const day = (iso: string | null | undefined, empty = '—') => iso ? date
 export const shortDay = (iso: string) => date(iso).slice(0, 5)
 /** Dias corridos entre duas datas ISO, só para leitura ("em 12 dias"). */
 export const between = (from: string, to: string) => Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / 864e5)
-export const plural = (n: number, one: string, many = one + 's') => `${count(n)} ${n === 1 ? one : many}`
+export { plural }
 
 const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
 /** Busca por código (com zeros à esquerda) ou por nome, sem acento. */
@@ -53,13 +54,13 @@ export function TableFooter({ total, noun, paged, children }: {
   </div>
 }
 
-export function ExportButtons({ disabled, build }: { disabled: boolean; build: () => ExportTable }) {
+export function ExportButtons({ disabled, build }: { disabled: boolean; build: () => ExportTable | Promise<ExportTable> }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function run(format: 'xlsx' | 'pdf') {
     setBusy(true)
     setError('')
-    try { await exportTable(format, build()) }
+    try { await exportTable(format, await build()) }
     catch { setError('Aiiiim luiginho… o arquivo não saiu. Tenta gerar de novo.') }
     finally { setBusy(false) }
   }
@@ -75,13 +76,13 @@ export function Coverage({ value, rules }: { value: number; rules: DashboardRule
   const urgent = value < rules.urgentDays
   const Icon = urgent ? OctagonAlert : TriangleAlert
   return <span className="hd-band" data-band={urgent ? 'urgent' : 'attention'}>
-    <Icon size={14} aria-hidden="true" />{days(value)}<span className="sr-only">{urgent ? ', urgente' : ', atenção'}</span></span>
+    <Icon size={14} aria-hidden="true" />{days(value)}<span className="sr-only">{urgent ? ', urgente' : ', crítico'}</span></span>
 }
 
 export function BandLegend({ rules }: { rules: DashboardRules }) {
   return <p className="hd-legend">
     <span><span className="hd-band" data-band="urgent"><OctagonAlert size={13} aria-hidden="true" />Urgente</span> menos de {rules.urgentDays} dias</span>
-    <span><span className="hd-band" data-band="attention"><TriangleAlert size={13} aria-hidden="true" />Atenção</span> {rules.urgentDays} a {rules.criticalDays - 1} dias</span>
+    <span><span className="hd-band" data-band="attention"><TriangleAlert size={13} aria-hidden="true" />Crítico</span> {rules.urgentDays} a {rules.criticalDays - 1} dias</span>
   </p>
 }
 
@@ -99,8 +100,8 @@ export function Classes({ abc, xyz }: { abc: string | null; xyz: Xyz | null }) {
 export function OpenOrders({ incoming, next, late, unit }: { incoming: number; next?: string | null; late: number; unit: string }) {
   if (incoming <= 0 && late <= 0) return <span className="hd-muted">Nenhum</span>
   return <>
-    {incoming > 0 && <span className="hd-cell">{quantity(incoming, unit)}{next && <small>chega {day(next)}</small>}</span>}
-    {late > 0 && <small className="hd-late"><Clock3 size={13} aria-hidden="true" />{quantity(late, unit)} com entrega vencida</small>}
+    {incoming > 0 && <span className="hd-cell"><Quantity value={incoming} unit={unit} />{next && <small>chega {day(next)}</small>}</span>}
+    {late > 0 && <small className="hd-late"><Clock3 size={13} aria-hidden="true" /><Quantity value={late} unit={unit} /> com entrega vencida</small>}
   </>
 }
 

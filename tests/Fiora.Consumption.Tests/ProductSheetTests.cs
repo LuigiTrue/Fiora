@@ -48,8 +48,8 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         };
         var orders = new[]
         {
-            new DashboardOrder(2, "OC-7", 30, Today.AddDays(5), "FORNECEDOR TESTE A", 30, 0),
-            new DashboardOrder(3, "OC-3", 12, Today.AddDays(-2), "FORNECEDOR TESTE B", 20, 8),
+            new DashboardOrder(2, "7007", 30, Today.AddDays(5), "FORNECEDOR TESTE A", 30, 0),
+            new DashboardOrder(3, "7003", 12, Today.AddDays(-2), "FORNECEDOR TESTE B", 20, 8),
         };
         var families = ProductFamilies.From([(2, 1, "10002", "10001"), (3, 1, "10003", "10001"), (4, 1, "10004", "10001")]);
         var expiry = new[] { new DashboardExpiry("10003", 6, 12, Today.AddDays(20), "L-20") };
@@ -88,7 +88,7 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
             // Caixa com 10 ampolas: fica na lista, mas não entra na média de preço por ampola.
             new SheetEntryRow(4, 4, Today.AddDays(-10), "FORNECEDOR TESTE C", "NF-4", 2, "CX", 30m, 60),
         };
-        var requests = new[] { new SheetRequestRow("Pedido de teste de dezembro", new(2026, 12, 1), 2, 120, RequestState.AprovadoSemOc) };
+        var requests = new[] { new SheetRequestRow("Pedido de teste de dezembro", new(2026, 12, 1), 2, 120, RequestState.AprovadoSemSc) };
         var suggestions = new[] { new SheetSuggestion(9, "10009", "MIDAZOLAM 10MG/2ML INJ GENERICO", "AMP", 1, "10001", "MIDAZOLAM 10MG/2ML INJ (M)", true, "Mesma dose") };
         return new(home, 1, requested, new("997", null, 30, null, null, null, 1, 10, null), lots, history, imported, daily, covered, requests, entries,
             suggestions, new DateOnly(2026, 11, 1), new HashSet<string> { "10002" });
@@ -139,10 +139,10 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         // 75 AMP de todos os locais, menos 7 do primeiro dia.
         Assert.Equal(68m, projection.Points[0].Stock);
         var arrival = Assert.Single(projection.Events, e => e.Kind == ProjectionEventKind.Chegada);
-        Assert.Equal((Today.AddDays(5), 30m, "OC-7"), (arrival.Date, arrival.Quantity, arrival.Reference));
+        Assert.Equal((Today.AddDays(5), 30m, "7007"), (arrival.Date, arrival.Quantity, arrival.Reference));
         Assert.Contains(projection.Events, e => e.Kind == ProjectionEventKind.Ruptura && e.Date == projection.RuptureOn);
-        // A OC vencida não entra na curva.
-        Assert.DoesNotContain(projection.Events, e => e.Reference == "OC-3");
+        // A SC atrasada não entra na curva.
+        Assert.DoesNotContain(projection.Events, e => e.Reference == "7003");
     }
 
     [Fact]
@@ -180,8 +180,8 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
     public void PurchasesShowOpenOrdersPricesAndApprovedRequests()
     {
         var purchases = ProductSheetService.Build(Scenario()).Purchases;
-        Assert.Equal([("OC-3", true, 12m), ("OC-7", false, 30m)], purchases.Orders.Select(o => (o.Number, o.Late, o.Remaining)));
-        Assert.Equal(RequestState.AprovadoSemOc, Assert.Single(purchases.Requests).State);
+        Assert.Equal([("7003", true, 12m), ("7007", false, 30m)], purchases.Orders.Select(o => (o.Number, o.Late, o.Remaining)));
+        Assert.Equal(RequestState.AprovadoSemSc, Assert.Single(purchases.Requests).State);
         Assert.Equal(["10004", "10002", "10003", "10002"], purchases.Entries.Select(e => e.Code));
         // Doze meses em ampola: (100 × 2,40 + 50 × 3,00) ÷ 150 = 2,60; a entrada em caixa e a de 400 dias ficam fora.
         Assert.Equal((2.6m, 3.00m, 2.40m, 2), (purchases.Prices.Average, purchases.Prices.Last, purchases.Prices.Previous, purchases.Prices.Entries));
@@ -195,7 +195,7 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         Assert.Equal(AlertKind.Cobertura, alerts[0].Kind);
         Assert.Equal(AlertLevel.Critico, alerts[0].Level);
         var late = alerts.Single(a => a.Kind == AlertKind.EntregaVencida);
-        Assert.Equal((12m, "OC-3"), (late.Quantity, late.Reference));
+        Assert.Equal((12m, "7003"), (late.Quantity, late.Reference));
         var transfer = alerts.Single(a => a.Kind == AlertKind.Transferencia);
         Assert.Equal((10m, "999", "997 · FARMACIA"), (transfer.Quantity, transfer.Reference, transfer.Target));
         Assert.Equal(6m, alerts.Single(a => a.Kind == AlertKind.Validade).Quantity);
@@ -284,8 +284,13 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
             db.Add(import);
             db.StockEntries.Add(new StockEntry { ImportId = import.Id, ItemId = b.Id, EntryDate = Today.AddDays(-15), DocumentTypeCode = "1",
                 ProductDescription = b.Name, Unit = "AMP", Supplier = "FORNECEDOR TESTE", InvoiceNumber = "123", Sector = "CAF", UnitPrice = 1.5m, Quantity = 100, TotalValue = 150 });
-            db.Add(new PurchaseOrder { Number = "OC-55", ItemId = a.Id, Supplier = "FORNECEDOR TESTE", Quantity = 100, IssuedOn = Today.AddDays(-3),
-                PromisedOn = Today.AddDays(4), Emergency = true, EmergencyReason = "Ruptura ou risco imediato", CreatedBy = "teste", CreatedAt = DateTimeOffset.UtcNow });
+            // A SC traz o código sem o zero à esquerda; a data prevista foi digitada pelo comprador.
+            var solicitation = new PurchaseSolicitation { Number = "5500", Quotation = "1234567", IssuedOn = Today.AddDays(-3), Source = "Arquivo", FileName = "sc.pdf",
+                ReadBy = "teste", ReadAt = DateTimeOffset.UtcNow, Lines = [new() { Position = 1, Code = "30002", Description = a.Name, Unit = "AMP", Quantity = 100 }] };
+            db.Add(solicitation);
+            await db.SaveChangesAsync();
+            db.Add(new SolicitationItemUpdate { SolicitationId = solicitation.Id, Code = "30002", Unit = "AMP", Version = 1, Expected = Today.AddDays(4),
+                Supplier = "FORNECEDOR TESTE", CreatedBy = "teste", CreatedAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync();
             (master, child) = (head.Id, b.Id);
             var links = new ProductFamilyService(database, TimeProvider.System);
@@ -298,7 +303,8 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         Assert.NotNull(sheet);
         Assert.Equal((master, "030001", "030003"), (sheet.Product.ItemId, sheet.Product.Code, sheet.Highlight));
         Assert.Equal((60m, 60m, 5m, 12m), (sheet.Kpis.Total, sheet.Kpis.Usable, sheet.Kpis.Average90, sheet.Kpis.Coverage));
-        Assert.Equal(("OC-55", false, 100m), (Assert.Single(sheet.Purchases.Orders).Number, sheet.Purchases.Orders[0].Late, sheet.Purchases.Orders[0].Remaining));
+        var order = Assert.Single(sheet.Purchases.Orders);
+        Assert.Equal(("5500", "030002", false, 100m, Today.AddDays(4)), (order.Number, order.Code, order.Late, order.Remaining, order.Expected));
         Assert.Equal(1.5m, sheet.Kpis.LastPurchase!.UnitPrice);
         Assert.Equal(["030001", "030002", "030003"], sheet.Family.Members.Select(m => m.Code));
         Assert.Equal(0.2m, sheet.Family.Members.Single(m => m.ItemId == child).Share);

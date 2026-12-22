@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,10 +11,17 @@ namespace Fiora.Api;
 [ApiController, Authorize(Policy = Access.ReadModules), Route("api/estoque/configuracoes/tipos")]
 public sealed class ProductTypesController(ProductTypeService types, IAuthorizationService authorization) : ControllerBase
 {
-    /// <summary>Produtos ativos com o tipo em vigor: o gravado ou, sem ele, a sugestão do Fiora e de onde ela veio.</summary>
+    /// <summary>
+    /// Produtos ativos com o tipo em vigor: o gravado ou, sem ele, a sugestão do Fiora e de onde ela veio. Volta só o começo
+    /// da lista pedida. Sem <c>situacao</c>, a lista é a dos produtos a confirmar ou, quando não há nenhum, a de todos.
+    /// <c>catalogo</c> inclui os produtos fora do 997, 998 e 1059.
+    /// </summary>
     [HttpGet]
-    public async Task<ProductTypeCatalog> Read(CancellationToken token) =>
-        await types.ReadAsync((await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token);
+    public async Task<ProductTypePage> Read([FromQuery] ProductTypeView? situacao = null, [FromQuery] bool catalogo = false,
+        [FromQuery, StringLength(100)] string? busca = null, [FromQuery, Range(1, ProductSettingsController.MaximumRows)] int limite = 40,
+        CancellationToken token = default) =>
+        (await types.ReadAsync((await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token))
+            .Page(situacao, catalogo, busca, limite);
 
     /// <summary>
     /// Grava tipo e espécie do produto. Tipo vazio apaga o gravado e volta à sugestão. Espécie exige tipo e não vale para

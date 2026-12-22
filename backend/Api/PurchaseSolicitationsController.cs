@@ -16,7 +16,7 @@ public sealed class SolicitationUpload
 }
 
 /// <summary>
-/// Solicitações de compra do Soul MV lidas das pastas de cotação do Google Drive: lista das abertas em Compras → OC,
+/// Solicitações de compra do Soul MV lidas das pastas de cotação do Google Drive: lista por período em Pedidos de compras → SC,
 /// leitura sob demanda, envio de PDF e conferência da NF na criação do cartão. Regras em docs/solicitacoes-compra.md.
 /// </summary>
 [ApiController, Authorize(Policy = Access.ReadModules), Route("api/compras/solicitacoes")]
@@ -28,15 +28,13 @@ public sealed class PurchaseSolicitationsController(PurchaseSolicitationService 
     private static DateTimeOffset last = DateTimeOffset.MinValue;
     private string Actor => User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "";
 
-    /// <summary>Abertas e parciais. Com <c>todas=true</c>, também as entregues e encerradas.</summary>
+    /// <summary>
+    /// SCs emitidas entre <paramref name="de"/> e <paramref name="ate"/>, no máximo 3 meses (400 se passar); sem datas, os últimos 3.
+    /// Traz as abertas, parciais e a confirmar; com <c>todas=true</c>, também as entregues e encerradas.
+    /// </summary>
     [HttpGet, ProducesResponseType<SolicitationOverview>(200)]
-    public async Task<SolicitationOverview> Read([FromQuery] bool todas, CancellationToken token) =>
-        await service.ReadAsync(todas, (await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token);
-
-    /// <summary>Acompanhamento da chegada por solicitação. Sem <paramref name="solicitacao"/>, a primeira da lista (a mais atrasada).</summary>
-    [HttpGet("acompanhamento"), ProducesResponseType<SolicitationTracking>(200)]
-    public Task<SolicitationTracking> Track([FromQuery] int? solicitacao, [FromQuery] bool todas, CancellationToken token) =>
-        service.TrackAsync(solicitacao, todas, token);
+    public Task<IActionResult> Read([FromQuery] DateOnly? de, [FromQuery] DateOnly? ate, [FromQuery] bool todas, CancellationToken token) => Handle(async () =>
+        Ok(await service.ReadAsync(de, ate, todas, (await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token)));
 
     /// <summary>Itens das solicitações com o produto: por <paramref name="codigo"/> (um ou mais) ou pelo texto <paramref name="q"/>.</summary>
     [HttpGet("produtos"), ProducesResponseType<SolicitationProductSearch>(200)]

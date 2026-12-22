@@ -19,8 +19,8 @@ O Fiora-Design usa TanStack Start/Router, Vite 8.1.7, React ^19.2, TypeScript ^5
 | styles.css | styles/tokens.css, globals.css, application.css e brand.css | Aliases de ação, gráficos e formulários atendem aos módulos existentes |
 | AppShell | components/layout/Shell, Sidebar, Breadcrumb e Notifications | React Router, perfis, módulos permitidos, busca por /, notificações reais e saída |
 | Wordmark e favicon | brand/Brand e public/brand | Versões compacta e inversa para menu e autenticação |
-| Dashboard | pages/HomePage e features/home-dashboard | Painel de BI calculado no servidor (`/api/inicio/painel`): KPIs como atalhos, quatro blocos com títulos em forma de pergunta, barras, filtros e exportação. A ilustração ficou só no catálogo |
-| PageHeader, StatCard e SectionPanel | components/fiora/shared | Valores da API, descrições opcionais e texto longo. StatCard aceita `href` (cartão-atalho), `unit` e `tone`; SectionPanel aceita `id` (região nomeada com título focável) |
+| Visão geral | pages/HomePage e features/home-dashboard | Calculada no servidor (`/api/inicio/painel` e `/api/inicio/areas`): duas filas de cartões-atalho e quatro abas (`PageTabList`) com lista curta, gráfico que filtra e **Ver tudo**. A ilustração ficou só no catálogo |
+| PageHeader, StatCard e SectionPanel | components/fiora/shared | PageHeader igual ao da referência: sobretítulo, título e uma linha de descrição, os três obrigatórios e escritos em `modules.ts`. StatCard aceita `href` (cartão-atalho), `unit` e `tone`; SectionPanel aceita `id` (região nomeada com título focável) |
 | ConnectionHelp | features/home-dashboard (Sobre os dados) | Explica as regras de cobertura, ruptura, baixo giro e transferência e a atualidade de cada base |
 | Barras de uma série | components/shared/BarList | Barra fina na primária com o valor na ponta; com `onSelect`, cada linha filtra a tabela ao lado, que é a versão acessível |
 | Colunas de uma série | components/shared/ColumnChart (estilos em chart.css) | Colunas na primária a partir do zero, média e tendência rotuladas na ponta, período em andamento claro e "sem registro" como faixa (nome próprio com `gap`), detalhe do valor com `note`, tooltip pelo ponteiro e pelas setas, tabela de valores recolhível |
@@ -28,6 +28,7 @@ O Fiora-Design usa TanStack Start/Router, Vite 8.1.7, React ^19.2, TypeScript ^5
 | OperationalPage | pages/ModulePage, components/ui/PageTabList e módulos | Mantém abas Radix, formulários, atalhos e estados de carregamento existentes |
 | Button, Card, Input, Badge, Dialog | components/ui | Variantes shadcn, tamanhos compactos adicionais e contratos de slots existentes |
 | Select e filtros | features/stock/StockSelect e features/tracking/shared | Seleção Radix e nativa, conforme a tela |
+| Filtro de período | components/shared/PeriodFilter e lib/period | Duas datas nativas, limite de 3 meses e aviso na hora; só avisa a tela quando o período vale |
 | Tabelas e estados | features/stock/presentation, features/tracking e inventory-dashboard | Mantém ordenação, rolagem, exportações e classificação do serviço. `ItemName` leva o nome do produto à ficha (`link={false}` para código fora do cadastro) |
 | EmptyState e DataNotice | Estados de vazio e falha de cada módulo | Mensagens reais de serviço substituem os avisos da integração pendente do protótipo |
 

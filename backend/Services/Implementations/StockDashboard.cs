@@ -8,19 +8,13 @@ using Fiora.Services.Intelligence;
 
 namespace Fiora.Services.Implementatios;
 
-public sealed record DashboardRow(string Code, string Name, string Site, string Unit, string? Abc,
-    decimal Usable, decimal? Coverage, string Status);
 public sealed record AccuracyPoint(DateOnly Month, int CheckedItems, int Scope, int Checks, decimal? Percent);
 public sealed record CategoryTurn(string Category, decimal? Turns, string? Reason);
 public sealed record StockIndicators(DateOnly Today, DateTime? Updated, DateOnly Month, AccuracyPoint[] Accuracy,
-    decimal? Turnover, string? TurnoverReason, CategoryTurn[] Categories, decimal? Risk, int UnpricedLots, int RiskLots,
-    int Critical, int Evaluable, int CriticalDays, int ExcessDays, DashboardRow[] Rows);
+    decimal? Turnover, string? TurnoverReason, CategoryTurn[] Categories, decimal? Risk, int UnpricedLots, int RiskLots);
 
 public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
 {
-    private const int CriticalDays = StockRules.CriticalCoverageDays;
-    private const int ExcessDays = StockRules.ExcessCoverageDays;
-
     public async Task<StockIndicators> ReadAsync(DateOnly month, CancellationToken token)
     {
         var today = ReportCalendar.Today(clock);
@@ -28,9 +22,7 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
         await using var db = await factory.CreateDbContextAsync(token);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var abc = await AbcConsumptionDashboard.AnalyzeAsync(db, month, month, null, token);
-        var classes = abc.Products.ToDictionary(p => p.Code, p => p.HasIssues ? null : p.Class);
         var risk = await StockExpiryRiskService.GetHorizonAsync(db, today, null, token);
-        var rows = await CurrentRows(db, today, classes, risk.Updated.HasValue, token);
         var accuracy = await Accuracy(db, start, month.AddMonths(1), token);
         var turns = await Turnover(db, month, today, abc.Products, token);
         var unpriced = risk.Lots.Count(l => l.Value == null);
@@ -38,69 +30,7 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
             ? null : risk.Lots.Sum(l => l.Value ?? 0);
         await tx.CommitAsync(token);
         return new(today, risk.Updated, month, accuracy, turns.Total, turns.Reason, turns.Categories, riskValue,
-            unpriced, risk.Lots.Count, rows.Count(r => r.Status == "Crítico"), rows.Count(r => r.Coverage.HasValue), CriticalDays, ExcessDays, rows);
-    }
-
-    private static async Task<DashboardRow[]> CurrentRows(AppDbContext db, DateOnly today,
-        Dictionary<string, string?> classes, bool hasMirror, CancellationToken token)
-    {
-        if (!hasMirror) return [];
-        // Filhos de família somam no mestre: a linha é do mestre em cada local, com estoque e consumo da família.
-        var families = await ProductFamilies.LoadAsync(db, token);
-        var first = today.AddDays(-27);
-        var midnight = today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var records = await (from d in db.DailyConsumptions
-            join m in db.MonthlyConsumptions on new { d.ItemId, d.Date.Year, d.Date.Month } equals new { m.ItemId, m.Year, m.Month } into months
-            from m in months.DefaultIfEmpty()
-            where d.Date >= first && d.Date <= today
-            select new { d.ItemId, d.Date, d.Quantity, Report = m.ReportUnit, d.Item.Unit }).ToListAsync(token);
-        var diary = records.GroupBy(r => families.MasterOf(r.ItemId)).ToDictionary(g => g.Key, g => new
-        {
-            Days = g.Select(x => x.Date).Distinct().Count(), Net = g.Sum(x => x.Quantity),
-            Compatible = g.All(x => x.Report != null && x.Report.Trim().ToUpperInvariant() == x.Unit.Trim().ToUpperInvariant())
-        });
-        var scope = db.StockBalances.Select(b => new { b.ItemId, b.LocationId })
-            .Union(db.Items.Where(i => i.IsActive && i.CatalogSettings!.DefaultLocationId.HasValue)
-                .Select(i => new { ItemId = i.Id, LocationId = i.CatalogSettings!.DefaultLocationId!.Value }))
-            // Estoques vinculados aparecem mesmo zerados; a demanda continua só no padrão (Assigned).
-            .Union(from link in db.ItemStockLinks
-                   join i in db.Items on link.ItemId equals i.Id
-                   where i.IsActive
-                   select new { link.ItemId, link.LocationId });
-        var balances = db.StockBalances.Where(b => b.Quantity > 0 && b.Batch.Validity >= midnight)
-            .GroupBy(b => new { b.ItemId, b.LocationId }).Select(g => new { g.Key.ItemId, g.Key.LocationId, Usable = g.Sum(b => b.Quantity) });
-        var source = await (from key in scope
-            join item in db.Items on key.ItemId equals item.Id
-            join site in db.Locations on key.LocationId equals site.Id
-            join balance in balances on key equals new { balance.ItemId, balance.LocationId } into stock
-            from balance in stock.DefaultIfEmpty()
-            orderby item.Name, item.Code, site.Code
-            select new { item.Id, item.Code, item.Name, item.Unit, Site = site.Code, SiteName = site.Name,
-                Assigned = item.CatalogSettings!.DefaultLocationId == site.Id, Usable = (decimal?)balance.Usable ?? 0 })
-            .ToListAsync(token);
-        var masterIds = source.Select(s => families.MasterOf(s.Id)).Where(families.HasChildren).Distinct().ToArray();
-        var heads = await db.Items.AsNoTracking().Where(i => masterIds.Contains(i.Id))
-            .Select(i => new { i.Id, i.Code, i.Name, i.Unit }).ToDictionaryAsync(i => i.Id, token);
-        return source.GroupBy(s => (Id: families.MasterOf(s.Id), s.Site)).Select(g =>
-        {
-            var s = g.First();
-            var (code, name, unit) = heads.TryGetValue(g.Key.Id, out var head) ? (head.Code, head.Name, head.Unit) : (s.Code, s.Name, s.Unit);
-            var usable = g.Sum(x => x.Usable);
-            var assigned = g.Any(x => x.Assigned);
-            diary.TryGetValue(g.Key.Id, out var d);
-            decimal? days = assigned && d is { Compatible: true, Net: > 0 } ? usable * d.Days / d.Net : null;
-            return new DashboardRow(code, name, s.Site + " · " + s.SiteName, unit,
-                classes.GetValueOrDefault(code), usable, days, CoverageStatus(days, assigned, d?.Compatible, d?.Net));
-        }).ToArray();
-    }
-
-    private static string CoverageStatus(decimal? days, bool assigned, bool? compatible, decimal? net)
-    {
-        if (!assigned) return "Sem demanda local";
-        if (compatible == false) return "Unidade incompatível";
-        if (net <= 0) return "Sem consumo positivo";
-        if (days == null) return "Sem histórico";
-        return days < CriticalDays ? "Crítico" : days > ExcessDays ? "Excesso" : "Regular";
+            unpriced, risk.Lots.Count);
     }
 
     private static async Task<AccuracyPoint[]> Accuracy(AppDbContext db, DateOnly start, DateOnly after, CancellationToken token)

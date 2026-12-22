@@ -56,6 +56,18 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
             input.Controlled, input.Direct, editable);
     }
 
+    /// <summary>Só a cobertura do 997 e do 998, com as mesmas faixas dos indicadores. Usada na Visão geral.</summary>
+    public async Task<StockCoverage[]> LevelsAsync(CancellationToken token)
+    {
+        var today = ReportCalendar.Today(clock);
+        await using var db = await factory.CreateDbContextAsync(token);
+        await using var tx = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token) : null;
+        var input = await LoadAsync(db, today, false, token);
+        if (tx != null) await tx.CommitAsync(token);
+        return Daily(input, today, token).Select(s => ReplenishmentIndicatorRules.Coverage(s.Code, s.Products)).ToArray();
+    }
+
     /// <summary>Cobertura por tipo nos três estoques, os últimos dias dos destinos e as prioridades de hoje.</summary>
     public async Task<ReplenishmentIndicators> IndicatorsAsync(CancellationToken token)
     {

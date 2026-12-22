@@ -29,10 +29,4 @@ public static class InventorySummaries
     public static DateOnly? InitialAbcMonth(IReadOnlyList<AbcMonthOption> months) =>
         (months.FirstOrDefault(m => m.Complete && m.HasAvailablePrice) ?? months.FirstOrDefault(m => m.Complete)
             ?? months.FirstOrDefault())?.Month;
-
-    public static decimal? PriorYear(ConsumptionItemHistory item, DateOnly month)
-    {
-        MonthlyConsumptionDto? At(DateOnly d) => item.Months.FirstOrDefault(m => m.Month == d.Month && m.Year == d.Year);
-        return At(month)?.IsComplete == true && At(month.AddYears(-1)) is { IsComplete: true } prior ? prior.TotalQuantity : null;
-    }
 }

@@ -25,15 +25,15 @@ export function alertText(alert: SheetAlert, sheet: ProductSheet): Text {
   switch (alert.kind) {
     case 'Cobertura': return {
       title: `Estoque para ${days(alert.quantity)}, abaixo do limite de ${criticalDays}.`,
-      detail: alert.date ? `Mesmo com os pedidos no prazo, acaba em ${day(alert.date)}. Faça o pedido de reposição.`
-        : 'Os pedidos no prazo chegam antes de acabar. Confirme as entregas com o fornecedor.',
+      detail: alert.date ? `Mesmo com as SCs no prazo, acaba em ${day(alert.date)}. Faça o pedido de reposição.`
+        : 'As SCs no prazo chegam antes de acabar. Confirme as entregas com o fornecedor.',
     }
     case 'Ruptura': return {
       title: `Pode faltar em ${day(alert.date)}, daqui a ${plural(alert.count ?? 0, 'dia')}.`,
-      detail: `A projeção de ${horizonDays} dias já conta os pedidos no prazo. Programe a próxima compra.`,
+      detail: `A projeção de ${horizonDays} dias já conta as SCs no prazo. Programe a próxima compra.`,
     }
     case 'EntregaVencida': return {
-      title: `${plural(alert.count ?? 0, 'pedido', 'pedidos')} com entrega vencida desde ${day(alert.date)}: ${alert.reference}.`,
+      title: `${plural(alert.count ?? 0, 'SC', 'SCs')} com entrega vencida desde ${day(alert.date)}: ${alert.reference}.`,
       detail: `Faltam ${q(alert.quantity)}, que ficam fora da projeção. Confirme a nova data com o fornecedor.`,
     }
     case 'UnidadeConsumo': return {

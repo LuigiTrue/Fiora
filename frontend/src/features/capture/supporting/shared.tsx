@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import type { Person, Receipt } from '@/api/autentique'
 import { checkSupporting, sendSupporting, supportingRegistered, type SupportingBox, type SupportingKind } from '@/api/supporting'
+import { stamp } from '@/lib/format'
 
 export type Sending = { key: string; sandbox: boolean; signer: Person; title: string }
 export type Delivery = { receipt?: Receipt; error?: string; uncertain?: boolean }
@@ -96,7 +97,7 @@ export function ReceiptLine({ receipt }: { receipt: Receipt }) {
   return <div className="grid min-w-0 gap-2 rounded-lg bg-muted px-3 py-2">
     <div className="grid min-w-0 gap-0.5 wrap-anywhere">
       <strong>Enviada para assinatura · {receipt.sandbox ? 'Sandbox' : 'Produção'}</strong>
-      <span className="text-sm text-muted-foreground">{receipt.title} · ID {receipt.documentId} · {new Date(receipt.sentAt).toLocaleString('pt-BR')}</span>
+      <span className="text-sm text-muted-foreground">{receipt.title} · ID {receipt.documentId} · {stamp(receipt.sentAt)}</span>
       {link && <span className="select-all text-xs text-(--action-ink)">{link}</span>}
     </div>
     <div className="flex flex-wrap gap-2">

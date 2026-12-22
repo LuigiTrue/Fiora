@@ -29,7 +29,7 @@ export default function DocumentSettings() {
     finally { setSaving(false) }
   }}>
     <h2 className="m-0 text-base">Signatários do Autentique</h2>
-    <p className="m-0 text-sm text-muted-foreground">Estes dados serão sugeridos para toda a equipe. Ao trocar um campo, os dois responsáveis trocam de posição.</p>
+    <p className="m-0 text-sm text-muted-foreground">Sugeridos para toda a equipe. Trocar um campo inverte os dois responsáveis.</p>
     <People permanent people={people} change={next => { edit(next); setSaved(false); setProblem('') }} />
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
       <span className={problem ? 'text-destructive' : 'text-muted-foreground'} role="status">

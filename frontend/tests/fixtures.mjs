@@ -98,8 +98,8 @@ export function productSheet(highlight = null) {
   ]
   const rate = 7.4
   const projection = simulate(today, lots, [
-    { date: '2026-02-06', quantity: 100, reference: 'OC-0007' },
-    { date: '2026-04-15', quantity: 150, reference: 'OC-0011' },
+    { date: '2026-02-06', quantity: 100, reference: '7007' },
+    { date: '2026-04-15', quantity: 150, reference: '7011' },
   ], rate)
   const lotRows = [...lots.map((l) => {
     const days = Math.round((Date.parse(l.expiry) - Date.parse(today)) / 864e5)
@@ -150,12 +150,12 @@ export function productSheet(highlight = null) {
     projection: { available: true, rate, level: Math.round(rate * 15 * 10) / 10, ruptureOn: projection.rupture, points: projection.points, events: projection.events },
     purchases: {
       orders: [
-        { number: 'OC-0003', code: '000124', supplier: 'Fornecedor de teste A', quantity: 80, received: 50, remaining: 30, promisedOn: '2026-01-20', late: true },
-        { number: 'OC-0007', code: '000123', supplier: 'Fornecedor de teste B', quantity: 100, received: 0, remaining: 100, promisedOn: '2026-02-06', late: false },
-        { number: 'OC-0011', code: '000123', supplier: 'Fornecedor de teste B', quantity: 150, received: 0, remaining: 150, promisedOn: '2026-04-15', late: false },
+        { number: '7003', code: '000124', supplier: 'Fornecedor de teste A', quantity: 80, received: 50, remaining: 30, expected: '2026-01-20', deadline: null, late: true },
+        { number: '7007', code: '000123', supplier: 'Fornecedor de teste B', quantity: 100, received: 0, remaining: 100, expected: '2026-02-06', deadline: null, late: false },
+        { number: '7011', code: '000123', supplier: 'Fornecedor de teste B', quantity: 150, received: 0, remaining: 150, expected: '2026-04-15', deadline: null, late: false },
       ],
       requests: [
-        { request: 'PED-0042', reference: '2026-01-15', code: '000123', quantity: 200, state: 'AprovadoSemOc' },
+        { request: 'PED-0042', reference: '2026-01-15', code: '000123', quantity: 200, state: 'AprovadoSemSc' },
         { request: 'PED-0045', reference: '2026-01-29', code: '000124', quantity: null, state: 'EmElaboracao' },
       ],
       entries: [
@@ -168,7 +168,7 @@ export function productSheet(highlight = null) {
     },
     alerts: [
       { kind: 'Cobertura', level: 'Critico', quantity: 13.6, value: null, date: projection.rupture, count: null, reference: null, target: null, detail: null },
-      { kind: 'EntregaVencida', level: 'Atencao', quantity: 30, value: null, date: '2026-01-20', count: 1, reference: 'OC-0003', target: null, detail: null },
+      { kind: 'EntregaVencida', level: 'Atencao', quantity: 30, value: null, date: '2026-01-20', count: 1, reference: '7003', target: null, detail: null },
       { kind: 'Transferencia', level: 'Atencao', quantity: 35, value: null, date: null, count: null, reference: '999', target: '997 · Farmácia de teste 997', detail: 'Medicamento controlado: a guarda fica no 997.' },
       { kind: 'Validade', level: 'Atencao', quantity: 10, value: 24, date: '2026-02-02', count: 1, reference: null, target: null, detail: null },
       { kind: 'LoteVencido', level: 'Atencao', quantity: 3, value: null, date: null, count: 1, reference: null, target: null, detail: null },
@@ -192,19 +192,46 @@ const typeRow = (itemId, code, name, unit, kind, basis, stocks, extra = {}) => {
   return { itemId, code, name, unit, kind, species: null, basis, review: basis === 'Name' || basis === 'None', suggestion, stocks,
     directTo997: false, family: null, updatedBy: null, updatedAt: null, ...extra }
 }
-export const productTypes = {
-  editable: true,
-  products: [
-    typeRow(31, '003010', 'Ampola de teste controlada 10 mg', 'AMP', 'Medication', 'Name', ['997'], { species: 'Controlled' }),
-    typeRow(32, '003020', 'Ampola de teste direta no 997', 'AMP', 'Medication', 'Species', ['997'], { directTo997: true, family: 'MEDICAMENTOS' }),
-    typeRow(33, '003030', 'Avental de teste descartável', 'UN', 'Material', 'Catalog', ['2210']),
-    typeRow(34, '003040', 'Comprimido de teste 500 mg', 'CP', 'Medication', 'Species', ['997', '1059'], { family: 'MEDICAMENTOS' }),
-    typeRow(35, '003050', 'Frasco de teste 250 mL', 'FR', 'Medication', 'Saved', ['997'], { updatedBy: 'outra', updatedAt: '2026-01-20T14:00:00Z' }),
-    typeRow(36, '003060', 'Luva de teste tamanho M', 'UN', 'Material', 'Catalog', ['998', '1059']),
-    typeRow(37, '003070', 'Produto de teste sem tipo', 'UN', null, 'None', ['1059']),
-    typeRow(38, '003080', 'Solução de teste 0,9% bolsa 500 mL', 'FR', 'Solution', 'Name', ['997', '998', '1059'], { family: 'MEDICAMENTOS' }),
-  ],
+export const productTypes = [
+  typeRow(31, '003010', 'Ampola de teste controlada 10 mg', 'AMP', 'Medication', 'Name', ['997'], { species: 'Controlled' }),
+  typeRow(32, '003020', 'Ampola de teste direta no 997', 'AMP', 'Medication', 'Species', ['997'], { directTo997: true, family: 'MEDICAMENTOS' }),
+  typeRow(33, '003030', 'Avental de teste descartável', 'UN', 'Material', 'Catalog', ['2210']),
+  typeRow(34, '003040', 'Comprimido de teste 500 mg', 'CP', 'Medication', 'Species', ['997', '1059'], { family: 'MEDICAMENTOS' }),
+  typeRow(35, '003050', 'Frasco de teste 250 mL', 'FR', 'Medication', 'Saved', ['997'], { updatedBy: 'outra', updatedAt: '2026-01-20T14:00:00Z' }),
+  typeRow(36, '003060', 'Luva de teste tamanho M', 'UN', 'Material', 'Catalog', ['998', '1059']),
+  typeRow(37, '003070', 'Produto de teste sem tipo', 'UN', null, 'None', ['1059']),
+  typeRow(38, '003080', 'Solução de teste 0,9% bolsa 500 mL', 'FR', 'Solution', 'Name', ['997', '998', '1059'], { family: 'MEDICAMENTOS' }),
+]
+
+const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const inSupply = (p) => p.stocks.some((code) => ['997', '998', '1059'].includes(code))
+const outOfSupply = (p) => p.species === 'Controlled' || p.directTo997
+/** A lista de tipos como a API devolve: filtrada, cortada no limite e com as contagens completas. */
+function typePage(products, query) {
+  const scope = products.filter((p) => query.get('catalogo') === 'true' || inSupply(p))
+  const view = query.get('situacao') ?? (scope.some((p) => p.review) ? 'Review' : 'All')
+  const show = { Review: (p) => p.review, Saved: (p) => p.basis === 'Saved', Excluded: outOfSupply, All: () => true }[view]
+  const rows = scope.filter((p) => show(p) && plain(p.code + ' ' + p.name).includes(plain(query.get('busca') ?? '')))
+  const total = (kind) => scope.filter((p) => p.kind === kind && !outOfSupply(p)).length
+  return { view, products: rows.slice(0, Number(query.get('limite'))), total: rows.length, scope: scope.length, editable: true,
+    confirmable: view === 'Review' ? rows.filter((p) => p.kind).map((p) => p.itemId) : [],
+    counts: { medications: total('Medication'), solutions: total('Solution'), materials: total('Material'), excluded: scope.filter(outOfSupply).length, review: scope.filter((p) => p.review).length } }
 }
+
+// Catálogo de Configurações: 45 produtos inventados, para a lista chegar em duas partes.
+const settingsRow = (n, code, name, extra = {}, issues = []) => ({ id: 700 + n, code, name, unit: 'UN', balance: 120, stockValue: 240, issues,
+  settings: { version: 0, sourceUnit: null, targetUnit: null, factor: 1, minimum: null, minimumLocationId: null, priceFactor: 1, directTo997: null, defaultStock: '997', catalogVersion: 1, stocks: ['997'], ...extra } })
+export const settingsProducts = [
+  settingsRow(1, '000123', 'Ampola de teste 10 mg/2 mL (M)', { minimum: 100 }, ['Abaixo do mínimo em todos os estoques: 70 de 100 UN.']),
+  settingsRow(2, '000456', 'Avental de teste', { defaultStock: null, stocks: [] }, ['Selecione o estoque padrão para incluir o produto na reposição.']),
+  ...Array.from({ length: 43 }, (_, i) => settingsRow(i + 3, String(5000 + i).padStart(6, '0'), `Produto de teste ${String(i + 1).padStart(2, '0')}`)),
+]
+const site = (id, code, name, role, extra = {}) => ({ id, code, name, purchaseRole: role, roleSaved: role != null, products: 3, suggestedRole: null, similar: [], linked: 0, sectorOrders: 0, suggestionReason: null, ...extra })
+export const settingsSites = [site(1, '997', 'Farmácia de teste', 0, { linked: 45 }), site(2, '1055', 'CME de teste', 0, { linked: 50, sectorOrders: 1 }), site(3, '990', 'Carrinho de teste', null)]
+const linkedProducts = Array.from({ length: 50 }, (_, i) => ({ itemId: 800 + i, code: String(8000 + i).padStart(6, '0'), name: `Vinculado de teste ${String(i + 1).padStart(2, '0')}`,
+  unit: 'UN', linked: true, isDefault: i === 0, sectorOrder: i === 1, inherited: false, balance: i, hint: null }))
+const looseProducts = Array.from({ length: 3 }, (_, i) => ({ itemId: 900 + i, code: String(9000 + i).padStart(6, '0'), name: `Solto de teste ${i + 1}`,
+  unit: 'UN', linked: false, isDefault: false, sectorOrder: false, inherited: false, balance: 5, hint: 'Tem saldo neste estoque.' }))
 
 // Reposição diária com dados sintéticos: nomes inventados, uma situação de cada (do 1059, da CAF, do Almoxarifado, parcial,
 // sem saldo, sem tipo, já separado, abastecido).
@@ -386,9 +413,136 @@ function indicatorsWithPicks(picks) {
   return copy
 }
 
+/** Situação dos dados: as unidades vêm como estão gravadas; a tela decide quais ainda não têm sigla. */
+export const dataHealth = {
+  asOf: '2026-01-31', checks: [],
+  sources: [{ key: 'espelho', name: 'Espelho de estoque (PDF)', cadence: 'Diária', status: 'EmDia', coveredThrough: '2026-01-31',
+    importedAt: '2026-01-31T15:00:00Z', lagDays: 0, detail: 'Posição por lote de 31/01/2026.', impact: 'Saldo e cobertura.' }],
+  units: [
+    { unit: 'COMPRIMI DO', products: 1250, exampleCode: '001030', exampleName: 'Comprimido de teste 500 mg' },
+    { unit: 'AMPOLA', products: 310, exampleCode: '000123', exampleName: 'Ampola de teste 10 mg/2 mL' },
+    { unit: 'CX C/ 50UN', products: 2, exampleCode: '000789', exampleName: 'Luva de teste tamanho M' },
+  ],
+}
+
+// Itens em estoque: 40 produtos inventados. A filtragem imita só o necessário para os testes; as regras são do servidor.
+const stockItems = Array.from({ length: 40 }, (_, i) => {
+  const seed = [
+    { code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', group: 3, status: 'Urgente', coverage: 5.6, stock: 70, abc: 'A', xyz: 0, request: null },
+    { code: '000456', name: 'Solução de teste 0,9% bolsa 500 mL', unit: 'FR', group: 6, status: 'Critico', coverage: 10.6, stock: 900, abc: 'A', xyz: 1,
+      request: { count: 1, number: '7001', missing: 600, expected: '2026-01-20', late: true } },
+    { code: '001010', name: 'Equipo de teste para bomba', unit: 'UN', group: 21, status: 'Regular', coverage: 25, stock: 12300, abc: 'B', xyz: null,
+      request: { count: 2, number: '7010', missing: 1500, expected: '2026-02-12', late: false } },
+    { code: '002020', name: 'Avental de teste descartável', unit: 'UN', group: 9, status: 'SemConsumo', coverage: null, stock: 950, abc: null, xyz: null, request: null },
+  ][i] ?? { code: String(5000 + i).padStart(6, '0'), name: `Material de teste ${String(i).padStart(2, '0')}`, unit: 'CX', group: 7, status: 'Excesso', coverage: 100 + i * 9, stock: 200 + i, abc: 'C', xyz: 2, request: null }
+  const place = i % 2 ? { code: '998', name: 'Estoque de teste 998' } : { code: '997', name: 'Farmácia de teste 997' }
+  return {
+    itemId: 100 + i, active: i !== 7, rupture: seed.status === 'Regular', idle: seed.status === 'SemConsumo' || (seed.coverage ?? 0) > 180, placeStock: null,
+    dailyAverage: seed.coverage ? Math.round((seed.stock / seed.coverage) * 10) / 10 : 0, ruptureOn: seed.coverage && seed.coverage < 180 ? plus('2026-01-31', Math.floor(seed.coverage)) : null,
+    value: i === 3 ? null : seed.stock * 1.5, partialValue: i === 3, stocks: [place, ...(i === 0 ? [{ code: '999', name: 'Estoque de teste 999' }] : [])],
+    nextExpiry: i % 3 ? plus('2026-02-20', i * 11) : null, expired: i === 0 ? 3 : 0, supplier: i % 2 ? 'Fornecedor de teste A' : 'Fornecedor de teste B', match: null, ...seed,
+  }
+})
+const situationRules = {
+  Critico: (r) => ['Critico', 'Urgente'].includes(r.status), Urgente: (r) => r.status === 'Urgente', Ruptura: (r) => r.rupture, Regular: (r) => r.status === 'Regular',
+  Excesso: (r) => r.status === 'Excesso', Parado: (r) => r.idle, SemConsumo: (r) => r.status === 'SemConsumo', SemMovimento: () => false, UnidadeDivergente: () => false,
+}
+function stockItemsPage(query) {
+  const get = (key) => query.get(key)
+  const term = (get('busca') ?? '').toLowerCase()
+  const scope = stockItems.filter((r) => (!term || r.code.includes(term) || r.name.toLowerCase().includes(term))
+    && (!get('estoque') || r.stocks.some((s) => s.code === get('estoque'))) && (!get('grupo') || r.group === Number(get('grupo')))
+    && (!get('abc') || (r.abc ?? 'sem') === get('abc'))
+    && (!get('sc') || (get('sc') === 'sem' ? !r.request : get('sc') === 'com' ? r.request : r.request?.late))
+    && (!get('fornecedor') || r.supplier.toLowerCase().includes(get('fornecedor').toLowerCase())))
+  const chosen = query.getAll('situacao')
+  const rows = chosen.length ? scope.filter((r) => chosen.some((s) => situationRules[s](r))) : scope
+  const size = Number(get('tamanho') ?? 30)
+  const pages = Math.max(1, Math.ceil(rows.length / size))
+  const current = Math.min(Number(get('pagina') ?? 1), pages)
+  return {
+    today: '2026-01-31', rows: rows.slice((current - 1) * size, current * size), page: current, pages, pageSize: size, rules: panel.rules, freshness: panel.freshness,
+    summary: {
+      products: rows.length, catalog: stockItems.length, value: rows.reduce((sum, r) => sum + (r.value ?? 0), 0), unpriced: rows.filter((r) => r.partialValue).length,
+      criticalUncovered: scope.filter((r) => situationRules.Critico(r) && !r.request).length, late: scope.filter((r) => r.request?.late).length,
+      situations: Object.entries(situationRules).map(([situation, is]) => ({ situation, products: scope.filter(is).length })),
+    },
+    options: {
+      stocks: [{ code: '997', name: 'Farmácia de teste 997' }, { code: '998', name: 'Estoque de teste 998' }, { code: '999', name: 'Estoque de teste 999' }],
+      places: [{ code: '997', name: 'Farmácia de teste 997' }, { code: '998', name: 'Estoque de teste 998' }],
+      groups: [3, 6, 7, 9, 21], suppliers: ['Fornecedor de teste A', 'Fornecedor de teste B'],
+    },
+  }
+}
+
+// Atenção (Análise de estoque): produtos inventados, um com duas ocorrências.
+const alertRow = (itemId, code, name, kinds, more = {}) => ({ itemId, code, name, unit: 'UN', group: 7, stock: 300, dailyAverage: 10, coverage: 30, ruptureOn: '2026-03-02',
+  lastConsumption: '2026-01-30', value: 900, abc: 'B', xyz: 1, kinds, delivery: null, price: null, ...more })
+const attention = {
+  today: '2026-01-31', limits: { coverageDays: 180, priceIncrease: 10 }, ipcaThrough: '2025-12-01', rules: panel.rules, freshness: panel.freshness,
+  rows: [
+    alertRow(901, '000901', 'Cateter de teste 20G', ['CriticoSemSc', 'Preco'], { stock: 50, coverage: 5, ruptureOn: '2026-02-05',
+      price: { current: 1.38, currentOn: '2026-01-12', supplier: 'Fornecedor de teste A', average: 1.15, purchases: 4, increase: 0.2, previous: 1.1, previousOn: '2025-11-03', previousCorrected: 1.12 } }),
+    alertRow(902, '000902', 'Soro de teste 500 mL', ['AcabaAntes'], { delivery: { solicitationId: 2, lineId: 20, number: '7002', missing: 600, expected: '2026-03-15' } }),
+    alertRow(903, '000903', 'Luva de teste M', ['SemPrazo'], { delivery: { solicitationId: 3, lineId: 30, number: '7003', missing: 80, expected: null } }),
+    alertRow(904, '000904', 'Gorro de teste', ['Excesso'], { group: 9, stock: 9000, coverage: 900, ruptureOn: null, abc: 'C' }),
+    alertRow(905, '000905', 'Touca de teste', ['Excesso'], { group: 9, stock: 40, coverage: null, dailyAverage: 0, ruptureOn: null, lastConsumption: null, abc: null, xyz: null }),
+  ],
+}
+attention.counts = ['CriticoSemSc', 'AcabaAntes', 'SemPrazo', 'Preco', 'Excesso'].map((kind) => ({ kind, products: attention.rows.filter((r) => r.kinds.includes(kind)).length }))
+
+// Entregas das SCs: produtos, fornecedores e números inventados. A gravação muda só a cópia do teste.
+const arrived = (date, invoice, supplier, quantity, confirmed) => ({ origin: 'Entrada importada do Soul MV', date, invoice, supplier, quantity, value: null, confirmed })
+const deliveryRow = (lineId, number, code, description, more = {}) => ({
+  solicitationId: Number(number), lineId, number, issuedOn: '2026-01-05', destination: 'Almoxarifado', code, description, unit: 'UN', requested: 100, received: 0, missing: 100,
+  status: 'Pendente', marked: null, expected: null, expectedFrom: null, deadline: '2026-02-10', daysLate: 0, supplier: null, supplierFrom: null, note: null,
+  changedBy: null, changedAt: null, version: 0, arrivals: [], others: [], quotations: ['1234567'], closed: false, ...more })
+const deliveryRows = () => [
+  deliveryRow(1, '7001', '901', 'Cateter de teste 20G', { requested: 500, received: 200, missing: 300, status: 'EntregaParcial', expected: '2026-01-20', expectedFrom: 'Cotação', daysLate: 11,
+    supplier: 'Fornecedor de teste A', supplierFrom: 'Cotação', arrivals: [arrived('2026-01-18', '100234', 'Fornecedor de teste A', 200, true)],
+    others: [arrived('2026-01-22', '55001', 'Fornecedor de teste C', 80, false)] }),
+  deliveryRow(2, '7001', '902', 'Soro de teste 500 mL', { unit: 'FR', requested: 600, missing: 600, expected: '2026-02-08', expectedFrom: 'Cotação', supplier: 'Fornecedor de teste A', supplierFrom: 'Cotação' }),
+  deliveryRow(3, '7003', '903', 'Luva de teste M', { unit: 'CX', requested: 80, missing: 80, destination: 'CAF', issuedOn: '2026-01-12' }),
+  deliveryRow(4, '7003', '904', 'Ampola de teste 10 mg/2 mL', { unit: 'AMP', requested: 1200, received: 1200, missing: 0, status: 'AConfirmar', destination: 'CAF', issuedOn: '2026-01-12', quotations: [],
+    arrivals: [arrived('2026-01-25', '55002', 'Fornecedor de teste B', 1200, false)] }),
+  deliveryRow(5, '7004', '905', 'Touca de teste', { requested: 50, received: 50, missing: 0, status: 'Recebido', destination: 'LABORATORIO DE TESTE', expected: '2026-01-15', expectedFrom: 'Comprador',
+    supplier: 'Fornecedor de teste B', supplierFrom: 'Comprador', version: 1, changedBy: 'teste', changedAt: '2026-01-10T15:00:00Z', arrivals: [arrived('2026-01-14', '55003', 'Fornecedor de teste B', 50, true)] }),
+]
+/** Mesma volta da API: campo vazio volta para a cotação ou para o cálculo pelas notas. */
+function applyDelivery(row, input) {
+  const quoted = deliveryRows().find((r) => r.lineId === row.lineId)
+  const from = (value, field) => value ? [value, 'Comprador'] : quoted[field + 'From'] === 'Cotação' ? [quoted[field], 'Cotação'] : [null, null]
+  const [expected, expectedFrom] = from(input.expected, 'expected'), [supplier, supplierFrom] = from(input.supplier, 'supplier')
+  const status = input.status ?? quoted.status, missing = ['Cancelado', 'Recebido'].includes(status) ? 0 : row.requested - row.received
+  const due = expected ?? row.deadline
+  return { ...row, expected, expectedFrom, supplier, supplierFrom, status, missing, marked: input.status, note: input.note, version: input.version + 1, changedBy: 'teste', changedAt: '2026-01-31T15:00:00Z',
+    daysLate: missing > 0 && due < '2026-01-31' ? Math.round((Date.parse('2026-01-31') - Date.parse(due)) / 864e5) : 0 }
+}
+const solicitationLine = (r) => ({ id: r.lineId, position: r.lineId, code: r.code, description: r.description, unit: r.unit, quantity: r.requested, delivered: r.received, missing: r.missing,
+  pending: r.missing > 0, abc: 'A', lastSupplier: null, lastPrice: null, lastPurchaseOn: null, requestedValue: null, receivedValue: null, lastArrival: r.arrivals[0]?.date ?? null,
+  daysLate: r.daysLate, lateOpen: r.daysLate > 0, arrivals: r.arrivals, state: r.status, expected: r.expected, supplier: r.supplier })
+function solicitations(rows, params) {
+  const numbers = [...new Set(rows.map((r) => r.number))]
+  const list = numbers.map((number) => {
+    const lines = rows.filter((r) => r.number === number)
+    const { issuedOn, destination, deadline, quotations } = lines[0]
+    const status = lines.some((r) => r.missing > 0) ? lines.some((r) => r.received > 0) ? 'Parcial' : 'Aberta' : 'Entregue'
+    return { id: Number(number), number, quotation: quotations[0] ?? null, quotations, issuedOn, destination, requester: destination, reason: null, mvStatus: null, deadline, total: null,
+      source: 'Arquivo', fileName: 'sc-de-teste.pdf', fileUrl: null, folderName: null, warning: null, readAt: '2026-01-31T15:00:00Z', status, closed: false, invoices: [], lines: lines.map(solicitationLine) }
+  })
+  return { today: '2026-01-31', from: params.get('de'), to: params.get('ate'), editable: true, total: list.length,
+    solicitations: list.filter((s) => params.get('todas') || s.status !== 'Entregue'), scan: { driveReady: true, folders: 40, scanned: 40, lastScan: '2026-01-31T15:00:00Z' } }
+}
+
 export async function mockServices(page) {
   const picks = new Map()
+  const dismissed = new Map()
+  let limits = attention.limits
   const checks = []
+  let deliveries = deliveryRows()
+  let types = productTypes
+  let loose = looseProducts
+  const changes = []
   await page.route(/\/api\//, (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
@@ -420,6 +574,36 @@ export async function mockServices(page) {
       }
       return route.fulfill({ json: countSheet(counting[1], checks) })
     }
+    const critical = path.match(/^\/api\/estoque\/criticos\/(\d+)\/(retirada|retorno)$/)
+    if (critical) {
+      if (critical[2] === 'retirada') dismissed.set(Number(critical[1]), JSON.parse(route.request().postData() ?? '{}').reason ?? null)
+      else dismissed.delete(Number(critical[1]))
+      return route.fulfill({ status: 204, body: '' })
+    }
+    if (path === '/api/inicio/painel') return route.fulfill({ json: { ...panel, critical: panel.critical.filter((r) => !dismissed.has(r.itemId)),
+      dismissed: panel.critical.filter((r) => dismissed.has(r.itemId)).map((product) => ({ product, reason: dismissed.get(product.itemId), by: 'teste', at: '2026-01-31T15:00:00Z', returnsOn: '2026-02-15' })) } })
+    if (path === '/api/estoque/atencao') return route.fulfill({ json: { ...attention, limits } })
+    if (path === '/api/estoque/atencao/limites') {
+      if (route.request().method() === 'POST') limits = JSON.parse(route.request().postData() ?? '{}')
+      return route.fulfill({ json: limits })
+    }
+    if (path === '/api/compras/entregas') {
+      if (route.request().method() === 'POST') {
+        const input = JSON.parse(route.request().postData() ?? '{}')
+        const row = deliveries.find((r) => r.solicitationId === input.solicitationId && r.code === input.code && r.unit === input.unit)
+        if (row.version !== input.version)
+          return route.fulfill({ status: 409, json: { title: 'Outra pessoa acabou de alterar este item. A lista foi atualizada: confira e salve de novo.', status: 409 } })
+        const saved = applyDelivery(row, input)
+        changes.unshift({ code: row.code, version: saved.version, by: 'teste', at: saved.changedAt, expected: input.expected, status: input.status, supplier: input.supplier, note: input.note })
+        deliveries = deliveries.map((r) => r === row ? saved : r)
+        return route.fulfill({ json: saved })
+      }
+      return route.fulfill({ json: { today: '2026-01-31', from: url.searchParams.get('de'), to: url.searchParams.get('ate'), editable: true, rows: deliveries } })
+    }
+    if (path === '/api/compras/entregas/historico') return route.fulfill({ json: changes.filter((c) => c.code === url.searchParams.get('codigo')) })
+    if (path === '/api/compras/solicitacoes') return route.fulfill({ json: solicitations(deliveries, url.searchParams) })
+    if (path === '/api/compras/pedidos') return route.fulfill({ json: [] })
+    if (path === '/api/estoque/itens') return route.fulfill({ json: stockItemsPage(url.searchParams) })
     if (path === '/api/estoque/produtos') {
       const term = (url.searchParams.get('busca') ?? '').toLowerCase()
       return route.fulfill({ json: productHits.filter((h) => h.code.includes(term) || h.name.toLowerCase().includes(term)) })
@@ -429,14 +613,41 @@ export async function mockServices(page) {
       if (!members.some((m) => m.code === code)) return route.fulfill({ status: 404, json: { title: 'Produto não encontrado.', status: 404 } })
       return route.fulfill({ json: productSheet(code === '000123' ? null : code) })
     }
-    if (path === '/api/estoque/configuracoes/tipos/confirmacao')
-      return route.fulfill({ json: { confirmed: JSON.parse(route.request().postData() ?? '{}').itemIds?.length ?? 0 } })
-    if (path.startsWith('/api/estoque/configuracoes/tipos/')) return route.fulfill({ status: 204, body: '' })
+    if (path.startsWith('/api/estoque/configuracoes/')) {
+      const query = new URL(route.request().url()).searchParams
+      const rest = path.slice('/api/estoque/configuracoes/'.length)
+      const input = JSON.parse(route.request().postData() ?? '{}')
+      const save = (ids, change) => { types = types.map((p) => ids.includes(p.itemId) ? { ...p, ...change(p), basis: 'Saved', review: false, updatedBy: 'teste', updatedAt: '2026-01-31T15:00:00Z' } : p) }
+      if (rest === 'tipos') return route.fulfill({ json: typePage(types, query) })
+      if (rest === 'tipos/confirmacao') { save(input.itemIds, () => ({})); return route.fulfill({ json: { confirmed: input.itemIds.length } }) }
+      if (rest.startsWith('tipos/')) { save([Number(rest.slice(6))], () => ({ kind: input.kind, species: input.species ?? null })); return route.fulfill({ status: 204, body: '' }) }
+      if (rest === 'estoques') return route.fulfill({ json: { sites: settingsSites, editable: true } })
+      if (rest === 'produtos') {
+        const flagged = settingsProducts.filter((p) => p.issues.length)
+        const rows = query.get('revisao') === 'true' ? flagged : settingsProducts
+        return route.fulfill({ json: { products: rows.slice(0, Number(query.get('limite'))), total: rows.length, review: flagged.length } })
+      }
+      if (rest.startsWith('produtos/')) {
+        const product = settingsProducts.find((p) => p.code === decodeURIComponent(rest.slice(9)))
+        return product ? route.fulfill({ json: product }) : route.fulfill({ status: 404, json: { title: 'Produto não encontrado.', status: 404 } })
+      }
+      if (rest === 'estoques/2/produtos/vinculos') { loose = []; return route.fulfill({ json: { linked: input.itemIds.length } }) }
+      if (/^estoques\/\d+\/produtos$/.test(rest)) {
+        const found = linkedProducts.filter((p) => plain(p.code + ' ' + p.name).includes(plain(query.get('busca') ?? '')))
+        const chosen = settingsSites.find((s) => s.id === Number(rest.split('/')[1]))
+        return route.fulfill({ json: { id: chosen.id, code: chosen.code, name: chosen.name, role: chosen.purchaseRole, linked: linkedProducts.length, sectorOrders: 1, found: found.length,
+          products: found.slice(0, Number(query.get('limite'))), loose: loose.slice(0, Number(query.get('soltos'))), looseIds: loose.map((p) => p.itemId) } })
+      }
+      if (route.request().method() === 'POST') return route.fulfill({ status: 204, body: '' })
+    }
     const data = {
       '/api/auth/csrf': { token: 'local' },
-      '/api/estoque/configuracoes/tipos': productTypes,
+      '/api/inicio/areas': {
+        today: '2026-01-31', purchases: { open: 12, items: 38, late: 5, withoutTerm: 9 }, invoices: { listed: 32, pending: 14, readAt: '2026-01-31T14:00:00Z' },
+        replenishment: [{ site: '997', products: 4 }, { site: '998', products: 2 }],
+      },
       '/api/acompanhamento/painel': {
-        metrics: ['all', 'open', 'late', 'urgent', 'sent', 'sentValue', 'openValue', 'review', 'slip', 'contract'].map(
+        metrics: ['all', 'open', 'late', 'urgent', 'sent', 'sentValue', 'openValue', 'review', 'slip', 'contract', 'correction'].map(
           (id) => ({ id, label: id, value: 0, currency: id.endsWith('Value') }),
         ),
         rows: [], count: 0, page: 1, pages: 1, stale: 0, categories: [], priorities: [], suppliers: [], timeline: [],
@@ -447,23 +658,14 @@ export async function mockServices(page) {
         month: '2026-01-01',
         today: '2026-01-31',
         updated: '2026-01-31T15:00:00Z',
-        criticalDays: 7,
-        excessDays: 60,
-        critical: 0,
-        evaluable: 0,
         risk: 0,
         riskLots: 0,
+        unpricedLots: 0,
         turnover: 1.5,
         accuracy: [{ month: '2026-01-01', percent: 98, checkedItems: 98, scope: 100, checks: 100 }],
-        rows: [],
         categories: [],
       },
-      '/api/inicio/painel': panel,
-      '/api/estoque/consumo': {
-        month: '2026-01-01',
-        history: [],
-        rows: { pageNumber: 1, pageSize: 25, totalCount: 0, items: [] },
-      },
+      '/api/inteligencia/saude-dados': dataHealth,
     }
     return route.fulfill({ status: data[path] ? 200 : 404, json: data[path] ?? {} })
   })

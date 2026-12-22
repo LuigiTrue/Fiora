@@ -25,8 +25,7 @@ function Errors({ report }: { report: AccuracyReport }) {
   const rows: AccuracyRow[] = report[current.key]
   return <section className="stk-panel">
     <div className="stk-panel-title"><div><h2>Erro da previsão</h2>
-      <p className="stk-caption">{report.origins} pontos de {report.horizon} dias{report.from && report.to ? `, de ${date(report.from)} a ${date(report.to)}` : ''}.
-        Em cada ponto, as duas regras usam só o consumo conhecido até ali. WAPE é o erro absoluto sobre o consumo realizado; viés positivo é compra a mais. Valores em R$, pelo último preço.</p></div>
+      <p className="stk-caption">WAPE é o erro sobre o consumo{report.from && report.to ? ` de ${date(report.from)} a ${date(report.to)}` : ''}; viés positivo é compra a mais.</p></div>
       <StockSelect label="Agrupar o erro" value={grouping} onChange={v => setGrouping(v as typeof grouping)} options={groupings.map(g => ({ value: g.value, label: g.label }))} /></div>
     {rows.length === 0 ? <p className="stk-empty">Sem ensaios com preço neste agrupamento.</p> :
       <Table title={'Erro da previsão ' + current.label.toLowerCase()} columns={['Grupo', 'Produtos', 'WAPE Fiora', 'WAPE planilha', 'Viés Fiora', 'Viés planilha', 'Fiora erra menos']}>
@@ -63,7 +62,7 @@ export function AccuracyPanel() {
       <p className="stk-empty">É preciso ter 120 dias de consumo diário importado desde janeiro de 2026 para o primeiro ponto de comparação.</p></section>}
     <section className="stk-panel">
       <div className="stk-panel-title"><div><h2>Cobertura e giro por etapa</h2>
-        <p className="stk-caption">Saldo atual nos estoques do pedido contra o consumo diário médio dos últimos 90 dias. Giro anualizado: consumo de um ano ÷ saldo.</p></div></div>
+        <p className="stk-caption">Consumo médio dos últimos 90 dias. Giro: consumo de um ano ÷ saldo.</p></div></div>
       {data.stocks.length === 0 ? <p className="stk-empty">Sem saldo ou consumo com preço.</p> :
         <Table title="Cobertura e giro por etapa" columns={['Etapa', 'Produtos com saldo', 'Saldo', 'Consumo por dia', 'Cobertura', 'Giro']}>
           {data.stocks.map(s => <tr key={s.stage}><th scope="row">{s.stage}</th><td data-label="Produtos com saldo">{qty(s.items)}</td>
@@ -75,7 +74,7 @@ export function AccuracyPanel() {
     <div className="acc-pair">
       <section className="stk-panel">
         <div className="stk-panel-title"><div><h2>Perda por validade</h2>
-          <p className="stk-caption">Lotes dos estoques do pedido que ainda tinham saldo no espelho do dia da validade em diante.</p></div></div>
+          <p className="stk-caption">Lotes que venceram com saldo nos estoques do pedido.</p></div></div>
         <Table title="Perda por validade por mês" columns={['Mês', 'Lotes', 'Valor']}>
           {data.losses.map(l => <tr key={l.month}><th scope="row">{period(l.month)}</th><td data-label="Lotes">{l.lots}</td>
             <td data-label="Valor">{brl(l.value)}{l.unpriced > 0 && <small className="stk-code">{l.unpriced} sem preço</small>}</td></tr>)}
@@ -83,7 +82,7 @@ export function AccuracyPanel() {
       </section>
       <section className="stk-panel">
         <div className="stk-panel-title"><div><h2>Disponibilidade</h2>
-          <p className="stk-caption">Dos produtos com consumo nos últimos 90 dias, a parte dos dias com espelho em que havia saldo nos estoques do pedido. Aproxima o nível de serviço até haver ciclos de pedido no Fiora.</p></div></div>
+          <p className="stk-caption">Parte dos últimos 90 dias em que havia saldo nos estoques do pedido.</p></div></div>
         {data.availability.rows.length === 0 ? <p className="stk-empty">Nenhum espelho importado nos últimos 90 dias. Sem espelho, sem acuracidade: importa um em Atualização de dados.</p> :
           <Table title="Disponibilidade por classe ABC" columns={['Classe', 'Produtos', 'Com saldo']}>
             {data.availability.rows.map(r => <tr key={r.group} data-total={r.group === 'Todos' || undefined}><th scope="row">{r.group}</th>

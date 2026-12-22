@@ -3,6 +3,8 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { Tabs } from 'radix-ui'
 import { Boxes, Plus, Menu, PackageX } from 'lucide-react'
 import { PageHeader, SectionPanel, StatCard } from '@/components/fiora/shared'
+import { unitPrice } from '@/lib/format'
+import { Quantity, Rate, Unit } from '@/components/shared/Quantity'
 import { LogisticsIllustration } from '@/components/fiora/logistics-illustration'
 import { Breadcrumb } from '@/components/layout/Breadcrumb'
 import { Sidebar, navigation, ModuleSearch } from '@/components/layout/Sidebar'
@@ -37,10 +39,12 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Marker } from '@/components/ui/marker'
 import { BarList } from '@/components/shared/BarList'
 import { ColumnChart } from '@/components/shared/ColumnChart'
+import { PeriodFilter } from '@/components/shared/PeriodFilter'
 import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Table, Metric, ItemName } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { Select } from '@/features/tracking/shared'
+import { StockStatus, statuses } from '@/features/product/status'
 
 const items = navigation({ canReadModules: true, roles: ['Admin'] })
 const variants = ['default', 'secondary', 'outline', 'destructive', 'ghost', 'link'] as const
@@ -203,16 +207,29 @@ function Library() {
                 </tr>
                 <tr>
                   <td>
-                    <ItemName name="Produto de nota sem cadastro" code="NF-0002" detail="CX" link={false} />
+                    <ItemName name="Produto de nota sem cadastro" code="NF-0002" unit="CX" link={false} />
                   </td>
                   <td>3</td>
                   <td>Sem link para a ficha</td>
                 </tr>
               </Table>
             </SectionPanel>
+            <SectionPanel title="Situação do estoque">
+              <div className="flex flex-wrap gap-2 px-5 pb-4">{(Object.keys(statuses) as (keyof typeof statuses)[]).map(status => <StockStatus key={status} status={status} size="sm" />)}</div>
+            </SectionPanel>
+            <SectionPanel title="Números e unidades">
+              <Table title="Números e unidades" columns={['Dado', 'Valor do banco', 'Na tela']} numeric={[2]}>
+                <tr><th scope="row">Quantidade</th><td>1250.4 COMPRIMI DO</td><td className="numeric"><Quantity value={1250.4} unit="COMPRIMI DO" /></td></tr>
+                <tr><th scope="row">Volume abaixo de 10</th><td>0.5 LITRO</td><td className="numeric"><Quantity value={0.5} unit="LITRO" /></td></tr>
+                <tr><th scope="row">Média por dia</th><td>12.44 AMPOLA</td><td className="numeric"><Rate value={12.44} unit="AMPOLA" /></td></tr>
+                <tr><th scope="row">Preço unitário</th><td>0.0375</td><td className="numeric">{unitPrice(0.0375)}</td></tr>
+                <tr><th scope="row">Unidade sem sigla</th><td>CX C/ 50UN</td><td className="numeric"><Unit unit="CX C/ 50UN" /></td></tr>
+              </Table>
+            </SectionPanel>
             <CatalogBars />
             <CatalogColumns />
             <CatalogChoice />
+            <CatalogPeriod />
             <SectionPanel title="Navegação e feedback">
               <div className="grid min-w-0 gap-4 p-5 pt-0">
                 <Tabs.Root defaultValue="inventory">
@@ -295,6 +312,15 @@ function CatalogChoice() {
       <SegmentedChoice legend="Compacta, sem valor" size="sm" value={loose} options={options} onChange={setLoose} />
       <SegmentedChoice legend="Desabilitada" size="sm" value="medication" options={options} onChange={() => undefined} disabled />
     </div>
+  </SectionPanel>
+}
+
+// Período com limite de 3 meses, usado nas telas de SC.
+function CatalogPeriod() {
+  const [period, setPeriod] = useState({ from: '2026-01-15', to: '2026-03-31' })
+  return <SectionPanel id="periodo" title="Filtro de período"
+    description="PeriodFilter: duas datas nativas e limite de 3 meses. Período incompleto ou longo demais mostra o aviso e não muda a lista.">
+    <div className="px-5 pb-5" data-testid="period"><PeriodFilter legend="Emissão" value={period} max="2026-12-31" onChange={setPeriod} /></div>
   </SectionPanel>
 }
 

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Copy, Printer } from 'lucide-react'
+import { Quantity } from '@/components/shared/Quantity'
 import { doneLabel, siteLabel, sourceOrder, type DailyProduct, type ReplenishmentLine } from '@/api/replenishmentPlan'
 import type { ProductKind } from '@/api/productTypes'
 import { useNotifications } from '@/components/layout/Notifications'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { quantity } from '@/lib/format'
+import { exact, quantity } from '@/lib/format'
 import { date, ItemName, noExpiry } from '@/features/stock/presentation'
+import { unitLabel } from '@/lib/units'
 import { kindOrder, kindTitle, lineKey, Lots, pickedText, plural, shortfallText } from './parts'
 import type { Mark, MarkAll, Undo } from './usePlan'
 
@@ -27,7 +29,7 @@ function groupsOf(products: DailyProduct[]): Group[] {
 function tsv(rows: Row[]) {
   const header = ['Código', 'Produto', 'Quantidade', 'Unidade', 'Lote', 'Validade']
   const lines = rows.flatMap(({ product, line }) => (line.lots.length ? line.lots : [{ batch: '', expiry: null, quantity: line.quantity }])
-    .map(lot => [product.code, product.name, lot.quantity.toLocaleString('pt-BR'), product.unit, lot.batch,
+    .map(lot => [product.code, product.name, exact(lot.quantity), unitLabel(product.unit), lot.batch,
       lot.expiry == null ? '' : noExpiry(lot.expiry) ? 'Sem validade' : date(lot.expiry)]))
   return [header, ...lines].map(cells => cells.map(c => c.replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n')
 }
@@ -60,11 +62,11 @@ function RequestLine({ product, line, site, editable, me, working, action, mark,
   const others = product.lines.filter(l => l !== line && l.source)
   const extra = detail?.(product)
   return <tr data-done={line.pick ? true : undefined}>
-    <th scope="row"><ItemName name={product.name} code={product.code} detail={product.unit} />
+    <th scope="row"><ItemName name={product.name} code={product.code} unit={product.unit} />
       {extra && <small className="stk-code">{extra}</small>}
       {others.length > 0 && <small className="stk-code">Também: {others.map(l => `${quantity(l.quantity, product.unit)} ${l.source === '999' ? 'da' : 'do'} ${siteLabel(l.source!)}`).join(' + ')}</small>}
       {product.shortfall > 0 && <small className="rp-critical">{shortfallText(product, site)}</small>}</th>
-    <td data-label="Quantidade" className="numeric rp-qty">{quantity(line.quantity, product.unit)}</td>
+    <td data-label="Quantidade" className="numeric rp-qty"><Quantity value={line.quantity} unit={product.unit} /></td>
     <td data-label="Lotes" className="rp-cell-lots">{line.lots.length ? <Lots lots={line.lots} unit={product.unit} className="rp-lots-compact" />
       : <span className="stk-code">Lotes depois de classificar</span>}</td>
     <td data-label="Situação" className="rp-no-print rp-cell-state" ref={cell}>{line.pick
@@ -156,9 +158,9 @@ function Shortage({ products, site }: { products: DailyProduct[]; site: string }
       <thead><tr><th scope="col">Produto</th><th scope="col" className="numeric rp-col-qty">Precisa</th><th scope="col" className="numeric rp-col-qty">Falta</th>
         <th scope="col" className="rp-col-note">Situação</th></tr></thead>
       <tbody>{products.map(p => <tr key={p.itemId}>
-        <th scope="row"><ItemName name={p.name} code={p.code} detail={p.unit} /></th>
-        <td data-label="Precisa" className="numeric">{quantity(p.need, p.unit)}</td>
-        <td data-label="Falta" className="numeric rp-qty">{quantity(p.shortfall, p.unit)}</td>
+        <th scope="row"><ItemName name={p.name} code={p.code} unit={p.unit} /></th>
+        <td data-label="Precisa" className="numeric"><Quantity value={p.need} unit={p.unit} /></td>
+        <td data-label="Falta" className="numeric rp-qty"><Quantity value={p.shortfall} unit={p.unit} /></td>
         <td data-label="Situação" className="rp-cell-note">{shortfallText(p, site)} Avise quem compra.</td>
       </tr>)}</tbody>
     </table>
@@ -183,7 +185,7 @@ export function RequestList({ site, products, editable, me, busy, mark, undo, ma
     <div className="rp-panel-head">
       <div>
         <h2 id={titleId} tabIndex={-1}>{title}</h2>
-        <p>{intro ?? <>Para o {siteLabel(site)}: uma solicitação por origem e tipo. O que já foi separado aparece com o lote que saiu.</>}</p>
+        <p>{intro ?? <>Para o {siteLabel(site)}: uma solicitação por origem e tipo.</>}</p>
       </div>
       {lines > 0 && <Button size="sm" variant="outline" className="rp-no-print" onClick={() => print(element)}><Printer aria-hidden="true" />Imprimir tudo</Button>}
     </div>

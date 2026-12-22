@@ -1,0 +1,17 @@
+/* Críticos e Atenção: só o arranjo. Painel, tabela, faixas e avisos são os de .hd-* e .stk-*. */
+.sa-notice { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.sa-notice:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.sa-count { font-variant-numeric: tabular-nums; opacity: .75; }
+.sa-limits { display: flex; align-items: center; gap: 14px; flex-shrink: 0; font-size: 11px; line-height: 1.5; color: var(--muted-foreground); text-align: right; }
+.sa-occurrences { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sa-occurrences li { display: grid; justify-items: start; gap: 2px; }
+.sa-occurrences small { font-size: 11px; color: var(--muted-foreground); }
+.hd-band[data-band=neutral] { background: var(--muted); color: var(--foreground); }
+@media (max-width: 850px) {
+  .sa-limits { flex-wrap: wrap; text-align: left; }
+}
+@media (max-width: 640px) {
+  .hd-block .stk-table td[data-label="Ocorrências"] { grid-column: 1 / -1; }
+}
+.sa-term { width: fit-content; font-size: 12px; font-weight: 600; color: var(--action-ink); text-decoration: underline; text-underline-offset: .2em; }
+.sa-term:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

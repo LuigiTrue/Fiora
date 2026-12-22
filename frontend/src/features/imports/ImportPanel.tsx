@@ -7,7 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { TriangleAlert } from 'lucide-react'
 import { period } from '@/features/stock/presentation'
-import { money, quantity } from '@/lib/format'
+import { quantity, unitPrice } from '@/lib/format'
 import { ImportIssues, ImportTrace, type Phase } from './ImportTrace'
 import { fileProblem, instructions, tabs, type Receipt } from './model'
 
@@ -171,7 +171,7 @@ function ImportDialog({ kind, target, saving, refresh, onReceipt, restoreFocus }
       {preview?.report && <details className="imp-review" open={showProducts} onToggle={event => setShowProducts(event.currentTarget.open)}><summary>Produtos na prévia ({preview.report.products?.length ?? 0})</summary>
         <ul>{showProducts && preview.report.products?.slice(0, productLimit).map((product, i) => <li key={i}><strong>{product.productCode} · {product.description}</strong>
           {kind !== 'Financeiro' ? ' · Quantidade: ' + quantity(product.totalQuantity, undefined, '—') : ' · Preço unitário: ' +
-            money(product.unitPurchasePrice, 'Indeterminado')}</li>)}</ul>
+            unitPrice(product.unitPurchasePrice, 'Indeterminado')}</li>)}</ul>
         {showProducts && productLimit < (preview.report.products?.length ?? 0) && <Button variant="outline" onClick={() => setProductLimit(productLimit + 25)}>Mostrar mais produtos</Button>}
       </details>}
     {phase === 'validating' && <ImportTrace kind={kind} />}

@@ -1,24 +1,16 @@
 import type { MouseEvent, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { Card } from '@/components/ui/card'
 
-export function PageHeader({
-  eyebrow,
-  title,
-  description,
-  children,
-}: {
-  eyebrow: string
-  title: string
-  description?: string
-  children?: ReactNode
-}) {
+/** Cabeçalho das telas, igual ao da referência: sobretítulo, título e uma linha de descrição; ações à direita, uma embaixo da outra. */
+export function PageHeader({ eyebrow, title, description, children }: { eyebrow: string; title: string; description: string; children?: ReactNode }) {
   return (
     <div className="page-heading">
       <div className="min-w-0">
         <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>
-        {description && <p className="page-description">{description}</p>}
+        <p className="page-description">{description}</p>
       </div>
       <div className="page-actions">{children}</div>
     </div>
@@ -28,6 +20,7 @@ export function PageHeader({
 export function StatCard({
   title,
   value,
+  exact,
   unit,
   description,
   icon: Icon,
@@ -37,13 +30,15 @@ export function StatCard({
 }: {
   title: string
   value: string
+  /** Valor completo no title, quando o número do cartão está abreviado. */
+  exact?: string
   /** Unidade ao lado do número, como na referência ("12 produtos"). */
-  unit?: string
+  unit?: ReactNode
   description: string
   icon: LucideIcon
   /** Ponto de estado na legenda; o texto continua dizendo o estado. */
   tone?: 'critical' | 'warning' | 'regular'
-  /** Com href, o cartão vira atalho para o bloco que detalha o número. */
+  /** Com href, o cartão vira atalho para o bloco (`#âncora`) ou a tela que detalha o número. */
   href?: string
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void
 }) {
@@ -54,7 +49,7 @@ export function StatCard({
         <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
       </div>
       <div className="stat-value">
-        <span data-long={value.length > 10}>{value}</span>
+        <span data-long={value.length > 10} title={exact}>{value}</span>
         {unit && <small>{unit}</small>}
       </div>
       <div className="stat-description">
@@ -63,7 +58,9 @@ export function StatCard({
       </div>
     </Card>
   )
-  return href ? <a className="stat-link" href={href} onClick={onNavigate}>{card}</a> : card
+  if (!href) return card
+  return href.startsWith('#') ? <a className="stat-link" href={href} onClick={onNavigate}>{card}</a>
+    : <Link className="stat-link" to={href} onClick={onNavigate}>{card}</Link>
 }
 
 export function SectionPanel({

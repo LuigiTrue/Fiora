@@ -3,9 +3,7 @@ import type { components } from './schema'
 
 type Schema = components['schemas']
 type Fields<T, Nullable extends keyof T> = { [K in keyof T]-?: K extends Nullable ? Exclude<T[K], undefined> : NonNullable<T[K]> }
-export type DashboardRow = Fields<Schema['DashboardRow'], 'abc' | 'coverage'>
-export type Indicators = Fields<Omit<Schema['StockIndicators'], 'rows' | 'accuracy' | 'categories'>, 'updated' | 'risk' | 'turnover' | 'turnoverReason'> & {
-  rows: DashboardRow[]
+export type Indicators = Fields<Omit<Schema['StockIndicators'], 'accuracy' | 'categories'>, 'updated' | 'risk' | 'turnover' | 'turnoverReason'> & {
   accuracy: Fields<Schema['AccuracyPoint'], 'percent'>[]
   categories: Fields<Schema['CategoryTurn'], 'turns' | 'reason'>[]
 }

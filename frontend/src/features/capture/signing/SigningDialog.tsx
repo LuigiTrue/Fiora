@@ -8,7 +8,7 @@ import { ApiError } from '@/api/client'
 import { send, check, registered, type Receipt } from '@/api/autentique'
 import { labels, type FieldId } from '../attestation/layout'
 import { Working } from '../Processing'
-import { money } from '@/lib/format'
+import { money, stamp } from '@/lib/format'
 import type { Result, useWorkflow } from '../workflow'
 import { defaults, invalid, normalize, People, useDefaults } from './People'
 
@@ -28,7 +28,7 @@ function ReceiptView({ receipt, close, enter }: { receipt: Receipt; close: () =>
     <div className={enter ? body + ' fv-enter-receipt' : body}>
       <div className="grid gap-1 wrap-anywhere">
         <strong>{receipt.title} · {receipt.sandbox ? 'Sandbox' : 'Produção'}</strong>
-        <span className="text-sm text-muted-foreground">ID {receipt.documentId} · {new Date(receipt.sentAt).toLocaleString('pt-BR')}</span>
+        <span className="text-sm text-muted-foreground">ID {receipt.documentId} · {stamp(receipt.sentAt)}</span>
       </div>
       <p className="m-0">As três solicitações foram registradas. Cada responsável precisa assinar individualmente.</p>
       <div className="divide-y divide-border border-y border-border">

@@ -5,6 +5,7 @@ import { testTrello, trelloStatus, type TrelloConnection, type TrelloStatus } fr
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
+import { stamp } from '@/lib/format'
 
 const fieldTypes: Record<string, string> = {
   list: 'Lista de opções', checkbox: 'Caixa de seleção', text: 'Texto', number: 'Número', date: 'Data',
@@ -131,12 +132,12 @@ export default function TrelloSettings() {
   const connection = status?.connection
   const message = busy ? (status ? 'Testando conexão…' : 'Verificando configuração…') :
     error ? 'Falha na consulta' : !ready ? 'Configuração pendente' : connection ?
-      'Conectado · Verificado em ' + new Date(connection.checkedAt).toLocaleString('pt-BR') : 'Aguardando teste'
+      'Conectado · Verificado em ' + stamp(connection.checkedAt) : 'Aguardando teste'
   return <section className="stk-panel grid gap-5" aria-labelledby="trello-title" aria-busy={busy}>
     <div className="stk-panel-title">
       <div>
         <h2 id="trello-title" className="flex items-center gap-2"><Columns3 aria-hidden="true" size={20} />Trello</h2>
-        <p className="stk-caption">Consulta da estrutura do quadro em modo somente leitura.</p>
+        <p className="stk-caption">Mostra listas, etiquetas e campos do quadro, sem alterar nada.</p>
       </div>
       <Button onClick={() => void load(true)} disabled={busy}>
         {busy ? <Spinner /> : <PlugZap aria-hidden="true" />}
@@ -151,8 +152,8 @@ export default function TrelloSettings() {
     {busy ? <Loading /> : error ? <p role="alert" className="m-0 text-sm">{error}</p> :
       connection ? <Structure data={connection} /> :
       <p className="m-0 border-t border-border pt-4 text-sm text-muted-foreground">{ready ?
-        'Teste a conexão para consultar a conta, as listas, as etiquetas e os campos personalizados.' :
-        !status?.credentialsConfigured ? 'Configure as credenciais do Trello no servidor e reinicie o serviço do Fiora.' :
-        'Configure o ID ou o shortLink do quadro no servidor e reinicie o serviço do Fiora.'}</p>}
+        'Teste a conexão para ver o que o quadro tem.' :
+        !status?.credentialsConfigured ? 'Configure as credenciais do Trello no servidor e reinicie o Fiora.' :
+        'Configure o ID ou o shortLink do quadro no servidor e reinicie o Fiora.'}</p>}
   </section>
 }

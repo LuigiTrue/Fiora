@@ -39,7 +39,7 @@ public enum TrendDirection { Alta, Estavel, Queda }
 public enum ProjectionEventKind { Chegada, Vencimento, Ruptura }
 
 [JsonConverter(typeof(JsonStringEnumConverter<RequestState>))]
-public enum RequestState { AprovadoSemOc, EmElaboracao }
+public enum RequestState { AprovadoSemSc, EmElaboracao }
 
 public sealed record ProductHit(int ItemId, string Code, string Name, string Unit, bool Active, string? MasterCode, string? MasterName);
 
@@ -90,8 +90,9 @@ public sealed record SheetEvent(DateOnly Date, ProjectionEventKind Kind, decimal
 public sealed record SheetProjection(bool Available, decimal Rate, decimal Level, DateOnly? RuptureOn, IReadOnlyList<SheetPoint> Points,
     IReadOnlyList<SheetEvent> Events);
 
-public sealed record SheetOrder(string Number, string Code, string Supplier, decimal Quantity, decimal Received, decimal Remaining,
-    DateOnly PromisedOn, bool Late);
+/// <summary>Saldo de uma SC aberta. Sem <c>Expected</c>, vale para o atraso a data máxima da SC.</summary>
+public sealed record SheetOrder(string Number, string Code, string? Supplier, decimal Quantity, decimal Received, decimal Remaining,
+    DateOnly? Expected, DateOnly? Deadline, bool Late);
 public sealed record SheetRequest(string Request, DateOnly Reference, string Code, decimal? Quantity, RequestState State);
 public sealed record SheetEntry(DateOnly Date, string Code, string Supplier, string? Invoice, decimal Quantity, string Unit, decimal UnitPrice,
     decimal Total);
@@ -128,6 +129,8 @@ public sealed record SheetData(HomeData Home, int MasterId, int RequestedId, She
 public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
 {
     public const int MonthsShown = 12;
+    /// <summary>Pedido aprovado há mais tempo que isso deixa de cobrar a SC.</summary>
+    public const int ApprovedWindowDays = 60;
     public const int DaysShown = 60;
     public const int EntriesShown = 10;
     public const int PriceWindowMonths = 12;
@@ -148,22 +151,9 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
 
     public static IReadOnlyList<ProductHit> Search(IReadOnlyList<FamilyMember> items, ProductFamilies families, string term)
     {
-        var code = term.Trim();
-        var words = Words(code);
-        var digits = code.Length > 0 && code.All(char.IsAsciiDigit);
+        var rank = Ranker(term);
         var byId = items.ToDictionary(i => i.ItemId);
-        int? Rank(FamilyMember item)
-        {
-            if (item.Code == code) return 0;
-            if (digits && item.Code.StartsWith(code, StringComparison.Ordinal)) return 1;
-            if (digits && item.Code.Contains(code, StringComparison.Ordinal)) return 2;
-            if (words.Length == 0) return null;
-            // Cada palavra digitada começa alguma palavra do nome: "dipi sod" acha "DIPIRONA SÓDICA", e "B" não acha "FABRICANTE".
-            var parts = Words(item.Name);
-            if (!words.All(w => parts.Any(p => p.StartsWith(w, StringComparison.Ordinal)))) return null;
-            return parts[0].StartsWith(words[0], StringComparison.Ordinal) ? 3 : 4;
-        }
-        return items.Select(i => (Item: i, Rank: Rank(i))).Where(x => x.Rank.HasValue)
+        return items.Select(i => (Item: i, Rank: rank(i.Code, i.Name))).Where(x => x.Rank.HasValue)
             .OrderBy(x => x.Rank).ThenByDescending(x => x.Item.Active).ThenBy(x => families.IsChild(x.Item.ItemId))
             .ThenBy(x => FamilyMatching.Normalize(x.Item.Name), StringComparer.Ordinal).ThenBy(x => x.Item.Code, StringComparer.Ordinal)
             .Take(SearchLimit)
@@ -173,6 +163,28 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
                 var head = master != x.Item.ItemId ? byId.GetValueOrDefault(master) : null;
                 return new ProductHit(x.Item.ItemId, x.Item.Code, x.Item.Name, x.Item.Unit, x.Item.Active, head?.Code, head?.Name);
             }).ToList();
+    }
+
+    /// <summary>
+    /// Regra da busca de produto, a mesma na Ficha e em Itens em estoque. Devolve a ordem de relevância do par código e nome
+    /// (0 é o código exato) ou nulo quando não casa.
+    /// </summary>
+    internal static Func<string, string, int?> Ranker(string term)
+    {
+        var code = term.Trim();
+        var words = Words(code);
+        var digits = code.Length > 0 && code.All(char.IsAsciiDigit);
+        return (itemCode, name) =>
+        {
+            if (itemCode == code) return 0;
+            if (digits && itemCode.StartsWith(code, StringComparison.Ordinal)) return 1;
+            if (digits && itemCode.Contains(code, StringComparison.Ordinal)) return 2;
+            if (words.Length == 0) return null;
+            // Cada palavra digitada começa alguma palavra do nome: "dipi sod" acha "DIPIRONA SÓDICA", e "B" não acha "FABRICANTE".
+            var parts = Words(name);
+            if (!words.All(w => parts.Any(p => p.StartsWith(w, StringComparison.Ordinal)))) return null;
+            return parts[0].StartsWith(words[0], StringComparison.Ordinal) ? 3 : 4;
+        };
     }
 
     private static readonly char[] Spaces = [' ', '/'];
@@ -239,12 +251,24 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
                 .Select(d => d.Date).Distinct().ToListAsync(token)).ToHashSet();
         }
 
-        var approved = await PurchaseOrderService.PendingAsync(db, today, members, token);
+        // Aprovado nos últimos 60 dias e ainda sem SC do produto emitida desde a referência do pedido.
+        var recent = today.AddDays(-ApprovedWindowDays);
+        var approved = await (from l in db.Set<PurchaseLine>()
+                              join r in db.Set<PurchaseRequest>() on l.RequestId equals r.Id
+                              where r.Complete && r.Reference >= recent && l.Approved > 0 && members.Contains(l.ItemId)
+                              select new { Request = r.Description, r.Reference, l.ItemId, l.Approved }).ToListAsync(token);
+        var familyCodes = home.Items.Select(i => SolicitationProgress.CodeKey(i.Code)).ToHashSet();
+        var asked = approved.Count == 0 ? [] : (await (from l in db.Set<PurchaseSolicitationLine>()
+                                                       join s in db.Set<PurchaseSolicitation>() on l.SolicitationId equals s.Id
+                                                       where s.IssuedOn >= recent
+                                                       select new { l.Code, s.IssuedOn }).ToListAsync(token))
+            .Where(l => familyCodes.Contains(SolicitationProgress.CodeKey(l.Code))).Select(l => l.IssuedOn!.Value).ToList();
         var drafts = await (from l in db.Set<PurchaseLine>()
                             join r in db.Set<PurchaseRequest>() on l.RequestId equals r.Id
                             where !r.Complete && members.Contains(l.ItemId)
                             select new { r.Description, r.Reference, l.ItemId, Quantity = l.Approved ?? l.Suggested }).ToListAsync(token);
-        var requests = approved.Select(a => new SheetRequestRow(a.Request, a.Reference, a.ItemId, a.Approved, RequestState.AprovadoSemOc))
+        var requests = approved.Where(a => !asked.Any(on => on >= a.Reference))
+            .Select(a => new SheetRequestRow(a.Request, a.Reference, a.ItemId, a.Approved, RequestState.AprovadoSemSc))
             .Concat(drafts.Select(r => new SheetRequestRow(r.Description, r.Reference, r.ItemId, r.Quantity, RequestState.EmElaboracao))).ToList();
 
         var entriesFrom = today.AddMonths(-EntryWindowMonths);
@@ -319,8 +343,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         // Nota em embalagem ("FR 500ML") vale para produto em mL quando o volume é conhecido: a ficha mostra a nota como veio,
         // e a média de preço usa a nota convertida para a unidade do cadastro.
         // Fora do mL a ficha segue só com a mesma unidade, como antes: caixa não vira ampola.
-        decimal? Factor(SheetEntryRow e) => FamilyMatching.SameUnit(e.Unit, unitOf[e.ItemId]) ? 1m
-            : PackagePricing.IsMilliliter(unitOf[e.ItemId]) ? PackagePricing.Factor(e.Unit, unitOf[e.ItemId], byId[e.ItemId].Name, byId[e.ItemId].Milliliters) : null;
+        decimal? Factor(SheetEntryRow e) => PackagePricing.EntryFactor(e.Unit, unitOf[e.ItemId], byId[e.ItemId].Name, byId[e.ItemId].Milliliters);
         var comparable = entries.Where(e => e.Quantity > 0 && e.UnitPrice > 0 && Factor(e) is > 0).ToList();
         var converted = comparable.Select(e => Factor(e) is decimal f && f != 1 ? e with { Quantity = e.Quantity * f, UnitPrice = e.UnitPrice / f } : e).ToList();
         SheetPrice? Purchase(SheetEntryRow? e) => e is null ? null : new(e.UnitPrice, e.Date, codeOf[e.ItemId], e.Supplier, e.Unit);
@@ -453,17 +476,17 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
             last.Month, Round(Math.Max(0, intercept + slope * last.Index)));
     }
 
-    /// <summary>A mesma projeção FEFO do painel, dia a dia, com as chegadas das OCs no prazo, as perdas por validade e a ruptura.</summary>
+    /// <summary>A mesma projeção FEFO do painel, dia a dia, com as chegadas das SCs que têm entrega prevista, as perdas por validade e a ruptura.</summary>
     private static SheetProjection Projection(SheetData d, ProductState state)
     {
         var level = Round(state.Rate * StockRules.CriticalCoverageDays);
         if (state.Average180 <= 0 || !state.CompatibleUnit) return new(false, Round(state.Rate), level, null, [], []);
         var today = d.Home.Today;
         var (rupture, days) = HomeDashboardService.Simulate(state.Valid.Select(b => (b.Quantity, b.Expiry)),
-            state.Incoming.Select(o => (o.Remaining, o.PromisedOn)), state.Rate, today, StockRules.RuptureHorizonDays);
+            state.Incoming.Select(o => (o.Remaining, o.Expected!.Value)), state.Rate, today, StockRules.RuptureHorizonDays);
         var end = today.AddDays(StockRules.RuptureHorizonDays);
-        var events = state.Incoming.Where(o => o.PromisedOn < end).OrderBy(o => o.PromisedOn)
-            .Select(o => new SheetEvent(o.PromisedOn, ProjectionEventKind.Chegada, Round(o.Remaining), o.Number))
+        var events = state.Incoming.Where(o => o.Expected < end).OrderBy(o => o.Expected)
+            .Select(o => new SheetEvent(o.Expected!.Value, ProjectionEventKind.Chegada, Round(o.Remaining), o.Number))
             .Concat(days.Where(x => x.Expired > 0).Select(x => new SheetEvent(x.Date, ProjectionEventKind.Vencimento, Round(x.Expired), null)))
             .Concat(rupture is DateOnly on ? [new SheetEvent(on, ProjectionEventKind.Ruptura, Round(days.First(x => x.Date == on).Unmet), null)] : [])
             .OrderBy(e => e.Date).ThenBy(e => e.Kind).ToList();
@@ -473,10 +496,9 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
     private static SheetPurchases Purchases(SheetData d, ProductState state, IReadOnlyList<SheetEntryRow> entries, IReadOnlyList<SheetEntryRow> comparable,
         IReadOnlyDictionary<int, string> codeOf)
     {
-        var orders = state.Late.Select(o => (Order: o, Late: true)).Concat(state.Incoming.Select(o => (Order: o, Late: false)))
-            .OrderBy(o => o.Order.PromisedOn).ThenBy(o => o.Order.Number, StringComparer.Ordinal)
-            .Select(o => new SheetOrder(o.Order.Number, codeOf[o.Order.ItemId], o.Order.Supplier, Round(o.Order.Quantity), Round(o.Order.Received),
-                Round(o.Order.Remaining), o.Order.PromisedOn, o.Late)).ToList();
+        var orders = state.Orders.OrderBy(o => o.Due ?? DateOnly.MaxValue).ThenBy(o => o.Number, StringComparer.Ordinal)
+            .Select(o => new SheetOrder(o.Number, codeOf[o.ItemId], o.Supplier, Round(o.Quantity), Round(o.Received), Round(o.Remaining),
+                o.Expected, o.Deadline, o.Due < d.Home.Today)).ToList();
         var requests = d.Requests.OrderBy(r => r.State).ThenByDescending(r => r.Reference).ThenBy(r => r.Request, StringComparer.Ordinal)
             .Select(r => new SheetRequest(r.Request, r.Reference, codeOf[r.ItemId], r.Quantity, r.State)).ToList();
         var since = d.Home.Today.AddMonths(-PriceWindowMonths);
@@ -504,7 +526,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
             alerts.Add(new(AlertKind.Ruptura, AlertLevel.Atencao, Date: on, Count: on.DayNumber - today.DayNumber));
         var late = purchases.Orders.Where(o => o.Late).ToList();
         if (late.Count > 0)
-            alerts.Add(new(AlertKind.EntregaVencida, AlertLevel.Atencao, Quantity: late.Sum(o => o.Remaining), Date: late.Min(o => o.PromisedOn),
+            alerts.Add(new(AlertKind.EntregaVencida, AlertLevel.Atencao, Quantity: late.Sum(o => o.Remaining), Date: late.Min(o => o.Expected ?? o.Deadline),
                 Count: late.Count, Reference: string.Join(", ", late.Select(o => o.Number).Distinct())));
         if (s.Average180 > 0 && !s.CompatibleUnit)
         {

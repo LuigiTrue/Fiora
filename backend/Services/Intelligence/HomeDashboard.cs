@@ -32,7 +32,7 @@ public sealed record CriticalProduct(int ItemId, string Code, string Name, strin
     decimal DailyAverage, decimal Coverage, DateOnly? RuptureOn, decimal Incoming, DateOnly? NextDelivery, decimal LateQuantity,
     string? Abc, XyzCriticality? Xyz, bool MonthlyBasis);
 
-/// <summary>Produto que zera em até 180 dias mesmo contando as OCs no prazo, fora da lista de críticos.</summary>
+/// <summary>Produto que zera em até 180 dias mesmo contando as SCs com entrega prevista, fora da lista de críticos.</summary>
 public sealed record RuptureProduct(int ItemId, string Code, string Name, string Unit, string Category, decimal Stock,
     decimal DailyRate, DateOnly RuptureOn, int Days, int Month, decimal Incoming, decimal LateQuantity, string? Abc, XyzCriticality? Xyz);
 
@@ -48,8 +48,11 @@ public sealed record SlowProduct(int ItemId, string Code, string Name, string Un
 public sealed record TransferSuggestion(int ItemId, string Code, string Name, string Unit, string FromCode, string FromName,
     decimal Quantity, string ToCode, string ToName, string Rule, string Reason);
 
+/// <summary>Produto crítico que alguém retirou da lista. Volta sozinho em <c>ReturnsOn</c>.</summary>
+public sealed record DismissedProduct(CriticalProduct Product, string? Reason, string By, DateTimeOffset At, DateOnly ReturnsOn);
+
 public sealed record HomePanel(DateOnly Today, DashboardFreshness Freshness, DashboardRules Rules, DashboardKpis Kpis,
-    IReadOnlyList<CriticalProduct> Critical, IReadOnlyList<RuptureProduct> Rupture, IReadOnlyList<RuptureWindow> RuptureWindows,
+    IReadOnlyList<CriticalProduct> Critical, IReadOnlyList<DismissedProduct> Dismissed, IReadOnlyList<RuptureProduct> Rupture, IReadOnlyList<RuptureWindow> RuptureWindows,
     IReadOnlyList<SlowProduct> Slow, IReadOnlyList<TransferSuggestion> Transfers);
 
 // Entradas do cálculo, já lidas do banco. Permitem testar as regras com dados sintéticos sem PostgreSQL.
@@ -59,8 +62,13 @@ public sealed record DashboardLocation(string Code, string Name, PurchaseStockRo
 public sealed record DashboardBalance(int ItemId, string Location, decimal Quantity, DateOnly Expiry);
 public sealed record DashboardUsage(int ItemId, decimal Sum90, decimal Sum30, decimal Sum180, DateOnly? LastPositive);
 public sealed record DashboardMonth(int ItemId, DateOnly Month, decimal Quantity, int Days, string? ReportUnit);
-public sealed record DashboardOrder(int ItemId, string Number, decimal Remaining, DateOnly PromisedOn, string Supplier = "", decimal Quantity = 0,
-    decimal Received = 0);
+/// <summary>Saldo de uma SC aberta do produto. Sem <c>Expected</c>, a entrega ainda não tem data combinada e não entra na projeção.</summary>
+public sealed record DashboardOrder(int ItemId, string Number, decimal Remaining, DateOnly? Expected, string? Supplier = null, decimal Quantity = 0,
+    decimal Received = 0, DateOnly? Deadline = null)
+{
+    /// <summary>Data que diz se atrasou: a prevista ou, sem ela, a máxima da SC.</summary>
+    public DateOnly? Due => Expected ?? Deadline;
+}
 public sealed record DashboardSector(string ProductCode, string SectorCode, string SectorName, decimal Quantity);
 public sealed record DashboardExpiry(string Code, decimal Quantity, decimal? Value, DateOnly Expiry, string? Batch = null);
 
@@ -76,7 +84,7 @@ public sealed record TransferTarget(string To, string Rule, string Reason);
 public sealed record ProductState(int MasterId, IReadOnlyList<int> Members, decimal Average180, decimal Average90, decimal Average30, decimal Rate,
     bool MonthlyBasis, decimal Sum180, DateOnly? LastPositive, bool CompatibleUnit, IReadOnlyList<DashboardBalance> Valid,
     IReadOnlyList<DashboardBalance> Usable, decimal Stock, decimal Total, decimal? Coverage, DateOnly? RuptureOn,
-    IReadOnlyList<DashboardOrder> Incoming, IReadOnlyList<DashboardOrder> Late, bool Idle, decimal? Value, bool PartialValue,
+    IReadOnlyList<DashboardOrder> Orders, IReadOnlyList<DashboardOrder> Incoming, IReadOnlyList<DashboardOrder> Late, bool Idle, decimal? Value, bool PartialValue,
     IReadOnlyList<DashboardExpiry> Expiry, TransferTarget? Target);
 
 /// <summary>Um dia da projeção: saldo ao fim do dia, o que chegou, o que venceu sem uso e o consumo que faltou.</summary>
@@ -87,7 +95,11 @@ public sealed record HomeData(DateOnly Today, DateTime? MirrorAt, DateOnly? Thro
     IReadOnlyList<DashboardBalance> Balances, IReadOnlyList<DashboardUsage> Usage, IReadOnlyList<DashboardMonth> Months,
     IReadOnlyList<DashboardOrder> Orders, IReadOnlyList<DashboardSector> Sectors, DateOnly? SectorFrom, DateOnly? SectorTo,
     IReadOnlyList<DashboardExpiry> Expiry, IReadOnlyDictionary<string, string> Abc, Func<string, decimal?> Price,
-    IReadOnlyDictionary<int, int>? Linked = null, int Covered180 = 0, DateOnly? CoverageFrom = null);
+    IReadOnlyDictionary<int, int>? Linked = null, int Covered180 = 0, DateOnly? CoverageFrom = null)
+{
+    /// <summary>As SCs abertas de onde saiu <see cref="Orders"/>, para as telas que mostram a SC inteira.</summary>
+    public IReadOnlyList<OpenSolicitationLine> Solicitations { get; init; } = [];
+}
 
 public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
 {
@@ -97,8 +109,9 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         await using var db = await factory.CreateDbContextAsync(token);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var data = await LoadAsync(db, today, token);
+        var dismissals = await CriticalDismissals.ActiveAsync(db, today, token);
         await tx.CommitAsync(token);
-        return Build(data);
+        return Build(data, dismissals);
     }
 
     /// <summary>
@@ -144,11 +157,9 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             .Where(m => m.IsComplete && m.Year * 12 + m.Month >= firstKey && m.Year * 12 + m.Month < currentKey && (only == null || only.Contains(m.ItemId)))
             .Select(m => new { m.ItemId, m.Year, m.Month, m.TotalQuantity, m.RecordedDays, m.ReportUnit }).ToListAsync(token);
 
-        var ids = items.Select(i => i.Id).ToArray();
-        var (open, _) = await PurchaseOrderService.TransitAsync(db, ids, today);
-        var orders = open.SelectMany(g => g.Select(o => new DashboardOrder(g.Key, o.Number, Math.Max(0, o.Quantity - o.Received), o.PromisedOn,
-                o.Supplier, o.Quantity, o.Received)))
-            .Where(o => o.Remaining > 0).ToList();
+        var solicitations = await OpenSolicitations.ReadAsync(db, today, token);
+        var orders = OpenSolicitations.ByItem(solicitations, items.Select(i => (i.Id, i.Code))).SelectMany(g => g.Select(l =>
+            new DashboardOrder(g.Key, l.Number, l.Missing, l.Expected, l.Supplier, l.Requested, l.Received, l.Deadline))).ToList();
 
         // Seis competências de consumo por setor terminando na mais recente importada.
         var sectorTo = await db.SectorConsumptions.MaxAsync(c => (DateOnly?)c.ReferenceMonth, token);
@@ -169,7 +180,8 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var linked = (await StockLinks.ReadAsync(db, token, only)).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Count());
         return new(today, mirrorAt, through, covered90, covered30, items, families, locations, balances, usage,
             months.Select(m => new DashboardMonth(m.ItemId, new DateOnly(m.Year, m.Month, 1), m.TotalQuantity, m.RecordedDays, m.ReportUnit)).ToList(),
-            orders, sectors, sectorFrom, sectorTo, expiry, abc, code => costs.UnitPrice(code, current), linked, covered180, coverageFrom);
+            orders, sectors, sectorFrom, sectorTo, expiry, abc, code => costs.UnitPrice(code, current), linked, covered180, coverageFrom)
+            { Solicitations = solicitations };
     }
 
     private static int Key(DateOnly month) => month.Year * 12 + month.Month;
@@ -187,7 +199,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
     }
 
     /// <summary>
-    /// Projeção diária do saldo: entram as OCs no prazo na data prometida, sai o consumo diário pelos lotes que vencem
+    /// Projeção diária do saldo: entram as SCs na data prevista de entrega, sai o consumo diário pelos lotes que vencem
     /// primeiro (FEFO) e o que vence antes de ser usado se perde. Retorna o primeiro dia em que o saldo não cobre o consumo.
     /// </summary>
     public static DateOnly? Project(IEnumerable<(decimal Quantity, DateOnly Expiry)> lots, IEnumerable<(decimal Quantity, DateOnly Arrival)> incoming,
@@ -268,6 +280,13 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
     /// <summary>Situação de um mestre pelas regras do painel, para a ficha do produto.</summary>
     public static ProductState Evaluate(HomeData d, int masterId) => Evaluate(new Context(d), masterId);
 
+    /// <summary>Situação de todos os mestres do painel de uma vez, para as telas que listam produtos (Itens em estoque).</summary>
+    public static IReadOnlyList<(DashboardItem Item, ProductState State)> States(HomeData d)
+    {
+        var c = new Context(d);
+        return c.Masters.Select(id => (c.ById[id], Evaluate(c, id))).ToList();
+    }
+
     private static ProductState Evaluate(Context c, int id)
     {
         var d = c.Data;
@@ -280,8 +299,9 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var usable = valid.Where(b => c.Scope.Counts(b.Location)).ToList();
         var stock = usable.Sum(b => b.Quantity);
         var open = members.SelectMany(m => c.Orders[m]).ToList();
-        var incoming = open.Where(o => o.PromisedOn > d.Today).ToList();
-        var late = open.Where(o => o.PromisedOn <= d.Today).ToList();
+        // Em trânsito com data: só isso entra na projeção. SC sem data combinada, ou com a data vencida, não conta como chegada.
+        var incoming = open.Where(o => o.Expected >= d.Today).ToList();
+        var late = open.Where(o => o.Due < d.Today).ToList();
         // Projeção: a maior média entre 30 e 90 dias; sem consumo nos 90, a de 6 meses (a mesma da cobertura).
         var rate = Math.Max(rates.Average30, rates.Average90) is var recent && recent > 0 ? recent : rates.Average180;
         // Cobertura e ruptura: estoque válido em todos os locais, onde quer que esteja guardado (decisão de 19/12/2026).
@@ -294,7 +314,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         if (rates.Average180 > 0 && compatible)
         {
             coverage = total / rates.Average180;
-            ruptureOn = Project(valid.Select(b => (b.Quantity, b.Expiry)), incoming.Select(o => (o.Remaining, o.PromisedOn)),
+            ruptureOn = Project(valid.Select(b => (b.Quantity, b.Expiry)), incoming.Select(o => (o.Remaining, o.Expected!.Value)),
                 rate, d.Today, StockRules.RuptureHorizonDays);
         }
 
@@ -312,15 +332,16 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var spread = members.Any(m => d.Linked?.GetValueOrDefault(m) >= 2);
         var target = spread ? null : Target(info, members.Select(m => c.ById[m]), c.Concentration.GetValueOrDefault(info.Code), d.Locations);
         return new(id, members, rates.Average180, rates.Average90, rates.Average30, rate, rates.Monthly, rates.Sum180, rates.LastPositive, compatible, valid,
-            usable, stock, total, coverage, ruptureOn, incoming, late, idle, partial && value == 0 ? null : Round(value, 2), partial,
+            usable, stock, total, coverage, ruptureOn, open, incoming, late, idle, partial && value == 0 ? null : Round(value, 2), partial,
             c.Expiry.GetValueOrDefault(info.Code) ?? [], target);
     }
 
-    public static HomePanel Build(HomeData d)
+    public static HomePanel Build(HomeData d, IReadOnlyDictionary<int, CriticalDismissal>? dismissals = null)
     {
         var c = new Context(d);
         var names = d.Locations.GroupBy(l => l.Code).ToDictionary(g => g.Key, g => g.First().Name);
         var critical = new List<CriticalProduct>();
+        var dismissed = new List<DismissedProduct>();
         var rupture = new List<RuptureProduct>();
         var slow = new List<SlowProduct>();
         var transfers = new List<TransferSuggestion>();
@@ -337,8 +358,12 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             else if (s.Coverage is decimal coverage)
             {
                 if (coverage < StockRules.CriticalCoverageDays)
-                    critical.Add(new(id, info.Code, info.Name, info.Unit, category, s.Total, Round(s.Average180), Round(coverage), s.RuptureOn,
-                        incoming, s.Incoming.Select(o => (DateOnly?)o.PromisedOn).Min(), late, abc, info.Criticality, s.MonthlyBasis));
+                {
+                    var row = new CriticalProduct(id, info.Code, info.Name, info.Unit, category, s.Total, Round(s.Average180), Round(coverage), s.RuptureOn,
+                        incoming, s.Incoming.Select(o => o.Expected).Min(), late, abc, info.Criticality, s.MonthlyBasis);
+                    if (dismissals?.GetValueOrDefault(id) is { } removed) dismissed.Add(new(row, removed.Reason, removed.DismissedBy, removed.DismissedAt, removed.ReturnsOn));
+                    else critical.Add(row);
+                }
                 else if (s.RuptureOn is DateOnly on)
                 {
                     var days = on.DayNumber - d.Today.DayNumber;
@@ -374,6 +399,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
                 slow.Any(x => x.Value.HasValue) ? slow.Sum(x => x.Value ?? 0) : null, slow.Count, slow.Count(x => x.PartialValue),
                 transfers.Count, transfers.Select(t => t.ItemId).Distinct().Count()),
             critical.OrderBy(x => x.Coverage).ThenBy(x => x.Name, StringComparer.Ordinal).ToList(),
+            dismissed.OrderBy(x => x.ReturnsOn).ThenBy(x => x.Product.Name, StringComparer.Ordinal).ToList(),
             rupture.OrderBy(x => x.RuptureOn).ThenBy(x => x.Name, StringComparer.Ordinal).ToList(), windows,
             slow.OrderByDescending(x => x.Value ?? -1).ThenByDescending(x => x.Stock).ThenBy(x => x.Name, StringComparer.Ordinal).ToList(),
             transfers.OrderBy(t => Array.IndexOf(rulesOrder, t.Rule)).ThenBy(t => t.Name, StringComparer.Ordinal).ThenBy(t => t.FromCode, StringComparer.Ordinal).ToList());

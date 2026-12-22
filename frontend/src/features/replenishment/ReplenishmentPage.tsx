@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Tabs } from 'radix-ui'
-import type { Session } from '@/api/client'
+import type { Session, SupplySite } from '@/api/client'
 import {
   hubDays, loadAlerts, loadDailyPlan, loadHubPlan, loadIndicators, type Destination, type PickView, type ReplenishmentLot,
 } from '@/api/replenishmentPlan'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { AlertsPanel, AlertsSkeleton } from './AlertsPanel'
+import { CountsPanel, countSite } from './CountsPanel'
 import { DailyPanel, PanelError, PanelSkeleton } from './DailyPanel'
 import { HubPanel } from './HubPanel'
 import { IndicatorsPanel, IndicatorsSkeleton } from './IndicatorsPanel'
@@ -17,6 +18,7 @@ import './replenishment.css'
 const tabs = [
   { id: 'separar', label: 'Separar' }, { id: 'solicitar', label: 'Solicitar' },
   { id: 'fracionamento', label: 'Fracionamento' }, { id: 'indicadores', label: 'Indicadores' }, { id: 'avisos', label: 'Avisos' },
+  { id: 'contagens', label: 'Contagens' },
 ]
 const hub = '1059'
 const readDaily = (_: undefined, signal: AbortSignal) => loadDailyPlan(signal)
@@ -45,6 +47,7 @@ export default function ReplenishmentPage({ user }: { user: Session }) {
   // Cada aba carrega na primeira vez que abre e guarda os dados ao trocar de aba.
   const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set([tab]))
   const [site, setSite] = useState<Destination>('997')
+  const [counting, setCounting] = useState(() => countSite(search))
   const [firstDays] = useState(() => initialDays(search))
   const daily = usePlan(readDaily, undefined, visited.has('separar') || visited.has('solicitar'),
     'A lista não carregou. Confere a conexão e tenta de novo.')
@@ -53,6 +56,7 @@ export default function ReplenishmentPage({ user }: { user: Session }) {
   const alerts = usePlan(readAlerts, undefined, visited.has('avisos'), 'Os avisos não carregaram. Confere a conexão e tenta de novo.')
   const shownDays = hubPlan.plan?.coverageDays
   const focusRequests = useRef(false)
+  const focusCounts = useRef(false)
 
   // A lista de Solicitar pode ainda estar carregando (vindo dos indicadores): o foco espera na aba e segue para o título quando
   // a lista chega, se ninguém o levou para outro lugar.
@@ -101,11 +105,14 @@ export default function ReplenishmentPage({ user }: { user: Session }) {
   }
   const picks = usePicks(user.username, apply, changed, reload)
 
-  function choose(value: string) {
+  function choose(value: string, stock?: SupplySite) {
     setTab(value)
     setVisited(previous => previous.has(value) ? previous : new Set([...previous, value]))
     const params = new URLSearchParams(window.location.search)
     params.set('aba', value)
+    // O estoque só vale para as contagens; nas outras abas ele sairia do contexto.
+    if (value === 'contagens') params.set('estoque', stock ?? counting)
+    else params.delete('estoque')
     navigate({ search: params.toString() }, { replace: true })
   }
   /** O botão que abre Solicitar some com a aba de origem; o foco vai para o título da lista. */
@@ -114,13 +121,17 @@ export default function ReplenishmentPage({ user }: { user: Session }) {
     choose('solicitar')
     focusRequests.current = true
   }
+  function openCounts(stock: SupplySite) {
+    setCounting(stock)
+    choose('contagens', stock)
+  }
   /** A escolha aparece na hora; o pedido muda quando o cálculo responde e a escolha volta se ele falhar. */
   function chooseDays(days: number) {
     if (days !== hubPlan.query) void hubPlan.refresh(days)
   }
 
   return <div className="stk-page rp-page">
-    <Tabs.Root value={tab} onValueChange={choose}>
+    <Tabs.Root value={tab} onValueChange={value => choose(value)}>
       <PageTabList label="Reposição" tabs={tabs} />
       {(['separar', 'solicitar'] as const).map(id => <Tabs.Content key={id} value={id}>
         {daily.error ? <PanelError message={daily.error} retry={daily.retry} />
@@ -144,8 +155,10 @@ export default function ReplenishmentPage({ user }: { user: Session }) {
       <Tabs.Content value="avisos">
         {alerts.error ? <PanelError message={alerts.error} retry={alerts.retry} />
           : !alerts.plan ? <AlertsSkeleton />
-          : <AlertsPanel data={alerts.plan} refreshing={alerts.refreshing} refresh={() => void alerts.refresh()} />}
+          : <AlertsPanel data={alerts.plan} refreshing={alerts.refreshing} refresh={() => void alerts.refresh()}
+              openCounts={stock => { focusCounts.current = true; openCounts(stock) }} />}
       </Tabs.Content>
+      <Tabs.Content value="contagens"><CountsPanel user={user} site={counting} choose={openCounts} focusTitle={focusCounts} /></Tabs.Content>
     </Tabs.Root>
     <p className="sr-only" role="status" aria-live="polite">{picks.announcement}</p>
   </div>

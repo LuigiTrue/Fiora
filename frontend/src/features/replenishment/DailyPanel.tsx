@@ -5,6 +5,7 @@ import { destinations, siteLabel, type ConsumptionWindow, type DailyPlan, type D
 import { StatCard } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { count as formatCount } from '@/lib/format'
 import { PickList } from './PickList'
 import { RequestList } from './RequestList'
 import { moment, Note, plural, workload } from './parts'
@@ -15,12 +16,12 @@ const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', '
 const month = (iso: string) => `${months[Number(iso.slice(5, 7)) - 1]}/${iso.slice(0, 4)}`
 
 /** "Espelho de 19/12, 09:00 · Consumo por setor de dez/2025 a nov/2026 (12 meses) · …" */
-export function Context({ mirrorAt, consumption, extra }: { mirrorAt: string | null; consumption?: ConsumptionWindow; extra: string }) {
+export function Context({ mirrorAt, consumption, extra }: { mirrorAt: string | null; consumption?: ConsumptionWindow; extra?: string }) {
   const parts = [mirrorAt ? `Espelho de ${moment(mirrorAt)}` : 'Sem espelho de estoque']
   if (consumption) parts.push(consumption.from && consumption.through
     ? `Consumo por setor de ${month(consumption.from)} a ${month(consumption.through)} (${plural(consumption.months, 'mês', 'meses')}${consumption.partialMonths ? `, ${plural(consumption.partialMonths, 'parcial', 'parciais')}` : ''})`
     : 'Sem consumo por setor')
-  parts.push(extra)
+  if (extra) parts.push(extra)
   return <p className="rp-context">{parts.join(' · ')}</p>
 }
 
@@ -65,13 +66,13 @@ export function DailyPanel({ mode, plan, site, setSite, refreshing, refresh, me,
     <Context mirrorAt={plan.mirrorAt} consumption={plan.consumption} extra={`Meta: ${plural(plan.coverageDays, 'dia', 'dias')} (${plan.coverageDays * 2} plantões)`} />
     <PlanNotes mirrorAt={plan.mirrorAt} consumption={plan.consumption} review={load.review} />
     <div className="stats-grid rp-stats">
-      <StatCard title="A repor" value={load.open.toLocaleString('pt-BR')} unit={load.open === 1 ? 'produto' : 'produtos'} icon={PackagePlus}
+      <StatCard title="A repor" value={formatCount(load.open)} unit={load.open === 1 ? 'produto' : 'produtos'} icon={PackagePlus}
         tone={load.open ? 'warning' : 'regular'} description={`Para ${plural(plan.coverageDays, 'dia', 'dias')} no ${siteLabel(site)}`} />
-      <StatCard title="Sem saldo nas origens" value={load.shortage.toLocaleString('pt-BR')} unit={load.shortage === 1 ? 'produto' : 'produtos'}
+      <StatCard title="Sem saldo nas origens" value={formatCount(load.shortage)} unit={load.shortage === 1 ? 'produto' : 'produtos'}
         icon={Siren} tone={load.shortage ? 'critical' : 'regular'} description={load.shortage ? 'Nem o 1059 nem a CAF ou o Almoxarifado cobrem' : 'Todas as faltas têm origem'} />
-      <StatCard title="Separados" value={load.separated.toLocaleString('pt-BR')} unit={load.separated === 1 ? 'produto' : 'produtos'}
+      <StatCard title="Separados" value={formatCount(load.separated)} unit={load.separated === 1 ? 'produto' : 'produtos'}
         icon={PackageCheck} tone="regular" description="Saem da lista até o próximo espelho" />
-      <StatCard title="Fora da lista" value={excluded.toLocaleString('pt-BR')} unit={excluded === 1 ? 'produto' : 'produtos'} icon={Ban}
+      <StatCard title="Fora da lista" value={formatCount(excluded)} unit={excluded === 1 ? 'produto' : 'produtos'} icon={Ban}
         description={`${plural(plan.controlled, 'controlado', 'controlados')} · ${plural(plan.direct, 'direto no 997', 'diretos no 997')}`} />
     </div>
     {mode === 'pick'

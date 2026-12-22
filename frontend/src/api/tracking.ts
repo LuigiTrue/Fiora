@@ -29,8 +29,8 @@ export const saveReference = (key: string,pdf: string) => post('/api/acompanhame
 
 export type InvoiceProducts = Data['InvoiceProductList']
 export type InvoiceProduct = Data['InvoiceProductView']
-export type OrderOption = Data['OrderOption']
-/** Registro de Produtos do card: o que chegou nesta NF, com a OC quando houver. */
+export type SolicitationOption = Data['SolicitationOption']
+/** Registro de Produtos do card: o que chegou nesta NF, com a SC quando houver. */
 export async function invoiceProducts(id: number, signal?: AbortSignal): Promise<InvoiceProducts> {
   return (await request(`/api/acompanhamento/${id}/produtos`,{signal})).json()
 }
@@ -40,9 +40,9 @@ export async function addInvoiceProduct(id: number, data: Data['InvoiceProductIn
 export async function removeInvoiceProduct(id: number, productId: number): Promise<InvoiceProducts> {
   return (await post(`/api/acompanhamento/${id}/produtos/${productId}/exclusao`)).json()
 }
-/** OCs registradas do produto, com o que as NFs já registraram contra cada uma. */
-export async function productOrders(itemId: number, signal?: AbortSignal): Promise<OrderOption[]> {
-  return (await request(`/api/acompanhamento/ocs/${itemId}`,{signal})).json()
+/** SCs abertas do produto, com o que ainda falta chegar de cada uma. */
+export async function productSolicitations(itemId: number, signal?: AbortSignal): Promise<SolicitationOption[]> {
+  return (await request(`/api/acompanhamento/solicitacoes/${itemId}`,{signal})).json()
 }
 
 export type PaymentDetails = Data['PaymentDetailsView']

@@ -1,12 +1,14 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarClock, PackageX, ShieldCheck } from 'lucide-react'
+import { Quantity } from '@/components/shared/Quantity'
 import { readKits, removeKit, saveKit, type ExpiringLot, type KitOverview, type KitPart, type KitStock, type KitType } from '@/api/kits'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useNotifications } from '@/components/layout/Notifications'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { unitLabel } from '@/lib/units'
 import { date, ItemName, Metric, qty, Table } from './presentation'
 import { StockLoading } from './StockLoading'
 import { StockSelect } from './StockSelect'
@@ -29,14 +31,14 @@ function Exchange({ lots, window }: { lots: ExpiringLot[]; window: number }) {
         {shown.map(l => <tr key={l.stockCode + l.itemId + l.batch} data-unmet={l.days < 0 || undefined}>
           <th scope="row">{l.stockCode}<small className="stk-code">{l.stockName}</small></th>
           <td data-label="Produto"><ItemName name={l.name} code={l.code} /></td><td data-label="Lote">{l.batch}</td>
-          <td data-label="Validade">{date(l.expiry)}</td><td data-label="Quantidade">{qty(l.quantity, l.unit)}</td><td data-label="Prazo">{deadline(l.days)}</td></tr>)}
+          <td data-label="Validade">{date(l.expiry)}</td><td data-label="Quantidade"><Quantity value={l.quantity} unit={l.unit} /></td><td data-label="Prazo">{deadline(l.days)}</td></tr>)}
       </Table>}
   </section>
 }
 
 function Parts({ title, parts }: { title: string; parts: KitPart[] }) {
   return <Table title={title} columns={['Produto', 'Quantidade em cada um']}>
-    {parts.map(p => <tr key={p.itemId}><th scope="row"><ItemName name={p.name} code={p.code} /></th><td data-label="Quantidade em cada um">{qty(p.quantity, p.unit)}</td></tr>)}
+    {parts.map(p => <tr key={p.itemId}><th scope="row"><ItemName name={p.name} code={p.code} /></th><td data-label="Quantidade em cada um"><Quantity value={p.quantity} unit={p.unit} /></td></tr>)}
   </Table>
 }
 
@@ -75,9 +77,9 @@ function KitForm({ draft, trigger, done }: { draft: Draft; trigger: string; done
             <label className="kit-check"><input type="checkbox" checked={parts.has(p.itemId)}
               onChange={() => setParts(map => { const next = new Map(map); if (!next.delete(p.itemId)) next.set(p.itemId, String(p.quantity)); return next })} />
               <span><strong>{p.name}</strong><small className="stk-code">{p.code}</small></span></label>
-            {parts.has(p.itemId) && <label className="kit-qty"><span className="sr-only">Quantidade de {p.name} ({p.unit})</span>
+            {parts.has(p.itemId) && <label className="kit-qty"><span className="sr-only">Quantidade de {p.name} ({unitLabel(p.unit)})</span>
               <Input type="number" min={0.001} step="any" required value={parts.get(p.itemId)} onChange={e => setParts(map => new Map(map).set(p.itemId, e.target.value))} />
-              <span aria-hidden="true">{p.unit}</span></label>}</li>)}</ul></fieldset>
+              <span aria-hidden="true">{unitLabel(p.unit)}</span></label>}</li>)}</ul></fieldset>
         {error && <p role="alert" className="kit-error">{error}</p>}
         <footer className="kit-actions"><DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
           <Button type="submit" disabled={busy || stocks.size === 0 || parts.size === 0}>{busy ? 'Salvando…' : 'Confirmar composição'}</Button></footer>

@@ -159,28 +159,19 @@
 .po-stage-title { margin: 0; font-size: clamp(1.15rem, 1.8vw, 1.4rem); }
 .po-review .stk-table :is(th, td) { padding: 12px 14px; }
 .po-facts > div { border-top: 0; }
-/* Ordens de compra (Fase 5, P7). Reaproveita métricas, tabela e diálogo do estoque; só tokens semânticos. */
-.poc { display: grid; gap: 0; margin-top: 1.1rem; }
-.poc .stk-metrics { margin: 0; }
-.poc-block { margin-top: 1.4rem; padding-top: 1.1rem; border-top: 1px solid var(--border); }
-.poc-block h3 { font-size: 1rem; margin: 0 0 .25rem; }
+/* Solicitações de Compras (SC). Reaproveita tabela e diálogo do estoque; só tokens semânticos. */
+.poc-block { margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid var(--border); }
 .poc-block > header { margin-bottom: .6rem; align-items: flex-start; }
 .poc-block > header > div { flex: 1 1 22rem; }
-.poc-block .stk-table td:last-child { text-align: end; white-space: nowrap; }
 .poc-status { display: inline-block; padding: .05rem .45rem; border: 1px solid var(--border); border-radius: var(--radius); font-size: .78rem; font-weight: 500; }
-.poc-status[data-status=Atrasada] { border-color: var(--status-critical); background: var(--status-critical-background); }
-.poc-status[data-status=Parcial] { border-color: var(--status-warning); background: var(--status-warning-background); }
+.poc-status:is([data-status=Parcial], [data-status='A confirmar']) { border-color: var(--status-warning); background: var(--status-warning-background); }
 .poc-status[data-status=Entregue] { border-color: var(--status-regular); background: var(--status-regular-background); }
-.poc-status[data-status=Cancelada] { color: var(--muted-foreground); }
 .poc-form { display: grid; gap: .85rem; }
 .poc-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .poc-form input { min-height: 42px; width: 100%; }
-.poc-sk-metric { display: block; height: 6.2rem; }
 .poc-sk-title { display: block; height: 1.2rem; width: 12rem; }
 @media (max-width: 44rem) {
   .poc-pair { grid-template-columns: 1fr; }
-  .poc-block .stk-table td:last-child { text-align: start; grid-column: 1/-1; }
-  .poc-block .stk-table td:last-child:empty { display: none; }
 }
 /* Pedido dos setores: estoques com pedido próprio e o atalho para o cadastro. */
 .po-sector-stocks { display: grid; gap: 0; margin: .9rem 0 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); }
@@ -204,10 +195,7 @@
 .po-draft { display: flex; align-items: center; justify-content: space-between; gap: .3rem .9rem; flex-wrap: wrap; margin: 0; padding: .5rem .75rem; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--action-tint); font-size: .86rem; }
 .po-draft-discard { min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--action-ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
 .po-draft-discard:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.po-arrivals-caption { margin: .9rem 0 0; display: grid; gap: .5rem; justify-items: start; }
-.po-arrivals-caption .po-caption { margin: 0; }
 
-/* Solicitações de compra do Soul MV, no topo da aba OC. */
 .poc-status[data-status=Encerrada] { color: var(--muted-foreground); }
 .sol-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .poc-block > header .sol-actions { flex: 0 1 auto; justify-content: flex-end; }
@@ -217,12 +205,13 @@
 .sol-head > div { min-width: 0; flex: 1 1 16rem; }
 .sol-head h4 { margin: 0; font-size: .95rem; overflow-wrap: anywhere; }
 .sol-quote { font-weight: 400; color: var(--muted-foreground); }
-.sol-card tr[data-pending] td:last-child { font-weight: 600; }
+.sol-card tr[data-pending] td[data-label=Falta] { font-weight: 600; }
 .sol-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-top: .6rem; }
 .sol-foot > p { margin: 0; flex: 1 1 18rem; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .poc-block > header .sol-actions { justify-content: flex-start; }
   .sol-card { padding: .75rem; }
+  .sol-card .stk-table tbody td { text-align: start; }
 }
 /* Descrições do Soul MV são longas: quebram em vez de cortar, inclusive no celular. */
 .sol-card .stk-table tbody th { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
@@ -235,5 +224,4 @@
 .sol-delay { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; white-space: nowrap; }
 .sol-delay svg { color: var(--status-warning); flex-shrink: 0; }
 .sol-delay[data-open] svg { color: var(--destructive); }
-.poc-block .sol-results .stk-table td:last-child { text-align: start; white-space: normal; }
 .hd-cell > .poc-status { justify-self: start; width: fit-content; }

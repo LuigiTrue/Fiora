@@ -120,7 +120,7 @@ A lista vem do mais grave ao informativo. Dentro de cada aviso, a ordem é 997, 
 
 ## Contagens
 
-`GET /api/reposicao/{estoque}/contagens` e `POST /api/reposicao/{estoque}/contagens` (`StockCheckService`, em `Services/Replenishment/StockChecks.cs`) mantêm o registro de erros de estoque do Operacional para o 997, o 998 e o 1059. A lista traz os produtos que podem ser contados no estoque, com o saldo do sistema (todos os lotes) e as contagens dos últimos 28 dias, incluindo as que bateram. Pode ser contado o produto com estoque padrão e vinculado ao estoque. No 1059, basta o vínculo com o 997, o 998 ou o 1059. A lista inclui os controlados, que também são contados.
+`GET /api/reposicao/{estoque}/contagens` e `POST /api/reposicao/{estoque}/contagens` (`StockCheckService`, em `Services/Replenishment/StockChecks.cs`) mantêm as contagens da aba **Contagens** para o 997, o 998 e o 1059. A lista traz os produtos que podem ser contados no estoque, com o saldo do sistema (todos os lotes) e as contagens dos últimos 28 dias, incluindo as que bateram. Pode ser contado o produto com estoque padrão e vinculado ao estoque. No 1059, basta o vínculo com o 997, o 998 ou o 1059. A lista inclui os controlados, que também são contados.
 
 A contagem grava em `location_stock_checks` o saldo do sistema, a quantidade física, a unidade, o autor e o dia. O cliente envia o saldo que mostrou. Se o saldo mudou, ou a unidade do produto mudou, a API recusa com 409 e a tela pede para atualizar a lista. O mesmo identificador enviado de novo com os mesmos dados é aceito uma vez só. A acurácia é a parte das contagens em que o físico bateu com o sistema, e abaixo de 95% vira o aviso **Contagem com erro**.
 

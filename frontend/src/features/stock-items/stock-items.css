@@ -1,0 +1,29 @@
+/* Itens em estoque: só o arranjo dos filtros. Cartões, painel, tabela e células são os de .hd-* e .stk-*. */
+/* Cartões da mesma altura, com e sem link. */
+.si-kpis > [role=listitem] { display: flex; min-width: 0; }
+.si-kpis .stat-card, .si-kpis .stat-link { width: 100%; }
+.si-results .stk-table :is(th, td):not(:first-child, :last-child) { padding-inline: 12px; }
+.si-results .stk-table thead th { white-space: nowrap; }
+.si-situations { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 14px; }
+.si-count { font-variant-numeric: tabular-nums; opacity: .75; }
+.si-sk-situation { height: 32px; width: 7.5rem; }
+.si-more { margin: 0 20px 16px; padding: 14px; background: var(--muted); border: 1px solid var(--border); border-radius: 2px; }
+.si-more .stk-select { background: var(--card); }
+.si-range { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--muted-foreground); }
+.si-range input { width: 6rem; height: 36px; background: var(--card); }
+.si-supplier { flex: 1 1 14rem; max-width: 22rem; }
+.si-supplier input { height: 36px; background: var(--card); }
+.si-active { gap: 8px; }
+/* Filtro aplicado: a etiqueta inteira é o botão que o tira. */
+.si-tag { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; max-width: 100%; padding: 3px 9px; border: 1px solid var(--border); border-radius: 2px; background: var(--muted); color: var(--foreground); font-size: 12px; text-align: left; cursor: pointer; transition: border-color var(--transition-fast); }
+.si-tag:hover { border-color: var(--foreground); }
+.si-tag:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.si-tag svg { flex-shrink: 0; color: var(--muted-foreground); }
+.si-results[data-stale=true] { opacity: .6; }
+@media (prefers-reduced-motion: no-preference) { .si-results { transition: opacity var(--transition-fast); } }
+@media (max-width: 640px) {
+  .si-results .stk-table tbody :is(th, td):not(:first-child, :last-child) { padding-inline: 0; }
+  .si-situations { padding: 0 15px 12px; }
+  .si-more { margin: 0 15px 14px; padding: 12px; }
+  .si-more .stk-select, .si-supplier { flex: 1 1 100%; max-width: none; }
+}

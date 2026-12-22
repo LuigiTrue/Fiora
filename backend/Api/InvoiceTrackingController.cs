@@ -116,9 +116,9 @@ public sealed class InvoiceTrackingController(InvoiceRegister register, Tracking
     public Task<IActionResult> RemoveProduct(int id, int productId, CancellationToken ct) =>
         Handle(async () => Ok(await products.RemoveAsync(id, productId, ct)));
 
-    /// <summary>OCs registradas do produto, para escolher a OC da entrega no Registro de Produtos.</summary>
-    [HttpGet("ocs/{itemId:int}"), ProducesResponseType<OrderOption[]>(200)]
-    public Task<IActionResult> ProductOrders(int itemId, CancellationToken ct) => Handle(async () => Ok(await products.OrdersAsync(itemId, ct)));
+    /// <summary>SCs com o produto, para escolher a da entrega no Registro de Produtos.</summary>
+    [HttpGet("solicitacoes/{itemId:int}"), ProducesResponseType<SolicitationOption[]>(200)]
+    public Task<IActionResult> ProductSolicitations(int itemId, CancellationToken ct) => Handle(async () => Ok(await products.SolicitationsAsync(itemId, ct)));
 
     [HttpPost("{id:int}/revisar"), ProducesResponseType(204)]
     public Task<IActionResult> Review(int id, ReviewInvoice input, CancellationToken ct) => Handle(async () =>

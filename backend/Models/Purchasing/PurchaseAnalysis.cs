@@ -186,7 +186,7 @@ public sealed class BuyerEvidence
             throw new InvalidOperationException("Confira o fator positivo, o mínimo e o intervalo de ruptura histórica.");
         if (Receipts.Any(r => string.IsNullOrWhiteSpace(r.Number) || r.Ordered <= 0 || r.Received < 0 || r.Remaining < 0)
             || Receipts.Select(r => (r.Number.Trim(), r.Due)).Distinct().Count() != Receipts.Count || (!OrdersChecked && Receipts.Count > 0))
-            throw new InvalidOperationException("Confira número, quantidades e data de cada parcela de OC e confirme a conferência das OCs.");
+            throw new InvalidOperationException("Confira número, quantidades e data de cada parcela de SC e confirme a conferência das SCs.");
         if (ReplaceStock && (!StockChecked || Lots.Any(l => string.IsNullOrWhiteSpace(l.Batch) || string.IsNullOrWhiteSpace(l.Location) ||
             !l.Expiry.HasValue || l.Quantity < 0) || Lots.Select(l => (l.Batch.Trim(), l.Location.Trim())).Distinct().Count() != Lots.Count))
             throw new InvalidOperationException("Informe local, lote, validade e saldo utilizável de cada lote contado e confirme o saldo.");

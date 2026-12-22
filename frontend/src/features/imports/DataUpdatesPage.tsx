@@ -12,10 +12,10 @@ import './imports.css'
 
 const pageTabs = [{ id: 'Situacao', label: 'Situação dos dados' }, ...tabs, { id: 'Posicao', label: 'Posição mensal' }]
 
-export default function DataUpdatesPage({ user, only }: { user: Session; only?: Kind }) {
+export default function DataUpdatesPage({ user }: { user: Session }) {
   // ?aba=Posicao abre direto a posição mensal.
   const [tab, setTab] = useState<string>(() => pageTabs.find(t => t.id === new URLSearchParams(window.location.search).get('aba'))?.id ?? 'Situacao')
-  const { data, loading, error, retry } = useServiceRead(registrations, only !== 'PDF')
+  const { data, loading, error, retry } = useServiceRead(registrations)
   const key = 'fiora-vital.stock-imports.v1.' + encodeURIComponent(user.username)
   const [receipts, setReceipts] = useState(() => readReceipts(key))
   const canEdit = user.roles.some(role => ['Admin', 'Farmacia', 'Almoxarifado'].includes(role))
@@ -27,7 +27,6 @@ export default function DataUpdatesPage({ user, only }: { user: Session; only?: 
 
   const panel = (id: Kind) => <ImportPanel kind={id} allowed={id === 'PDF' || canEdit} today={brasiliaDay()}
     records={data ?? []} receipts={receipts} loading={loading} historyError={error ?? ''} refresh={retry} onReceipt={recordReceipt} />
-  if (only) return <div className="stk-page imp-page">{panel(only)}</div>
   return <div className="stk-page imp-page"><Tabs.Root value={tab} onValueChange={setTab}>
     <PageTabList label="Atualização de dados" tabs={pageTabs} />
     <Tabs.Content value="Situacao" hidden={tab !== 'Situacao'}><DataHealthPanel /></Tabs.Content>

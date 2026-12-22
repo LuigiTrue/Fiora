@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { modules, canCapture, capturePath, trackingPath } from '@/modules'
+import { modules, canCapture, capturePath, deliveriesPath, trackingPath } from '@/modules'
 import type { Session } from '@/api/client'
 import { Brand } from '@/brand/Brand'
 import { moduleIcons } from './module-icons'
@@ -12,6 +12,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings2,
+  ShoppingCart,
   X,
   ArrowUpRight,
   Database,
@@ -34,7 +35,8 @@ export function navigation(user: Pick<Session, 'canReadModules' | 'roles'>) {
       .map((m) => ({ to: m.path, name: m.name, detail: m.path, icon: moduleIcons[m.path] })),
   ]
 }
-type Items = ReturnType<typeof navigation>
+/** `href` leva os filtros que a tela já tem; sem ele, o link é o caminho puro. */
+type Items = (ReturnType<typeof navigation>[number] & { href?: string })[]
 
 export function Sidebar({
   items,
@@ -56,10 +58,9 @@ export function Sidebar({
   const roots = [
     { name: 'Visão geral', paths: ['/Home'] },
     { name: 'Estoque', paths: ['/Estoque/Itens', '/StockAnalysis', '/DataUpdates'] },
-    { name: 'Compras', paths: ['/PedidoCompras'] },
+    { name: 'Compras', paths: ['/PedidoCompras', deliveriesPath], icon: ShoppingCart },
     { name: 'Notas fiscais', paths: [trackingPath, capturePath], icon: FileText },
     { name: 'Reposição', paths: ['/Reposicao'] },
-    { name: 'Operacional', paths: ['/Operacional'] },
   ]
   const [expanded, expand] = useState<string>()
   const ref = useRef<HTMLElement>(null)
@@ -154,7 +155,7 @@ export function Sidebar({
                   entries.map((item) => (
                     <Link
                       key={item.to}
-                      to={item.to}
+                      to={item.href ?? item.to}
                       className="nav-child block"
                       aria-current={pathname === item.to ? 'page' : undefined}
                       onClick={() => {

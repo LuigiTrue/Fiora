@@ -6,7 +6,8 @@ type Schema = components['schemas']
 export type SourceHealth = Required<Schema['SourceHealth']>
 export type CheckExample = Required<Schema['CheckExample']>
 export type QualityCheck = Required<Omit<Schema['QualityCheck'], 'examples'>> & { examples: CheckExample[] }
-export type DataHealth = { asOf: string; sources: SourceHealth[]; checks: QualityCheck[] }
+export type UnitUse = Required<Schema['UnitUse']>
+export type DataHealth = { asOf: string; sources: SourceHealth[]; checks: QualityCheck[]; units: UnitUse[] }
 
 export async function dataHealth(signal: AbortSignal): Promise<DataHealth> {
   return (await request('/api/inteligencia/saude-dados', { signal })).json()

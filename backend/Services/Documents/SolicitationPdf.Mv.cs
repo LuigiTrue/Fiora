@@ -38,6 +38,7 @@ public static partial class SolicitationPdf
     }
 
     private static readonly Regex MvSector = Rx(@"SETOR\s*:\s*\d{1,6}\s+(.+?)(?=\s+DATA\b|\s{2,}|$)");
+    private static readonly Regex MvSectorCode = Rx(@"SETOR\s*:\s*(\d{1,6})\s+\S");
     private static readonly Regex MvReason = Rx(@"MOTIVO\s*:\s*\d{1,4}\s+(.+?)(?=\s+SITUACAO\b|\s{2,}|$)");
     private static readonly Regex MvStatus = Rx(@"SITUACAO\s*:\s*([A-Z][A-Z ]{2,40}?)(?=\s{2,}|$)");
     private static readonly Regex MvDeadline = Rx(@"DATA\s*MAXIMA\s*:?\s*(\d{2}/\d{2}/\d{4})");
@@ -154,7 +155,7 @@ public static partial class SolicitationPdf
             var missing = g.Items.Count - items.Sum(_ => 1);
             var warning = skipped > 0 || missing > 0 ? $"{Math.Max(skipped, missing)} item(ns) sem quantidade ou descrição não foram lidos. Confira a solicitação no PDF." : null;
             return new SolicitationRead(Trim(g.Number!), Group(Quotation, text), Date(Group(Issued, text)), Group(MvSector, text), g.Pages.Count, items,
-                warning, Group(MvReason, text), Group(MvStatus, text), Date(Group(MvDeadline, text)), Total(g.Rows));
+                warning, Group(MvReason, text), Group(MvStatus, text), Date(Group(MvDeadline, text)), Total(g.Rows), Group(MvSectorCode, text));
         }).ToArray();
     }
 

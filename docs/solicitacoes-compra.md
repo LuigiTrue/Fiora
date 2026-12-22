@@ -1,6 +1,6 @@
 # Solicitações de compra do Soul MV
 
-A pasta de cada cotação no Google Drive guarda a solicitação de compra gerada no Soul MV (relatório `R_SOL_COM`). O Fiora lê esse PDF, guarda o que foi solicitado por produto e confere cada NF da cotação contra ele. A conferência entra na descrição do cartão do Trello no momento da criação, e o saldo de cada item aparece em **Pedidos de compras → Ordens de compra**, em **Solicitações de compra em aberto**. O Fiora só lê o Drive: nada é movido, alterado ou apagado.
+A pasta de cada cotação no Google Drive guarda a solicitação de compra gerada no Soul MV (relatório `R_SOL_COM`). O Fiora lê esse PDF, guarda o que foi solicitado por produto e confere cada NF da cotação contra ele. A conferência entra na descrição do cartão do Trello no momento da criação, e o saldo de cada item aparece em **Compras → Pedidos de compras → Solicitações de Compras (SC)** e no [Acompanhamento de Entregas](acompanhamento-entregas.md). O Fiora só lê o Drive: nada é movido, alterado ou apagado.
 
 ## Leitura e armazenamento
 
@@ -10,7 +10,7 @@ A pasta de cada cotação no Google Drive guarda a solicitação de compra gerad
 - **Solicitação reaproveitada em outra cotação**: a solicitação é identificada pelo número do cabeçalho e guardada uma vez só. Cada pasta em que ela aparece vira uma ligação em `purchase_solicitation_quotations` (cotação, pasta e arquivo), e a NF de qualquer dessas cotações é conferida contra ela. O conteúdo só é trocado por um arquivo mais novo que o já lido; uma cópia mais antiga só acrescenta a cotação. Migration `LinkSolicitationQuotations`, que também cria a ligação das solicitações já guardadas com a cotação que elas tinham.
 - **Ler pastas agora** faz uma varredura manual (uma por minuto). **Atualizar por período** procura no Drive os PDFs criados ou alterados no período escolhido (até 93 dias, pelo horário de Brasília), fica com os que estão na pasta de uma cotação (ou em até duas subpastas dela), qualquer que seja o nome, e lê até 60 pastas por vez. Uma pasta é lida quando ainda não tem solicitação e ganhou PDF novo ou alterado, ou quando o arquivo da solicitação foi alterado; as outras são puladas, então repetir continua de onde parou. Vale a data em que o arquivo foi salvo no Drive, não a impressa na solicitação. Divide com a varredura manual o limite de uma leitura por minuto. **Enviar PDF** aceita o arquivo do computador, para quando o Drive estiver desconectado ou o arquivo estiver fora da pasta. Como o relatório do Soul MV não traz a cotação, ela é obrigatória no envio quando o PDF não a tiver (resposta 400).
 - Na captura, se a cotação ainda não tiver solicitação guardada, a pasta dela (vínculo salvo ou única pasta `ID <número>` no índice) é lida na hora.
-- Tabelas: `purchase_solicitations` (número único, cotação, emissão, setor solicitante, motivo, situação no Soul MV ao imprimir, data máxima de entrega, valor total, arquivo e pasta de origem, aviso da leitura, encerramento), `purchase_solicitation_lines` (código como texto, com os zeros iniciais, descrição, unidade, quantidade com 3 casas, classe ABC, último fornecedor, último preço unitário com 4 casas e data da última compra), `solicitation_receipts` (itens das NFs conferidos, por chave de acesso), `solicitation_folder_scans` (pastas já percorridas), `solicitation_file_scans` (PDFs já analisados) e `purchase_solicitation_quotations` (cotações de cada solicitação). Migrations `StorePurchaseSolicitations`, `TrackSolicitationArrivals` e `LinkSolicitationQuotations`. A coluna `Quotation` da solicitação guarda a primeira cotação.
+- Tabelas: `purchase_solicitations` (número único, cotação, emissão, código e nome do setor solicitante, motivo, situação no Soul MV ao imprimir, data máxima de entrega, valor total, arquivo e pasta de origem, aviso da leitura, encerramento), `purchase_solicitation_lines` (código como texto, com os zeros iniciais, descrição, unidade, quantidade com 3 casas, classe ABC, último fornecedor, último preço unitário com 4 casas e data da última compra), `solicitation_receipts` (itens das NFs conferidos, por chave de acesso), `solicitation_folder_scans` (pastas já percorridas), `solicitation_file_scans` (PDFs já analisados) e `purchase_solicitation_quotations` (cotações de cada solicitação). Migrations `StorePurchaseSolicitations`, `TrackSolicitationArrivals` e `LinkSolicitationQuotations`. A coluna `Quotation` da solicitação guarda a primeira cotação.
 - Uma releitura atualiza a solicitação pelo número. Os itens são casados por código e unidade, então as entregas já conferidas continuam ligadas a eles.
 
 ## Leitor do PDF
@@ -50,37 +50,38 @@ Divergências registradas no cartão, entre `--- Conferência com a solicitaçã
 | Unidade diferente | Unidades diferentes sem conversão conhecida. |
 | Fora da solicitação | Item da NF sem par na solicitação. |
 
-Itens da solicitação sem entrega nesta NF aparecem só como contagem: numa cotação com vários fornecedores, eles podem ser de outro. O bloco tem no máximo 1.400 caracteres; lista longa termina com "Veja Compras → OC no Fiora". A descrição do cartão continua limitada a 3.000 caracteres, e o operador revisa o texto antes de criar o cartão.
+Itens da solicitação sem entrega nesta NF aparecem só como contagem: numa cotação com vários fornecedores, eles podem ser de outro. O bloco tem no máximo 1.400 caracteres; lista longa termina com "Veja Compras → SC no Fiora". A descrição do cartão continua limitada a 3.000 caracteres, e o operador revisa o texto antes de criar o cartão.
 
 A conferência grava as linhas em `solicitation_receipts`. Conferir de novo a mesma NF (mesma chave) substitui as linhas, então repetir a preparação do cartão não soma duas vezes. A gravação acontece na preparação, mesmo que o cartão não seja criado depois: a NF já foi capturada e enviada para assinatura.
 
 ## Recebido de cada item
 
-O recebido não depende só da conferência da NF. `SolicitationProgress` junta três fontes, ligadas à solicitação pelo código do produto (comparado sem os zeros à esquerda):
+O recebido não depende só da conferência da NF. `SolicitationProgress` junta três fontes, ligadas à SC pelo código do produto (comparado sem os zeros à esquerda) e, quando se conhece, pelo fornecedor:
 
 1. **Entradas importadas do Soul MV** (R_RESUMO_ENTRADA, tipo de documento 1, compra com nota), com quantidade e valor total. É o lançamento oficial.
 2. **NFs conferidas** na criação do cartão (`solicitation_receipts`), que já dizem a que item pertencem. O valor é quantidade × preço unitário do XML (coluna `Value`, migration `TrackSolicitationArrivals`).
-3. **Registro de Produtos** do card da NF, sem valor.
+3. **Registro de Produtos** do card da NF, sem valor. O número da SC digitado ali diz a que item a nota pertence.
 
-A mesma nota (número sem zeros à esquerda) conta uma vez por produto: quando o Soul MV já lançou a nota, valem a quantidade e o valor da entrada; se ela foi conferida contra uma solicitação, a entrada vai para essa solicitação. O resto é distribuído por ordem de chegada para a solicitação mais antiga com saldo do mesmo produto, só a partir da emissão e, nas encerradas, até o encerramento. O que passa da quantidade solicitada não é atribuído. A distribuição é feita sobre todas as solicitações guardadas, então a mesma entrada nunca conta em duas.
+A mesma nota (número sem zeros à esquerda) conta uma vez por produto: quando o Soul MV já lançou a nota, valem a quantidade e o valor da entrada, e a NF conferida ou o Registro de Produtos dizem para qual SC ela vai. O resto é distribuído por ordem de chegada, só a partir da emissão e até a quantidade solicitada: primeiro para as SCs do mesmo fornecedor, depois para as que não têm fornecedor conhecido, da mais antiga para a mais nova. Entrada de outro fornecedor não abate a SC. A distribuição é feita sobre todas as SCs guardadas, então a mesma entrada nunca conta em duas.
 
-- **Valor solicitado**: quantidade × último preço do Soul MV impresso no relatório. Item sem preço fica de fora e a solicitação marca o total como parcial.
+Para o item constar como **Recebido**, a SC precisa ter cotação e o fornecedor da entrada precisa ser o da SC. Sem isso o saldo é abatido, mas o item fica **A confirmar**. As situações, o prazo e a comparação de fornecedores estão em [Acompanhamento de Entregas](acompanhamento-entregas.md).
+
+- **Valor solicitado**: quantidade × último preço do Soul MV impresso no relatório. Item sem preço fica de fora e a SC marca o total como parcial.
 - **Valor recebido**: soma dos valores das notas. Chegada sem valor (Registro de Produtos) deixa o item sem valor e o total parcial.
-- **Atraso**: dias depois da data máxima da solicitação. Com saldo, conta até hoje (atrasado em aberto); completo, conta até a chegada que completou o item. Solicitação encerrada não acumula atraso.
 
-**Incerteza documentada.** O cruzamento é só pelo código: uma entrada do mesmo produto vinda de outra compra pode abater uma solicitação aberta. A unidade da entrada é a do cadastro do Soul MV, a mesma do relatório de solicitação, e não é convertida. A conferência no cartão continua calculando o saldo só com as NFs conferidas.
+A unidade da entrada é a do cadastro do Soul MV, a mesma do relatório da SC, e não é convertida. A conferência no cartão continua calculando o saldo só com as NFs conferidas.
 
-## Acompanhamento
+## Tela
 
-Em **Pedidos de compras → Acompanhamento**, **Solicitações do MV** mostra uma solicitação por vez (as abertas, ou todas): valor solicitado, valor recebido, itens recebidos, atrasos, data máxima e última chegada; a tabela dos itens com quantidade solicitada, quantidade recebida, valor solicitado, valor recebido e atrasos, com busca, filtro (com atraso, com saldo, recebidos) e exportação para Excel e PDF; as chegadas com a origem de cada uma; e a lista das solicitações acompanhadas com valores e atrasos. **Pedidos aprovados** continua mostrando o acompanhamento dos pedidos do Fiora.
+Em **Compras → Pedidos de compras**, a aba **Solicitações de Compras (SC)** (`?aba=sc`) lista as SCs emitidas no período. O padrão é os últimos 3 meses, e o máximo também: a tela avisa antes de buscar e a API recusa com 400. Quando o fornecedor não entrega, o setor costuma abrir outra SC, e a antiga nunca recebe entrada. O recebido continua calculado sobre todas as SCs guardadas.
 
-## Busca por produto e ficha do produto
+- **Em aberto** traz as que esperam entrega, as parciais e as a confirmar; **Todas** inclui entregues e encerradas do período.
+- Cada SC mostra cotação, emissão, data máxima, destino, motivo, valor total, situação no Soul MV ao imprimir e os itens com solicitado, recebido, falta e entrega prevista, as NFs conferidas e o arquivo no Drive. **Ver entregas** abre os itens dela no Acompanhamento de Entregas.
+- **Encerrar** tira da lista uma SC de que nada mais virá, sem apagar as conferências; **Reabrir** desfaz. Para um item só, marque Cancelado no Acompanhamento de Entregas.
+- **Buscar produto nas SCs** procura em todas as SCs guardadas, sem o limite do período, pelo código (com ou sem zeros à esquerda) ou por termos da descrição.
+- **Enviar PDF** aceita a SC ou o relatório de produtos confirmados da cotação; o Fiora reconhece qual dos dois é.
 
-Em **Ordens de compra**, **Buscar produto nas solicitações** procura pelo código (com ou sem zeros à esquerda) ou por termos da descrição e lista os itens encontrados com a solicitação, solicitado, recebido, falta, situação e prazo. A **Ficha do produto**, aba Compras, mostra **Solicitações de compra do Soul MV** com os códigos do produto (ou da família).
-
-## Tela Ordens de compra
-
-Em **Pedidos de compras → Ordens de compra**, o bloco **Solicitações de compra em aberto** lista as abertas e as com entrega parcial; **Todas** inclui entregues e encerradas. Cada solicitação mostra cotação, emissão, data máxima, setor, motivo, valor total, situação no Soul MV ao imprimir, itens (código, classe ABC, unidade e última compra) com solicitado, recebido e falta, as NFs conferidas (com os itens fora da solicitação) e o link do arquivo no Drive. **Encerrar** tira da lista um saldo que não virá mais (item cancelado no Soul MV, por exemplo), sem apagar as conferências; **Reabrir** desfaz. Escrita exige o perfil de edição.
+A **Ficha do produto**, aba Compras, mostra as SCs em aberto e o histórico de SCs do produto (ou da família).
 
 ## Testes
 

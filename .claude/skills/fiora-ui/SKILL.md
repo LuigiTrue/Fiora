@@ -12,6 +12,8 @@ Caminhos relativos à raiz do repositório (onde estão `AGENTS.md` e `frontend/
 
 ## Autoridade
 
+A skill `design-system` tem prioridade sobre esta: em caso de conflito, vale o que está nela.
+
 1. `../../Fiora-Design/` (`DESIGN_SYSTEM.md`, `src/styles.css`, `src/components/fiora/`): fonte absoluta da identidade. Somente leitura, salvo `SUGESTOES_DESIGN.md`.
 2. `docs/design/DESIGN_SYSTEM.md` e `docs/design/references/`: como a identidade está aplicada no app real.
 3. `frontend/src/styles/tokens.css` e `frontend/src/components/`: implementação a reutilizar.

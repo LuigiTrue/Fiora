@@ -1,18 +1,23 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { Tabs } from 'radix-ui'
+import { Link, useLocation } from 'react-router-dom'
 import {
-  Activity, Archive, CalendarClock, CalendarDays, CircleCheck, CircleHelp, CircleSlash, Coins, Database, Gauge, Hourglass, OctagonAlert,
-  Clock3, PackageSearch, Receipt, Ruler, SearchX, TriangleAlert, Users, Warehouse,
+  Activity, CalendarClock, CalendarDays, CircleHelp, Coins, Database, Gauge, Clock3, PackageSearch, Receipt, SearchX, Settings2, TriangleAlert, Users,
+  Warehouse,
 } from 'lucide-react'
-import { readSheet, type ProductSheet, type SheetStatus } from '@/api/products'
+import { Quantity, Unit } from '@/components/shared/Quantity'
+import { readSheet, type ProductSheet } from '@/api/products'
 import { PageHeader, SectionPanel, StatCard } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { Classes, Empty, between, day, plural } from '@/features/home-dashboard/parts'
-import { days, money, quantity, rate } from '@/lib/format'
+import { days, money, quantity, rate, countCompact, exact, moneyCompact, unitPrice, stamp } from '@/lib/format'
+import { useLatest } from '@/lib/useLatest'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { unitInfo } from '@/lib/units'
+import { productSettingsHref } from '@/modules'
 import { AlertList } from './Alerts'
 import { ConsumptionTab } from './ConsumptionTab'
 import { FamilyTab } from './FamilyTab'
@@ -21,18 +26,9 @@ import { ProjectionChart } from './ProjectionChart'
 import { PurchasesTab } from './PurchasesTab'
 import { SheetSkeleton } from './SheetSkeleton'
 import { StockTab } from './StockTab'
+import { StockStatus } from './status'
 import '@/features/home-dashboard/home.css'
 import './product.css'
-
-const statuses: Record<SheetStatus, { label: string; tone: 'critical' | 'warning' | 'regular' | 'neutral'; icon: typeof Activity }> = {
-  Urgente: { label: 'Urgente', tone: 'critical', icon: OctagonAlert },
-  Critico: { label: 'Crítico', tone: 'warning', icon: TriangleAlert },
-  Regular: { label: 'Regular', tone: 'regular', icon: CircleCheck },
-  Excesso: { label: 'Excesso', tone: 'neutral', icon: Archive },
-  SemConsumo: { label: 'Sem consumo', tone: 'neutral', icon: Hourglass },
-  SemMovimento: { label: 'Sem estoque e sem consumo', tone: 'neutral', icon: CircleSlash },
-  UnidadeDivergente: { label: 'Unidade divergente', tone: 'warning', icon: Ruler },
-}
 
 const tabs = [
   { id: 'resumo', label: 'Resumo' },
@@ -43,36 +39,17 @@ const tabs = [
 ] as const
 type Tab = typeof tabs[number]['id']
 
-const stamp = (iso: string | null) => iso
-  ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) + ' (Brasília)'
-  : null
-
-/** Número e unidade separados para o StatCard ("75" e "AMP"), com a mesma regra de casas da formatação única. */
-function split(text: string, unit: string) {
-  const suffix = ' ' + unit.trim()
-  return unit.trim() && text.endsWith(suffix) ? { value: text.slice(0, -suffix.length), unit: unit.trim() } : { value: text, unit: undefined }
-}
-
-/** Mantém a ficha anterior na tela enquanto ela recarrega depois de uma mudança de vínculo (sem piscar o Skeleton). */
-function useLatest<T>(value: T | undefined) {
-  const [latest, setLatest] = useState<T | undefined>(value)
-  if (value !== undefined && value !== latest) setLatest(value)
-  return value !== undefined ? value : latest
-}
-
 function StatusBadge({ sheet }: { sheet: ProductSheet }) {
-  const { label, tone, icon: Icon } = statuses[sheet.status]
   const coverage = sheet.kpis.coverage
   const detail = sheet.status === 'UnidadeDivergente' ? 'consumo fora da unidade do cadastro'
     : coverage != null ? `cobre ${days(coverage)}` : null
-  return <span className="pd-status" data-tone={tone}><Icon size={15} aria-hidden="true" />
-    <span><strong>{label}</strong>{detail && ' · ' + detail}</span></span>
+  return <StockStatus status={sheet.status} detail={detail} />
 }
 
 function About({ sheet: { thresholds: t } }: { sheet: ProductSheet }) {
-  return <Dialog><DialogTrigger asChild><Button variant="outline" size="sm"><CircleHelp aria-hidden="true" />Como a ficha calcula</Button></DialogTrigger>
+  return <Dialog><DialogTrigger asChild><Button variant="outline"><CircleHelp size={16} aria-hidden="true" />Como a ficha calcula</Button></DialogTrigger>
     <DialogContent className="hd-about"><DialogHeader><DialogTitle>Como a ficha calcula</DialogTitle>
-      <DialogDescription>As mesmas regras do painel do Início, com os filhos somados no mestre.</DialogDescription></DialogHeader>
+      <DialogDescription>As mesmas regras da Visão geral, com os filhos somados no mestre.</DialogDescription></DialogHeader>
       <div className="connection-details"><Database size={30} aria-hidden="true" />
         <dl>
           <div><dt>Estoque e cobertura</dt><dd>Estoque total soma os lotes válidos de todos os locais, onde quer que estejam guardados;
@@ -90,26 +67,23 @@ function About({ sheet: { thresholds: t } }: { sheet: ProductSheet }) {
 
 function Kpis({ sheet }: { sheet: ProductSheet }) {
   const { kpis: k, product: { unit }, thresholds: t, projection, today } = sheet
-  const total = split(quantity(k.total, unit), unit)
-  const average = split(rate(k.average90, unit), unit)
-  const coverage = split(days(k.coverage, 'Sem consumo'), 'dias')
   const coverageTone = sheet.status === 'Urgente' ? 'critical' : sheet.status === 'Critico' ? 'warning' : sheet.status === 'Regular' ? 'regular' : undefined
   const soon = k.ruptureOn != null && between(today, k.ruptureOn) <= 30
   return <div className="stats-grid pd-kpis" role="list" aria-label="Números do produto">
-    <div role="listitem"><StatCard icon={Warehouse} title="Estoque total" value={total.value} unit={total.unit}
+    <div role="listitem"><StatCard icon={Warehouse} title="Estoque total" value={countCompact(k.total, unit)} exact={exact(k.total, unit)} unit={<Unit unit={unit} />}
       description={`${quantity(k.usable, unit)} utilizável nos estoques do pedido`} /></div>
-    <div role="listitem"><StatCard icon={Activity} title="Consumo médio por dia" value={k.average90 > 0 ? average.value : 'Sem consumo'} unit={k.average90 > 0 ? average.unit : undefined}
+    <div role="listitem"><StatCard icon={Activity} title="Consumo médio por dia" value={k.average90 > 0 ? rate(k.average90) : 'Sem consumo'} unit={k.average90 > 0 ? <Unit unit={unit} /> : undefined}
       description={k.monthlyBasis ? 'Pelos 6 meses fechados: pouco consumo diário registrado' : `${t.windowDays} dias · nos últimos 30: ${rate(k.average30, unit)}`} /></div>
-    <div role="listitem"><StatCard icon={Gauge} title="Cobertura" value={coverage.value} unit={k.coverage != null ? coverage.unit : undefined} tone={coverageTone}
+    <div role="listitem"><StatCard icon={Gauge} title="Cobertura" value={days(k.coverage)} tone={coverageTone}
       description={k.coverage == null ? 'Sem média de consumo para calcular' : `Crítico abaixo de ${t.criticalDays} dias, urgente abaixo de ${t.urgentDays}`} /></div>
     <div role="listitem"><StatCard icon={CalendarClock} title="Ruptura prevista" tone={soon ? 'warning' : undefined}
       value={!projection.available ? 'Sem projeção' : k.ruptureOn ? day(k.ruptureOn) : 'Não acaba'}
       description={!projection.available ? 'Sem consumo compatível para projetar'
         : k.ruptureOn ? `Em ${plural(between(today, k.ruptureOn), 'dia')}, com os pedidos no prazo` : `Nos próximos ${t.horizonDays} dias, com os pedidos no prazo`} /></div>
-    <div role="listitem"><StatCard icon={Coins} title="Valor em estoque" value={money(k.value)}
+    <div role="listitem"><StatCard icon={Coins} title="Valor em estoque" value={moneyCompact(k.value, 'Sem preço')} exact={money(k.value)}
       description={k.partialValue ? 'Parcial: há lote sem preço' : 'Lotes válidos pelo último preço'} /></div>
-    <div role="listitem"><StatCard icon={Receipt} title="Último preço de compra" value={k.lastPurchase ? money(k.lastPurchase.unitPrice) : 'Sem compra'}
-      unit={k.lastPurchase ? 'por ' + k.lastPurchase.unit : undefined}
+    <div role="listitem"><StatCard icon={Receipt} title="Último preço de compra" value={k.lastPurchase ? unitPrice(k.lastPurchase.unitPrice) : 'Sem compra'}
+      unit={k.lastPurchase ? <>por <Unit unit={k.lastPurchase.unit} /></> : undefined}
       description={k.lastPurchase ? `NF de ${day(k.lastPurchase.on)}${k.lastPurchase.supplier ? ' · ' + k.lastPurchase.supplier : ''}` : 'Nenhuma nota de entrada em 24 meses'} /></div>
   </div>
 }
@@ -120,18 +94,18 @@ function Rules({ sheet: { rules: r, product } }: { sheet: ProductSheet }) {
     <div><dt>Estoque padrão</dt><dd>{r.defaultStock ? `${r.defaultStock}${r.defaultStockName ? ' · ' + r.defaultStockName : ''}` : none}</dd></div>
     {r.stocks.length > 1 && <div><dt>Também em</dt><dd>{r.stocks.filter(s => s.code !== r.defaultStock).map(s => s.name ? `${s.code} · ${s.name}` : s.code).join('; ')}</dd></div>}
     <div><dt>Etapa do pedido</dt><dd>{r.section}</dd></div>
-    <div><dt>Mínimo</dt><dd>{r.minimum != null ? quantity(r.minimum, product.unit) + (r.minimumStock ? ' no ' + r.minimumStock : '') : none}</dd></div>
-    <div><dt>Máximo</dt><dd>{r.maximum != null ? quantity(r.maximum, product.unit) : none}</dd></div>
-    <div><dt>Embalagem</dt><dd>{r.pack != null ? quantity(r.pack, product.unit) : none}</dd></div>
-    {r.sourceUnit && <div><dt>Conversão do espelho</dt><dd>1 {r.sourceUnit} = {quantity(r.factor, r.targetUnit ?? product.unit)}</dd></div>}
-    {r.milliliters != null && <div><dt>Volume</dt><dd>{quantity(r.milliliters, 'mL')}</dd></div>}
+    <div><dt>Mínimo</dt><dd>{r.minimum != null ? <><Quantity value={r.minimum} unit={product.unit} />{r.minimumStock && ' no ' + r.minimumStock}</> : none}</dd></div>
+    <div><dt>Máximo</dt><dd>{r.maximum != null ? <Quantity value={r.maximum} unit={product.unit} /> : none}</dd></div>
+    <div><dt>Embalagem</dt><dd>{r.pack != null ? <Quantity value={r.pack} unit={product.unit} /> : none}</dd></div>
+    {r.sourceUnit && <div><dt>Conversão do espelho</dt><dd>1 <Unit unit={r.sourceUnit} /> = <Quantity value={r.factor} unit={r.targetUnit ?? product.unit} /></dd></div>}
+    {r.milliliters != null && <div><dt>Volume</dt><dd><Quantity value={r.milliliters} unit="mL" /></dd></div>}
     {r.directTo997 && <div><dt>Abastecimento</dt><dd>direto no 997</dd></div>}
   </dl>
 }
 
 function Freshness({ sheet: { freshness: f, today } }: { sheet: ProductSheet }) {
   return <ul className="hd-freshness" aria-label="Atualização dos dados">
-    <li><CalendarDays size={15} aria-hidden="true" />Espelho de estoque <strong>{stamp(f.mirrorAt) ?? 'indisponível'}</strong></li>
+    <li><CalendarDays size={15} aria-hidden="true" />Espelho de estoque <strong>{stamp(f.mirrorAt, 'indisponível')}</strong></li>
     <li><Activity size={15} aria-hidden="true" />Consumo diário {f.consumptionThrough ? <strong>até {day(f.consumptionThrough)}</strong> : <strong>sem registro</strong>}</li>
     <li><Clock3 size={15} aria-hidden="true" />Calculado em <strong>{day(today)}</strong></li>
   </ul>
@@ -140,6 +114,7 @@ function Freshness({ sheet: { freshness: f, today } }: { sheet: ProductSheet }) 
 function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; reload: () => void; refreshing: boolean; failure?: string }) {
   const [tab, setTab] = useState<Tab>('resumo')
   const { product, family, highlight } = sheet
+  const { pathname, search } = useLocation()
   const opened = highlight ? family.members.find(m => m.code === highlight) : undefined
   const children = family.members.length - 1
   function open(next: Tab) {
@@ -152,8 +127,9 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
   }
   return <div className="pd-page" aria-busy={refreshing || undefined}>
     <div className="pd-top"><ProductSearch /></div>
-    <PageHeader eyebrow="FICHA DO PRODUTO" title={product.name} description={`Código ${product.code} · ${product.unit} · ${product.category}`}>
+    <PageHeader eyebrow="FICHA DO PRODUTO" title={product.name} description={`Código ${product.code} · ${unitInfo(product.unit)?.name ?? product.unit} · ${product.category}`}>
       <About sheet={sheet} />
+      {sheet.editable && <Button variant="outline" asChild><Link to={productSettingsHref(product.code, pathname + search)}><Settings2 size={16} aria-hidden="true" />Configurar</Link></Button>}
     </PageHeader>
     <div className="pd-identity">
       <StatusBadge sheet={sheet} />
@@ -176,11 +152,10 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
     <Tabs.Root className="pd-tabs" value={tab} onValueChange={value => setTab(value as Tab)}>
       <div id="pd-tabs"><PageTabList label="Seções da ficha do produto" tabs={tabs} /></div>
       <Tabs.Content value="resumo" className="pd-stack">
-        <SectionPanel className="hd-block" title="O que pede atenção" description="Do mais grave ao informativo: estoque, entregas e lugar primeiro; qualidade dos dados por último.">
+        <SectionPanel className="hd-block" title="O que pede atenção">
           <div className="pd-panel-body"><AlertList sheet={sheet} onFamily={() => open('familia')} /></div>
         </SectionPanel>
-        <SectionPanel className="hd-block" title={`Estoque projetado em ${Math.round(sheet.thresholds.horizonDays / 30)} meses`}
-          description="Saldo no fim de cada dia em todos os locais: consumo médio, lotes vencendo na validade e pedidos no prazo entrando na data prevista.">
+        <SectionPanel className="hd-block" title={`Estoque projetado em ${Math.round(sheet.thresholds.horizonDays / 30)} meses`}>
           <div className="hd-chart">{sheet.projection.available && sheet.projection.points.length
             ? <ProjectionChart projection={sheet.projection} unit={product.unit} criticalDays={sheet.thresholds.criticalDays} />
             : <Empty icon={CalendarClock} title="Sem projeção para este produto">
@@ -193,14 +168,13 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
       <Tabs.Content value="compras"><PurchasesTab sheet={sheet} /></Tabs.Content>
       <Tabs.Content value="familia"><FamilyTab sheet={sheet} reload={reload} /></Tabs.Content>
     </Tabs.Root>
-    <p className="hd-caption hd-footnote">Calculado em {day(sheet.today)}. Produtos filhos entram somados no produto mestre.</p>
     {refreshing && <span className="sr-only" role="status">Atualizando a ficha…</span>}
   </div>
 }
 
 function Landing() {
   return <div className="pd-page">
-    <PageHeader eyebrow="ESTOQUE" title="Ficha do produto" description="Estoque, consumo, projeção, compras e família de um produto numa tela só." />
+    <PageHeader eyebrow="CONTROLE DE SUPRIMENTOS" title="Ficha do produto" description="Estoque, consumo, projeção, compras e família de um produto numa tela só." />
     <Card className="section-panel pd-landing">
       <PackageSearch size={28} aria-hidden="true" />
       <div>
@@ -215,7 +189,7 @@ function Landing() {
 function Problem({ code, title, children, retry }: { code: string; title: string; children: ReactNode; retry?: () => void }) {
   return <div className="pd-page">
     <div className="pd-top"><ProductSearch /></div>
-    <PageHeader eyebrow="FICHA DO PRODUTO" title={`Código ${code}`} />
+    <PageHeader eyebrow="FICHA DO PRODUTO" title={`Código ${code}`} description="A ficha deste código não abriu." />
     <Card className="section-panel hd-error"><div className="section-heading"><div><h2>{title}</h2>{children}</div>
       {retry && <Button variant="outline" onClick={retry}>Tentar de novo</Button>}</div></Card>
   </div>

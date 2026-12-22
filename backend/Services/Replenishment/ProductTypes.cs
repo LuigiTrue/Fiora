@@ -8,6 +8,7 @@ using Fiora.Domain.Entities;
 using Fiora.Models.Purchasing;
 using Fiora.Services.Implementatios;
 using Fiora.Services.Import;
+using Fiora.Services.Intelligence;
 
 namespace Fiora.Services.Replenishment;
 
@@ -186,7 +187,43 @@ public static partial class ProductTypeRules
 public sealed record ProductTypeRow(int ItemId, string Code, string Name, string Unit, ProductKind? Kind, ProductSpecies? Species,
     TypeBasis Basis, bool Review, ProductTypeSuggestion Suggestion, string[] Stocks, bool DirectTo997, string? Family,
     string? UpdatedBy, DateTimeOffset? UpdatedAt);
-public sealed record ProductTypeCatalog(ProductTypeRow[] Products, bool Editable);
+/// <summary>Listas da tela Tipos de produto: a confirmar, com tipo gravado, fora da reposição e todos.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ProductTypeView>))]
+public enum ProductTypeView { Review, Saved, Excluded, All }
+/// <summary>Quantos produtos de cada tipo entram na reposição, quantos ficam fora e quantos faltam confirmar.</summary>
+public sealed record ProductTypeCounts(int Medications, int Solutions, int Materials, int Excluded, int Review);
+/// <summary>Trecho da lista pedida, com as contagens completas.</summary>
+/// <param name="View">Lista mostrada, útil quando a tela não pediu nenhuma.</param>
+/// <param name="Total">Quantos produtos a lista tem com a busca.</param>
+/// <param name="Scope">Quantos produtos há nos estoques da reposição ou, com o catálogo, ao todo.</param>
+/// <param name="Confirmable">Na lista a confirmar, todos os que têm sugestão de tipo, para gravar de uma vez exatamente o que foi contado.</param>
+public sealed record ProductTypePage(ProductTypeView View, ProductTypeRow[] Products, int Total, int Scope, int[] Confirmable,
+    ProductTypeCounts Counts, bool Editable);
+public sealed record ProductTypeCatalog(ProductTypeRow[] Products, bool Editable)
+{
+    private static bool InSupply(ProductTypeRow p) => p.Stocks.Any(SupplyLocations.Includes);
+    /// <summary>Controlados e itens de abastecimento direto no 997 não passam pelo Fracionamento.</summary>
+    private static bool Excluded(ProductTypeRow p) => p.Species == ProductSpecies.Controlled || p.DirectTo997;
+
+    public ProductTypePage Page(ProductTypeView? asked, bool catalog, string? search, int limit)
+    {
+        var scope = catalog ? Products : Products.Where(InSupply).ToArray();
+        var view = asked ?? (scope.Any(p => p.Review) ? ProductTypeView.Review : ProductTypeView.All);
+        var rank = ProductSheetService.Ranker(search ?? "");
+        var rows = scope.Where(p => view switch
+        {
+            ProductTypeView.Review => p.Review,
+            ProductTypeView.Saved => p.Basis == TypeBasis.Saved,
+            ProductTypeView.Excluded => Excluded(p),
+            _ => true,
+        } && (string.IsNullOrWhiteSpace(search) || rank(p.Code, p.Name) != null)).ToArray();
+        int Count(ProductKind kind) => scope.Count(p => p.Kind == kind && !Excluded(p));
+        return new(view, rows.Take(limit).ToArray(), rows.Length, scope.Length,
+            view == ProductTypeView.Review ? rows.Where(p => p.Kind != null).Select(p => p.ItemId).ToArray() : [],
+            new(Count(ProductKind.Medication), Count(ProductKind.Solution), Count(ProductKind.Material), scope.Count(Excluded), scope.Count(p => p.Review)),
+            Editable);
+    }
+}
 /// <summary>Tipo e espécie a gravar. Tipo vazio apaga o que foi gravado e volta à sugestão.</summary>
 public sealed record ProductTypeInput(ProductKind? Kind, ProductSpecies? Species);
 /// <summary>Produtos cuja sugestão vira tipo gravado, como "Confirmar sugestões" na tela.</summary>

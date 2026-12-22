@@ -6,6 +6,7 @@ import { connectDrive, disconnectDrive, driveStatus, rebuildDriveIndex, testDriv
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
+import { count, stamp } from '@/lib/format'
 
 // Motivos curtos devolvidos pelo retorno da autorização. Nunca exibem texto vindo do Google.
 const reasons: Record<string, string> = {
@@ -20,7 +21,7 @@ const reasons: Record<string, string> = {
   falha: 'O Google autorizou, mas o Fiora não conseguiu ler o Drive com essa conta. Confira se a Google Drive API está ativada e conecte de novo.',
 }
 
-const date = (value?: string | null) => value ? new Date(value).toLocaleString('pt-BR') : ''
+const date = (value?: string | null) => stamp(value, '')
 
 function CopyValue({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState('')
@@ -96,7 +97,7 @@ export default function DriveSettings() {
     <div className="stk-panel-title">
       <div>
         <h2 id="drive-title" className="flex items-center gap-2"><HardDrive aria-hidden="true" size={20} />Google Drive</h2>
-        <p className="stk-caption">Leitura das pastas de cotação na conta Google da empresa. O Fiora só lê, nunca altera o Drive.</p>
+        <p className="stk-caption">Lê as cotações na conta Google da empresa. Nunca altera o Drive.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {status?.connected && <Button variant="outline" disabled={Boolean(busy)} onClick={() => void run('Atualizando o índice…', async signal => {
@@ -130,7 +131,7 @@ export default function DriveSettings() {
           <dd className="m-0 mt-1">{index?.rootName || connection?.rootName ? <strong>{index?.rootName || connection?.rootName}</strong>
             : <span className="text-muted-foreground">{status.rootConfigured ? 'Configurada, ainda não lida' : 'Não configurada'}</span>}
             {index && index.folders > 0 && <div className="mt-1 text-muted-foreground">
-              {index.folders.toLocaleString('pt-BR')} pastas · {index.quotations.toLocaleString('pt-BR')} números de cotação</div>}
+              {count(index.folders)} pastas · {count(index.quotations)} números de cotação</div>}
             {index?.error && <div className="mt-1 text-destructive">{index.error}</div>}
           </dd>
         </div>
@@ -143,7 +144,7 @@ export default function DriveSettings() {
         <div className="grid gap-3 text-sm">
           <div className="grid gap-1">
             <span className="font-medium">Endereço de retorno do cliente OAuth</span>
-            <span className="text-muted-foreground">Cadastre exatamente este endereço em URIs de redirecionamento autorizados do cliente do tipo Aplicativo da Web.</span>
+            <span className="text-muted-foreground">Cadastre em URIs de redirecionamento autorizados, no cliente do tipo Aplicativo da Web.</span>
             <CopyValue value={status.redirectUri} label="endereço de retorno" />
           </div>
           <div className="flex flex-wrap gap-2">
@@ -156,8 +157,7 @@ export default function DriveSettings() {
                 setNotice('Conta Google desconectada. O acesso do Fiora foi revogado.')
               })}><Unplug aria-hidden="true" />Desconectar</Button>}
           </div>
-          <p className="m-0 text-muted-foreground">Use a conta que enxerga a pasta das cotações. Enquanto o app estiver em teste no Google Cloud,
-            a autorização vence a cada 7 dias e precisa ser renovada aqui.</p>
+          <p className="m-0 text-muted-foreground">Use a conta que vê a pasta das cotações. Com o app em teste no Google Cloud, reconecte a cada 7 dias.</p>
         </div>}
     </>}
   </section>

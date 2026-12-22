@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,9 +14,22 @@ public sealed record StockNameInput(string? Name);
 [ApiController, Authorize(Policy = Access.ReadModules), Route("api/estoque/configuracoes")]
 public sealed class ProductSettingsController(StockProductSettings settings, IAuthorizationService authorization) : ControllerBase
 {
-    [HttpGet]
-    public async Task<StockSettingsCatalog> Read(CancellationToken token) =>
-        await settings.ReadAsync((await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token);
+    /// <summary>Linhas por pedido: a tela começa com 40 e pede mais com "Mostrar mais".</summary>
+    public const int MaximumRows = 1000;
+
+    [HttpGet("estoques")]
+    public async Task<StockSites> Sites(CancellationToken token) =>
+        await settings.SitesAsync((await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token);
+
+    /// <summary>Primeiros produtos do catálogo, em ordem de nome; <c>revisao</c> traz só os que têm alerta.</summary>
+    [HttpGet("produtos")]
+    public Task<ConfiguredProducts> Products([FromQuery] bool revisao = false, [FromQuery, Range(1, MaximumRows)] int limite = 40,
+        CancellationToken token = default) => settings.ProductsAsync(revisao, limite, token);
+
+    /// <summary>Configuração de um produto pelo código, para abrir direto pela busca ou pela Ficha.</summary>
+    [HttpGet("produtos/{codigo}")]
+    public async Task<ActionResult<ConfiguredProduct>> Product([StringLength(50)] string codigo, CancellationToken token) =>
+        await settings.ProductAsync(codigo, token) is { } product ? product : Problem(statusCode: 404, title: "Produto não encontrado.");
 
     /// <summary>
     /// Papel do estoque no pedido de compras: 0 incluído (o saldo conta), 4 carrinho/maleta/kit e 5 outro (fora do saldo).
@@ -40,10 +54,14 @@ public sealed class ProductSettingsController(StockProductSettings settings, IAu
         return await settings.SaveNameAsync(id, name, token) ? NoContent() : NotFound();
     }
 
-    /// <summary>Produtos vinculados ao estoque e, sem vínculo, os que têm saldo nele ou que a aba "Quem pede" mandava para o setor dele.</summary>
+    /// <summary>
+    /// Produtos vinculados ao estoque e, sem vínculo, os que têm saldo nele ou que a aba "Quem pede" mandava para o setor dele.
+    /// <c>busca</c> filtra os vinculados; <c>limite</c> e <c>soltos</c> dizem quantas linhas de cada lista voltam.
+    /// </summary>
     [HttpGet("estoques/{id:int}/produtos")]
-    public async Task<ActionResult<StockProducts>> StockProducts(int id, CancellationToken token) =>
-        await settings.StockProductsAsync(id, token) is { } products ? products : NotFound();
+    public async Task<ActionResult<StockProducts>> StockProducts(int id, [FromQuery, StringLength(100)] string? busca = null,
+        [FromQuery, Range(1, MaximumRows)] int limite = 40, [FromQuery, Range(1, MaximumRows)] int soltos = 40, CancellationToken token = default) =>
+        await settings.StockProductsAsync(id, token, busca, limite, soltos) is { } products ? products : NotFound();
 
     /// <summary>Vincula ou desvincula o produto do estoque; <c>sectorOrder</c> marca o produto como pedido pelo setor do estoque.</summary>
     [HttpPost("estoques/{id:int}/produtos/{itemId:int}"), Authorize(Policy = Access.EditOperations)]

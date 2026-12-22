@@ -1,4 +1,4 @@
-/* Início: KPIs e quatro blocos-pergunta sobre os componentes oficiais (StatCard, SectionPanel, Table). Só tokens semânticos. */
+/* Visão geral: indicadores das áreas e quatro abas curtas sobre os componentes oficiais (StatCard, SectionPanel, Table). Só tokens semânticos. */
 .hd-page { display: grid; gap: 24px; min-width: 0; margin-bottom: 28px; }
 
 /* Atualização dos dados: logo abaixo do cabeçalho, antes dos números. */
@@ -15,6 +15,18 @@
 .hd-kpis .stat-card { display: flex; flex-direction: column; }
 .hd-kpis .stat-description { margin-top: auto; font-size: 11px; line-height: 1.4; }
 
+/* Aba da Visão geral: a lista curta e, ao lado, o gráfico que a filtra. */
+.hd-tabs { min-width: 0; scroll-margin-top: 18px; }
+.hd-split { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; gap: 17px; }
+/* Prévia: linhas mais baixas que as da tela completa, e o nome pode quebrar no painel estreito. */
+.hd-split .stk-table :is(td, tbody th) { padding-block: 9px; }
+.hd-split > :last-child .stk-table { min-width: 0; }
+.hd-split > :last-child .stk-table tbody th { min-width: 8rem; }
+.hd-split .section-heading { align-items: center; }
+.hd-see-all { flex-shrink: 0; font-size: 13px; }
+.hd-areas-error { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.hd-freshness a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+
 /* Blocos */
 .hd-block { scroll-margin-top: 18px; }
 .hd-block .section-heading { align-items: flex-start; }
@@ -25,8 +37,6 @@
 .hd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 20px 16px; }
 .hd-search { flex: 1 1 15rem; max-width: 24rem; }
 .hd-search input { height: 36px; }
-.hd-number { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted-foreground); }
-.hd-number input { width: 7.5rem; height: 36px; }
 .hd-chip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; padding: 4px 4px 4px 11px; background: var(--muted); border: 1px solid var(--border); border-radius: 2px; font-size: 12px; }
 .hd-chip .stk-disclosure { min-height: 28px; padding: 0 6px; font-size: 12px; }
 .hd-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0 20px 12px; font-size: 11px; color: var(--muted-foreground); }
@@ -51,7 +61,7 @@
 .hd-band[data-band=attention] { background: var(--status-warning-background); color: var(--foreground); }
 .hd-classes { display: inline-flex; gap: 4px; white-space: nowrap; }
 .hd-classes .stk-tag { min-width: 1.6rem; text-align: center; }
-.hd-late { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 11px; color: var(--muted-foreground); }
+.hd-late, .hd-cell small.hd-late { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 11px; color: var(--muted-foreground); }
 .hd-late svg { color: var(--status-warning); flex-shrink: 0; }
 .hd-expiry { display: inline-flex; align-items: center; gap: 5px; width: fit-content; padding: 2px 8px; border-radius: 2px; background: var(--status-warning-background); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .hd-destination { display: inline-flex; align-items: flex-start; gap: 6px; }
@@ -59,12 +69,12 @@
 
 /* Gráficos dos blocos */
 .hd-chart { padding: 0 20px 18px; }
-.hd-chart-title { margin: 0 0 6px 10px; font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
-.hd-rupture-bars { --bar-label: 12.5rem; --bar-tip: 2.5rem; }
+.bar-list.hd-rupture-bars { --bar-label: 10.5rem; --bar-tip: 2.5rem; }
 .hd-rupture-bars .bar-label { display: flex; align-items: baseline; gap: 8px; }
-.hd-top-bars { --bar-label: minmax(8rem, 17rem); --bar-tip: 6rem; }
+.bar-list.hd-group-bars { --bar-label: minmax(0, 1.3fr); --bar-tip: 2.5rem; }
+.hd-group-bars .bar-label > span { white-space: normal; }
+.bar-list.hd-top-bars { --bar-label: minmax(8rem, 17rem); --bar-tip: 6rem; }
 .hd-caption { margin: 8px 0 0 10px; font-size: 11px; color: var(--muted-foreground); }
-.hd-footnote { margin: 0; }
 
 .hd-error .section-heading { align-items: center; }
 .hd-about dl { display: grid; gap: 12px; margin: 0; font-size: 13px; line-height: 1.6; }
@@ -87,6 +97,7 @@
 .hd-sk-rows > div { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 20px; padding: 16px 20px; border-top: 1px solid var(--border); }
 .hd-sk-rows > div > span { width: 80%; }
 
+@media (max-width: 1100px) { .hd-split { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 850px) {
   .hd-block .section-heading { flex-wrap: wrap; }
   .hd-summary { justify-items: start; }
@@ -99,8 +110,6 @@
   .hd-tools { padding: 0 15px 14px; }
   .hd-search { max-width: none; flex-basis: 100%; }
   .hd-tools .stk-select { flex: 1 1 10rem; }
-  .hd-number { flex: 1 1 9rem; flex-direction: column; align-items: stretch; gap: 4px; }
-  .hd-number input { width: 100%; }
   .hd-legend { padding: 0 15px 12px; }
   .hd-chart { padding: 0 9px 16px; }
   .hd-footer { padding: 12px 15px; }

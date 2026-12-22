@@ -3219,57 +3219,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/estoque/configuracoes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["StockSettingsCatalog"];
-                        "application/json": components["schemas"]["StockSettingsCatalog"];
-                        "text/json": components["schemas"]["StockSettingsCatalog"];
-                    };
-                };
-                /** @description Sessão ausente ou inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Perfil sem permissão */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/estoque/configuracoes/{id}": {
         parameters: {
             query?: never;
@@ -4165,61 +4114,6 @@ export interface paths {
                         "text/plain": components["schemas"]["StockIndicators"];
                         "application/json": components["schemas"]["StockIndicators"];
                         "text/json": components["schemas"]["StockIndicators"];
-                    };
-                };
-                /** @description Sessão ausente ou inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Perfil sem permissão */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/estoque/consumo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    busca?: string;
-                    filtro?: components["schemas"]["ConsumptionRowFilter"];
-                    pagina?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ConsumptionOverview"];
-                        "application/json": components["schemas"]["ConsumptionOverview"];
-                        "text/json": components["schemas"]["ConsumptionOverview"];
                     };
                 };
                 /** @description Sessão ausente ou inválida */
@@ -6918,57 +6812,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/estoque/configuracoes/tipos": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProductTypeCatalog"];
-                        "application/json": components["schemas"]["ProductTypeCatalog"];
-                        "text/json": components["schemas"]["ProductTypeCatalog"];
-                    };
-                };
-                /** @description Sessão ausente ou inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Perfil sem permissão */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/estoque/configuracoes/tipos/{itemId}": {
         parameters: {
             query?: never;
@@ -7446,12 +7289,13 @@ export interface components {
             origin: string;
             /** Format: date */
             date: string;
-            invoice?: string | null;
+            invoice: string | null;
             supplier: string;
             /** Format: double */
             quantity: number;
             /** Format: double */
-            value?: number | null;
+            value: number | null;
+            confirmed: boolean;
         };
         SolicitationCheckInput: {
             key?: string;
@@ -7501,22 +7345,26 @@ export interface components {
             /** Format: double */
             missing: number;
             pending: boolean;
-            abc?: string | null;
-            lastSupplier?: string | null;
+            abc: string | null;
+            lastSupplier: string | null;
             /** Format: double */
-            lastPrice?: number | null;
+            lastPrice: number | null;
             /** Format: date */
-            lastPurchaseOn?: string | null;
+            lastPurchaseOn: string | null;
             /** Format: double */
-            requestedValue?: number | null;
+            requestedValue: number | null;
             /** Format: double */
-            receivedValue?: number | null;
+            receivedValue: number | null;
             /** Format: date */
-            lastArrival?: string | null;
+            lastArrival: string | null;
             /** Format: int32 */
             daysLate: number;
             lateOpen: boolean;
             arrivals: components["schemas"]["SolicitationArrival"][];
+            state: components["schemas"]["DeliveryStatus"];
+            /** Format: date */
+            expected: string | null;
+            supplier: string | null;
         };
         SolicitationOverview: {
             solicitations: components["schemas"]["SolicitationView"][];
@@ -7524,6 +7372,10 @@ export interface components {
             total: number;
             scan: components["schemas"]["SolicitationScanStatus"];
             editable: boolean;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
         };
         SolicitationPeriodInput: {
             /** Format: date */
@@ -7577,31 +7429,25 @@ export interface components {
             partialValue: boolean;
             quotations: string[];
         };
-        SolicitationTracking: {
-            /** Format: date */
-            today: string;
-            solicitations: components["schemas"]["SolicitationSummary"][];
-            selected?: components["schemas"]["SolicitationView"];
-        };
         SolicitationView: {
             /** Format: int32 */
             id: number;
             number: string;
-            quotation?: string | null;
+            quotation: string | null;
             /** Format: date */
-            issuedOn?: string | null;
-            requester?: string | null;
-            reason?: string | null;
-            mvStatus?: string | null;
+            issuedOn: string | null;
+            requester: string | null;
+            reason: string | null;
+            mvStatus: string | null;
             /** Format: date */
-            deadline?: string | null;
+            deadline: string | null;
             /** Format: double */
-            total?: number | null;
+            total: number | null;
             source: string;
             fileName: string;
-            fileUrl?: string | null;
-            folderName?: string | null;
-            warning?: string | null;
+            fileUrl: string | null;
+            folderName: string | null;
+            warning: string | null;
             /** Format: date-time */
             readAt: string;
             status: string;
@@ -7618,6 +7464,7 @@ export interface components {
             /** Format: int32 */
             daysLate: number;
             quotations: string[];
+            destination: string;
         };
         AbcClassSummary: {
             class?: string;
@@ -7838,28 +7685,6 @@ export interface components {
             consumptionPeriod?: components["schemas"]["DateRangeDto"];
             issues?: components["schemas"]["ConsumptionImportIssueDto"][];
         };
-        ConsumptionItemRow: {
-            /** Format: int32 */
-            itemId?: number;
-            code?: string;
-            name?: string;
-            unit?: string;
-            /** Format: double */
-            quantity?: number;
-            /** Format: double */
-            average?: number | null;
-            /** Format: int32 */
-            days?: number;
-            complete?: boolean;
-            /** Format: double */
-            price?: number | null;
-            /** Format: double */
-            previousQuantity?: number | null;
-            /** Format: double */
-            readonly value?: number | null;
-            /** Format: double */
-            readonly variation?: number | null;
-        };
         ConsumptionItemRowPagedResultDto: {
             items?: components["schemas"]["ConsumptionItemRow"][];
             /** Format: int32 */
@@ -7869,36 +7694,17 @@ export interface components {
             /** Format: int64 */
             totalCount?: number;
         };
-        ConsumptionMonth: {
-            /** Format: date */
-            month?: string;
-            /** Format: int32 */
-            itemCount?: number;
-            /** Format: int32 */
-            pricedItems?: number;
-            /** Format: int32 */
-            partialItems?: number;
-            /** Format: double */
-            knownValue?: number | null;
-        };
         /**
          * Format: int32
          * @enum {integer}
          */
         ConsumptionOperationStatus: 0 | 1 | 2 | 3 | 4;
-        ConsumptionOverview: {
-            /** Format: date */
-            month?: string;
-            history?: components["schemas"]["ConsumptionMonth"][];
-            rows?: components["schemas"]["ConsumptionItemRowPagedResultDto"];
-        };
         /** @enum {string} */
         ConsumptionRegularity: "Regular" | "Variavel" | "Irregular" | "Insuficiente";
         /**
          * Format: int32
          * @enum {integer}
          */
-        ConsumptionRowFilter: 0 | 1 | 2 | 3 | 4 | 5;
         ConsumptionWindow: {
             /** Format: date */
             from?: string | null;
@@ -8077,18 +7883,6 @@ export interface components {
             /** Format: int32 */
             transferProducts?: number;
         };
-        DashboardRow: {
-            code?: string;
-            name?: string;
-            site?: string;
-            unit?: string;
-            abc?: string | null;
-            /** Format: double */
-            usable?: number;
-            /** Format: double */
-            coverage?: number | null;
-            status?: string;
-        };
         DashboardRules: {
             /** Format: int32 */
             criticalDays?: number;
@@ -8111,9 +7905,10 @@ export interface components {
         };
         DataHealthReport: {
             /** Format: date */
-            asOf?: string;
-            sources?: components["schemas"]["SourceHealth"][];
-            checks?: components["schemas"]["QualityCheck"][];
+            asOf: string;
+            sources: components["schemas"]["SourceHealth"][];
+            checks: components["schemas"]["QualityCheck"][];
+            units: components["schemas"]["UnitUse"][];
         };
         DateRangeDto: {
             /** Format: date */
@@ -8223,15 +8018,16 @@ export interface components {
         };
         HomePanel: {
             /** Format: date */
-            today?: string;
-            freshness?: components["schemas"]["DashboardFreshness"];
-            rules?: components["schemas"]["DashboardRules"];
-            kpis?: components["schemas"]["DashboardKpis"];
-            critical?: components["schemas"]["CriticalProduct"][];
-            rupture?: components["schemas"]["RuptureProduct"][];
-            ruptureWindows?: components["schemas"]["RuptureWindow"][];
-            slow?: components["schemas"]["SlowProduct"][];
-            transfers?: components["schemas"]["TransferSuggestion"][];
+            today: string;
+            freshness: components["schemas"]["DashboardFreshness"];
+            rules: components["schemas"]["DashboardRules"];
+            kpis: components["schemas"]["DashboardKpis"];
+            critical: components["schemas"]["CriticalProduct"][];
+            dismissed: components["schemas"]["DismissedProduct"][];
+            rupture: components["schemas"]["RuptureProduct"][];
+            ruptureWindows: components["schemas"]["RuptureWindow"][];
+            slow: components["schemas"]["SlowProduct"][];
+            transfers: components["schemas"]["TransferSuggestion"][];
         };
         HubPlan: {
             /** Format: date */
@@ -8281,7 +8077,7 @@ export interface components {
             quantity: number;
             /** Format: date */
             receivedOn: string;
-            orderNumber?: string | null;
+            solicitation: string | null;
         };
         InvoiceProductView: {
             /** Format: int32 */
@@ -8295,14 +8091,14 @@ export interface components {
             quantity: number;
             /** Format: date */
             receivedOn: string;
-            orderNumber?: string | null;
+            solicitation: string | null;
             /** Format: int32 */
-            orderId?: number | null;
-            orderSupplier?: string | null;
+            solicitationId: number | null;
+            solicitationSupplier: string | null;
             /** Format: double */
-            orderQuantity?: number | null;
+            solicitationQuantity: number | null;
             /** Format: date */
-            promisedOn?: string | null;
+            expected: string | null;
             createdBy: string;
             /** Format: date-time */
             createdAt: string;
@@ -8313,18 +8109,6 @@ export interface components {
             /** Format: date */
             issued?: string | null;
             rows: components["schemas"]["InvoiceProductView"][];
-        };
-        OrderOption: {
-            /** Format: int32 */
-            id: number;
-            number: string;
-            supplier: string;
-            /** Format: double */
-            quantity: number;
-            /** Format: double */
-            registered: number;
-            /** Format: date */
-            promisedOn: string;
         };
         InvoiceDetail: {
             /** Format: int32 */
@@ -8704,10 +8488,6 @@ export interface components {
             editable?: boolean;
         };
         ProductSpecies: "Controlled" | "Antibiotic" | "Antifungal" | "Antiviral" | "HighAlert";
-        ProductTypeCatalog: {
-            products?: components["schemas"]["ProductTypeRow"][];
-            editable?: boolean;
-        };
         ProductTypeConfirmation: {
             itemIds?: number[] | null;
         };
@@ -8948,7 +8728,7 @@ export interface components {
             totalCount?: number;
         };
         /** @enum {string} */
-        RequestState: "AprovadoSemOc" | "EmElaboracao";
+        RequestState: "AprovadoSemSc" | "EmElaboracao";
         Responsible: {
             field: string;
             name: string;
@@ -9179,18 +8959,20 @@ export interface components {
             complete?: boolean;
         };
         SheetOrder: {
-            number?: string;
-            code?: string;
-            supplier?: string;
+            number: string;
+            code: string;
+            supplier: string | null;
             /** Format: double */
-            quantity?: number;
+            quantity: number;
             /** Format: double */
-            received?: number;
+            received: number;
             /** Format: double */
-            remaining?: number;
+            remaining: number;
             /** Format: date */
-            promisedOn?: string;
-            late?: boolean;
+            expected: string | null;
+            /** Format: date */
+            deadline: string | null;
+            late: boolean;
         };
         SheetPoint: {
             /** Format: date */
@@ -9469,36 +9251,22 @@ export interface components {
         };
         StockIndicators: {
             /** Format: date */
-            today?: string;
+            today: string;
             /** Format: date-time */
-            updated?: string | null;
+            updated: string | null;
             /** Format: date */
-            month?: string;
-            accuracy?: components["schemas"]["AccuracyPoint"][];
+            month: string;
+            accuracy: components["schemas"]["AccuracyPoint"][];
             /** Format: double */
-            turnover?: number | null;
-            turnoverReason?: string | null;
-            categories?: components["schemas"]["CategoryTurn"][];
+            turnover: number | null;
+            turnoverReason: string | null;
+            categories: components["schemas"]["CategoryTurn"][];
             /** Format: double */
-            risk?: number | null;
+            risk: number | null;
             /** Format: int32 */
-            unpricedLots?: number;
+            unpricedLots: number;
             /** Format: int32 */
-            riskLots?: number;
-            /** Format: int32 */
-            critical?: number;
-            /** Format: int32 */
-            evaluable?: number;
-            /** Format: int32 */
-            criticalDays?: number;
-            /** Format: int32 */
-            excessDays?: number;
-            rows?: components["schemas"]["DashboardRow"][];
-        };
-        StockSettingsCatalog: {
-            products?: components["schemas"]["ConfiguredProduct"][];
-            locations?: components["schemas"]["StockSite"][];
-            editable?: boolean;
+            riskLots: number;
         };
         StockSite: {
             /** Format: int32 */
@@ -9533,11 +9301,19 @@ export interface components {
         };
         StockProducts: {
             /** Format: int32 */
-            id?: number;
-            code?: string;
-            name?: string;
-            role?: components["schemas"]["PurchaseStockRole"] | null;
-            products?: components["schemas"]["StockProduct"][];
+            id: number;
+            code: string;
+            name: string;
+            role: components["schemas"]["PurchaseStockRole"];
+            /** Format: int32 */
+            linked: number;
+            /** Format: int32 */
+            sectorOrders: number;
+            /** Format: int32 */
+            found: number;
+            products: components["schemas"]["StockProduct"][];
+            loose: components["schemas"]["StockProduct"][];
+            looseIds: number[];
         };
         StockProductInput: {
             linked?: boolean;
@@ -9775,208 +9551,8 @@ export interface components {
             family: components["schemas"]["ItemFamily"] | null;
             reference: components["schemas"]["PositionReference"] | null;
         };
-        OrderDelivery: {
-            /** Format: int64 */
-            entryId: number;
-            /** Format: date */
-            date: string;
-            /** Format: double */
-            quantity: number;
-            invoice: string | null;
-        };
         /** @enum {string} */
-        PurchaseOrderStatus: "Aberta" | "Parcial" | "Atrasada" | "Entregue" | "Cancelada";
-        PurchaseOrderView: {
-            /** Format: int32 */
-            id: number;
-            number: string;
-            /** Format: int32 */
-            itemId: number;
-            code: string;
-            name: string;
-            unit: string;
-            supplier: string;
-            /** Format: double */
-            quantity: number;
-            /** Format: double */
-            received: number;
-            /** Format: date */
-            issuedOn: string;
-            /** Format: date */
-            promisedOn: string;
-            /** Format: date */
-            completedOn: string | null;
-            status: components["schemas"]["PurchaseOrderStatus"];
-            /** Format: int32 */
-            leadDays: number | null;
-            onTime: boolean | null;
-            /** Format: int32 */
-            daysLate: number;
-            emergency: boolean;
-            emergencyReason: string | null;
-            note: string | null;
-            /** Format: uuid */
-            requestId: string | null;
-            request: string | null;
-            cancelled: boolean;
-            deliveries: components["schemas"]["OrderDelivery"][];
-        };
-        SupplierLead: {
-            supplier: string;
-            /** Format: int32 */
-            orders: number;
-            /** Format: double */
-            meanLead: number;
-            /** Format: double */
-            deviation: number | null;
-            /** Format: double */
-            onTime: number;
-            /** Format: double */
-            meanPromised: number;
-            /** Format: int32 */
-            open: number;
-            /** Format: int32 */
-            late: number;
-        };
-        ApprovedWithoutOrder: {
-            /** Format: uuid */
-            requestId: string;
-            request: string;
-            /** Format: date */
-            reference: string;
-            /** Format: int32 */
-            itemId: number;
-            code: string;
-            name: string;
-            unit: string;
-            /** Format: double */
-            approved: number;
-        };
         /** @enum {string} */
-        ArrivalStatus: "SemOc" | "Aguardando" | "Parcial" | "Atrasado" | "Recebido";
-        ArrivalRequest: {
-            /** Format: uuid */
-            id: string;
-            description: string;
-            /** Format: date */
-            reference: string;
-            /** Format: int32 */
-            items: number;
-        };
-        ArrivalEntry: {
-            /** Format: int32 */
-            itemId: number;
-            code: string;
-            name: string;
-            unit: string;
-            /** Format: date */
-            receivedOn: string;
-            /** Format: double */
-            quantity: number;
-            invoice: string;
-            supplier: string;
-            order?: string | null;
-        };
-        ArrivalLine: {
-            /** Format: int32 */
-            itemId: number;
-            code: string;
-            name: string;
-            unit: string;
-            /** Format: int32 */
-            section: number;
-            stage: string;
-            /** Format: double */
-            approved: number;
-            /** Format: double */
-            price?: number | null;
-            /** Format: double */
-            ordered: number;
-            /** Format: double */
-            received: number;
-            /** Format: double */
-            missing: number;
-            status: components["schemas"]["ArrivalStatus"];
-            /** Format: date */
-            promisedOn?: string | null;
-            /** Format: int32 */
-            daysLate: number;
-            /** Format: date */
-            lastArrival?: string | null;
-            orders: string[];
-            suppliers: string[];
-        };
-        ArrivalStage: {
-            /** Format: int32 */
-            section: number;
-            name: string;
-            /** Format: int32 */
-            items: number;
-            /** Format: int32 */
-            received: number;
-            /** Format: int32 */
-            partial: number;
-            /** Format: int32 */
-            late: number;
-            /** Format: int32 */
-            waiting: number;
-            /** Format: int32 */
-            withoutOrder: number;
-        };
-        ArrivalSupplier: {
-            supplier: string;
-            /** Format: int32 */
-            orders: number;
-            /** Format: int32 */
-            delivered: number;
-            /** Format: int32 */
-            late: number;
-            /** Format: int32 */
-            open: number;
-            /** Format: date */
-            lastArrival?: string | null;
-        };
-        ArrivalOverview: {
-            /** Format: date */
-            today: string;
-            requests: components["schemas"]["ArrivalRequest"][];
-            selected?: components["schemas"]["ArrivalRequest"] | null;
-            lines: components["schemas"]["ArrivalLine"][];
-            stages: components["schemas"]["ArrivalStage"][];
-            suppliers: components["schemas"]["ArrivalSupplier"][];
-            recent: components["schemas"]["ArrivalEntry"][];
-            loose: components["schemas"]["ArrivalEntry"][];
-            /** Format: double */
-            approvedValue: number;
-            /** Format: double */
-            receivedValue: number;
-            partialValue: boolean;
-        };
-        OrdersOverview: {
-            /** Format: date */
-            today: string;
-            orders: components["schemas"]["PurchaseOrderView"][];
-            suppliers: components["schemas"]["SupplierLead"][];
-            pending: components["schemas"]["ApprovedWithoutOrder"][];
-            reasons: string[];
-            editable: boolean;
-        };
-        PurchaseOrderInput: {
-            number: string;
-            code: string;
-            /** Format: uuid */
-            requestId: string | null;
-            supplier: string;
-            /** Format: double */
-            quantity: number;
-            /** Format: date */
-            issuedOn: string;
-            /** Format: date */
-            promisedOn: string;
-            emergency: boolean;
-            emergencyReason: string | null;
-            note: string | null;
-        };
         /** @enum {string} */
         DemandKind: "Suave" | "Erratico" | "Intermitente" | "Irregular" | "Esporadico";
         DemandProfile: {
@@ -10445,6 +10021,350 @@ export interface components {
             kind: string;
             key: string;
             sandbox: boolean;
+        };
+        UnitUse: {
+            unit: string;
+            /** Format: int32 */
+            products: number;
+            exampleCode: string;
+            exampleName: string;
+        };
+        StockItemsPage: {
+            /** Format: date */
+            today: string;
+            rows: components["schemas"]["StockItemRow"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pages: number;
+            /** Format: int32 */
+            pageSize: number;
+            summary: components["schemas"]["StockItemsSummary"];
+            options: components["schemas"]["StockItemsOptions"];
+            rules: components["schemas"]["DashboardRules"];
+            freshness: components["schemas"]["DashboardFreshness"];
+        };
+        StockItemRow: {
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            active: boolean;
+            group: components["schemas"]["ItemType"];
+            status: components["schemas"]["SheetStatus"];
+            rupture: boolean;
+            idle: boolean;
+            /** Format: double */
+            stock: number;
+            /** Format: double */
+            placeStock: number | null;
+            /** Format: double */
+            dailyAverage: number;
+            /** Format: double */
+            coverage: number | null;
+            /** Format: date */
+            ruptureOn: string | null;
+            /** Format: double */
+            value: number | null;
+            partialValue: boolean;
+            stocks: components["schemas"]["StockPlace"][];
+            abc: string | null;
+            xyz: components["schemas"]["XyzCriticality"];
+            /** Format: date */
+            nextExpiry: string | null;
+            /** Format: double */
+            expired: number;
+            request: components["schemas"]["StockItemRequest"];
+            supplier: string | null;
+            match: string | null;
+        };
+        StockItemRequest: {
+            /** Format: int32 */
+            count: number;
+            number: string;
+            /** Format: double */
+            missing: number;
+            /** Format: date */
+            expected: string | null;
+            late: boolean;
+        };
+        StockItemsSummary: {
+            /** Format: int32 */
+            products: number;
+            /** Format: int32 */
+            catalog: number;
+            /** Format: double */
+            value: number | null;
+            /** Format: int32 */
+            unpriced: number;
+            /** Format: int32 */
+            criticalUncovered: number;
+            /** Format: int32 */
+            late: number;
+            situations: components["schemas"]["StockSituationCount"][];
+        };
+        StockItemsOptions: {
+            stocks: components["schemas"]["StockPlace"][];
+            places: components["schemas"]["StockPlace"][];
+            groups: components["schemas"]["ItemType"][];
+            suppliers: string[];
+        };
+        StockPlace: {
+            code: string;
+            name: string;
+        };
+        StockSituation: "Critico" | "Urgente" | "Ruptura" | "Regular" | "Excesso" | "Parado" | "SemConsumo" | "SemMovimento" | "UnidadeDivergente";
+        StockItemOrder: "Cobertura" | "Nome" | "Saldo" | "Valor" | "Ruptura" | "Validade";
+        StockSituationCount: {
+            situation: components["schemas"]["StockSituation"];
+            /** Format: int32 */
+            products: number;
+        };
+        AttentionKind: "CriticoSemSc" | "AcabaAntes" | "SemPrazo" | "Preco" | "Excesso";
+        AttentionDelivery: {
+            /** Format: int32 */
+            solicitationId: number;
+            /** Format: int32 */
+            lineId: number;
+            number: string;
+            /** Format: double */
+            missing: number;
+            /** Format: date */
+            expected: string | null;
+        };
+        AttentionPrice: {
+            /** Format: double */
+            current: number;
+            /** Format: date */
+            currentOn: string;
+            supplier: string;
+            /** Format: double */
+            average: number;
+            /** Format: int32 */
+            purchases: number;
+            /** Format: double */
+            increase: number;
+            /** Format: double */
+            previous: number;
+            /** Format: date */
+            previousOn: string;
+            /** Format: double */
+            previousCorrected: number;
+        };
+        AttentionRow: {
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            group: components["schemas"]["ItemType"];
+            /** Format: double */
+            stock: number;
+            /** Format: double */
+            dailyAverage: number;
+            /** Format: double */
+            coverage: number | null;
+            /** Format: date */
+            ruptureOn: string | null;
+            /** Format: date */
+            lastConsumption: string | null;
+            /** Format: double */
+            value: number | null;
+            abc: string | null;
+            xyz: components["schemas"]["XyzCriticality"];
+            kinds: components["schemas"]["AttentionKind"][];
+            delivery: components["schemas"]["AttentionDelivery"];
+            price: components["schemas"]["AttentionPrice"];
+        };
+        AttentionCount: {
+            kind: components["schemas"]["AttentionKind"];
+            /** Format: int32 */
+            products: number;
+        };
+        AlertLimits: {
+            /** Format: int32 */
+            coverageDays: number;
+            /** Format: double */
+            priceIncrease: number;
+        };
+        AttentionReport: {
+            /** Format: date */
+            today: string;
+            rows: components["schemas"]["AttentionRow"][];
+            counts: components["schemas"]["AttentionCount"][];
+            limits: components["schemas"]["AlertLimits"];
+            /** Format: date */
+            ipcaThrough: string | null;
+            rules: components["schemas"]["DashboardRules"];
+            freshness: components["schemas"]["DashboardFreshness"];
+        };
+        DismissalInput: {
+            reason: string | null;
+        };
+        DismissedProduct: {
+            product: components["schemas"]["CriticalProduct"];
+            reason: string | null;
+            by: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: date */
+            returnsOn: string;
+        };
+        DeliveryChange: {
+            /** Format: int32 */
+            version: number;
+            by: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: date */
+            expected: string | null;
+            status: components["schemas"]["DeliveryStatus"];
+            supplier: string | null;
+            note: string | null;
+        };
+        DeliveryInput: {
+            /** Format: int32 */
+            solicitationId: number;
+            code: string;
+            unit: string;
+            /** Format: int32 */
+            version: number;
+            /** Format: date */
+            expected: string | null;
+            status: components["schemas"]["DeliveryStatus"];
+            supplier: string | null;
+            note: string | null;
+        };
+        DeliveryOverview: {
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            editable: boolean;
+            rows: components["schemas"]["DeliveryRow"][];
+        };
+        DeliveryRow: {
+            /** Format: int32 */
+            solicitationId: number;
+            /** Format: int32 */
+            lineId: number;
+            number: string;
+            /** Format: date */
+            issuedOn: string;
+            destination: string;
+            code: string;
+            description: string;
+            unit: string;
+            /** Format: double */
+            requested: number;
+            /** Format: double */
+            received: number;
+            /** Format: double */
+            missing: number;
+            status: components["schemas"]["DeliveryStatus"];
+            marked: components["schemas"]["DeliveryStatus"];
+            /** Format: date */
+            expected: string | null;
+            expectedFrom: string | null;
+            /** Format: date */
+            deadline: string | null;
+            /** Format: int32 */
+            daysLate: number;
+            supplier: string | null;
+            supplierFrom: string | null;
+            note: string | null;
+            changedBy: string | null;
+            /** Format: date-time */
+            changedAt: string | null;
+            /** Format: int32 */
+            version: number;
+            arrivals: components["schemas"]["SolicitationArrival"][];
+            others: components["schemas"]["SolicitationArrival"][];
+            quotations: string[];
+            closed: boolean;
+        };
+        DeliveryStatus: "Pendente" | "EntregaParcial" | "AConfirmar" | "Recebido" | "Cancelado";
+        SolicitationOption: {
+            /** Format: int32 */
+            id: number;
+            number: string;
+            supplier: string | null;
+            /** Format: double */
+            quantity: number;
+            /** Format: double */
+            missing: number;
+            /** Format: date */
+            issuedOn: string;
+            /** Format: date */
+            expected: string | null;
+        };
+        AreaIndicators: {
+            /** Format: date */
+            today: string;
+            purchases: components["schemas"]["PurchaseArea"];
+            invoices: components["schemas"]["InvoiceArea"];
+            replenishment: components["schemas"]["SiteShortage"][];
+        };
+        PurchaseArea: {
+            /** Format: int32 */
+            open: number;
+            /** Format: int32 */
+            items: number;
+            /** Format: int32 */
+            late: number;
+            /** Format: int32 */
+            withoutTerm: number;
+        };
+        InvoiceArea: {
+            /** Format: int32 */
+            listed: number;
+            /** Format: int32 */
+            pending: number;
+            /** Format: date-time */
+            readAt: string | null;
+        };
+        SiteShortage: {
+            site: string;
+            /** Format: int32 */
+            products: number;
+        };
+        StockSites: {
+            sites: components["schemas"]["StockSite"][];
+            editable: boolean;
+        };
+        ConfiguredProducts: {
+            products: components["schemas"]["ConfiguredProduct"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            review: number;
+        };
+        ProductTypePage: {
+            view: components["schemas"]["ProductTypeView"];
+            products: components["schemas"]["ProductTypeRow"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            scope: number;
+            confirmable: number[];
+            counts: components["schemas"]["ProductTypeCounts"];
+            editable: boolean;
+        };
+        ProductTypeView: "Review" | "Saved" | "Excluded" | "All";
+        ProductTypeCounts: {
+            /** Format: int32 */
+            medications: number;
+            /** Format: int32 */
+            solutions: number;
+            /** Format: int32 */
+            materials: number;
+            /** Format: int32 */
+            excluded: number;
+            /** Format: int32 */
+            review: number;
         };
     };
     responses: never;

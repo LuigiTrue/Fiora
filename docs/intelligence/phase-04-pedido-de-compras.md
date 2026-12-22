@@ -2,6 +2,8 @@
 
 Data: 13/12/2026. Escopo definido pelo usuário: expor e corrigir o fluxo existente até a aprovação interna, com cinco etapas (Medicamentos, Materiais, Higienização, Escritório e CME). Em 15/12/2026 a etapa CME saiu: ver [Quem pede cada produto](#quem-pede-cada-produto-15122026). O acompanhamento depois da aprovação (OC do MV, fornecedor, previsão, entregas parciais e emergenciais) fica para a próxima entrega.
 
+Atualização de 21/12/2026: o registro de OCs saiu do sistema. Onde este documento fala em OC em trânsito, valem as SCs abertas com data prevista ([acompanhamento de entregas](../acompanhamento-entregas.md)).
+
 ## Ponto de partida
 
 O backend do pedido já existia, com testes. Ele cobria criação, cálculo por etapa, memória do cálculo, conferência, ajuste justificado, revisão em grade e aprovação (`Services/Purchasing`; regras de cálculo em [historico/pedido-de-compras.md](../historico/pedido-de-compras.md)). Faltavam a API e a tela: a página de compras informava que não havia serviço.

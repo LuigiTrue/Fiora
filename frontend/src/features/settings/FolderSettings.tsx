@@ -32,23 +32,21 @@ export default function FolderSettings({ username }: { username: string }) {
   }
 
   return <div className="grid gap-5"><Card><CardContent className="grid gap-3">
-    <h3>Pasta padrão das notas fiscais</h3>
-    <p className="m-0 text-muted-foreground">Selecione o diretório que contém as pastas das notas fiscais, por exemplo, NFS 2026. Na captura, escolha uma subpasta com o número da nota ou crie uma por fornecedor e número.</p>
+    <h2 className="text-base">Pasta das notas fiscais</h2>
+    <p className="m-0 text-muted-foreground">Onde ficam as subpastas das notas, como NFS 2026.</p>
     {canChoose ? <Button className="max-w-full justify-self-start" variant="outline" onClick={() => void choose('direta')}>
-      <FolderOpen /><span className="truncate">{folder || 'Selecionar diretório padrão'}</span>{folder && ' · Alterar'}
-    </Button> : <span>Use o Chrome ou Edge em HTTPS para permitir o acesso às pastas locais.</span>}
-    <span className="text-sm">Ao criar um cartão ou sincronizar, os documentos da subpasta correspondente serão enviados ao Trello. Guarde nela apenas arquivos que podem ser compartilhados com o quadro.</span>
+      <FolderOpen /><span className="truncate">{folder || 'Selecionar pasta'}</span>{folder && ' · Alterar'}
+    </Button> : <span>Para escolher pastas, abra o Fiora no Chrome ou Edge, em HTTPS.</span>}
+    <span className="text-sm">Tudo na subpasta da nota vai para o Trello: guarde nela só o que pode ser compartilhado.</span>
     {message && <span role="status">{message}</span>}
   </CardContent></Card>
   <Card><CardContent className="grid gap-3">
-    <h3>Pasta dos comprovantes de entrada</h3>
-    <p className="m-0 text-muted-foreground">Selecione a pasta onde o navegador salva os PDFs de entrada do Soul MV, como R_ENTRADA_PRODUTO_123456.pdf.
-      Na etapa Cotação e entrada, o Fiora procura nela o comprovante da nota e copia o arquivo para a pasta da NF.</p>
+    <h2 className="text-base">Pasta dos comprovantes de entrada</h2>
+    <p className="m-0 text-muted-foreground">Onde o navegador salva os PDFs de entrada do Soul MV. O Fiora copia o comprovante para a pasta da nota.</p>
     {canChoose ? <Button className="max-w-full justify-self-start" variant="outline" onClick={() => void choose('entradas')}>
-      <FolderOpen /><span className="truncate">{entries || 'Selecionar pasta das entradas'}</span>{entries && ' · Alterar'}
-    </Button> : <span>Use o Chrome ou Edge em HTTPS para permitir o acesso às pastas locais.</span>}
-    <span className="text-sm">No Cent Browser, abra Configurações → Privacidade e segurança → Configurações do site → Configurações de conteúdo adicionais → Documentos PDF
-      e marque Fazer download de PDFs. Depois, em Configurações → Downloads, escolha esta pasta como local dos downloads.</span>
+      <FolderOpen /><span className="truncate">{entries || 'Selecionar pasta'}</span>{entries && ' · Alterar'}
+    </Button> : <span>Para escolher pastas, abra o Fiora no Chrome ou Edge, em HTTPS.</span>}
+    <span className="text-sm">No Cent Browser, ative <strong>Fazer download de PDFs</strong> (Configurações do site → Documentos PDF) e baixe nesta pasta.</span>
     {entriesMessage && <span role="status">{entriesMessage}</span>}
   </CardContent></Card></div>
 }

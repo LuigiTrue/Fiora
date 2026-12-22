@@ -30,7 +30,7 @@ export default function App() {
       {modules.flatMap(m => [m.path, ...m.aliases].map(path =>
         <Route key={path} path={path} element={<ModulePage name={m.name} restricted={m.restricted} />} />))}
       <Route path={productPath + '/:codigo?'} element={<ProductPage />} />
-      <Route path="/acesso-negado" element={<><p>Seu perfil não tem acesso a este módulo. Fala com quem administra o Fiora.</p><Link to="/Home">Voltar ao início</Link></>} />
+      <Route path="/acesso-negado" element={<><p>Fala com quem administra o Fiora pra liberar.</p><Link to="/Home">Voltar ao início</Link></>} />
     </Route>
     <Route path="*" element={<main><h1>Essa página sumiu igual caneta do almoxarifado.</h1><p>O endereço pode ter mudado. Volta pro início e segue pelo menu.</p><Link to="/Home">Voltar pro início</Link></main>} />
   </Routes></SessionProvider></BrowserRouter>

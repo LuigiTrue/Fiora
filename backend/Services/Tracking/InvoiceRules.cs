@@ -107,6 +107,8 @@ public sealed class InvoiceRules(TrackingClock clock)
             ("NF assinada", _) => "Falta NF assinada",
             ("Cotação", _) => unverified ? "Cotação não conferida" : "Falta a cotação",
             ("Boleto", _) => unverified ? "Boleto não conferido" : "Falta o boleto",
+            (Checklist, _) => "Falta no checklist: " + evidence,
+            (Correction, _) => "Carta de correção: " + evidence.ToLowerInvariant(),
             ("Pagamento", "Chave Pix não identificada") => "Sem chave Pix",
             ("Pagamento", "Dados bancários incompletos") => "Dados bancários incompletos",
             ("Pagamento", _) => "Forma de pagamento indefinida",
@@ -117,11 +119,20 @@ public sealed class InvoiceRules(TrackingClock clock)
         };
     }
 
+    /// <summary>Pendência das etiquetas do cartão que só a carta de correção do fornecedor resolve.</summary>
+    public const string Correction = "Carta de correção";
+    /// <summary>Itens do checklist sem marcação, além de NF assinada, Cotação e Boleto, que têm pendência própria.</summary>
+    public const string Checklist = "Checklist";
+    private const string ByLabel = "Etiqueta do Trello";
+    // Etiqueta do quadro, como aparece no cartão, e a pendência do XML que ela já responde.
+    private static readonly (string Label, string Text, string Kind)[] CorrectionLabels =
+        [("SEM COTACAO", "SEM COTAÇÃO", "Número da cotação"), ("SEM CONTRATO", "SEM CONTRATO DE GESTÃO", "Contrato")];
+
     public static string Priority(int? days, InvoiceSettings settings) =>
         days is null ? "Indeterminada" : days < 0 ? "Vencida" : days <= settings.Critical ? "Crítica"
         : days <= settings.High ? "Alta" : days <= settings.Moderate ? "Moderada" : "Normal";
 
-    public void Evaluate(Danfe n, FiscalFacts? facts, CardTask[]? tasks = null)
+    public void Evaluate(Danfe n, FiscalFacts? facts, CardTask[]? tasks = null, string[]? labels = null)
     {
         if (n.TrelloStage is TrelloFlow.Analysis or TrelloFlow.Paid)
         {
@@ -129,8 +140,34 @@ public sealed class InvoiceRules(TrackingClock clock)
             return;
         }
         var current = new HashSet<string>();
+        var inList = n.TrelloStage is TrelloFlow.InList or TrelloFlow.Returned;
+        var known = n.Issues.SingleOrDefault(x => x.Kind == Correction && (x.State != Closed || x.Reviewed));
+        bool Had(string text) => known?.Evidence.Contains(text) == true;
+        // Sem leitura do cartão (edição local), valem as etiquetas da última sincronização, guardadas na própria pendência.
+        bool On((string Label, string Text, string Kind) c) => labels == null ? inList && Had(c.Text)
+            : labels.Any(l => Regex.Replace(Normalize(l), @"\s+", " ").Contains(c.Label));
+        // Etiqueta retirada do cartão: a carta chegou. O XML continua sem o dado, mas a pendência dele não volta.
+        foreach (var c in CorrectionLabels.Where(c => labels != null && Had(c.Text) && !On(c)))
+        {
+            var issue = n.Issues.SingleOrDefault(x => x.Kind == c.Kind);
+            // Já baixada antes, ou reaberta por alguém depois disso.
+            if (issue?.Reviewed == true || known!.State == Closed && issue?.Source == ByLabel) continue;
+            if (issue == null) n.Issues.Add(issue = new() { Kind = c.Kind, Identified = clock.Now });
+            issue.Description = "Resolvido por carta de correção";
+            issue.Evidence = $"Etiqueta {c.Text} retirada do cartão";
+            issue.Source = ByLabel;
+            issue.State = Closed;
+            issue.Reviewed = true;
+            issue.Resolved = clock.Now;
+            issue.Resolver = "Fiora";
+        }
+        // Contrato ou número resolvido à mão (carta registrada no Fiora) não volta por causa da etiqueta.
+        var marked = CorrectionLabels.Where(c => On(c) &&
+            !n.Issues.Any(x => x.Kind == c.Kind && x.Reviewed && x.State == Closed && x.Resolver != "Fiora")).ToArray();
         void Flag(string kind, string description, string state, string evidence, string source = "XML")
         {
+            // A etiqueta já diz o que fazer: uma pendência só, a carta de correção.
+            if (marked.Any(c => c.Kind == kind)) return;
             current.Add(kind);
             var issue = n.Issues.SingleOrDefault(x => x.Kind == kind);
             if (issue == null)
@@ -177,13 +214,20 @@ public sealed class InvoiceRules(TrackingClock clock)
             return items?.Length > 0 ? items.All(t => t.Complete) : null;
         }
         const string checklist = "Checklist do Trello";
-        if (tasks == null && n.TrelloStage is TrelloFlow.InList or TrelloFlow.Returned)
+        if (tasks == null && inList)
         {
             // Uma edição local não substitui a evidência do checklist da última sincronização.
             current.Add("NF assinada");
             current.Add("Cotação");
+            current.Add(Checklist);
             if (n.PaymentMode is not ("Pix" or "Transferência")) current.Add("Boleto");
         }
+        if (marked.Length > 0)
+            Flag(Correction, "Pedir carta de correção ao fornecedor", Open, string.Join(" e ", marked.Select(c => c.Text)), ByLabel);
+        var others = tasks?.Where(t => !t.Complete && Normalize(t.Name.Trim()) is not ("NF ASSINADA" or "COTACAO" or "BOLETO"))
+            .Select(t => t.Name.Trim()).Where(t => t.Length > 0).Distinct().ToArray();
+        if (others is { Length: > 0 })
+            Flag(Checklist, "Completar o checklist do cartão", Possible, string.Join(", ", others), checklist);
         if (Checked("NF ASSINADA") == false)
             Flag("NF assinada","Conferir NF assinada",Open,"Item NF assinada desmarcado",checklist);
         if (Checked("COTACAO") == false)
@@ -221,7 +265,8 @@ public sealed class InvoiceRules(TrackingClock clock)
             issue.State = Closed;
             issue.Resolved = clock.Now;
             issue.Resolver = "Fiora";
-            clock.Log(n, "Resolução", issue.Kind + " · condição regularizada", "Fiora", issue.Source);
+            clock.Log(n, "Resolução", issue.Kind + (marked.Any(c => c.Kind == issue.Kind) ? " · passou para carta de correção"
+                : " · condição regularizada"), "Fiora", issue.Source);
         }
         n.Operation = Status(n);
     }

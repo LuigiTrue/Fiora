@@ -166,6 +166,8 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
         Count("contract","Sem contrato",x => x.Data.Flags.Any(i => i.Kind == "Contrato" && i.Description == "Contrato ausente"));
         Count("divergent","Contrato errado",x => x.Data.Flags.Any(i => i.Description == "Contrato divergente"));
         Count("payment","Pagamento",x => Has(x,"Pagamento"));
+        Count("correction","Carta de correção",x => Has(x,InvoiceRules.Correction));
+        Count("checklist","Checklist incompleto",x => Has(x,InvoiceRules.Checklist));
 
         var end = f.Until ?? today;
         DateOnly Bucket(DateOnly day) => f.Period switch {

@@ -11,7 +11,8 @@ public sealed record SolicitationItem(int Position, string Code, string Descript
 
 /// <summary>Uma solicitação lida do PDF. Um arquivo pode trazer mais de uma, cada uma com o seu número.</summary>
 public sealed record SolicitationRead(string Number, string? Quotation, DateOnly? IssuedOn, string? Requester, int Pages,
-    SolicitationItem[] Items, string? Warning, string? Reason = null, string? MvStatus = null, DateOnly? Deadline = null, decimal? Total = null);
+    SolicitationItem[] Items, string? Warning, string? Reason = null, string? MvStatus = null, DateOnly? Deadline = null, decimal? Total = null,
+    string? RequesterCode = null);
 
 /// <summary>Palavra do PDF com a posição em pontos (y cresce para cima, como no PDF).</summary>
 public sealed record PdfWord(double Left, double Right, double Y, string Text)
@@ -111,6 +112,8 @@ public static partial class SolicitationPdf
     public static SolicitationRead[] Read(byte[] pdf)
     {
         var pages = Words(pdf);
+        // O relatório da cotação também traz o número da SC e uma tabela de produtos, mas não é a SC.
+        if (QuotationReportPdf.Recognizes(pages)) return [];
         return Columns.Find(pages.FirstOrDefault() ?? []) is { } columns ? ParseMv(pages, columns) : Parse(Lines(pages));
     }
 

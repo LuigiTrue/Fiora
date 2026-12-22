@@ -1,0 +1,45 @@
+/* Acompanhamento de Entregas: só o arranjo da linha editável. Painel, tabela, cartões e situação são os de .hd-*, .stk-*, .si-* e .pd-*. */
+.dl-number { width: 9rem; height: 36px; }
+.dl-table .stk-table tbody :is(th, td) { vertical-align: top; }
+.dl-table .stk-table tbody th { min-width: 12rem; }
+.dl-date { width: 9.2rem; height: 34px; padding-inline: 8px; }
+.dl-date[data-empty] { border-color: var(--status-warning); }
+.dl-status { display: inline-flex; align-items: center; gap: 6px; }
+.dl-status > svg { flex-shrink: 0; color: var(--muted-foreground); }
+.dl-status[data-tone=warning] > svg { color: var(--status-warning); }
+.dl-status[data-tone=regular] > svg { color: var(--status-regular); }
+.dl-status .stk-select { width: 9.6rem; height: 34px; min-height: 34px; background: var(--card); }
+.dl-texts { display: grid; gap: 6px; min-width: 11rem; }
+.dl-texts input { height: 34px; padding-inline: 8px; text-overflow: ellipsis; }
+.dl-actions { text-align: center; }
+.dl-actions small { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 16px; font-size: 11px; color: var(--muted-foreground); white-space: nowrap; }
+.dl-error td { padding-top: 0; }
+.dl-table .stk-table .dl-error { border-top: 0; }
+.dl-error div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--status-critical); border-radius: 2px; background: var(--status-critical-background); font-size: 12px; }
+.dl-error svg { flex-shrink: 0; color: var(--destructive); }
+
+/* Notas e alterações */
+.dl-dialog section { display: grid; gap: 4px; }
+.dl-dialog h3 { margin: 0; font-size: 14px; }
+.dl-dialog .stk-caption { display: flex; align-items: center; gap: 6px; margin: 0; }
+.dl-dialog .hd-notice { margin: 0; }
+.dl-timeline { display: grid; margin: 0; padding: 0; list-style: none; }
+.dl-timeline li { display: grid; grid-template-columns: 7.6rem minmax(0, 1fr) auto; align-items: baseline; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.dl-timeline li:first-child { border-top: 0; }
+.dl-timeline time { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.dl-timeline strong { font-weight: 600; overflow-wrap: anywhere; }
+.dl-timeline small { display: block; font-size: 11px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.dl-qty { font-weight: 600; white-space: nowrap; }
+.dl-sk-line { display: block; height: 14px; margin-top: 8px; }
+
+@media (max-width: 640px) {
+  .dl-number { flex: 1 1 100%; width: 100%; }
+  .dl-date { width: 100%; }
+  .dl-status { display: flex; min-width: 0; }
+  .dl-status .stk-select { flex: 1; min-width: 0; }
+  .dl-table .hd-cell { display: grid; }
+  .dl-table .stk-table td[data-label='Fornecedor e observação'], .dl-table .stk-table .dl-error td { grid-column: 1 / -1; }
+  .dl-table .stk-table td.dl-actions { display: flex; align-items: center; gap: 8px; }
+  .dl-timeline li { grid-template-columns: minmax(0, 1fr) auto; }
+  .dl-timeline time { grid-column: 1 / -1; }
+}

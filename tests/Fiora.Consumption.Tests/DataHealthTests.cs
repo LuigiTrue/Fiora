@@ -163,7 +163,12 @@ public class DataHealthTests(ConsumptionDatabase database) : IClassFixture<Consu
             Entry(import, spaced, "CX", Today.AddDays(-120)));
         await db.SaveChangesAsync();
 
-        var checks = (await new DataHealthService(database, Clock).ReadAsync(default)).Checks.ToDictionary(c => c.Key);
+        var report = await new DataHealthService(database, Clock).ReadAsync(default);
+        // Unidades como estão gravadas: item inativo e entrada antiga ficam fora.
+        Assert.Equal([("UN", 2), ("UNIDADE", 2), ("COMPRIMIDO", 1), ("CX C/ 50UN", 1)], report.Units.Select(u => (u.Unit, u.Products)));
+        Assert.Equal("UNIT", report.Units.Single(u => u.Unit == "CX C/ 50UN").ExampleCode);
+
+        var checks = report.Checks.ToDictionary(c => c.Key);
         Assert.Equal(["UNIT", "SPACE"], checks["preco-ausente"].Examples.Select(e => e.Code));
         Assert.Contains("11/2026", checks["preco-ausente"].Title);
         Assert.Equal(["UNIT"], checks["unidade-consumo"].Examples.Select(e => e.Code));
