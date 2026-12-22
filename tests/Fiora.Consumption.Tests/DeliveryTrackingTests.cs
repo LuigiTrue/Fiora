@@ -95,9 +95,9 @@ public class DeliveryTrackingTests
     [Fact]
     public void SupplierNamesIgnoreAccentsCompanyTypeAndCommonWords()
     {
-        Assert.True(SupplierNames.Same("RN Comércio de Produtos Hospitalares LTDA", "RN COMERCIO DE PRODUTOS HOSPITALARES"));
+        Assert.True(SupplierNames.Same("XY Comércio de Produtos de Teste LTDA", "XY COMERCIO DE PRODUTOS DE TESTE"));
         Assert.True(SupplierNames.Same("F & F Distribuidora de Produtos Farmacêuticos Ltda.", "FF DISTRIBUIDORA DE PRODUTOS FARMACEUTICOS"));
-        Assert.True(SupplierNames.Same("CIRURGICA FERNANDINA DE TESTE LTDA", "CIRURGICA FERNAND"));
+        Assert.True(SupplierNames.Same("CIRURGICA INVENTADA DE TESTE LTDA", "CIRURGICA INVENTA"));
         Assert.False(SupplierNames.Same("F & F Distribuidora de Produtos Farmacêuticos Ltda.", "XYZ DISTRIBUIDORA DE PRODUTOS FARMACEUTICOS"));
         Assert.False(SupplierNames.Same("LM3", "LM"));
         Assert.False(SupplierNames.Same("", "LM3"));
