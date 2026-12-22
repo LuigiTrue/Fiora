@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { Tabs } from 'radix-ui'
-import { Boxes, Plus, Menu, PackageX } from 'lucide-react'
+import { Boxes, Plus, Menu, PackageX, Warehouse } from 'lucide-react'
 import { PageHeader, SectionPanel, StatCard } from '@/components/fiora/shared'
 import { unitPrice } from '@/lib/format'
 import { Quantity, Rate, Unit } from '@/components/shared/Quantity'
-import { LogisticsIllustration } from '@/components/fiora/logistics-illustration'
+import { PageBanner } from '@/components/fiora/page-banner'
 import { Breadcrumb } from '@/components/layout/Breadcrumb'
 import { Sidebar, navigation, ModuleSearch } from '@/components/layout/Sidebar'
 import { Button } from '@/components/ui/button'
@@ -271,9 +271,10 @@ function Library() {
                 <Spinner />
               </div>
             </SectionPanel>
-            <div className="dashboard-banner">
-              <LogisticsIllustration />
-            </div>
+            <PageBanner icon={Warehouse} context="Exemplo de contexto" title={<>Título com contraste<br />em duas linhas.</>}
+              description="PageBanner: abertura de uma tela, com no máximo um botão." index="01 / EXEMPLO">
+              <Button>Ação do banner</Button>
+            </PageBanner>
           </div>
         </main>
       </div>

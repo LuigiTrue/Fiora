@@ -89,6 +89,10 @@ O componente e as medidas são os do repositório do Lovable: não mude um sem o
 - **Ações** (`children`): à direita do título, uma embaixo da outra, com no máximo uma principal.
 - `components/layout/Shell.tsx` já monta o cabeçalho das telas sem cabeçalho próprio. Confira antes de adicionar outro, para não duplicar o `h1`.
 
+### Banner com contraste
+
+A Visão geral abre com o banner terracota do Lovable, `PageBanner` (`components/fiora/page-banner.tsx`), logo abaixo do `PageHeader`. Ele faz parte da identidade: não o remova para ganhar espaço. O `h1` continua no `PageHeader`; o título do banner é `h2`, e cabe no máximo um botão. Em tela de trabalho (tabela, separação, formulário) não use banner, a não ser que o usuário peça.
+
 Dentro da página, cada bloco é um `SectionPanel`, e cada indicador é um `StatCard`.
 
 ## 3. Botões
