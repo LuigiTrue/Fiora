@@ -17,7 +17,7 @@ O Fiora-Design usa TanStack Start/Router, Vite 8.1.7, React ^19.2, TypeScript ^5
 | Fonte visual | Implementação em frontend/src | Adaptação funcional |
 | --- | --- | --- |
 | styles.css | styles/tokens.css, globals.css, application.css e brand.css | Aliases de ação, gráficos e formulários atendem aos módulos existentes |
-| AppShell | components/layout/Shell, Sidebar, Breadcrumb e Notifications | React Router, perfis, módulos permitidos, busca por /, notificações reais e saída |
+| AppShell | components/layout/Shell, Sidebar, Breadcrumb e Notifications | React Router, perfis, módulos permitidos, busca por /, notificações reais e saída. Aviso com tom `error` toca `assets/erro.mp3` (`lib/errorSound.ts`), no máximo uma vez a cada 30 s; o mesmo som toca ao sair da conta |
 | Wordmark e favicon | brand/Brand e public/brand | Versões compacta e inversa para menu e autenticação |
 | Visão geral | pages/HomePage e features/home-dashboard | Calculada no servidor (`/api/inicio/painel` e `/api/inicio/areas`): duas filas de cartões-atalho e quatro abas (`PageTabList`) com lista curta, gráfico que filtra e **Ver tudo**. A ilustração ficou só no catálogo |
 | PageHeader, StatCard e SectionPanel | components/fiora/shared | PageHeader igual ao da referência: sobretítulo, título e uma linha de descrição, os três obrigatórios e escritos em `modules.ts`. StatCard aceita `href` (cartão-atalho), `unit` e `tone`; SectionPanel aceita `id` (região nomeada com título focável) |

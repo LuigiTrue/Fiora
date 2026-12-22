@@ -2,6 +2,7 @@ import { useState, useRef } from 'react'
 import { Navigate, Outlet, useLocation, Link } from 'react-router-dom'
 import { ApiError, logout, type Session } from '@/api/client'
 import { useSession } from '@/auth/SessionProvider'
+import { playLogoutSound } from '@/lib/errorSound'
 import { NotificationBell, NotificationsProvider, useNotifications } from './Notifications'
 import { Breadcrumb } from './Breadcrumb'
 import { Sidebar, ModuleSearch, navigation } from './Sidebar'
@@ -54,6 +55,7 @@ function AuthenticatedShell({ user }: { user: Session }) {
     setBusy(true)
     try {
       await logout()
+      playLogoutSound()
       await refresh()
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) await refresh()

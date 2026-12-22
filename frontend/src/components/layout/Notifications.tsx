@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
 import { Popover, Toast } from 'radix-ui'
 import { Bell, CircleAlert, X } from 'lucide-react'
+import { playErrorSound } from '@/lib/errorSound'
 
 type NoticeTone = 'info' | 'error'
 type Notice = { id: number; message: string; tone: NoticeTone; at: Date }
@@ -27,6 +28,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const notify = useCallback((message: string, tone: NoticeTone = 'info') => {
     const notice = { id: ++sequence.current, message, tone, at: new Date() }
     setNotices(previous => [notice, ...previous].slice(0, 12))
+    if (tone === 'error') playErrorSound()
   }, [])
   const Icon = latest?.tone === 'error' ? CircleAlert : Bell
   return <NotificationsContext.Provider value={{ notices, notify, read, markRead }}>
