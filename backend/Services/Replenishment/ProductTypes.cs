@@ -319,6 +319,17 @@ public sealed class ProductTypeService(IDbContextFactory<AppDbContext> factory, 
             families.GetValueOrDefault(i.Id), direct.Contains(i.Id)));
     }
 
+    /// <summary>
+    /// Tipo de cada família, pelo mestre. Vale o do produto com a melhor fonte (gravado, espécie do MV, catálogo, nome) e, no
+    /// empate, o do mestre: ele pode não estar na posição de estoque do MV, e o filho está.
+    /// </summary>
+    public static async Task<Dictionary<int, ProductKind?>> FamilyKindsAsync(AppDbContext db, ProductFamilies families, IReadOnlyCollection<int> masters, CancellationToken token)
+    {
+        var types = await ResolveAsync(db, [.. masters.SelectMany(families.MembersOf).Distinct()], token);
+        return masters.Distinct().ToDictionary(m => m, m => families.MembersOf(m).Where(id => types.GetValueOrDefault(id)?.Kind != null)
+            .OrderBy(id => types[id].Basis).ThenBy(id => id != m).Select(id => types[id].Kind).FirstOrDefault());
+    }
+
     private static async Task<HashSet<int>> DirectAsync(AppDbContext db, int[]? ids, CancellationToken token)
     {
         var rules = db.Set<StockExportRule>().Where(r => r.DirectTo997 == true);

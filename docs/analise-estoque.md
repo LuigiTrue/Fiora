@@ -20,9 +20,14 @@ A coluna **Quando acaba** conta só o estoque de hoje. SC não aparece nem entra
 
 ### PDF
 
-O PDF de **Na lista** e o de **Sob demanda** (`criticalReport.ts`) têm uma tabela por tipo de produto, em ordem alfabética, sem a coluna Categoria. Dentro de cada tipo vale a ordem da tela. O Excel não mudou: uma tabela só, com a Categoria.
+O PDF de **Na lista** e o de **Sob demanda** (`criticalReport.ts`) têm duas partes, sem a coluna Categoria:
 
-O produto da lista que já chegou em NF, mas ainda sem entrada no sistema, leva a marca **Já chegou, sem entrada no sistema** com o número da nota e aparece na última tabela, com fornecedor, quantidade e data de recebimento (`GET /api/estoque/criticos/sem-entrada`, lido só ao gerar o PDF). As condições são três:
+- **MEDICAMENTOS**: produtos com tipo medicamento ou soro;
+- **MATERIAIS**: todos os outros, inclusive os sem tipo.
+
+O tipo é o de **Configurações → Tipos de produto** ([regra](reposicao.md#tipos-de-produto)), no campo `kind` de cada linha do painel. Na família, vale o do produto com a melhor fonte e, no empate, o do mestre (`ProductTypeService.FamilyKindsAsync`). Dentro de cada parte vale a ordem da tela, e a parte sem produtos não aparece. Abaixo do título vai **Gerado por**, com o nome da conta de quem exportou. O Excel não mudou: uma tabela só, com a Categoria.
+
+O produto da lista que já chegou em NF, mas ainda sem entrada no sistema, leva a marca **Já chegou, sem entrada no sistema** com o número da nota e aparece de novo no fim da sua parte, com fornecedor, quantidade e data de recebimento (`GET /api/estoque/criticos/sem-entrada`, lido só ao gerar o PDF). As condições são três:
 
 - a NF está na lista do [Acompanhamento de Notas Fiscais](acompanhamento.md), sem baixa;
 - o checklist do cartão no Trello tem desmarcado um item que cita a **entrada** (`InvoiceRules.AwaitsEntry`), na última sincronização;

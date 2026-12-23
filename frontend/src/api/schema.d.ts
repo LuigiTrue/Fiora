@@ -7797,6 +7797,7 @@ export interface components {
             minimum?: number | null;
             minimumStock?: string | null;
             kit?: boolean;
+            kind?: components["schemas"]["ProductKind"];
         };
         /** @enum {string} */
         CriticalReason: "Cobertura" | "Minimo" | "SemEstoque";

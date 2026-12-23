@@ -2,8 +2,8 @@ import { quantity } from './format'
 
 type Cell = string | number | null | undefined
 export type ExportColumn = { header: string; width: number; format?: (value: number) => string }
-/** Tabela do PDF com título próprio, repetido a cada página. A largura das colunas é proporcional a `width`. */
-export type ExportSection = { title: string; note?: string; columns: ExportColumn[]; rows: Cell[][] }
+/** Tabela do PDF com título próprio, repetido a cada página. A largura das colunas é proporcional a `width`. `minor`: complemento da tabela anterior. */
+export type ExportSection = { title: string; minor?: boolean; note?: string; columns: ExportColumn[]; rows: Cell[][] }
 /** `notes` e `sections` valem só no PDF: linhas abaixo da referência e várias tabelas no lugar de `columns` e `rows`. */
 export type ExportTable = {
   filename: string; title: string; sheet: string; reference: string; columns: ExportColumn[]; rows: Cell[][]
@@ -43,7 +43,7 @@ export async function exportTable(format: 'xlsx' | 'pdf', table: ExportTable) {
       styles: { fillColor: false as const, textColor: bold ? terracota : 60, fontSize, fontStyle: bold ? 'bold' as const : 'normal' as const, cellPadding: { top: 1, bottom: 1 } } }]
     autoTable(pdf, {
       startY: top, margin: { left: 14, right: 14 }, rowPageBreak: 'avoid', styles: { fontSize: 8.5, cellPadding: 1.5 }, headStyles: { fillColor: terracota },
-      head: [line(section.title, 11, true), ...(section.note ? [line(section.note, 8.5, false)] : []), section.columns.map(c => c.header)],
+      head: [line(section.title, section.minor ? 9.5 : 12, true), ...(section.note ? [line(section.note, 8.5, false)] : []), section.columns.map(c => c.header)],
       body: body(section), columnStyles: Object.fromEntries(section.columns.map((c, i) => [i, { cellWidth: width * c.width / total }])),
       didDrawPage: ({ cursor }) => { top = (cursor?.y ?? top) + 8 },
     })

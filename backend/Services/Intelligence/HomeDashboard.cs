@@ -10,6 +10,7 @@ using Fiora.Models.Purchasing;
 using Fiora.Services.Implementatios;
 using Fiora.Services.Import;
 using Fiora.Services.Purchasing;
+using Fiora.Services.Replenishment;
 
 namespace Fiora.Services.Intelligence;
 
@@ -47,7 +48,11 @@ public enum CriticalReason
 /// </summary>
 public sealed record CriticalProduct(int ItemId, string Code, string Name, string Unit, string Category, decimal Stock,
     decimal DailyAverage, decimal? Coverage, DateOnly? RuptureOn, string? Abc, XyzCriticality? Xyz, bool MonthlyBasis, bool Urgent,
-    CriticalReason? Reason, int ActivePeriods, int Periods, DateOnly? LastConsumption, decimal? Minimum, string? MinimumStock, bool Kit);
+    CriticalReason? Reason, int ActivePeriods, int Periods, DateOnly? LastConsumption, decimal? Minimum, string? MinimumStock, bool Kit)
+{
+    /// <summary>Tipo em vigor (Configurações → Tipos de produto), que separa o PDF em medicamentos e materiais. Vazio sem tipo.</summary>
+    public ProductKind? Kind { get; init; }
+}
 
 /// <summary>Produto que zera em até 180 dias mesmo contando as SCs com entrega prevista, fora da lista de críticos.</summary>
 public sealed record RuptureProduct(int ItemId, string Code, string Name, string Unit, string Category, decimal Stock,
@@ -155,8 +160,11 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var data = await LoadAsync(db, today, token);
         var dismissals = await CriticalDismissals.ActiveAsync(db, today, token);
+        var panel = Build(data, dismissals);
+        var kinds = await ProductTypeService.FamilyKindsAsync(db, data.Families, [.. panel.Critical.Concat(panel.OnDemand).Select(p => p.ItemId)], token);
         await tx.CommitAsync(token);
-        return Build(data, dismissals);
+        CriticalProduct[] Typed(IEnumerable<CriticalProduct> rows) => [.. rows.Select(p => p with { Kind = kinds.GetValueOrDefault(p.ItemId) })];
+        return panel with { Critical = Typed(panel.Critical), OnDemand = Typed(panel.OnDemand) };
     }
 
     /// <summary>

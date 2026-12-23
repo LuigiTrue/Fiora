@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Quantity } from '@/components/shared/Quantity'
 import type { CriticalProduct, HomePanel } from '@/api/dashboard'
 import type { AwaitingEntryList } from '@/api/stockAlerts'
+import { useSession } from '@/auth/SessionProvider'
 import { SectionPanel } from '@/components/fiora/shared'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
@@ -25,6 +26,7 @@ export function CriticalBlock({ panel, onDemand = false, action, awaiting }: {
   awaiting?: () => Promise<AwaitingEntryList>
 }) {
   const { rules, today, freshness } = panel
+  const author = useSession().user?.name ?? ''
   const list = onDemand ? panel.onDemand : panel.critical
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
@@ -66,7 +68,7 @@ export function CriticalBlock({ panel, onDemand = false, action, awaiting }: {
       <TableFooter total={rows.length} noun={['produto', 'produtos']} paged={paged}>
         <ExportButtons disabled={!rows.length} build={async format => ({
           filename: (onDemand ? 'sob-demanda-' : 'criticos-') + today, title, sheet: onDemand ? 'Sob demanda' : 'Críticos', reference: reference(panel),
-          columns: criticalColumns, rows: rows.map(criticalRow), ...(format === 'pdf' ? criticalPdf(rows, await awaiting?.() ?? null) : {}),
+          columns: criticalColumns, rows: rows.map(criticalRow), ...(format === 'pdf' ? criticalPdf(rows, await awaiting?.() ?? null, author) : {}),
         })} />
       </TableFooter>
     </> : onDemand ? <Empty icon={ShieldCheck} title="Nenhum produto sob demanda">Nenhum produto de uso esporádico com menos de {rules.criticalDays} dias de estoque.</Empty>

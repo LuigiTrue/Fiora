@@ -6,6 +6,7 @@ using Fiora.Models.Purchasing;
 using Fiora.Services.Implementatios;
 using Fiora.Services.Intelligence;
 using Fiora.Services.Purchasing;
+using Fiora.Services.Replenishment;
 using Xunit;
 
 namespace Fiora.Consumption.Tests;
@@ -50,6 +51,26 @@ public sealed class ProductFamilyTests(ConsumptionDatabase database) : IClassFix
         Assert.False(blau.High);
         Assert.Contains("forma a conferir", blau.Evidence);
         Assert.Contains("unidade AMP", blau.Evidence);
+    }
+
+    [Fact]
+    public async Task FamilyKindComesFromTheBestSourceAmongItsProducts()
+    {
+        await using var db = new Memory().CreateDbContext();
+        db.Items.AddRange(new Item { Id = 1, Code = "000001", Name = "PRODUTO DE TESTE A (M)", Unit = "UN", ItemType = ItemType.CommonMedication },
+            new Item { Id = 2, Code = "000002", Name = "PRODUTO DE TESTE A FABRICANTE", Unit = "UN", ItemType = ItemType.CommonMedication },
+            new Item { Id = 3, Code = "000003", Name = "SORO DE TESTE 500ML", Unit = "FR", ItemType = ItemType.CommonMedication },
+            new Item { Id = 4, Code = "000004", Name = "PRODUTO DE TESTE B", Unit = "UN", ItemType = ItemType.UnconfirmedUse });
+        // O mestre só tem a sugestão pelo nome; o filho tem o tipo gravado.
+        db.ItemClassifications.Add(new ItemClassification { ItemId = 2, Kind = ProductKind.Material, UpdatedBy = "teste" });
+        await db.SaveChangesAsync();
+        var family = ProductFamilies.From([(2, 1, "000002", "000001")]);
+        var kinds = await ProductTypeService.FamilyKindsAsync(db, family, [1, 3, 4], default);
+        Assert.Equal(new Dictionary<int, ProductKind?> { [1] = ProductKind.Material, [3] = ProductKind.Solution, [4] = null }, kinds);
+        // Gravado no mestre, vale o dele.
+        db.ItemClassifications.Add(new ItemClassification { ItemId = 1, Kind = ProductKind.Medication, UpdatedBy = "teste" });
+        await db.SaveChangesAsync();
+        Assert.Equal(ProductKind.Medication, (await ProductTypeService.FamilyKindsAsync(db, family, [1], default))[1]);
     }
 
     [Fact]
