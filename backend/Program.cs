@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Fiora.Data;
 using Fiora.Domain.Entities;
 using Fiora.Infrastructure.Identity;
@@ -213,6 +215,14 @@ if (args.Contains("--migrate") || args.Contains("--seed-admin"))
     if (args.Contains("--migrate"))
     {
         await using var db = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        // Mais de um serviço pode publicar ao mesmo tempo no mesmo banco. A trava vale enquanto a conexão estiver aberta: o segundo
+        // espera e encontra as migrations já aplicadas. Banco que ainda não existe é criado pelo próprio MigrateAsync.
+        if (await db.GetService<IRelationalDatabaseCreator>().ExistsAsync())
+        {
+            db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
+            await db.Database.OpenConnectionAsync();
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock(1380997470)");
+        }
         await db.Database.MigrateAsync();
     }
 
