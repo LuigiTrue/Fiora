@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { CircleCheck, Info, OctagonAlert, TriangleAlert } from 'lucide-react'
 import type { AlertLevel, ProductSheet, SheetAlert } from '@/api/products'
 import { Button } from '@/components/ui/button'
-import { day, plural } from '@/features/home-dashboard/parts'
+import { day, frequency, plural } from '@/features/home-dashboard/parts'
 import { period } from '@/features/stock/presentation'
 import { days, money, quantity } from '@/lib/format'
 
@@ -27,6 +27,14 @@ export function alertText(alert: SheetAlert, sheet: ProductSheet): Text {
       title: `Estoque para ${days(alert.quantity)}, abaixo do limite de ${criticalDays}.`,
       detail: alert.date ? `Mesmo com as SCs no prazo, acaba em ${day(alert.date)}. Faça o pedido de reposição.`
         : 'As SCs no prazo chegam antes de acabar. Confirme as entregas com o fornecedor.',
+    }
+    case 'Essencial': return {
+      title: alert.quantity != null ? `Abaixo do mínimo de ${q(alert.quantity)}${alert.reference ? ` no ${alert.reference}` : ''}.` : 'Sem estoque, e este produto não pode faltar.',
+      detail: alert.quantity != null && alert.reference ? 'Traga de outro estoque ou faça o pedido de reposição.' : 'Faça o pedido de reposição.',
+    }
+    case 'SobDemanda': return {
+      title: `Uso esporádico: ${frequency(alert.count ?? 0, sheet.kpis.periods, sheet.kpis.monthlyBasis)}.`,
+      detail: 'Por isso o estoque baixo não conta como crítico. Se não pode faltar, defina a criticidade Z ou um mínimo no cadastro.',
     }
     case 'Ruptura': return {
       title: `Pode faltar em ${day(alert.date)}, daqui a ${plural(alert.count ?? 0, 'dia')}.`,
@@ -81,7 +89,7 @@ export function alertText(alert: SheetAlert, sheet: ProductSheet): Text {
     }
     case 'MediaMensal': return {
       title: `Menos de 30 dias de consumo diário nos últimos ${sheet.thresholds.windowDays}.`,
-      detail: 'A média usa os últimos 6 meses fechados.',
+      detail: 'A média usa os 3 últimos meses fechados.',
     }
     case 'Sugestoes': return {
       title: `${plural(alert.count ?? 0, 'sugestão', 'sugestões')} de vínculo na família esperando decisão.`,

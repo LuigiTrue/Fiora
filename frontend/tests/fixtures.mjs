@@ -6,18 +6,32 @@ const windows = [1, 2, 3, 4, 5, 6].map((month, i) => {
 export const panel = {
   today: '2026-01-31',
   freshness: {
-    mirrorAt: '2026-01-31T15:00:00Z', consumptionThrough: '2026-01-30', coveredDays: 88, monthlyBasis: false, coverageFrom: '2025-08-04', coverageTo: '2026-01-30',
+    mirrorAt: '2026-01-31T15:00:00Z', consumptionThrough: '2026-01-30', coveredDays: 88, monthlyBasis: false, coverageFrom: '2025-11-02', coverageTo: '2026-01-30',
     sectorFrom: '2025-08-01', sectorTo: '2026-01-01', unitMismatch: 1,
   },
-  rules: { criticalDays: 15, urgentDays: 7, windowDays: 90, horizonDays: 180, slowCoverageDays: 180, slowWindowDays: 180, concentration: 0.9, expiryDays: 90, coverageDays: 180 },
-  kpis: { critical: 3, urgent: 1, rupture: 4, idleValue: 18450.5, idleItems: 4, idleUnpriced: 1, transfers: 3, transferProducts: 3 },
+  rules: { criticalDays: 15, urgentDays: 7, windowDays: 90, horizonDays: 180, slowCoverageDays: 180, slowWindowDays: 180, concentration: 0.9, expiryDays: 90, coverageDays: 90, recurringWeeks: 3 },
+  kpis: { critical: 4, urgent: 2, rupture: 4, idleValue: 18450.5, idleItems: 4, idleUnpriced: 1, transfers: 3, transferProducts: 3 },
   critical: [
+    { itemId: 21, code: '000321', name: 'Antídoto de teste 1 g', unit: 'FA', category: 'Medicamentos e soluções farmacêuticas', stock: 0, dailyAverage: 0.1, coverage: 0,
+      ruptureOn: '2026-01-31', abc: 'C', xyz: 2, monthlyBasis: false, urgent: true, reason: 'SemEstoque', activePeriods: 1, periods: 13, lastConsumption: '2025-12-02',
+      minimum: null, minimumStock: null, kit: true },
     { itemId: 1, code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', category: 'Controlados', stock: 70, dailyAverage: 12.5,
-      coverage: 5.6, ruptureOn: '2026-02-05', incoming: 0, nextDelivery: null, lateQuantity: 100, abc: 'A', xyz: 0, monthlyBasis: false },
+      coverage: 5.6, ruptureOn: '2026-02-05', abc: 'A', xyz: 0, monthlyBasis: false, urgent: true, reason: 'Cobertura', activePeriods: 13, periods: 13,
+      lastConsumption: '2026-01-30', minimum: 120, minimumStock: '997', kit: false },
     { itemId: 2, code: '000456', name: 'Solução de teste 0,9% bolsa 500 mL', unit: 'FR', category: 'Medicamentos e soluções farmacêuticas', stock: 900,
-      dailyAverage: 85, coverage: 10.6, ruptureOn: '2026-02-10', incoming: 600, nextDelivery: '2026-02-06', lateQuantity: 0, abc: 'A', xyz: 1, monthlyBasis: false },
-    { itemId: 3, code: '000789', name: 'Luva de teste tamanho M', unit: 'UN', category: 'Proteção e vestuário de segurança', stock: 140, dailyAverage: 10,
-      coverage: 14, ruptureOn: null, incoming: 2000, nextDelivery: '2026-02-03', lateQuantity: 0, abc: 'B', xyz: null, monthlyBasis: true },
+      dailyAverage: 85, coverage: 10.6, ruptureOn: '2026-02-10', abc: 'A', xyz: 1, monthlyBasis: false, urgent: false, reason: 'Cobertura', activePeriods: 11, periods: 13,
+      lastConsumption: '2026-01-28', minimum: null, minimumStock: null, kit: false },
+    { itemId: 3, code: '000789', name: 'Luva de teste tamanho M', unit: 'UN', category: 'Proteção e vestuário de segurança', stock: 140, dailyAverage: 0.7,
+      coverage: 210, ruptureOn: null, abc: 'B', xyz: null, monthlyBasis: false, urgent: false, reason: 'Minimo', activePeriods: 2, periods: 13,
+      lastConsumption: '2026-01-20', minimum: 200, minimumStock: '997', kit: false },
+  ],
+  onDemand: [
+    { itemId: 22, code: '000654', name: 'Lâmina de teste especial n.º 60', unit: 'UN', category: 'Insumos médico-hospitalares', stock: 1, dailyAverage: 0.1, coverage: 10,
+      ruptureOn: null, abc: 'C', xyz: null, monthlyBasis: false, urgent: false, reason: null, activePeriods: 2, periods: 13, lastConsumption: '2026-01-25',
+      minimum: null, minimumStock: null, kit: false },
+    { itemId: 23, code: '000655', name: 'Conector de teste para cateter', unit: 'UN', category: 'Insumos médico-hospitalares', stock: 0, dailyAverage: 0.2, coverage: 0,
+      ruptureOn: '2026-01-31', abc: null, xyz: 0, monthlyBasis: false, urgent: false, reason: null, activePeriods: 2, periods: 13, lastConsumption: '2026-01-18',
+      minimum: null, minimumStock: null, kit: false },
   ],
   rupture: [
     { itemId: 4, code: '001010', name: 'Equipo de teste para bomba', unit: 'UN', category: 'Dispositivos e insumos de hemodiálise', stock: 300, dailyRate: 12,
@@ -115,6 +129,7 @@ export function productSheet(highlight = null) {
     rules: { defaultStock: '997', defaultStockName: 'Farmácia de teste 997', directTo997: true, minimum: 120, minimumStock: '997', maximum: 600, pack: 50,
       section: 'Medicamentos', sourceUnit: 'CX', targetUnit: 'AMP', factor: 50, milliliters: 2, stocks: [{ code: '997', name: 'Farmácia de teste 997' }] },
     kpis: { total: 100, usable: 95, average90: 7, average30: 7.4, rate, monthlyBasis: false, coverage: 13.57, ruptureOn: projection.rupture, value: 232.5,
+      recurring: true, activePeriods: 13, periods: 13, averageThrough: null,
       partialValue: true, lastPurchase: { unitPrice: 2.6, on: '2026-01-21', code: '000124', supplier: 'Fornecedor de teste A', unit: 'AMP' } },
     family: {
       members: [
@@ -434,6 +449,7 @@ const stockItems = Array.from({ length: 40 }, (_, i) => {
     { code: '001010', name: 'Equipo de teste para bomba', unit: 'UN', group: 21, status: 'Regular', coverage: 25, stock: 12300, abc: 'B', xyz: null,
       request: { count: 2, number: '7010', missing: 1500, expected: '2026-02-12', late: false } },
     { code: '002020', name: 'Avental de teste descartável', unit: 'UN', group: 9, status: 'SemConsumo', coverage: null, stock: 950, abc: null, xyz: null, request: null },
+    { code: '000654', name: 'Lâmina de teste especial n.º 60', unit: 'UN', group: 7, status: 'SobDemanda', coverage: 10, stock: 1, abc: 'C', xyz: null, request: null },
   ][i] ?? { code: String(5000 + i).padStart(6, '0'), name: `Material de teste ${String(i).padStart(2, '0')}`, unit: 'CX', group: 7, status: 'Excesso', coverage: 100 + i * 9, stock: 200 + i, abc: 'C', xyz: 2, request: null }
   const place = i % 2 ? { code: '998', name: 'Estoque de teste 998' } : { code: '997', name: 'Farmácia de teste 997' }
   return {
@@ -444,7 +460,7 @@ const stockItems = Array.from({ length: 40 }, (_, i) => {
   }
 })
 const situationRules = {
-  Critico: (r) => ['Critico', 'Urgente'].includes(r.status), Urgente: (r) => r.status === 'Urgente', Ruptura: (r) => r.rupture, Regular: (r) => r.status === 'Regular',
+  Critico: (r) => ['Critico', 'Urgente'].includes(r.status), Urgente: (r) => r.status === 'Urgente', SobDemanda: (r) => r.status === 'SobDemanda', Ruptura: (r) => r.rupture, Regular: (r) => r.status === 'Regular',
   Excesso: (r) => r.status === 'Excesso', Parado: (r) => r.idle, SemConsumo: (r) => r.status === 'SemConsumo', SemMovimento: () => false, UnidadeDivergente: () => false,
 }
 function stockItemsPage(query) {

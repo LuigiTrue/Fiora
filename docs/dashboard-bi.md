@@ -14,10 +14,12 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 
 | Constante | Valor | Uso |
 | --- | --- | --- |
-| `CriticalCoverageDays` | 15 | Crítico: cobertura abaixo disso |
+| `CriticalCoverageDays` | 15 | Crítico: cobertura abaixo disso, em produto de uso recorrente |
 | `UrgentCoverageDays` | 7 | Faixa de perigo dentro dos críticos |
-| `CoverageWindowDays` | 180 | Média diária da cobertura (estoque crítico e situação da ficha) |
-| `AverageWindowDays` / `MinimumCoveredDays` / `FallbackMonths` | 90 / 30 / 6 | Média da projeção e do baixo giro, mínimo de dias do diário e a base mensal de reserva |
+| `AverageWindowDays` | 90 | Média diária da cobertura, da projeção e do baixo giro (3 meses) |
+| `RecurringWeeks` / `DemandWeeks` | 3 / 13 | Uso recorrente: semanas com saída, das 13 da janela acima |
+| `MinimumCoveredDays` | 30 | Mínimo de dias do diário; abaixo disso vale a base mensal |
+| `AverageMonths` / `RecurringMonths` / `FallbackMonths` | 3 / 2 / 6 | Base mensal: competências da média, meses com saída para o uso ser recorrente e competências lidas |
 | `RuptureHorizonDays` / `RuptureWindowDays` / `RuptureWindows` | 180 / 30 / 6 | Projeção de ruptura em janelas de 30 dias |
 | `SlowCoverageDays` / `SlowWindowDays` | 180 / 180 | Baixo giro |
 | `ExpiryAlertDays` | 90 | Alerta de validade no baixo giro |
@@ -27,7 +29,8 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 ## Bases comuns
 
 - **Estoque utilizável.** Soma dos lotes com validade a partir de hoje nos estoques que contam no pedido de compras (`PurchaseScope`: 996, 997, 998, 999, 1059, 1103, 1765, 1458 e os gravados como "conta no pedido"). Lote vencido não conta.
-- **Média diária.** Soma do consumo diário da janela até a última data importada, dividida pelos dias com registro na janela (dia sem linha do produto conta como zero). A cobertura usa 180 dias (6 meses); a projeção usa a maior média entre 30 e 90 dias e, sem consumo nos 90, a de 180. Com menos de 30 dias de diário nos últimos 90, a média usa as competências completas dos últimos 6 meses (quantidade ÷ dias), e a tela avisa "Média pelos meses fechados".
+- **Média diária.** Soma do consumo diário da janela até a última data importada, dividida pelos dias com registro na janela (dia sem linha do produto conta como zero). A cobertura e a projeção usam a maior média entre 30 e 90 dias, para o consumo recente pesar mais. Produto com saldo que não saiu nos 90 dias usa a de 180. Produto zerado usa os 90 dias que terminam na última saída dele, se ela foi há menos de 180 dias: senão, o que falta há meses pareceria sem uso. Com menos de 30 dias de diário nos últimos 90, a média usa as 3 últimas competências completas (quantidade ÷ dias), e a tela avisa "Média pelos meses fechados".
+- **Uso recorrente ou esporádico.** É recorrente o produto (somando a família) que saiu em pelo menos 3 das 13 semanas da janela; na base mensal, em 2 das 3 competências. Com menos de 90 dias registrados, a exigência cai na mesma proporção. Sem recorrência não há data de ruptura, porque a média não diz quando sai a próxima unidade. Isto não é o padrão **Esporádico** da aba Curva ABC (`DemandPattern`, 52 semanas), que serve à análise e à acurácia.
 - **Unidade.** Se a unidade do relatório de consumo de algum membro difere da unidade do mestre, o produto sai de críticos e ruptura (somar unidades diferentes daria um número falso). A contagem aparece no aviso do topo (`freshness.unitMismatch`).
 - **Pedidos em aberto.** `OpenSolicitations`: saldo a receber das SCs dos últimos 3 meses. Entrega prevista a partir de hoje entra na projeção; SC sem data prevista ou com a data vencida aparece à parte e não entra ([regras](acompanhamento-entregas.md)).
 - **Produtos avaliados.** Os itens ativos e os inativos com consumo nos últimos 6 meses (diário dos últimos 180 dias ou, na base mensal, uma das 6 competências fechadas). A importação do espelho inativa o item que não vem no relatório, ou seja, sem saldo; sem essa regra, o produto zerado que continua sendo consumido sumiria dos críticos justamente quando acaba.
@@ -50,7 +53,7 @@ A aba fica em `?aba=` (`ruptura`, `parados`, `transferencias`); Críticos abre s
 
 | Aba | Lista | Ao lado | Ver tudo |
 | --- | --- | --- | --- |
-| Críticos | Menor cobertura primeiro | Produtos por categoria (filtra) | Análise de estoque, aba Críticos |
+| Críticos | Criticidade Z primeiro, depois o que acaba antes | Produtos por categoria (filtra) | Análise de estoque, aba Críticos |
 | Podem faltar | Ruptura mais próxima primeiro | Produtos por mês da ruptura (filtra) | Itens em estoque, com risco de ruptura |
 | Parados | Até 10 barras com o maior valor parado | Parados que vencem em 90 dias | Itens em estoque, parados, por valor |
 | Lugar errado | Sugestões de transferência | Sugestões por motivo (filtra) | Análise de estoque, aba Transferências |
@@ -62,7 +65,7 @@ As seções seguintes descrevem as regras de cada assunto. Elas valem também pa
 | | |
 | --- | --- |
 | Pergunta | Quanto há em cada problema agora? |
-| Métricas | Críticos (e quantos abaixo de 7 dias), ruptura em 6 meses (e quantos já no 1º mês), valor parado em baixo giro (produtos e sem preço), sugestões de transferência (e produtos) |
+| Métricas | Críticos (e quantos urgentes), ruptura em 6 meses (e quantos já no 1º mês), valor parado em baixo giro (produtos e sem preço), sugestões de transferência (e produtos) |
 | Regra | As mesmas dos blocos abaixo; os números são a contagem integral, sem filtro |
 | Corte | Nenhum |
 | Ordem | Hierarquia fixa: críticos → ruptura → baixo giro → transferências |
@@ -75,12 +78,15 @@ Produto retirado da lista em Análise de estoque fica fora daqui e das contagens
 | | |
 | --- | --- |
 | Pergunta | Que produtos acabam antes de uma compra normal chegar? |
-| Métrica | Cobertura = estoque válido em todos os locais ÷ média diária de 6 meses. A Análise de estoque e a exportação mostram o período do consumo (`freshness.coverageFrom` a `coverageTo`: do primeiro dia com registro nos últimos 180 até o último importado, ou as 6 competências fechadas) |
-| Regra | Cobertura abaixo de 15 dias, com média positiva. Estoque zerado com consumo nos últimos 6 meses entra com cobertura 0 e ruptura hoje. Faixas: abaixo de 7 dias **urgente** (perigo), de 7 a 14 **atenção**. A data de ruptura prevista sai da mesma projeção de **Podem faltar** |
-| Colunas da prévia | Produto (nome e código), estoque (todos os locais), cobertura com faixa e pedido em aberto (no prazo, próxima entrega e entrega vencida) |
+| Métrica | Cobertura = estoque válido em todos os locais ÷ maior média diária entre 30 e 90 dias. A Análise de estoque e a exportação mostram o período do consumo (`freshness.coverageFrom` a `coverageTo`: do primeiro dia com registro nos últimos 90 até o último importado, ou as 3 competências fechadas) |
+| Uso recorrente | Cobertura abaixo de 15 dias, com média positiva: abaixo de 7 **urgente** (perigo), de 7 a 14 **crítico** (atenção). Zerado entra com cobertura 0 e ruptura hoje, se saiu nos últimos 6 meses |
+| Uso esporádico | Só entra o que não pode faltar: criticidade Z, item de carrinho ou maleta, ou com mínimo no cadastro. Zerado é **urgente**; abaixo do mínimo é **crítico**. O mínimo com estoque escolhido compara só o saldo desse estoque; sem estoque, o total. Mínimo em outra unidade não é comparado |
+| Sob demanda | Os demais esporádicos com cobertura abaixo de 15 dias. Vêm em `onDemand`, fora da contagem |
+| Quando acaba | Projeção diária só com o estoque de hoje: a tela não analisa SC (decisão de 23/12/2026). Por isso a data pode ser antes da mostrada na Ficha e em Itens em estoque, que contam as SCs no prazo |
+| Colunas da prévia | Produto (com o motivo, quando é esporádico), estoque (todos os locais), consumo (média por dia e semanas com saída) e quando acaba |
 | Corte da prévia | Categoria |
-| Ordem | Menor cobertura primeiro (servidor) |
-| Ação esperada | Cobrar entrega vencida, pedir reposição urgente ou remanejar estoque. A Análise de estoque exporta Excel e PDF |
+| Ordem | Criticidade Z primeiro, depois a data em que acaba, a curva ABC e o nome (servidor) |
+| Ação esperada | Pedir reposição urgente, remanejar estoque ou retirar da lista o que já foi resolvido. A Análise de estoque exporta Excel e PDF |
 
 ## O que pode faltar nos próximos 6 meses?
 
@@ -88,7 +94,7 @@ Produto retirado da lista em Análise de estoque fica fora daqui e das contagens
 | --- | --- |
 | Pergunta | O que vai faltar se nada mudar, mesmo com os pedidos que já existem? |
 | Métrica | Data da ruptura projetada e a janela de 30 dias em que cai |
-| Regra | Simulação dia a dia por 180 dias (`HomeDashboardService.Project`): o estoque válido de todos os locais é consumido em ordem de validade (FEFO), o lote que vence sai do saldo, os pedidos entram na data prevista e o consumo diário é o maior entre as médias de 30 e de 90 dias (tendência conservadora; o histórico começa em 2026 e não permite sazonalidade). A ruptura é o primeiro dia sem saldo para o consumo. Produtos críticos ficam só em **Críticos** |
+| Regra | Simulação dia a dia por 180 dias (`HomeDashboardService.Project`): o estoque válido de todos os locais é consumido em ordem de validade (FEFO), o lote que vence sai do saldo, os pedidos entram na data prevista e o consumo diário é o maior entre as médias de 30 e de 90 dias (tendência conservadora; o histórico começa em 2026 e não permite sazonalidade). A ruptura é o primeiro dia sem saldo para o consumo. Produtos críticos ficam só em **Críticos**, e os de uso esporádico não têm data |
 | Visual | Barras horizontais com a quantidade de produtos por mês (1 a 6); cada barra filtra a tabela |
 | Colunas da prévia | Produto, estoque utilizável, ruptura prevista (data e dias) e pedido em aberto |
 | Corte da prévia | Mês escolhido nas barras |

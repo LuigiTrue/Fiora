@@ -7,6 +7,7 @@ export type Situation = components['schemas']['StockSituation']
 export const situations: Record<Situation, string> = {
   Critico: 'Críticos',
   Urgente: 'Urgentes',
+  SobDemanda: 'Sob demanda',
   Ruptura: 'Ruptura prevista',
   Regular: 'Regulares',
   Excesso: 'Excesso',

@@ -41,6 +41,7 @@
 .hd-chip .stk-disclosure { min-height: 28px; padding: 0 6px; font-size: 12px; }
 .hd-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0 20px 12px; font-size: 11px; color: var(--muted-foreground); }
 .hd-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.hd-legend > p { margin: 0; max-width: 78ch; line-height: 1.55; }
 .hd-block .stk-scroll { margin-top: 0; }
 /* Cabeçalho de linha (produto) sem o fundo do cabeçalho da tabela: o bege fica só na linha dos títulos. */
 .hd-block .stk-table tbody th { min-width: 13rem; background: transparent; color: var(--foreground); white-space: normal; border-bottom: 1px solid var(--border); }
@@ -56,6 +57,7 @@
 .hd-cell > .stk-tag { justify-self: start; }
 .hd-cell small, .hd-note { display: block; font-size: 11px; color: var(--muted-foreground); font-weight: 400; }
 .hd-muted { color: var(--muted-foreground); }
+.hd-rate { white-space: nowrap; }
 .hd-band { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 2px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .hd-band[data-band=urgent] { background: var(--status-critical-background); color: var(--destructive); }
 .hd-band[data-band=attention] { background: var(--status-warning-background); color: var(--foreground); }

@@ -15,14 +15,14 @@ Todo o cálculo é do servidor: `GET /api/estoque/produtos/{codigo}` (`ProductSh
 
 | Área | O que mostra | Regra |
 | --- | --- | --- |
-| Cabeçalho | Nome do mestre, código, unidade, categoria, ABC/XYZ, estado com ícone e texto, família e sugestões, atualidade do espelho e do consumo. **Configurar** (só para quem edita) abre Configurações no mestre, com a volta para a ficha | Estado (`status`): urgente abaixo de 7 dias, crítico abaixo de 15, excesso acima de 90, regular entre eles; "sem consumo", "sem estoque e sem consumo" e "unidade divergente" quando não há cobertura comparável |
-| Números | Estoque total e utilizável, consumo médio por dia (90 e 30 dias), cobertura, ruptura prevista, valor em estoque, último preço de compra | Total soma os lotes válidos de todos os locais; utilizável, os estoques do pedido de compras (só referência). Cobertura = total ÷ média de 90 dias; a ruptura e a projeção também partem do total. Último preço: entrada com nota mais recente na unidade do cadastro; em produto de mL, também a nota por embalagem com volume conhecido ("FR 500ML"), mostrada como veio. Valor em estoque: último preço já convertido para a unidade do cadastro (`PackagePricing`) |
+| Cabeçalho | Nome do mestre, código, unidade, categoria, ABC/XYZ, estado com ícone e texto, família e sugestões, atualidade do espelho e do consumo. **Configurar** (só para quem edita) abre Configurações no mestre, com a volta para a ficha | Estado (`status`): urgente abaixo de 7 dias, crítico abaixo de 15, excesso acima de 90, regular entre eles; uso esporádico abaixo de 15 dias é **Sob demanda**, a não ser que não possa faltar ([regra](dashboard-bi.md#produtos-com-estoque-crítico)); "sem consumo", "sem estoque e sem consumo" e "unidade divergente" quando não há cobertura comparável |
+| Números | Estoque total e utilizável, consumo médio por dia, cobertura, ruptura prevista, valor em estoque, último preço de compra | Total soma os lotes válidos de todos os locais; utilizável, os estoques do pedido de compras (só referência). Cobertura = total ÷ a média mostrada, a maior entre 30 e 90 dias (`rate`); em produto zerado, a dos 90 dias até a última saída (`averageThrough`). A ruptura e a projeção também partem do total e contam as SCs no prazo; sem uso recorrente, não há data. Último preço: entrada com nota mais recente na unidade do cadastro; em produto de mL, também a nota por embalagem com volume conhecido ("FR 500ML"), mostrada como veio. Valor em estoque: último preço já convertido para a unidade do cadastro (`PackagePricing`) |
 | Regras do cadastro | Estoque padrão, etapa do pedido, mínimo (e o estoque do mínimo), máximo, embalagem, conversão do espelho, volume, abastecimento direto no 997 | Valor ausente aparece como "não definido" |
 | Resumo | Alertas por gravidade e a projeção de 180 dias | Projeção: saldo no fim de cada dia, FEFO, pedidos no prazo na data prevista, consumo pela maior média entre 30 e 90 dias; nível de 15 dias = consumo × 15. Chegadas, vencimentos e o dia da ruptura vêm em `events` |
 | Consumo | 12 meses em colunas com média e tendência, 60 dias recentes, consumo por setor | Mês sem relatório importado é "sem registro" (nulo), diferente de zero. Tendência por mínimos quadrados com 6 ou mais meses fechados; estável entre −3% e +3% ao mês |
 | Estoque e lotes | Saldo válido e vencido por local (e se entra na cobertura); lotes por validade | "Vence em breve" até 90 dias; "pode vencer antes do uso" pela projeção de validade da Visão geral: consumo da família, lotes de todos os membros gastos por validade |
 | Compras | Preço médio de 12 meses, último, anterior e variação; SCs em aberto (vencidas primeiro) e histórico de SCs; pedidos aprovados sem SC (60 dias) e em elaboração; as 10 últimas entradas com nota (24 meses) | Média ponderada pela quantidade, só nas notas na unidade do cadastro; em produto de mL, a nota por embalagem entra convertida para mL pelo volume. Nota em outra unidade sem conversão aparece com "por CX" e fica fora da média |
-| Família | Membros com estoque, utilizável, consumo, participação e último preço; sugestões; vínculo manual | Participação na mesma base da média: 90 dias do diário ou os 6 meses fechados |
+| Família | Membros com estoque, utilizável, consumo, participação e último preço; sugestões; vínculo manual | Participação pelo consumo de 90 dias do diário ou dos 6 meses fechados |
 
 ### Alertas
 
@@ -30,7 +30,9 @@ O servidor devolve `kind`, `level` e os campos usados por cada tipo; a frase fic
 
 | Tipo | Nível | Quando |
 | --- | --- | --- |
-| Cobertura | Crítico | Cobertura abaixo de 15 dias (com a data de ruptura, se houver) |
+| Cobertura | Crítico | Uso recorrente com cobertura abaixo de 15 dias (com a data de ruptura, se houver) |
+| Essencial | Crítico | Uso esporádico que não pode faltar, zerado ou abaixo do mínimo (com o mínimo e o estoque dele) |
+| SobDemanda | Dado | Uso esporádico com cobertura abaixo de 15 dias: por que não conta como crítico |
 | Ruptura | Atenção | Fora dos críticos, mas a projeção acaba em até 180 dias |
 | EntregaVencida | Atenção | Pedido com entrega prevista já passada e saldo a receber (fora da projeção) |
 | UnidadeConsumo | Atenção | Relatório de consumo em unidade diferente do cadastro: cobertura e projeção ficam de fora |
@@ -44,7 +46,7 @@ O servidor devolve `kind`, `level` e os campos usados por cada tipo; a frase fic
 | PrecoAusente | Dado | Consumo no último mês fechado sem preço do relatório financeiro |
 | ValorParcial | Dado | Há lote sem preço: o valor em estoque está incompleto |
 | CategoriaPendente | Dado | Natureza de uso a confirmar no cadastro |
-| MediaMensal | Dado | Menos de 30 dias de consumo diário em 90: a média usa os 6 meses fechados |
+| MediaMensal | Dado | Menos de 30 dias de consumo diário em 90: a média usa as 3 últimas competências fechadas |
 | Sugestoes | Dado | O vinculador tem sugestões para a família |
 
 ## Busca

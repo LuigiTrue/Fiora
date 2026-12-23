@@ -4,12 +4,18 @@ Tela `/StockAnalysis`. A aba fica no endereço (`?aba=`) e a ordem é: **Crític
 
 ## Críticos
 
-A regra é a do [dashboard de BI](dashboard-bi.md): cobertura abaixo de 15 dias. A lista vem de `GET /api/inicio/painel`.
+A regra é a do [dashboard de BI](dashboard-bi.md#produtos-com-estoque-crítico), e os dados vêm de `GET /api/inicio/painel`. A tela tem três visões:
+
+- **Na lista**: uso recorrente com menos de 15 dias de estoque, e o esporádico que não pode faltar zerado ou abaixo do mínimo. O Excel e o PDF saem com os filtros da tela e sem os retirados.
+- **Sob demanda**: uso esporádico com menos de 15 dias de estoque. Não conta como crítico e não tem data para acabar. Os que estão sem criticidade definida vêm primeiro, para a Farmácia conferir. Se um deles não pode faltar, defina a criticidade Z ou um mínimo no cadastro.
+- **Retirados**: o que alguém tirou da lista e quando volta.
+
+A coluna **Quando acaba** conta só o estoque de hoje. SC não aparece nem entra na conta, porque nem toda solicitação recente está no Fiora (decisão de 23/12/2026). Quem sabe que o pedido já foi feito usa **Retirar da lista**.
 
 **Retirar da lista** vale para todos os usuários, na Análise e na Visão geral, com motivo opcional. O produto volta sozinho em 15 dias, se continuar crítico, ou antes, em **Retirados → Devolver à lista**. A retirada:
 
 - fica em `critical_dismissals`, com quem retirou e quem devolveu; nada é apagado;
-- tira o produto da lista e das contagens de críticos do painel;
+- tira o produto da lista, do Excel, do PDF e das contagens de críticos do painel;
 - não esconde o produto em Atenção, em Itens em estoque nem na Ficha.
 
 ## Atenção
@@ -18,14 +24,14 @@ A regra é a do [dashboard de BI](dashboard-bi.md): cobertura abaixo de 15 dias.
 
 | Ocorrência | Quando aparece |
 | --- | --- |
-| Crítico sem SC | Cobertura abaixo de 15 dias e nenhuma SC aberta |
+| Crítico sem SC | Produto crítico, pela mesma regra da aba Críticos, e nenhuma SC aberta |
 | Acaba antes da entrega | O estoque de hoje acaba antes da próxima entrega prevista de uma SC aberta, ou a única entrega prevista já venceu |
 | SC sem prazo | O estoque acaba em até 180 dias e nenhuma SC aberta do produto tem data prevista |
 | Aumento de preço | A última compra ficou acima da média corrigida pelo IPCA, além do limite |
 | Estoque alto | Cobertura acima do limite, ou saldo sem nenhum consumo em 180 dias |
 
 - **SC aberta**: emitida nos últimos 3 meses, não encerrada e com saldo a receber no item (`OpenSolicitations`).
-- **Quando o estoque acaba**: projeção diária só com os lotes de hoje, sem contar o que vai chegar. A pergunta é se o estoque dura até a entrega.
+- **Quando o estoque acaba**: projeção diária só com os lotes de hoje, sem contar o que vai chegar. A pergunta é se o estoque dura até a entrega. Uso esporádico não tem data, a não ser que o produto não possa faltar e esteja zerado.
 - **Limites**: 180 dias e 10%, em `stock_alert_settings`. Mudam em **Configurações → Alertas** e valem para todos.
 
 ### Aumento real de preço

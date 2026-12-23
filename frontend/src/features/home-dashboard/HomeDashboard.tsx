@@ -33,7 +33,7 @@ function HomeBanner() {
 }
 
 function About({ panel: { rules } }: { panel: HomePanel }) {
-  const share = percent(rules.concentration, { fraction: true })
+  const share = percent(rules.concentration, { fraction: true }), months = Math.round(rules.coverageDays / 30)
   return <Dialog><DialogTrigger asChild><Button variant="outline" size="sm"><CircleHelp aria-hidden="true" />Sobre os dados</Button></DialogTrigger>
     <DialogContent className="hd-about"><DialogHeader><DialogTitle>Como o painel calcula</DialogTitle>
       <DialogDescription>Tudo sai do servidor, com os filhos somados no produto mestre.</DialogDescription></DialogHeader>
@@ -41,11 +41,14 @@ function About({ panel: { rules } }: { panel: HomePanel }) {
         <dl>
           <div><dt>Compras, notas e reposição</dt><dd>SCs dos últimos 3 meses com saldo a receber; notas na lista do Trello com algo faltando; produtos do 997 e do 998
             críticos ou sem saldo. Cada cartão abre a tela com os detalhes.</dd></div>
-          <div><dt>Produtos com estoque crítico</dt><dd>Cobertura abaixo de {rules.criticalDays} dias: estoque (lotes válidos em todos os locais) dividido pela média
-            diária de {Math.round(rules.coverageDays / 30)} meses; dia sem registro conta como zero. Produto sem estoque e com consumo nesse período também entra. Com menos de 30 dias de consumo diário, a média usa os últimos 6 meses fechados.
-            Abaixo de {rules.urgentDays} dias é urgente.</dd></div>
+          <div><dt>Produtos com estoque crítico</dt><dd>Uso recorrente (saiu em pelo menos {rules.recurringWeeks} das últimas {Math.ceil(rules.windowDays / 7)} semanas) com cobertura
+            abaixo de {rules.criticalDays} dias: estoque (lotes válidos em todos os locais) dividido pela maior média diária entre 30 dias e {months} meses; dia sem registro conta como
+            zero. Abaixo de {rules.urgentDays} dias é urgente. Produto zerado olha os {months} meses até a última saída, se ela foi há menos de 6. SC não entra na conta. Com menos de 30 dias de
+            consumo diário, valem os 3 últimos meses fechados.</dd></div>
+          <div><dt>Uso esporádico</dt><dd>Fica em Sob demanda, fora da contagem. Só é crítico o que não pode faltar (criticidade Z, item de carrinho ou maleta, ou com mínimo no
+            cadastro), quando zera ou fica abaixo do mínimo.</dd></div>
           <div><dt>O que pode faltar em {Math.round(rules.horizonDays / 30)} meses</dt><dd>Simulação dia a dia por {rules.horizonDays} dias: lotes vencem na validade,
-            pedidos entram na data prevista e o consumo segue a maior média entre 30 e {rules.windowDays} dias (sem consumo nesse prazo, a de {Math.round(rules.coverageDays / 30)} meses). Pedido com entrega vencida não entra.</dd></div>
+            pedidos entram na data prevista e o consumo segue a maior média entre 30 e {rules.windowDays} dias de cada produto. Pedido com entrega vencida e produto de uso esporádico não entram.</dd></div>
           <div><dt>O que está parado</dt><dd>Saldo de lotes válidos em todos os locais com cobertura acima de {rules.slowCoverageDays} dias ou sem consumo
             em {rules.slowWindowDays} dias, pelo último preço de cada produto. O alerta de validade olha os próximos {rules.expiryDays} dias.</dd></div>
           <div><dt>O que está no lugar errado</dt><dd>Controlados e itens de abastecimento direto vão para o 997; quando um setor responde por {share} ou mais
@@ -67,7 +70,7 @@ function Freshness({ panel: { freshness: f, rules } }: { panel: HomePanel }) {
     </ul>
     {(f.monthlyBasis || f.unitMismatch > 0) && <div className="hd-notices">
       {f.monthlyBasis && <p className="hd-notice"><TriangleAlert size={16} aria-hidden="true" />
-        <span>Menos de 30 dias de consumo diário nos últimos {rules.windowDays}: as médias usam os últimos 6 meses fechados.</span></p>}
+        <span>Menos de 30 dias de consumo diário nos últimos {rules.windowDays}: as médias usam os 3 últimos meses fechados.</span></p>}
       {f.unitMismatch > 0 && <p className="hd-notice"><TriangleAlert size={16} aria-hidden="true" />
         <span>{plural(f.unitMismatch, 'produto ficou', 'produtos ficaram')} fora de críticos e ruptura porque a unidade do relatório de consumo difere do cadastro. Confira a unidade na Atualização de dados.</span></p>}
     </div>}
@@ -81,9 +84,9 @@ function Kpis({ panel: { kpis, rules, ruptureWindows }, open }: { panel: HomePan
   const soon = ruptureWindows.find(w => w.month === 1)?.products ?? 0
   const months = Math.round(rules.horizonDays / 30)
   return <nav className="stats-grid hd-kpis" aria-label="Estoque">
-    <StatCard href={tabHref('criticos')} onNavigate={() => open('criticos')} icon={PackageX} title={`Acabam em ${rules.criticalDays} dias`} value={count(kpis.critical)}
+    <StatCard href={tabHref('criticos')} onNavigate={() => open('criticos')} icon={PackageX} title="Estoque crítico" value={count(kpis.critical)}
       unit={kpis.critical === 1 ? 'produto' : 'produtos'} tone={kpis.urgent > 0 ? 'critical' : kpis.critical > 0 ? 'warning' : 'regular'}
-      description={kpis.urgent > 0 ? `${plural(kpis.urgent, 'acaba', 'acabam')} em menos de ${rules.urgentDays} dias` : kpis.critical ? `Nenhum abaixo de ${rules.urgentDays} dias` : 'Sem produto crítico'} />
+      description={kpis.urgent > 0 ? `${plural(kpis.urgent, 'urgente')}, com menos de ${rules.urgentDays} dias` : kpis.critical ? `Nenhum com menos de ${rules.urgentDays} dias` : 'Sem produto crítico'} />
     <StatCard href={tabHref('ruptura')} onNavigate={() => open('ruptura')} icon={CalendarClock} title={`Podem faltar em ${months} meses`} value={count(kpis.rupture)}
       unit={kpis.rupture === 1 ? 'produto' : 'produtos'} tone={soon > 0 ? 'warning' : undefined}
       description={soon > 0 ? `${count(soon)} já no primeiro mês` : 'Nenhum no primeiro mês'} />

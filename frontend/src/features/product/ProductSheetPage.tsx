@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { PageTabList } from '@/components/ui/PageTabList'
-import { Classes, Empty, between, day, plural } from '@/features/home-dashboard/parts'
+import { between, Classes, day, Empty, frequency, plural } from '@/features/home-dashboard/parts'
 import { days, money, quantity, rate, countCompact, exact, moneyCompact, unitPrice, stamp } from '@/lib/format'
 import { useLatest } from '@/lib/useLatest'
 import { useServiceRead } from '@/lib/useServiceRead'
@@ -42,6 +42,7 @@ type Tab = typeof tabs[number]['id']
 function StatusBadge({ sheet }: { sheet: ProductSheet }) {
   const coverage = sheet.kpis.coverage
   const detail = sheet.status === 'UnidadeDivergente' ? 'consumo fora da unidade do cadastro'
+    : sheet.kpis.total > 0 && sheet.alerts.some(a => a.kind === 'Essencial') ? 'abaixo do mínimo'
     : coverage != null ? `cobre ${days(coverage)}` : null
   return <StockStatus status={sheet.status} detail={detail} />
 }
@@ -53,8 +54,10 @@ function About({ sheet: { thresholds: t } }: { sheet: ProductSheet }) {
       <div className="connection-details"><Database size={30} aria-hidden="true" />
         <dl>
           <div><dt>Estoque e cobertura</dt><dd>Estoque total soma os lotes válidos de todos os locais, onde quer que estejam guardados;
-            a cobertura divide esse total pela média diária de {Math.round(t.coverageDays / 30)} meses, com dia sem registro contando como zero. Abaixo de {t.criticalDays} dias é crítico;
-            abaixo de {t.urgentDays}, urgente. Utilizável é a parte nos estoques do pedido de compras, só para referência.</dd></div>
+            a cobertura divide esse total pela maior média diária entre 30 dias e {Math.round(t.coverageDays / 30)} meses, com dia sem registro contando como zero. Abaixo de {t.criticalDays} dias é crítico;
+            abaixo de {t.urgentDays}, urgente. Produto zerado olha os {Math.round(t.coverageDays / 30)} meses até a última saída. Utilizável é a parte nos estoques do pedido de compras, só para referência.</dd></div>
+          <div><dt>Uso esporádico</dt><dd>Quem saiu em menos de {t.recurringWeeks} das últimas {Math.ceil(t.windowDays / 7)} semanas fica Sob demanda quando o estoque está baixo, sem data
+            prevista para acabar. Só é crítico o que não pode faltar (criticidade Z, item de carrinho ou maleta, ou com mínimo no cadastro), quando zera ou fica abaixo do mínimo.</dd></div>
           <div><dt>Projeção</dt><dd>Simulação dia a dia por {t.horizonDays} dias: o consumo segue a maior média entre 30 e {t.windowDays} dias, os lotes vencem na
             validade e os pedidos no prazo entram na data prevista. Pedido com entrega vencida fica de fora.</dd></div>
           <div><dt>Valor e preço</dt><dd>Valor em estoque usa o último preço de cada produto. O preço médio pondera pela quantidade as notas de 12 meses
@@ -68,17 +71,22 @@ function About({ sheet: { thresholds: t } }: { sheet: ProductSheet }) {
 function Kpis({ sheet }: { sheet: ProductSheet }) {
   const { kpis: k, product: { unit }, thresholds: t, projection, today } = sheet
   const coverageTone = sheet.status === 'Urgente' ? 'critical' : sheet.status === 'Critico' ? 'warning' : sheet.status === 'Regular' ? 'regular' : undefined
+  const sporadic = !k.recurring && k.coverage != null
   const soon = k.ruptureOn != null && between(today, k.ruptureOn) <= 30
   return <div className="stats-grid pd-kpis" role="list" aria-label="Números do produto">
     <div role="listitem"><StatCard icon={Warehouse} title="Estoque total" value={countCompact(k.total, unit)} exact={exact(k.total, unit)} unit={<Unit unit={unit} />}
       description={`${quantity(k.usable, unit)} utilizável nos estoques do pedido`} /></div>
-    <div role="listitem"><StatCard icon={Activity} title="Consumo médio por dia" value={k.average90 > 0 ? rate(k.average90) : 'Sem consumo'} unit={k.average90 > 0 ? <Unit unit={unit} /> : undefined}
-      description={k.monthlyBasis ? 'Pelos 6 meses fechados: pouco consumo diário registrado' : `${t.windowDays} dias · nos últimos 30: ${rate(k.average30, unit)}`} /></div>
+    <div role="listitem"><StatCard icon={Activity} title="Consumo médio por dia" value={k.rate > 0 ? rate(k.rate) : 'Sem consumo'} unit={k.rate > 0 ? <Unit unit={unit} /> : undefined}
+      description={k.rate <= 0 ? 'Nenhuma saída em 6 meses' : k.monthlyBasis ? 'Pelos 3 últimos meses fechados: pouco consumo diário registrado'
+        : k.averageThrough ? `Nos ${t.windowDays} dias até a última saída, em ${day(k.averageThrough)}`
+          : k.average90 <= 0 ? `Média de 6 meses: sem saída nos últimos ${t.windowDays} dias`
+            : `A maior entre ${t.windowDays} dias (${rate(k.average90)}) e 30 dias (${rate(k.average30)})`} /></div>
     <div role="listitem"><StatCard icon={Gauge} title="Cobertura" value={days(k.coverage)} tone={coverageTone}
-      description={k.coverage == null ? 'Sem média de consumo para calcular' : `Crítico abaixo de ${t.criticalDays} dias, urgente abaixo de ${t.urgentDays}`} /></div>
+      description={k.coverage == null ? 'Sem média de consumo para calcular' : k.recurring ? `Crítico abaixo de ${t.criticalDays} dias, urgente abaixo de ${t.urgentDays}`
+        : `Uso esporádico: ${frequency(k.activePeriods, k.periods, k.monthlyBasis)}`} /></div>
     <div role="listitem"><StatCard icon={CalendarClock} title="Ruptura prevista" tone={soon ? 'warning' : undefined}
-      value={!projection.available ? 'Sem projeção' : k.ruptureOn ? day(k.ruptureOn) : 'Não acaba'}
-      description={!projection.available ? 'Sem consumo compatível para projetar'
+      value={!projection.available ? sporadic ? 'Sem previsão' : 'Sem projeção' : k.ruptureOn ? day(k.ruptureOn) : 'Não acaba'}
+      description={!projection.available ? sporadic ? 'Uso esporádico: não dá para prever a data' : 'Sem consumo compatível para projetar'
         : k.ruptureOn ? `Em ${plural(between(today, k.ruptureOn), 'dia')}, com os pedidos no prazo` : `Nos próximos ${t.horizonDays} dias, com os pedidos no prazo`} /></div>
     <div role="listitem"><StatCard icon={Coins} title="Valor em estoque" value={moneyCompact(k.value, 'Sem preço')} exact={money(k.value)}
       description={k.partialValue ? 'Parcial: há lote sem preço' : 'Lotes válidos pelo último preço'} /></div>
@@ -160,7 +168,7 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
             ? <ProjectionChart projection={sheet.projection} unit={product.unit} criticalDays={sheet.thresholds.criticalDays} />
             : <Empty icon={CalendarClock} title="Sem projeção para este produto">
               {sheet.status === 'UnidadeDivergente' ? 'A unidade do relatório de consumo difere do cadastro. A projeção volta quando a unidade bater.'
-                : 'Sem consumo registrado: não há o que projetar.'}</Empty>}</div>
+                : sheet.kpis.coverage != null ? 'Uso esporádico: a saída não segue um ritmo que dê para projetar.' : 'Sem consumo registrado: não há o que projetar.'}</Empty>}</div>
         </SectionPanel>
       </Tabs.Content>
       <Tabs.Content value="consumo"><ConsumptionTab sheet={sheet} /></Tabs.Content>

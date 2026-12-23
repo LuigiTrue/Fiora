@@ -17,7 +17,7 @@ namespace Fiora.Services.Intelligence;
 // para os números baterem entre as telas. Os textos ficam no cliente; aqui vão códigos, quantidades e datas.
 
 [JsonConverter(typeof(JsonStringEnumConverter<SheetStatus>))]
-public enum SheetStatus { Urgente, Critico, Regular, Excesso, SemConsumo, SemMovimento, UnidadeDivergente }
+public enum SheetStatus { Urgente, Critico, SobDemanda, Regular, Excesso, SemConsumo, SemMovimento, UnidadeDivergente }
 
 [JsonConverter(typeof(JsonStringEnumConverter<AlertLevel>))]
 public enum AlertLevel { Critico, Atencao, Informativo }
@@ -25,7 +25,7 @@ public enum AlertLevel { Critico, Atencao, Informativo }
 [JsonConverter(typeof(JsonStringEnumConverter<AlertKind>))]
 public enum AlertKind
 {
-    Cobertura, Ruptura, EntregaVencida, UnidadeConsumo, Transferencia, BaixoGiro, Validade, LoteVencido, SaldoNegativo,
+    Cobertura, Essencial, SobDemanda, Ruptura, EntregaVencida, UnidadeConsumo, Transferencia, BaixoGiro, Validade, LoteVencido, SaldoNegativo,
     ValidadeImplausivel, UnidadeEntrada, PrecoAusente, ValorParcial, CategoriaPendente, MediaMensal, Sugestoes,
 }
 
@@ -57,9 +57,14 @@ public sealed record SheetStock(string Code, string? Name);
 
 public sealed record SheetPrice(decimal UnitPrice, DateOnly On, string Code, string Supplier, string Unit);
 
-/// <summary>Números do topo. <c>Total</c> soma todos os locais com lote válido (base da cobertura e da ruptura); <c>Usable</c>, os estoques do pedido.</summary>
+/// <summary>
+/// Números do topo. <c>Total</c> soma todos os locais com lote válido (base da cobertura e da ruptura); <c>Usable</c>, os estoques do
+/// pedido. <c>Rate</c> é a média da cobertura. <c>AverageThrough</c> vem preenchida quando o produto está sem saldo e a janela da
+/// média termina na última saída.
+/// </summary>
 public sealed record SheetKpis(decimal Total, decimal Usable, decimal Average90, decimal Average30, decimal Rate, bool MonthlyBasis,
-    decimal? Coverage, DateOnly? RuptureOn, decimal? Value, bool PartialValue, SheetPrice? LastPurchase);
+    decimal? Coverage, DateOnly? RuptureOn, decimal? Value, bool PartialValue, SheetPrice? LastPurchase, bool Recurring, int ActivePeriods,
+    int Periods, DateOnly? AverageThrough);
 
 public sealed record SheetMember(int ItemId, string Code, string Name, string Unit, bool Active, bool IsMaster, decimal Stock, decimal Usable,
     decimal Consumption, decimal? Share, SheetPrice? LastPurchase);
@@ -86,7 +91,7 @@ public sealed record SheetConsumption(IReadOnlyList<SheetMonth> Months, decimal?
 public sealed record SheetPoint(DateOnly Date, decimal Stock);
 public sealed record SheetEvent(DateOnly Date, ProjectionEventKind Kind, decimal Quantity, string? Reference);
 
-/// <summary>Curva de 180 dias (saldo ao fim de cada dia) com o nível de 15 dias de consumo. Vazia sem consumo ou com unidade divergente.</summary>
+/// <summary>Curva de 180 dias (saldo ao fim de cada dia) com o nível de 15 dias de consumo. Vazia sem uso recorrente ou com unidade divergente.</summary>
 public sealed record SheetProjection(bool Available, decimal Rate, decimal Level, DateOnly? RuptureOn, IReadOnlyList<SheetPoint> Points,
     IReadOnlyList<SheetEvent> Events);
 
@@ -349,7 +354,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         SheetPrice? Purchase(SheetEntryRow? e) => e is null ? null : new(e.UnitPrice, e.Date, codeOf[e.ItemId], e.Supplier, e.Unit);
         var kpis = new SheetKpis(Round(state.Total), Round(state.Stock), Round(state.Average90), Round(state.Average30), Round(state.Rate),
             state.MonthlyBasis, state.Coverage is decimal c ? Round(c) : null, state.RuptureOn, state.Value, state.PartialValue,
-            Purchase(comparable.FirstOrDefault()));
+            Purchase(comparable.FirstOrDefault()), state.Recurring, state.ActivePeriods, state.Periods, state.AverageThrough);
 
         var family = Family(d, state, comparable, Purchase);
         var locations = d.Lots.GroupBy(l => l.Location).Select(g => new SheetLocation(g.Key, names.GetValueOrDefault(g.Key, g.Key),
@@ -374,7 +379,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         var status = Status(state);
         var alerts = Alerts(d, state, info, family, lots, purchases, entries, names);
         return new(today, product, highlight, status, rules, kpis, family, locations, lots, consumption, projection, purchases, alerts,
-            HomeDashboardService.Rules(), HomeDashboardService.Freshness(home, state.Average180 > 0 && !state.CompatibleUnit ? 1 : 0));
+            HomeDashboardService.Rules(), HomeDashboardService.Freshness(home, status == SheetStatus.UnidadeDivergente ? 1 : 0));
     }
 
     private static decimal Round(decimal value, int digits = 3) => decimal.Round(value, digits, MidpointRounding.AwayFromZero);
@@ -393,15 +398,20 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         _ => null,
     };
 
-    /// <summary>Situação pela cobertura do painel: crítico abaixo de 15 dias (urgente abaixo de 7) e excesso acima de 90.</summary>
+    /// <summary>
+    /// Situação do produto, a mesma em todas as telas. Uso recorrente: crítico com cobertura abaixo de 15 dias (urgente abaixo de 7).
+    /// Uso esporádico: só é crítico o que não pode faltar, quando fica abaixo do mínimo (urgente sem saldo); o resto, com a cobertura
+    /// abaixo de 15 dias, fica Sob demanda. Acima de 90 dias é excesso.
+    /// </summary>
     public static SheetStatus Status(ProductState s)
     {
-        if (s.Average180 > 0 && !s.CompatibleUnit) return SheetStatus.UnidadeDivergente;
-        if (s.Coverage is decimal coverage)
-            return coverage < StockRules.UrgentCoverageDays ? SheetStatus.Urgente
-                : coverage < StockRules.CriticalCoverageDays ? SheetStatus.Critico
-                : coverage > StockRules.ExcessCoverageDays ? SheetStatus.Excesso : SheetStatus.Regular;
-        return s.Total > 0 ? SheetStatus.SemConsumo : SheetStatus.SemMovimento;
+        if (s.Rate > 0 && !s.CompatibleUnit) return SheetStatus.UnidadeDivergente;
+        if (!s.Recurring && s.Essential && s.Total <= 0) return SheetStatus.Urgente;
+        if (!s.Recurring && s.BelowMinimum) return SheetStatus.Critico;
+        if (s.Coverage is not decimal coverage) return s.Total > 0 ? SheetStatus.SemConsumo : SheetStatus.SemMovimento;
+        if (coverage < StockRules.CriticalCoverageDays)
+            return !s.Recurring ? SheetStatus.SobDemanda : coverage < StockRules.UrgentCoverageDays ? SheetStatus.Urgente : SheetStatus.Critico;
+        return coverage > StockRules.ExcessCoverageDays ? SheetStatus.Excesso : SheetStatus.Regular;
     }
 
     /// <summary>Participação de cada membro no consumo da mesma base da média: 90 dias do diário ou as competências fechadas.</summary>
@@ -480,7 +490,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
     private static SheetProjection Projection(SheetData d, ProductState state)
     {
         var level = Round(state.Rate * StockRules.CriticalCoverageDays);
-        if (state.Average180 <= 0 || !state.CompatibleUnit) return new(false, Round(state.Rate), level, null, [], []);
+        if (!state.Recurring || !state.CompatibleUnit) return new(false, Round(state.Rate), level, null, [], []);
         var today = d.Home.Today;
         var (rupture, days) = HomeDashboardService.Simulate(state.Valid.Select(b => (b.Quantity, b.Expiry)),
             state.Incoming.Select(o => (o.Remaining, o.Expected!.Value)), state.Rate, today, StockRules.RuptureHorizonDays);
@@ -520,15 +530,18 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
     {
         var today = d.Home.Today;
         var alerts = new List<SheetAlert>();
-        if (s.Coverage is decimal coverage && coverage < StockRules.CriticalCoverageDays)
-            alerts.Add(new(AlertKind.Cobertura, AlertLevel.Critico, Quantity: Round(coverage), Date: s.RuptureOn));
+        var status = Status(s);
+        if (status is SheetStatus.Urgente or SheetStatus.Critico)
+            // No uso esporádico o alerta é do mínimo: a quantidade vai vazia quando não há saldo nenhum.
+            alerts.Add(s.Recurring ? new(AlertKind.Cobertura, AlertLevel.Critico, Quantity: Round(s.Coverage ?? 0), Date: s.RuptureOn)
+                : new(AlertKind.Essencial, AlertLevel.Critico, Quantity: s.Total > 0 ? s.Minimum?.Quantity : null, Reference: s.Minimum?.Location));
         else if (s.RuptureOn is DateOnly on)
             alerts.Add(new(AlertKind.Ruptura, AlertLevel.Atencao, Date: on, Count: on.DayNumber - today.DayNumber));
         var late = purchases.Orders.Where(o => o.Late).ToList();
         if (late.Count > 0)
             alerts.Add(new(AlertKind.EntregaVencida, AlertLevel.Atencao, Quantity: late.Sum(o => o.Remaining), Date: late.Min(o => o.Expected ?? o.Deadline),
                 Count: late.Count, Reference: string.Join(", ", late.Select(o => o.Number).Distinct())));
-        if (s.Average180 > 0 && !s.CompatibleUnit)
+        if (status == SheetStatus.UnidadeDivergente)
         {
             // As mesmas competências que decidem a compatibilidade no painel.
             var reported = d.Home.Months.Select(m => m.ReportUnit).Where(u => !string.IsNullOrWhiteSpace(u) && !FamilyMatching.SameUnit(u!, info.Unit))
@@ -557,6 +570,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         var negative = lots.Where(l => l.Quantity < 0).ToList();
         if (negative.Count > 0)
             alerts.Add(new(AlertKind.SaldoNegativo, AlertLevel.Atencao, Quantity: negative.Sum(l => l.Quantity), Count: negative.Count));
+        if (status == SheetStatus.SobDemanda) alerts.Add(new(AlertKind.SobDemanda, AlertLevel.Informativo, Count: s.ActivePeriods));
         var limit = today.AddYears(DataHealthService.PlausibleValidityYears);
         var implausible = lots.Count(l => l.Expiry is DateOnly e && (e.Year < 2000 || e > limit));
         if (implausible > 0) alerts.Add(new(AlertKind.ValidadeImplausivel, AlertLevel.Informativo, Count: implausible));

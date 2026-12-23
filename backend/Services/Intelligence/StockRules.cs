@@ -12,20 +12,28 @@ public static class StockRules
     /// <summary>Cobertura acima deste número de dias é excesso no painel legado de estoque.</summary>
     public const int ExcessCoverageDays = 90;
 
-    /// <summary>Janela do consumo médio diário da projeção de ruptura e do baixo giro.</summary>
+    /// <summary>
+    /// Janela do consumo médio diário da cobertura, da projeção de ruptura e do baixo giro: 3 meses. Cobertura e ruptura usam a
+    /// maior média entre esta janela e os últimos 30 dias, para o consumo recente pesar mais (decisão de 23/12/2026).
+    /// </summary>
     public const int AverageWindowDays = 90;
 
     /// <summary>
-    /// Janela do consumo médio diário da cobertura (estoque crítico e situação da ficha): 6 meses. Produto sem saldo e com
-    /// consumo nesta janela continua avaliado, mesmo inativado pelo espelho de estoque.
+    /// Uso recorrente: o produto saiu em pelo menos este número de semanas diferentes, das 13 da janela acima. Abaixo disso o
+    /// consumo é esporádico, e uma média diária não diz quando o estoque acaba.
     /// </summary>
-    public const int CoverageWindowDays = 180;
+    public const int RecurringWeeks = 3;
+    public const int DemandWeeks = 13;
+
+    /// <summary>Na base mensal, o uso é recorrente com saída em pelo menos este número das competências da média.</summary>
+    public const int RecurringMonths = 2;
 
     /// <summary>Mínimo de dias cobertos pelo diário na janela; abaixo disso a média vem das competências mensais.</summary>
     public const int MinimumCoveredDays = 30;
 
-    /// <summary>Competências completas usadas quando o diário não basta.</summary>
+    /// <summary>Competências completas lidas quando o diário não basta. A média usa só as últimas <see cref="AverageMonths"/>.</summary>
     public const int FallbackMonths = 6;
+    public const int AverageMonths = 3;
 
     /// <summary>Horizonte da projeção de ruptura, dividido em janelas de 30 dias (Mês 1 a Mês 6).</summary>
     public const int RuptureHorizonDays = 180;

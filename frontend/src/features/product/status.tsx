@@ -1,10 +1,11 @@
-import { Archive, CircleCheck, CircleSlash, Hourglass, OctagonAlert, Ruler, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Archive, CircleCheck, CircleSlash, ClipboardList, Hourglass, OctagonAlert, Ruler, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { SheetStatus } from '@/api/products'
 import './status.css'
 
 export const statuses: Record<SheetStatus, { label: string; tone: 'critical' | 'warning' | 'regular' | 'neutral'; icon: LucideIcon }> = {
   Urgente: { label: 'Urgente', tone: 'critical', icon: OctagonAlert },
   Critico: { label: 'Crítico', tone: 'warning', icon: TriangleAlert },
+  SobDemanda: { label: 'Sob demanda', tone: 'neutral', icon: ClipboardList },
   Regular: { label: 'Regular', tone: 'regular', icon: CircleCheck },
   Excesso: { label: 'Excesso', tone: 'neutral', icon: Archive },
   SemConsumo: { label: 'Sem consumo', tone: 'neutral', icon: Hourglass },

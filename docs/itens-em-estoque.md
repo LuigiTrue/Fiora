@@ -11,7 +11,7 @@ Os nomes são os mesmos no endereço da tela e na API. Valor desconhecido no end
 | Parâmetro | Valores | Regra |
 | --- | --- | --- |
 | `busca` | texto | Mesma regra da busca da Ficha: código ou começo das palavras do nome, sem acento. Código ou nome de um filho encontra a família |
-| `situacao` (repete) | `Critico`, `Urgente`, `Ruptura`, `Regular`, `Excesso`, `Parado`, `SemConsumo`, `SemMovimento`, `UnidadeDivergente` | Entra o produto que atende a pelo menos uma. `Critico` inclui os urgentes; `Ruptura` é quem acaba em até 180 dias e não é crítico |
+| `situacao` (repete) | `Critico`, `Urgente`, `SobDemanda`, `Ruptura`, `Regular`, `Excesso`, `Parado`, `SemConsumo`, `SemMovimento`, `UnidadeDivergente` | Entra o produto que atende a pelo menos uma. `Critico` inclui os urgentes; `SobDemanda` é o uso esporádico com menos de 15 dias, fora dos críticos; `Ruptura` é quem acaba em até 180 dias e não é crítico |
 | `estoque` | código | Estoque vinculado, padrão ou adicional |
 | `local` | código | Local com saldo válido. A coluna Saldo passa a mostrar o saldo dele |
 | `saldo` | `com`, `sem` | Saldo válido em todos os locais |
