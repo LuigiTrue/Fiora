@@ -260,7 +260,7 @@ public sealed class ProductTypeService(IDbContextFactory<AppDbContext> factory, 
         await using var tx = await db.Database.BeginTransactionAsync(token);
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)", token);
         if (!await db.Items.AnyAsync(i => i.Id == itemId, token)) return false;
-        var row = await db.ItemClassifications.SingleOrDefaultAsync(c => c.ItemId == itemId, token);
+        var row = await db.ItemClassifications.Include(c => c.SpeciesLinks).SingleOrDefaultAsync(c => c.ItemId == itemId, token);
         if (input.Kind is not ProductKind kind)
         {
             if (row != null) db.ItemClassifications.Remove(row);
@@ -268,8 +268,7 @@ public sealed class ProductTypeService(IDbContextFactory<AppDbContext> factory, 
         else
         {
             row ??= db.ItemClassifications.Add(new ItemClassification { ItemId = itemId }).Entity;
-            row.Kind = kind;
-            row.Species = input.Species;
+            row.Classify(kind, input.Species);
             row.UpdatedAt = clock.GetUtcNow();
             row.UpdatedBy = actor;
         }
@@ -295,10 +294,9 @@ public sealed class ProductTypeService(IDbContextFactory<AppDbContext> factory, 
         {
             var suggestion = ProductTypeRules.Suggest(item.Name, item.ItemType, families.GetValueOrDefault(item.Id));
             if (suggestion.Kind is not ProductKind kind) continue;
-            db.ItemClassifications.Add(new ItemClassification
-            {
-                ItemId = item.Id, Kind = kind, Species = suggestion.Species, UpdatedAt = now, UpdatedBy = actor,
-            });
+            var row = new ItemClassification { ItemId = item.Id, UpdatedAt = now, UpdatedBy = actor };
+            row.Classify(kind, suggestion.Species);
+            db.ItemClassifications.Add(row);
             count++;
         }
         await db.SaveChangesAsync(token);

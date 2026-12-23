@@ -37,6 +37,23 @@ public sealed class ItemClassification
     public int ItemId { get; set; }
     public ProductKind Kind { get; set; }
     public ProductSpecies? Species { get; set; }
+    /// <summary>
+    /// Tipo em <c>product_types</c>. Até a tela de classificação nova, a leitura usa <see cref="Kind"/> e <see cref="Species"/>;
+    /// este campo e <see cref="SpeciesLinks"/> são gravados junto. Vazio só na linha gravada por versão anterior às tabelas.
+    /// </summary>
+    public int? TypeId { get; set; }
+    public List<ItemSpecies> SpeciesLinks { get; set; } = [];
     public DateTimeOffset UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
+
+    /// <summary>Grava tipo e espécie nas colunas antigas e nas tabelas novas. Numa linha existente, carregue <see cref="SpeciesLinks"/> antes.</summary>
+    public void Classify(ProductKind kind, ProductSpecies? species)
+    {
+        Kind = kind;
+        Species = species;
+        TypeId = CatalogType.IdOf(kind);
+        int? id = species is ProductSpecies s ? CatalogSpecies.IdOf(s) : null;
+        SpeciesLinks.RemoveAll(l => l.SpeciesId != id);
+        if (id is int added && SpeciesLinks.Count == 0) SpeciesLinks.Add(new() { ItemId = ItemId, SpeciesId = added });
+    }
 }
