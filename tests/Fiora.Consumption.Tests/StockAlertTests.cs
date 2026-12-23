@@ -43,12 +43,12 @@ public sealed class StockAlertTests(ConsumptionDatabase database) : IClassFixtur
 
     private static Clock Noon() => new(new(2026, 12, 17, 15, 0, 0, TimeSpan.Zero));
 
-    /// <summary>Dez por mês em 6 meses para cada produto: <paramref name="stock"/> unidades duram <c>stock / 10</c> dias.</summary>
+    /// <summary>Consumo igual em todas as semanas de 6 meses para cada produto: <paramref name="stock"/> unidades duram <c>stock / 10</c> dias.</summary>
     private static HomeData Home(params (int Id, decimal Stock, decimal Daily)[] products) => new(Today, null, Today.AddDays(-1), 90, 30,
         products.Select(p => new DashboardItem(p.Id, "00" + p.Id, "PRODUTO DE TESTE " + p.Id, "UN", ItemType.MedicalSupplies, true, null, null, false)).ToList(),
         ProductFamilies.From([]), [new("996", "ALMOXARIFADO", PurchaseStockRole.Purchase)],
         products.Where(p => p.Stock > 0).Select(p => new DashboardBalance(p.Id, "996", p.Stock, Far)).ToList(),
-        products.Where(p => p.Daily > 0).Select(p => new DashboardUsage(p.Id, p.Daily * 90, p.Daily * 30, p.Daily * 180, Today.AddDays(-1))).ToList(),
+        products.Where(p => p.Daily > 0).Select(p => new DashboardUsage(p.Id, p.Daily * 90, p.Daily * 30, p.Daily * 180, Today.AddDays(-1), (1 << StockRules.DemandWeeks) - 1)).ToList(),
         [], [], [], null, null, [], new Dictionary<string, string>(), _ => 1m, Covered180: 180);
 
     private static OpenSolicitationLine Request(int id, int item, DateOnly? expected) =>
@@ -86,6 +86,24 @@ public sealed class StockAlertTests(ConsumptionDatabase database) : IClassFixtur
         Assert.Equal([AttentionKind.Excesso], Row(107).Kinds);
         Assert.Equal([1, 2, 1, 1, 2], report.Counts.Select(c => c.Products));
         Assert.Equal([101, 102, 105, 104], report.Rows.Take(4).Select(r => r.ItemId));
+    }
+
+    [Fact]
+    public void SporadicProductRaisesNoShortageOccurrence()
+    {
+        // Os mesmos 5 dias de estoque, com SC sem prazo e sem SC, mas com saída em uma semana só.
+        var home = Home((101, 50, 10), (102, 50, 10));
+        var sporadic = home with { Usage = home.Usage.Select(u => u with { Weeks = 1 }).ToList() };
+        Assert.Equal(2, StockAttentionService.Build(home, [Request(4, 102, null)], [], Ipca, Limits).Rows.Length);
+        Assert.Empty(StockAttentionService.Build(sporadic, [Request(4, 102, null)], [], Ipca, Limits).Rows);
+        // O que não pode faltar continua avisando que está sem SC.
+        var essential = sporadic with { Minimums = new Dictionary<int, DashboardMinimum> { [101] = new(80, null) } };
+        var row = Assert.Single(StockAttentionService.Build(essential, [], [], Ipca, Limits).Rows);
+        Assert.Equal((101, AttentionKind.CriticoSemSc, null), (row.ItemId, Assert.Single(row.Kinds), row.RuptureOn));
+        // Zerado, já acabou: a SC sem prazo dele continua pedindo atenção.
+        var empty = essential with { Balances = [] };
+        var gone = Assert.Single(StockAttentionService.Build(empty, [Request(4, 101, null)], [], Ipca, Limits).Rows);
+        Assert.Equal((AttentionKind.SemPrazo, Today), (Assert.Single(gone.Kinds), gone.RuptureOn));
     }
 
     [Fact]

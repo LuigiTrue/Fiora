@@ -39,7 +39,7 @@ public sealed record AttentionPrice([property: Required] decimal Current, [prope
 public sealed record AttentionRow([property: Required] int ItemId, [property: Required] string Code, [property: Required] string Name,
     [property: Required] string Unit, [property: Required] ItemType Group, [property: Required] decimal Stock, [property: Required] decimal DailyAverage,
     decimal? Coverage,
-    /// <summary>Dia em que o estoque de hoje acaba, sem contar o que ainda vai chegar.</summary>
+    /// <summary>Dia em que o estoque de hoje acaba, sem contar o que ainda vai chegar. Vazia no uso esporádico.</summary>
     DateOnly? RuptureOn,
     DateOnly? LastConsumption, decimal? Value, string? Abc, XyzCriticality? Xyz,
     [property: Required] AttentionKind[] Kinds, AttentionDelivery? Delivery, AttentionPrice? Price);
@@ -123,8 +123,9 @@ public sealed class StockAttentionService(IDbContextFactory<AppDbContext> factor
             var critical = status is SheetStatus.Critico or SheetStatus.Urgente;
             var lines = state.Members.Where(codes.ContainsKey).SelectMany(m => open[SolicitationProgress.CodeKey(codes[m])]).DistinctBy(l => l.LineId)
                 .OrderBy(l => l.IssuedOn).ThenBy(l => l.LineId).ToList();
-            // A ruptura aqui parte só do que está no estoque: a pergunta é se ele dura até a entrega.
-            var rupture = state.Coverage is null ? null : HomeDashboardService.Project(state.Valid.Select(b => (b.Quantity, b.Expiry)), [], state.Rate, today,
+            // A ruptura aqui parte só do que está no estoque: a pergunta é se ele dura até a entrega. O que não pode faltar e está
+            // zerado já acabou, mesmo com uso esporádico.
+            var rupture = critical && state.Total <= 0 ? today : state.Coverage is null || !state.Recurring ? (DateOnly?)null : HomeDashboardService.Project(state.Valid.Select(b => (b.Quantity, b.Expiry)), [], state.Rate, today,
                 StockRules.RuptureHorizonDays);
             var next = lines.Where(l => l.Expected >= today).MinBy(l => l.Expected);
             var overdue = lines.Where(l => l.Expected < today).MinBy(l => l.Expected);
@@ -149,13 +150,13 @@ public sealed class StockAttentionService(IDbContextFactory<AppDbContext> factor
             else price = null;
             if (state.Total > 0 && (state.Sum180 <= 0 || state.Coverage > limits.CoverageDays)) kinds.Add(AttentionKind.Excesso);
             if (kinds.Count == 0) continue;
-            rows.Add(new(info.Id, info.Code, info.Name, info.Unit, info.Type, Round(state.Total), Round(state.Average180),
+            rows.Add(new(info.Id, info.Code, info.Name, info.Unit, info.Type, Round(state.Total), Round(state.Rate),
                 state.Coverage is decimal c ? Round(c) : null, rupture, state.LastPositive, state.Total > 0 ? state.Value : null,
                 home.Abc.GetValueOrDefault(info.Code), info.Criticality, [.. kinds],
                 delivery is null ? null : new(delivery.SolicitationId, delivery.LineId, delivery.Number, Round(delivery.Missing), delivery.Expected), price));
         }
         // Primeiro o que pode faltar, pela data; depois os preços, do maior aumento para o menor; por fim o estoque alto, por valor.
-        var ordered = rows.OrderBy(r => (int)r.Kinds[0]).ThenBy(r => r.Kinds[0] < AttentionKind.Preco ? r.RuptureOn ?? today : DateOnly.MinValue)
+        var ordered = rows.OrderBy(r => (int)r.Kinds[0]).ThenBy(r => r.Kinds[0] < AttentionKind.Preco ? r.RuptureOn ?? DateOnly.MaxValue : DateOnly.MinValue)
             .ThenByDescending(r => r.Kinds[0] == AttentionKind.Preco ? r.Price!.Increase : r.Value ?? 0).ThenBy(r => r.Name, StringComparer.Ordinal).ToArray();
         return new(today, ordered, Enum.GetValues<AttentionKind>().Select(k => new AttentionCount(k, rows.Count(r => r.Kinds.Contains(k)))).ToArray(),
             limits, ipca.Through, HomeDashboardService.Rules(), HomeDashboardService.Freshness(home));

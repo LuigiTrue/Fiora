@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Fiora.Domain.Entities;
+using Fiora.Models.Analytics;
 using Fiora.Services.Intelligence;
 using Xunit;
 
@@ -10,6 +11,8 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
 {
     private static readonly DateOnly Today = new(2026, 12, 17);
     private static readonly DateOnly Far = new(2028, 1, 31);
+    /// <summary>Saída em todas as 13 semanas da janela de 90 dias.</summary>
+    private const int EveryWeek = (1 << StockRules.DemandWeeks) - 1;
 
     private sealed class Clock : TimeProvider
     {
@@ -58,11 +61,11 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         };
         var usage = new[]
         {
-            new DashboardUsage(2, 360, 120, 720, Today.AddDays(-1)), new DashboardUsage(3, 180, 60, 360, Today.AddDays(-1)),
-            new DashboardUsage(4, 90, 30, 180, Today.AddDays(-2)), new DashboardUsage(5, 450, 150, 900, Today.AddDays(-1)),
-            new DashboardUsage(6, 900, 450, 1800, Today.AddDays(-1)), new DashboardUsage(7, 90, 30, 180, Today.AddDays(-3)),
-            new DashboardUsage(9, 9, 3, 18, Today.AddDays(-20)), new DashboardUsage(10, 90, 30, 180, Today.AddDays(-1)),
-            new DashboardUsage(11, 450, 150, 900, Today.AddDays(-1)),
+            new DashboardUsage(2, 360, 120, 720, Today.AddDays(-1), EveryWeek), new DashboardUsage(3, 180, 60, 360, Today.AddDays(-1), EveryWeek),
+            new DashboardUsage(4, 90, 30, 180, Today.AddDays(-2), EveryWeek), new DashboardUsage(5, 450, 150, 900, Today.AddDays(-1), EveryWeek),
+            new DashboardUsage(6, 900, 450, 1800, Today.AddDays(-1), EveryWeek), new DashboardUsage(7, 90, 30, 180, Today.AddDays(-3), EveryWeek),
+            new DashboardUsage(9, 9, 3, 18, Today.AddDays(-20), EveryWeek), new DashboardUsage(10, 90, 30, 180, Today.AddDays(-1), EveryWeek),
+            new DashboardUsage(11, 450, 150, 900, Today.AddDays(-1), EveryWeek),
         };
         var months = new[]
         {
@@ -174,7 +177,7 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
             Locations = [.. Locations, new DashboardLocation("4000", "ESTOQUE SEM MARCACAO", null)],
             Balances = [.. Scenario().Balances, new DashboardBalance(12, "1137", 90000, Far), new DashboardBalance(12, "4000", 4000, Far),
                 new DashboardBalance(12, "1137", 500, Today.AddDays(-1))],
-            Usage = [.. Scenario().Usage, new DashboardUsage(12, 35352, 11784, 70704, Today.AddDays(-1))],
+            Usage = [.. Scenario().Usage, new DashboardUsage(12, 35352, 11784, 70704, Today.AddDays(-1), EveryWeek)],
         };
         var state = HomeDashboardService.Evaluate(data, 12);
         Assert.Equal((0m, 94000m), (state.Stock, state.Total));
@@ -194,60 +197,176 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         {
             Items = [.. Scenario().Items, Item(12, "HEPARINA 5000UI/ML", "AMP", ItemType.MedicationsAndPharmaceuticalSolutions)],
             Balances = [.. Scenario().Balances, new DashboardBalance(12, "996", 20, Far), new DashboardBalance(12, "2390", 20, Far)],
-            Usage = [.. Scenario().Usage, new DashboardUsage(12, 450, 150, 900, Today.AddDays(-1))],
+            Usage = [.. Scenario().Usage, new DashboardUsage(12, 450, 150, 900, Today.AddDays(-1), EveryWeek)],
         };
         var heparin = HomeDashboardService.Build(data).Critical.Single(c => c.Code == "10012");
         Assert.Equal((40m, 5m, 8m), (heparin.Stock, heparin.DailyAverage, heparin.Coverage));
     }
 
     [Fact]
-    public void ZeroStockWithConsumptionInSixMonthsIsCriticalEvenWhenTheMirrorInactivatedIt()
+    public void ZeroStockWithRecurringUseIsCriticalEvenWhenTheMirrorInactivatedIt()
     {
-        // O espelho inativa o item sem saldo. Fio: 180 UN em 180 dias, sem saldo, acaba hoje (cobertura 0, urgente).
-        // Sonda: só consumiu há 4 meses (fora dos 90, dentro dos 180) e também entra. Avental velho: nada em 6 meses, fica fora.
+        // O espelho inativa o item sem saldo. Fio: sai toda semana, sem saldo, acaba hoje (cobertura 0, urgente).
+        // Sonda: parou de sair há 4 meses porque zerou; nos 90 dias até a última saída, saiu em 3 semanas, e entra também.
+        // Cânula: parou no mesmo dia, mas só saiu em 2 semanas: fica Sob demanda. Avental velho: nada em 6 meses, fica fora.
+        var stopped = Today.AddDays(-120);
         var data = Scenario() with
         {
             Items = [.. Scenario().Items, Item(12, "FIO DE KIRSCHNER 2,0 X 300 MM", "UN") with { Active = false },
-                Item(13, "SONDA URETRAL 12", "UN") with { Active = false }, Item(14, "AVENTAL VELHO", "UN") with { Active = false }],
-            Usage = [.. Scenario().Usage, new DashboardUsage(12, 90, 30, 180, Today.AddDays(-2)),
-                new DashboardUsage(13, 0, 0, 36, Today.AddDays(-120))],
+                Item(13, "SONDA URETRAL 12", "UN") with { Active = false }, Item(14, "AVENTAL VELHO", "UN") with { Active = false },
+                Item(15, "CANULA DE TESTE 8", "UN") with { Active = false }],
+            Usage = [.. Scenario().Usage, new DashboardUsage(12, 90, 30, 180, Today.AddDays(-2), EveryWeek),
+                new DashboardUsage(13, 0, 0, 36, stopped, 0), new DashboardUsage(15, 0, 0, 36, stopped, 0)],
+            Depletions = new Dictionary<int, DashboardDepletion>
+            {
+                [13] = new(13, stopped, 36, 12, 0b100011, 90, 30), [15] = new(15, stopped, 36, 36, 0b11, 90, 30),
+            },
         };
         var panel = HomeDashboardService.Build(data);
         var wire = panel.Critical.Single(c => c.Code == "10012");
-        Assert.Equal((0m, 1m, 0m, Today), (wire.Stock, wire.DailyAverage, wire.Coverage, wire.RuptureOn));
+        Assert.Equal((0m, 1m, 0m, Today, true), (wire.Stock, wire.DailyAverage, wire.Coverage, wire.RuptureOn, wire.Urgent));
         var probe = panel.Critical.Single(c => c.Code == "10013");
-        // 36 ÷ 180 = 0,2 UN/dia; sem consumo nos 90 dias, a projeção usa a mesma média e rompe hoje.
-        Assert.Equal((0.2m, 0m, Today), (probe.DailyAverage, probe.Coverage, probe.RuptureOn));
-        Assert.DoesNotContain(panel.Critical, c => c.Code == "10014");
+        // 36 UN nos 90 dias até a última saída: 0,4 UN/dia.
+        Assert.Equal((0.4m, 0m, Today, 3, 13, stopped), (probe.DailyAverage, probe.Coverage, probe.RuptureOn, probe.ActivePeriods, probe.Periods, probe.LastConsumption));
+        Assert.Equal(stopped, HomeDashboardService.Evaluate(data, 13).AverageThrough);
+        Assert.Equal("10015", Assert.Single(panel.OnDemand).Code);
+        Assert.DoesNotContain(panel.Critical, c => c.Code is "10014" or "10015");
         Assert.Equal((Today.AddDays(-180), Today.AddDays(-1)), (panel.Freshness.CoverageFrom, panel.Freshness.CoverageTo));
 
-        // Base mensal: entra quem consumiu numa das 6 competências fechadas, de junho a novembro.
+        // Base mensal: o fio saiu em junho e julho (2 das 3 competências até a última saída); a sonda não consta das 6 lidas.
         var monthly = data with
         {
             Covered90 = 10,
-            Months = [.. data.Months, new DashboardMonth(12, new(2026, 7, 1), 31, 31, "UN")],
+            Months = [.. data.Months, new DashboardMonth(12, new(2026, 6, 1), 30, 30, "UN"), new DashboardMonth(12, new(2026, 7, 1), 31, 31, "UN")],
         };
         var fallback = HomeDashboardService.Build(monthly);
-        Assert.Contains(fallback.Critical, c => c.Code == "10012");
-        Assert.DoesNotContain(fallback.Critical, c => c.Code == "10013");
-        Assert.Equal((new DateOnly(2026, 6, 1), new DateOnly(2026, 11, 30)), (fallback.Freshness.CoverageFrom, fallback.Freshness.CoverageTo));
+        var row = fallback.Critical.Single(c => c.Code == "10012");
+        Assert.Equal((1m, 2, 3, true), (row.DailyAverage, row.ActivePeriods, row.Periods, row.MonthlyBasis));
+        Assert.DoesNotContain(fallback.Critical.Concat(fallback.OnDemand), c => c.Code == "10013");
+        Assert.Equal((new DateOnly(2026, 9, 1), new DateOnly(2026, 11, 30)), (fallback.Freshness.CoverageFrom, fallback.Freshness.CoverageTo));
+    }
+
+    /// <summary>O cenário mais um produto, com saldo no 996 e o consumo informado.</summary>
+    private static HomeData With(DashboardItem item, decimal stock, DashboardUsage? usage) => Scenario() with
+    {
+        Items = [.. Scenario().Items, item],
+        Balances = stock > 0 ? [.. Scenario().Balances, new DashboardBalance(item.Id, "996", stock, Far)] : Scenario().Balances,
+        Usage = usage is null ? Scenario().Usage : [.. Scenario().Usage, usage],
+    };
+
+    [Fact]
+    public void CoverageUsesTheLargerOfThirtyAndNinetyDays()
+    {
+        // 40 AMP. O consumo dobrou no último mês: 120 em 30 dias (4/dia) contra 180 em 90 (2/dia) e 360 em 180 (2/dia).
+        // Pela média recente são 10 dias, crítica; pela de 6 meses seriam 20 e ela ficaria de fora.
+        var heparin = Item(12, "HEPARINA 5000UI/ML", "AMP", ItemType.MedicationsAndPharmaceuticalSolutions);
+        var faster = HomeDashboardService.Build(With(heparin, 40, new(12, 180, 120, 360, Today.AddDays(-1), EveryWeek)));
+        Assert.Equal((4m, 10m), (faster.Critical.Single(c => c.Code == "10012").DailyAverage, faster.Critical.Single(c => c.Code == "10012").Coverage));
+        // Queda: 90 em 90 dias e 540 em 180. O consumo antigo não pesa mais: 40 dias.
+        var slower = HomeDashboardService.Evaluate(With(heparin, 40, new(12, 90, 30, 540, Today.AddDays(-1), EveryWeek)), 12);
+        Assert.Equal((1m, 40m), (slower.Rate, slower.Coverage));
+        // Ainda tem saldo e não saiu nos 90 dias: vale a média de 6 meses, 36 ÷ 180 = 0,2/dia.
+        var paused = HomeDashboardService.Evaluate(With(heparin, 40, new(12, 0, 0, 36, Today.AddDays(-100), 0)), 12);
+        Assert.Equal((0.2m, 200m, false), (paused.Rate, paused.Coverage, paused.Recurring));
+        Assert.Equal((90, 3), (HomeDashboardService.Rules().CoverageDays, HomeDashboardService.Rules().RecurringWeeks));
+        // 20 AMP em 30 dias é dízima (0,666…): 10 AMP duram 15 dias exatos, fora da faixa crítica, e acabam no dia 15.
+        var exact = HomeDashboardService.Evaluate(With(heparin, 10, new(12, 20, 20, 20, Today.AddDays(-1), EveryWeek)), 12);
+        Assert.Equal((15m, SheetStatus.Regular, Today.AddDays(15)), (exact.Coverage, ProductSheetService.Status(exact), exact.RuptureOn));
+    }
+
+    [Theory]
+    // Saiu em 2 semanas: Sob demanda, com pouco saldo ou zerado. Em 3, é recorrente e vira crítico.
+    [InlineData(2, 5, null, false, null, SheetStatus.SobDemanda)]
+    [InlineData(2, 0, null, false, null, SheetStatus.SobDemanda)]
+    [InlineData(2, 0, XyzCriticality.Y, false, null, SheetStatus.SobDemanda)]
+    [InlineData(3, 5, null, false, null, SheetStatus.Critico)]
+    [InlineData(3, 0, null, false, null, SheetStatus.Urgente)]
+    // Não pode faltar: criticidade Z, item de carrinho ou com mínimo. Zerado é urgente; abaixo do mínimo, crítico.
+    [InlineData(2, 0, XyzCriticality.Z, false, null, SheetStatus.Urgente)]
+    [InlineData(2, 5, XyzCriticality.Z, false, null, SheetStatus.SobDemanda)]
+    [InlineData(2, 0, null, true, null, SheetStatus.Urgente)]
+    [InlineData(2, 0, null, false, 10, SheetStatus.Urgente)]
+    [InlineData(2, 5, null, false, 10, SheetStatus.Critico)]
+    [InlineData(2, 5, null, false, 5, SheetStatus.SobDemanda)]
+    // Saldo folgado segue como antes, e o mínimo pesa mesmo com cobertura alta.
+    [InlineData(2, 30, null, false, null, SheetStatus.Regular)]
+    [InlineData(2, 30, null, false, 40, SheetStatus.Critico)]
+    public void SporadicUseOnlyIsCriticalWhenTheProductCannotRunOut(int weeks, int stock, XyzCriticality? xyz, bool kit, int? minimum, SheetStatus expected)
+    {
+        var item = Item(12, "BISTURI DE TESTE") with { Criticality = xyz };
+        // 45 UN em 90 dias = 0,5 UN/dia: 5 UN duram 10 dias e 30 duram 60.
+        var data = With(item, stock, new(12, 45, 15, 90, Today.AddDays(-3), (1 << weeks) - 1)) with
+        {
+            KitItems = kit ? new HashSet<int> { 12 } : new HashSet<int>(),
+            Minimums = minimum is int least ? new Dictionary<int, DashboardMinimum> { [12] = new(least, null) } : new Dictionary<int, DashboardMinimum>(),
+        };
+        var state = HomeDashboardService.Evaluate(data, 12);
+        Assert.Equal(expected, ProductSheetService.Status(state));
+        var panel = HomeDashboardService.Build(data);
+        var critical = panel.Critical.SingleOrDefault(c => c.ItemId == 12);
+        var recurring = weeks >= StockRules.RecurringWeeks;
+        Assert.Equal(expected is SheetStatus.Urgente or SheetStatus.Critico, critical != null);
+        Assert.Equal(expected == SheetStatus.SobDemanda, panel.OnDemand.Any(c => c.ItemId == 12));
+        if (critical != null)
+            Assert.Equal((expected == SheetStatus.Urgente, recurring ? CriticalReason.Cobertura : stock == 0 ? CriticalReason.SemEstoque : CriticalReason.Minimo),
+                (critical.Urgent, critical.Reason));
+        // Uso esporádico não tem data prevista para acabar, nem entra em Podem faltar.
+        if (!recurring) Assert.Null(state.RuptureOn);
+        if (!recurring) Assert.DoesNotContain(panel.Rupture, r => r.ItemId == 12);
     }
 
     [Fact]
-    public void CoverageUsesTheSixMonthAverage()
+    public void ProductThatCannotRunOutIsCriticalEvenWithoutConsumption()
     {
-        // Luva: 5000 UN; 90 UN nos últimos 90 dias e 900 nos 180. Média de 6 meses = 5 UN/dia: 1000 dias de cobertura.
-        // Heparina nova: 40 AMP; 90 AMP em 90 dias, 540 em 180 = 3 AMP/dia: 13,3 dias, crítica pela média de 6 meses
-        // (pela de 90 dias, 1 AMP/dia, daria 40 dias).
+        // Ativo, sem nenhuma saída em 6 meses: a criticidade Z zerada e o saldo abaixo do mínimo entram; sem mínimo, não.
+        var antidote = Item(12, "ANTIDOTO DE TESTE") with { Criticality = XyzCriticality.Z };
+        var empty = HomeDashboardService.Build(With(antidote, 0, null)).Critical.Single(c => c.ItemId == 12);
+        Assert.Equal((CriticalReason.SemEstoque, null, true), (empty.Reason, empty.Coverage, empty.Urgent));
+        var low = With(antidote, 2, null) with { Minimums = new Dictionary<int, DashboardMinimum> { [12] = new(6, "996") } };
+        var below = HomeDashboardService.Build(low).Critical.Single(c => c.ItemId == 12);
+        Assert.Equal((CriticalReason.Minimo, 6m, "996", null), (below.Reason, below.Minimum, below.MinimumStock, below.RuptureOn));
+        Assert.Equal(SheetStatus.SemConsumo, ProductSheetService.Status(HomeDashboardService.Evaluate(With(antidote, 2, null), 12)));
+        // O mínimo do 997 não olha o saldo do 996.
+        var elsewhere = low with { Minimums = new Dictionary<int, DashboardMinimum> { [12] = new(1, "997") } };
+        Assert.True(HomeDashboardService.Evaluate(elsewhere, 12).BelowMinimum);
+    }
+
+    [Fact]
+    public void WeeksOfTheFamilyAreJoinedAndShortHistoryAsksForLess()
+    {
+        // Cada filho saiu em uma semana diferente: a família saiu em três.
+        var usage = new[] { (2, 0b1), (3, 0b10), (4, 0b10000) };
+        var data = Scenario() with { Usage = usage.Select(u => new DashboardUsage(u.Item1, 180, 60, 360, Today.AddDays(-1), u.Item2)).ToList() };
+        var state = HomeDashboardService.Evaluate(data, 1);
+        Assert.Equal((3, 13, true), (state.ActivePeriods, state.Periods, state.Recurring));
+        var two = data with { Usage = data.Usage.Take(2).ToList() };
+        Assert.False(HomeDashboardService.Evaluate(two, 1).Recurring);
+        // Com 45 dias registrados, 2 semanas bastam: a falta de histórico não tira o produto da lista.
+        var recent = HomeDashboardService.Evaluate(two with { Covered90 = 45 }, 1);
+        Assert.Equal((2, 7, true), (recent.ActivePeriods, recent.Periods, recent.Recurring));
+    }
+
+    [Fact]
+    public void CriticalListIgnoresOrdersAndPutsWhatCannotRunOutFirst()
+    {
+        DashboardItem[] items =
+        [
+            Item(20, "B SEM CURVA"), Item(21, "A SEM CURVA"), Item(22, "CURVA A"), Item(23, "ACABA ANTES"),
+            Item(24, "CRITICIDADE Z") with { Criticality = XyzCriticality.Z },
+        ];
+        var stock = new Dictionary<int, decimal> { [20] = 100, [21] = 100, [22] = 100, [23] = 50, [24] = 140 };
         var data = Scenario() with
         {
-            Items = [.. Scenario().Items, Item(12, "HEPARINA 5000UI/ML", "AMP", ItemType.MedicationsAndPharmaceuticalSolutions)],
-            Balances = [.. Scenario().Balances, new DashboardBalance(12, "996", 40, Far)],
-            Usage = [.. Scenario().Usage, new DashboardUsage(12, 90, 30, 540, Today.AddDays(-1))],
+            Items = items, Families = ProductFamilies.None, Months = [],
+            Balances = items.Select(i => new DashboardBalance(i.Id, "996", stock[i.Id], Far)).ToList(),
+            Usage = items.Select(i => new DashboardUsage(i.Id, 900, 300, 1800, Today.AddDays(-1), EveryWeek)).ToList(),
+            // A SC chega amanhã e não muda a data em que o estoque de hoje acaba.
+            Orders = [new DashboardOrder(23, "7009", 5000, Today.AddDays(1))],
+            Abc = new Dictionary<string, string> { ["10022"] = "A" },
         };
-        var heparin = HomeDashboardService.Build(data).Critical.Single(c => c.Code == "10012");
-        Assert.Equal((3m, 13.333m), (heparin.DailyAverage, heparin.Coverage));
-        Assert.Equal(180, HomeDashboardService.Rules().CoverageDays);
+        var critical = HomeDashboardService.Build(data).Critical;
+        Assert.Equal(["CRITICIDADE Z", "ACABA ANTES", "CURVA A", "A SEM CURVA", "B SEM CURVA"], critical.Select(c => c.Name));
+        Assert.Equal([14, 5, 10, 10, 10], critical.Select(c => c.RuptureOn!.Value.DayNumber - Today.DayNumber));
     }
 
     [Fact]

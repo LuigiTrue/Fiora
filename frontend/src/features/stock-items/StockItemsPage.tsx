@@ -160,7 +160,7 @@ export default function StockItemsPage() {
       <div role="listitem"><StatCard icon={Coins} title="Valor em estoque" value={moneyCompact(s.value, 'Sem preço')} exact={money(s.value)}
         description={s.unpriced ? `${plural(s.unpriced, 'produto')} com lote sem preço` : 'Lotes válidos pelo último preço'} /></div>
       <div role="listitem"><StatCard icon={ShoppingCart} title="Críticos sem SC" value={count(s.criticalUncovered)} tone={s.criticalUncovered ? 'critical' : 'regular'}
-        description={`Menos de ${data.rules.criticalDays} dias e nenhuma SC aberta`} {...shortcut({ situacao: 'Critico', sc: 'sem' })} /></div>
+        description="Estoque crítico e nenhuma SC aberta" {...shortcut({ situacao: 'Critico', sc: 'sem' })} /></div>
       <div role="listitem"><StatCard icon={Clock3} title="SC atrasada" value={count(s.late)} tone={s.late ? 'warning' : 'regular'}
         description="Data de entrega vencida e saldo a receber" {...shortcut({ sc: 'atrasada' })} /></div>
     </div>

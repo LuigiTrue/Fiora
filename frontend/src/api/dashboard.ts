@@ -6,7 +6,8 @@ type Schema = components['schemas']
 export type Fields<T, Nullable extends keyof T = never> = { [K in keyof T]-?: K extends Nullable ? Exclude<T[K], undefined> | null : NonNullable<T[K]> }
 
 export type Xyz = Schema['XyzCriticality']
-export type CriticalProduct = Fields<Schema['CriticalProduct'], 'ruptureOn' | 'nextDelivery' | 'abc' | 'xyz'>
+/** Linha de Críticos ou de Sob demanda (nesta, sem `reason`). `ruptureOn` conta só o estoque de hoje, sem SC. */
+export type CriticalProduct = Fields<Schema['CriticalProduct'], 'coverage' | 'ruptureOn' | 'abc' | 'xyz' | 'reason' | 'lastConsumption' | 'minimum' | 'minimumStock'>
 export type RuptureProduct = Fields<Schema['RuptureProduct'], 'abc' | 'xyz'>
 export type RuptureWindow = Fields<Schema['RuptureWindow']>
 export type SlowProduct = Fields<Schema['SlowProduct'], 'value' | 'coverage' | 'lastConsumption' | 'expiringValue' | 'nextExpiry' | 'abc'>
@@ -20,6 +21,8 @@ export type HomePanel = {
   rules: DashboardRules
   kpis: Fields<Schema['DashboardKpis'], 'idleValue'>
   critical: CriticalProduct[]
+  /** Uso esporádico com pouco estoque: não conta como crítico. */
+  onDemand: CriticalProduct[]
   dismissed: DismissedProduct[]
   rupture: RuptureProduct[]
   ruptureWindows: RuptureWindow[]

@@ -17,7 +17,7 @@ namespace Fiora.Services.Intelligence;
 
 /// <summary>Situações que podem ser combinadas no filtro. O produto entra quando atende a pelo menos uma das marcadas.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<StockSituation>))]
-public enum StockSituation { Critico, Urgente, Ruptura, Regular, Excesso, Parado, SemConsumo, SemMovimento, UnidadeDivergente }
+public enum StockSituation { Critico, Urgente, SobDemanda, Ruptura, Regular, Excesso, Parado, SemConsumo, SemMovimento, UnidadeDivergente }
 
 [JsonConverter(typeof(JsonStringEnumConverter<StockItemOrder>))]
 public enum StockItemOrder { Cobertura, Nome, Saldo, Valor, Ruptura, Validade }
@@ -173,7 +173,7 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
             var expiries = state.Valid.Where(b => b.Expiry < DateOnly.FromDateTime(Batch.NoExpiry)).Select(b => b.Expiry).Distinct().Order().ToList();
             var supplier = state.Members.SelectMany(m => bought[m]).OrderByDescending(s => s.On).Select(s => s.Supplier).FirstOrDefault();
             var row = new StockItemRow(info.Id, info.Code, info.Name, info.Unit, info.Active, info.Type, status, !critical && state.RuptureOn != null,
-                state.Total > 0 && state.Idle, Round(state.Total), null, Round(state.Average180), state.Coverage is decimal c ? Round(c) : null,
+                state.Total > 0 && state.Idle, Round(state.Total), null, Round(state.Rate), state.Coverage is decimal c ? Round(c) : null,
                 state.RuptureOn, state.Total > 0 ? state.Value : null, state.PartialValue,
                 StockLinks.Order(linked[info.Id]).Select(Place).ToArray(), home.Abc.GetValueOrDefault(info.Code), info.Criticality,
                 expiries.Count > 0 ? expiries[0] : null,
@@ -212,6 +212,7 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
     {
         StockSituation.Critico => IsCritical(r),
         StockSituation.Urgente => r.Status == SheetStatus.Urgente,
+        StockSituation.SobDemanda => r.Status == SheetStatus.SobDemanda,
         StockSituation.Ruptura => r.Rupture,
         StockSituation.Regular => r.Status == SheetStatus.Regular,
         StockSituation.Excesso => r.Status == SheetStatus.Excesso,

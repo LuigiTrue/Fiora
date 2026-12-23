@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { Clock3, Download, FileText, OctagonAlert, Search, TriangleAlert, type LucideIcon } from 'lucide-react'
-import { Quantity } from '@/components/shared/Quantity'
-import type { DashboardRules, Xyz } from '@/api/dashboard'
+import { Quantity, Rate } from '@/components/shared/Quantity'
+import type { CriticalProduct, DashboardRules, Xyz } from '@/api/dashboard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { exportTable, type ExportTable } from '@/lib/exportTable'
 import { date } from '@/features/stock/presentation'
-import { days, plural } from '@/lib/format'
+import { days, plural, quantity } from '@/lib/format'
 import './home.css'
 
 export const PAGE_SIZE = 15
@@ -71,18 +71,42 @@ export function ExportButtons({ disabled, build }: { disabled: boolean; build: (
   </>
 }
 
-/** Faixa de cobertura: abaixo do limite urgente é perigo; o restante dos críticos é atenção. Ícone e texto, nunca só cor. */
-export function Coverage({ value, rules }: { value: number; rules: DashboardRules }) {
-  const urgent = value < rules.urgentDays
-  const Icon = urgent ? OctagonAlert : TriangleAlert
-  return <span className="hd-band" data-band={urgent ? 'urgent' : 'attention'}>
-    <Icon size={14} aria-hidden="true" />{days(value)}<span className="sr-only">{urgent ? ', urgente' : ', crítico'}</span></span>
+/** Em quantas semanas o produto saiu; na base mensal, em quantos meses. */
+export const frequency = (active: number, periods: number, monthly: boolean) =>
+  active > 0 ? `saiu em ${active} de ${periods} ${monthly ? 'meses' : 'semanas'}` : 'sem saída em 3 meses'
+
+/** Média por dia, a frequência das saídas e a última delas: mostra se o uso é constante ou esporádico. `brief` omite a última, na prévia da Visão geral. */
+export function Usage({ row: r, brief = false }: { row: CriticalProduct; brief?: boolean }) {
+  return <span className="hd-cell">{r.dailyAverage > 0 ? <span className="hd-rate"><Rate value={r.dailyAverage} unit={r.unit} /> por dia</span> : 'Sem consumo'}
+    <small>{frequency(r.activePeriods, r.periods, r.monthlyBasis)}</small>
+    {!brief && r.lastConsumption && <small>última saída em {day(r.lastConsumption)}</small>}</span>
+}
+
+/**
+ * Quando o estoque de hoje acaba, sem contar SC. A faixa vem do servidor: urgente é perigo, o restante dos críticos é atenção.
+ * Ícone e texto, nunca só cor. No uso esporádico não há data a prever.
+ */
+export function Ends({ row: r }: { row: CriticalProduct }) {
+  const text = r.stock <= 0 ? 'Zerado' : r.reason === 'Minimo' ? 'Abaixo do mínimo' : r.reason ? days(r.coverage) : 'Sem previsão'
+  if (!r.reason) return <span className="hd-muted">{text}</span>
+  const Icon = r.urgent ? OctagonAlert : TriangleAlert
+  const detail = r.stock <= 0 ? null : r.reason === 'Minimo' ? `mínimo de ${quantity(r.minimum, r.unit)}${r.minimumStock ? ` no ${r.minimumStock}` : ''}` : day(r.ruptureOn)
+  return <span className="hd-cell"><span className="hd-band" data-band={r.urgent ? 'urgent' : 'attention'}>
+    <Icon size={14} aria-hidden="true" />{text}<span className="sr-only">{r.urgent ? ', urgente' : ', crítico'}</span></span>
+    {detail && <small>{detail}</small>}</span>
+}
+
+/** Por que um produto de uso esporádico está nos críticos mesmo assim. */
+export function EssentialNote({ row: r }: { row: CriticalProduct }) {
+  if (!r.reason || r.reason === 'Cobertura') return null
+  const why = [r.xyz === 2 && 'criticidade Z', r.kit && 'item de carrinho ou maleta', r.minimum != null && 'mínimo no cadastro'].filter(Boolean).join(', ')
+  return <small className="hd-note">Uso esporádico, mas não pode faltar: {why}</small>
 }
 
 export function BandLegend({ rules }: { rules: DashboardRules }) {
   return <p className="hd-legend">
-    <span><span className="hd-band" data-band="urgent"><OctagonAlert size={13} aria-hidden="true" />Urgente</span> menos de {rules.urgentDays} dias</span>
-    <span><span className="hd-band" data-band="attention"><TriangleAlert size={13} aria-hidden="true" />Crítico</span> {rules.urgentDays} a {rules.criticalDays - 1} dias</span>
+    <span><span className="hd-band" data-band="urgent"><OctagonAlert size={13} aria-hidden="true" />Urgente</span> menos de {rules.urgentDays} dias ou zerado</span>
+    <span><span className="hd-band" data-band="attention"><TriangleAlert size={13} aria-hidden="true" />Crítico</span> {rules.urgentDays} a {rules.criticalDays - 1} dias ou abaixo do mínimo</span>
   </p>
 }
 
@@ -97,10 +121,10 @@ export function Classes({ abc, xyz }: { abc: string | null; xyz: Xyz | null }) {
 }
 
 /** Pedido em aberto: o que chega no prazo entra na conta; o que já passou da entrega aparece à parte e não conta. */
-export function OpenOrders({ incoming, next, late, unit }: { incoming: number; next?: string | null; late: number; unit: string }) {
+export function OpenOrders({ incoming, late, unit }: { incoming: number; late: number; unit: string }) {
   if (incoming <= 0 && late <= 0) return <span className="hd-muted">Nenhum</span>
   return <>
-    {incoming > 0 && <span className="hd-cell"><Quantity value={incoming} unit={unit} />{next && <small>chega {day(next)}</small>}</span>}
+    {incoming > 0 && <span className="hd-cell"><Quantity value={incoming} unit={unit} /></span>}
     {late > 0 && <small className="hd-late"><Clock3 size={13} aria-hidden="true" /><Quantity value={late} unit={unit} /> com entrega vencida</small>}
   </>
 }

@@ -8,7 +8,7 @@ import { Quantity } from '@/components/shared/Quantity'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { count, days, money, moneyCompact, quantity } from '@/lib/format'
 import { stockItemsPath } from '@/modules'
-import { Coverage, day, Empty, OpenOrders, plural, shortDay } from './parts'
+import { day, Empty, Ends, EssentialNote, OpenOrders, plural, shortDay, Usage } from './parts'
 
 // Prévia de cada assunto do painel: poucas linhas, um gráfico que filtra e o caminho para a tela completa.
 const ROWS = 8, BARS = 10
@@ -51,19 +51,20 @@ const Split = ({ children }: { children: ReactNode }) => <div className="hd-spli
 function Critical({ panel: { critical, rules } }: { panel: HomePanel }) {
   const [group, setGroup] = useState<string | null>(null)
   const bars = useMemo(() => groupBars(critical, r => r.category, ['produto', 'produtos']), [critical])
-  // A ordem vem do servidor: menor cobertura primeiro.
+  // A ordem vem do servidor: criticidade Z primeiro, depois o que acaba antes.
   const rows = critical.filter(r => !group || r.category === group)
   const all = <SeeAll to="/StockAnalysis?aba=criticos" where="Análise de estoque" />
   if (!critical.length) return <SectionPanel id="criticos" className="hd-block" title="Produtos com estoque crítico" action={all}>
-    <Empty icon={ShieldCheck} title={`Nada acaba nos próximos ${rules.criticalDays} dias`}>Nenhum produto com cobertura abaixo de {rules.criticalDays} dias.</Empty></SectionPanel>
+    <Empty icon={ShieldCheck} title={`Nada acaba nos próximos ${rules.criticalDays} dias`}>
+      Nenhum produto de uso recorrente nesse prazo, e nenhum dos que não podem faltar zerado ou abaixo do mínimo.</Empty></SectionPanel>
   return <Split>
     <SectionPanel id="criticos" className="hd-block" title="Produtos com estoque crítico" action={all}>
-      <Table title={`Produtos com cobertura abaixo de ${rules.criticalDays} dias`} numeric={[1]} columns={['Produto', 'Estoque', 'Cobertura', 'Pedido em aberto']}>
+      <Table title="Produtos críticos" numeric={[1]} columns={['Produto', 'Estoque', 'Consumo', 'Quando acaba']}>
         {rows.slice(0, ROWS).map(r => <tr key={r.itemId}>
-          <th scope="row"><ItemName name={r.name} code={r.code} /></th>
+          <th scope="row"><ItemName name={r.name} code={r.code} /><EssentialNote row={r} /></th>
           <td className="numeric" data-label="Estoque"><Quantity value={r.stock} unit={r.unit} /></td>
-          <td data-label="Cobertura"><Coverage value={r.coverage} rules={rules} /></td>
-          <td data-label="Pedido em aberto"><OpenOrders incoming={r.incoming} next={r.nextDelivery} late={r.lateQuantity} unit={r.unit} /></td>
+          <td data-label="Consumo"><Usage row={r} brief /></td>
+          <td data-label="Quando acaba"><Ends row={r} /></td>
         </tr>)}
       </Table>
       <Shown total={rows.length} noun={['produto', 'produtos']} filter={group} clear={() => setGroup(null)} />

@@ -7538,7 +7538,7 @@ export interface components {
             reason?: string;
         };
         /** @enum {string} */
-        AlertKind: "Cobertura" | "Ruptura" | "EntregaVencida" | "UnidadeConsumo" | "Transferencia" | "BaixoGiro" | "Validade" | "LoteVencido" | "SaldoNegativo" | "ValidadeImplausivel" | "UnidadeEntrada" | "PrecoAusente" | "ValorParcial" | "CategoriaPendente" | "MediaMensal" | "Sugestoes";
+        AlertKind: "Cobertura" | "Essencial" | "SobDemanda" | "Ruptura" | "EntregaVencida" | "UnidadeConsumo" | "Transferencia" | "BaixoGiro" | "Validade" | "LoteVencido" | "SaldoNegativo" | "ValidadeImplausivel" | "UnidadeEntrada" | "PrecoAusente" | "ValorParcial" | "CategoriaPendente" | "MediaMensal" | "Sugestoes";
         /** @enum {string} */
         AlertLevel: "Critico" | "Atencao" | "Informativo";
         /**
@@ -7779,19 +7779,27 @@ export interface components {
             /** Format: double */
             dailyAverage?: number;
             /** Format: double */
-            coverage?: number;
+            coverage?: number | null;
             /** Format: date */
             ruptureOn?: string | null;
-            /** Format: double */
-            incoming?: number;
-            /** Format: date */
-            nextDelivery?: string | null;
-            /** Format: double */
-            lateQuantity?: number;
             abc?: string | null;
             xyz?: components["schemas"]["XyzCriticality"];
             monthlyBasis?: boolean;
+            urgent?: boolean;
+            reason?: components["schemas"]["CriticalReason"];
+            /** Format: int32 */
+            activePeriods?: number;
+            /** Format: int32 */
+            periods?: number;
+            /** Format: date */
+            lastConsumption?: string | null;
+            /** Format: double */
+            minimum?: number | null;
+            minimumStock?: string | null;
+            kit?: boolean;
         };
+        /** @enum {string} */
+        CriticalReason: "Cobertura" | "Minimo" | "SemEstoque";
         CsrfResponse: {
             token: string;
         };
@@ -7902,6 +7910,8 @@ export interface components {
             expiryDays?: number;
             /** Format: int32 */
             coverageDays?: number;
+            /** Format: int32 */
+            recurringWeeks?: number;
         };
         DataHealthReport: {
             /** Format: date */
@@ -8023,6 +8033,7 @@ export interface components {
             rules: components["schemas"]["DashboardRules"];
             kpis: components["schemas"]["DashboardKpis"];
             critical: components["schemas"]["CriticalProduct"][];
+            onDemand: components["schemas"]["CriticalProduct"][];
             dismissed: components["schemas"]["DismissedProduct"][];
             rupture: components["schemas"]["RuptureProduct"][];
             ruptureWindows: components["schemas"]["RuptureWindow"][];
@@ -8907,6 +8918,13 @@ export interface components {
             value?: number | null;
             partialValue?: boolean;
             lastPurchase?: components["schemas"]["SheetPrice"];
+            recurring?: boolean;
+            /** Format: int32 */
+            activePeriods?: number;
+            /** Format: int32 */
+            periods?: number;
+            /** Format: date */
+            averageThrough?: string | null;
         };
         SheetLocation: {
             code?: string;
@@ -9076,7 +9094,7 @@ export interface components {
             share?: number;
         };
         /** @enum {string} */
-        SheetStatus: "Urgente" | "Critico" | "Regular" | "Excesso" | "SemConsumo" | "SemMovimento" | "UnidadeDivergente";
+        SheetStatus: "Urgente" | "Critico" | "SobDemanda" | "Regular" | "Excesso" | "SemConsumo" | "SemMovimento" | "UnidadeDivergente";
         SheetSuggestion: {
             /** Format: int32 */
             itemId?: number;
@@ -10114,7 +10132,7 @@ export interface components {
             code: string;
             name: string;
         };
-        StockSituation: "Critico" | "Urgente" | "Ruptura" | "Regular" | "Excesso" | "Parado" | "SemConsumo" | "SemMovimento" | "UnidadeDivergente";
+        StockSituation: "Critico" | "Urgente" | "SobDemanda" | "Ruptura" | "Regular" | "Excesso" | "Parado" | "SemConsumo" | "SemMovimento" | "UnidadeDivergente";
         StockItemOrder: "Cobertura" | "Nome" | "Saldo" | "Valor" | "Ruptura" | "Validade";
         StockSituationCount: {
             situation: components["schemas"]["StockSituation"];

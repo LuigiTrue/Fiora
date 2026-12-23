@@ -12,6 +12,7 @@ namespace Fiora.Consumption.Tests;
 public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixture<ConsumptionDatabase>
 {
     private static readonly DateOnly Today = new(2026, 12, 17);
+    private const int EveryWeek = (1 << StockRules.DemandWeeks) - 1;
     private static readonly DateOnly Far = new(2028, 1, 31);
 
     private sealed class Clock : TimeProvider
@@ -22,7 +23,7 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
     private static DashboardItem Item(int id, string name, ItemType type, XyzCriticality? xyz = null) =>
         new(id, "00" + id, name, "UN", type, true, null, xyz, false);
 
-    private static StockItemsBase Source()
+    private static StockItemsBase Source(int syringeWeeks = EveryWeek)
     {
         DashboardItem[] items =
         [
@@ -39,10 +40,11 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
             new(102, "996", 30, Today.AddDays(20)), new(102, "997", 20, Far),
             new(103, "996", 1000, Far), new(104, "996", 5, Far), new(105, "997", 400, Far), new(106, "996", 9, Today.AddDays(-3)),
         ];
-        // Média de 6 meses: seringa 10/dia (5 dias, urgente); luva 1/dia (1000 dias); equipo 4/dia (100 dias).
+        // Média de 3 meses: seringa 10/dia (5 dias, urgente); luva 1/dia (1000 dias); equipo 4/dia (100 dias).
         DashboardUsage[] usage =
         [
-            new(102, 900, 300, 1800, Today.AddDays(-1)), new(103, 90, 30, 180, Today.AddDays(-1)), new(105, 360, 120, 720, Today.AddDays(-1)),
+            new(102, 900, 300, 1800, Today.AddDays(-1), syringeWeeks), new(103, 90, 30, 180, Today.AddDays(-1), EveryWeek),
+            new(105, 360, 120, 720, Today.AddDays(-1), EveryWeek),
         ];
         var home = new HomeData(Today, null, Today.AddDays(-1), 90, 30, items, ProductFamilies.From([(102, 101, "00102", "00101")]), locations, balances,
             usage, [], [], [], null, null, [], new Dictionary<string, string> { ["00101"] = "A", ["00103"] = "B" },
@@ -118,6 +120,16 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
         Assert.Equal((1, 1, 1, 2), (Count(idle, StockSituation.Critico), Count(idle, StockSituation.Urgente), Count(idle, StockSituation.Ruptura), Count(idle, StockSituation.Parado)));
         Assert.Equal((2, 5), (StockItemsService.Page(Source(), idle).Summary.Products, StockItemsService.Page(Source(), idle).Summary.Catalog));
         Assert.Equal(0, Count(new() { Abc = "B" }, StockSituation.Critico));
+    }
+
+    [Fact]
+    public void SporadicProductLeavesTheCriticalFilterAndHasItsOwn()
+    {
+        // A seringa dura 5 dias pela média, mas saiu em 2 das 13 semanas.
+        var source = Source(syringeWeeks: 0b11);
+        Assert.Empty(StockItemsService.Page(source, new() { Situations = [StockSituation.Critico] }).Rows);
+        var row = Assert.Single(StockItemsService.Page(source, new() { Situations = [StockSituation.SobDemanda] }).Rows);
+        Assert.Equal(("00101", SheetStatus.SobDemanda, false, null), (row.Code, row.Status, row.Rupture, row.RuptureOn));
     }
 
     [Fact]

@@ -33,7 +33,7 @@ export type ProductSheet = {
   highlight: string | null
   status: SheetStatus
   rules: Omit<Fields<Schema['SheetRules'], 'defaultStock' | 'defaultStockName' | 'minimum' | 'minimumStock' | 'maximum' | 'pack' | 'sourceUnit' | 'targetUnit' | 'milliliters'>, 'stocks'> & { stocks: SheetStock[] }
-  kpis: Omit<Fields<Schema['SheetKpis'], 'coverage' | 'ruptureOn' | 'value'>, 'lastPurchase'> & { lastPurchase: SheetPrice | null }
+  kpis: Omit<Fields<Schema['SheetKpis'], 'coverage' | 'ruptureOn' | 'value' | 'averageThrough'>, 'lastPurchase'> & { lastPurchase: SheetPrice | null }
   family: { members: SheetMember[]; shareDays: number; shareMonthly: boolean; suggestions: SheetSuggestion[] }
   locations: SheetLocation[]
   lots: SheetLot[]

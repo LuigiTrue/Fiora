@@ -9,6 +9,7 @@ namespace Fiora.Consumption.Tests;
 public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixture<ConsumptionDatabase>
 {
     private static readonly DateOnly Today = new(2026, 12, 17);
+    private const int EveryWeek = (1 << StockRules.DemandWeeks) - 1;
     private static readonly DateOnly Far = new(2028, 1, 31);
 
     private sealed class Clock : TimeProvider
@@ -43,8 +44,8 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         };
         var usage = new[]
         {
-            new DashboardUsage(2, 360, 120, 720, Today.AddDays(-1)), new DashboardUsage(3, 180, 60, 360, Today.AddDays(-1)),
-            new DashboardUsage(4, 90, 30, 180, Today.AddDays(-2)),
+            new DashboardUsage(2, 360, 120, 720, Today.AddDays(-1), EveryWeek), new DashboardUsage(3, 180, 60, 360, Today.AddDays(-1), EveryWeek),
+            new DashboardUsage(4, 90, 30, 180, Today.AddDays(-2), EveryWeek),
         };
         var orders = new[]
         {
@@ -107,9 +108,11 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         Assert.True(sheet.Kpis.PartialValue);
         Assert.Equal(("FARMACIA", "Medicamentos"), (sheet.Rules.DefaultStockName, sheet.Rules.Section));
 
-        // O mesmo cálculo do painel do Início para a mesma família.
+        // O mesmo cálculo do painel do Início para a mesma família. Só a data muda: a lista de críticos conta apenas o estoque de
+        // hoje (75 ÷ 7), e a ficha soma a SC de 30 AMP que chega em 5 dias (105 ÷ 7).
         var critical = Assert.Single(HomeDashboardService.Build(Scenario().Home).Critical);
-        Assert.Equal((critical.Stock, critical.Coverage, critical.RuptureOn), (sheet.Kpis.Total, sheet.Kpis.Coverage, sheet.Kpis.RuptureOn));
+        Assert.Equal((critical.Stock, critical.Coverage, critical.DailyAverage), (sheet.Kpis.Total, sheet.Kpis.Coverage, sheet.Kpis.Rate));
+        Assert.Equal((Today.AddDays(10), Today.AddDays(15)), (critical.RuptureOn, sheet.Kpis.RuptureOn));
     }
 
     [Fact]
@@ -221,9 +224,31 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         Assert.Equal(SheetStatus.Urgente, ProductSheetService.Status(baseState with { Coverage = 6.9m }));
         Assert.Equal(SheetStatus.Regular, ProductSheetService.Status(baseState with { Coverage = 15m }));
         Assert.Equal(SheetStatus.Excesso, ProductSheetService.Status(baseState with { Coverage = 91m }));
-        Assert.Equal(SheetStatus.SemConsumo, ProductSheetService.Status(baseState with { Coverage = null, Average180 = 0, Average90 = 0 }));
-        Assert.Equal(SheetStatus.SemMovimento, ProductSheetService.Status(baseState with { Coverage = null, Average180 = 0, Average90 = 0, Total = 0 }));
+        Assert.Equal(SheetStatus.SemConsumo, ProductSheetService.Status(baseState with { Coverage = null, Rate = 0, Average90 = 0, Recurring = false }));
+        Assert.Equal(SheetStatus.SemMovimento, ProductSheetService.Status(baseState with { Coverage = null, Rate = 0, Average90 = 0, Total = 0 }));
         Assert.Equal(SheetStatus.UnidadeDivergente, ProductSheetService.Status(baseState with { CompatibleUnit = false }));
+        Assert.Equal(SheetStatus.SobDemanda, ProductSheetService.Status(baseState with { Recurring = false }));
+    }
+
+    [Fact]
+    public void SporadicProductHasNoProjectionAndExplainsWhyItIsOrIsNotCritical()
+    {
+        // A mesma família saindo só na última semana: 75 AMP ÷ 7 AMP/dia dariam 10 dias, mas a média não prevê quando acaba.
+        var data = Scenario();
+        var sporadic = data with { Home = data.Home with { Usage = data.Home.Usage.Select(u => u with { Weeks = 1 }).ToList() } };
+        var sheet = ProductSheetService.Build(sporadic);
+        Assert.Equal((SheetStatus.SobDemanda, false, 1, 13), (sheet.Status, sheet.Kpis.Recurring, sheet.Kpis.ActivePeriods, sheet.Kpis.Periods));
+        Assert.False(sheet.Projection.Available);
+        Assert.Null(sheet.Kpis.RuptureOn);
+        Assert.Equal((AlertLevel.Informativo, 1), (sheet.Alerts.Single(a => a.Kind == AlertKind.SobDemanda).Level, sheet.Alerts.Single(a => a.Kind == AlertKind.SobDemanda).Count));
+        Assert.DoesNotContain(sheet.Alerts, a => a.Kind is AlertKind.Cobertura or AlertKind.Ruptura or AlertKind.Essencial);
+
+        var minimum = ProductSheetService.Build(sporadic with
+        {
+            Home = sporadic.Home with { Minimums = new Dictionary<int, DashboardMinimum> { [1] = new(100, "997") } },
+        });
+        Assert.Equal(SheetStatus.Critico, minimum.Status);
+        Assert.Equal((AlertKind.Essencial, 100m, "997"), (minimum.Alerts[0].Kind, minimum.Alerts[0].Quantity, minimum.Alerts[0].Reference));
     }
 
     [Fact]

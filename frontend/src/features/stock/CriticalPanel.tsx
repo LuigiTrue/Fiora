@@ -8,7 +8,7 @@ import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { CriticalBlock } from '@/features/home-dashboard/CriticalBlock'
-import { Coverage, day, Empty, TableFooter, usePaged } from '@/features/home-dashboard/parts'
+import { day, Empty, Ends, TableFooter, usePaged } from '@/features/home-dashboard/parts'
 import { ItemName, Table } from './presentation'
 import { count, stamp } from '@/lib/format'
 import { useLatest } from '@/lib/useLatest'
@@ -40,7 +40,7 @@ function DismissDialog({ row, onDone }: { row: CriticalProduct; onDone: (notice:
     {/* Retirado: o botão que abriu o diálogo vai sumir com a linha, então o foco não volta para ele. */}
     <DialogContent onCloseAutoFocus={event => { if (done.current) event.preventDefault() }}>
       <DialogTitle>Retirar da lista de críticos?</DialogTitle>
-      <DialogDescription>{row.name} sai da lista para todos os usuários e volta em 15 dias, se continuar crítico. Em Atenção ele continua aparecendo.</DialogDescription>
+      <DialogDescription>{row.name} sai da lista, do Excel e do PDF para todos os usuários e volta em 15 dias, se continuar crítico. Em Atenção ele continua aparecendo.</DialogDescription>
       <form className="stk-criticality" onSubmit={submit}>
         <label className="stk-reason">Motivo (opcional)
           <textarea rows={2} maxLength={200} value={reason} disabled={state.busy} onChange={e => setReason(e.target.value)} placeholder="Ex.: usamos o similar enquanto a compra não chega…" /></label>
@@ -56,10 +56,10 @@ function DismissedBlock({ panel, canEdit, restore, busy }: { panel: HomePanel; c
   const paged = usePaged(panel.dismissed)
   return <SectionPanel className="hd-block" title="Retirados da lista">
     {panel.dismissed.length ? <>
-      <Table title="Produtos retirados da lista de críticos" columns={['Produto', 'Cobertura', 'Motivo', 'Retirado por', 'Volta em', ...(canEdit ? ['Ação'] : [])]}>
+      <Table title="Produtos retirados da lista de críticos" columns={['Produto', 'Quando acaba', 'Motivo', 'Retirado por', 'Volta em', ...(canEdit ? ['Ação'] : [])]}>
         {paged.rows.map(({ product, reason, by, at, returnsOn }) => <tr key={product.itemId}>
           <th scope="row"><ItemName name={product.name} code={product.code} unit={product.unit} /></th>
-          <td data-label="Cobertura"><Coverage value={product.coverage} rules={panel.rules} /></td>
+          <td data-label="Quando acaba"><Ends row={product} /></td>
           <td data-label="Motivo">{reason ?? <span className="hd-muted">Não informado</span>}</td>
           <td data-label="Retirado por"><span className="hd-cell">{by}<small>{stamp(at)}</small></span></td>
           <td data-label="Volta em">{day(returnsOn)}</td>
@@ -72,13 +72,13 @@ function DismissedBlock({ panel, canEdit, restore, busy }: { panel: HomePanel; c
   </SectionPanel>
 }
 
-/** Críticos: a lista do Início, com a retirada por produto e o caminho para desfazer. */
+/** Críticos: a lista do Início, com a retirada por produto e o caminho para desfazer, e o que tem uso esporádico à parte. */
 export function CriticalPanel() {
   const { user } = useSession()
   const canEdit = canEditOperations(user?.roles ?? [])
   const { data: current, error, retry } = useServiceRead(readPanel)
   const panel = useLatest(current)
-  const [view, setView] = useState<'lista' | 'retirados'>('lista')
+  const [view, setView] = useState<'lista' | 'demanda' | 'retirados'>('lista')
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
   const [problem, setProblem] = useState('')
@@ -100,13 +100,15 @@ export function CriticalPanel() {
   const undone = notice?.undo != null ? panel.dismissed.find(d => d.product.itemId === notice.undo)?.product : undefined
   return <div className="hd-page">
     <SegmentedChoice legend="Mostrar" hideLegend value={view} onChange={setView} options={[
-      { value: 'lista', label: `Na lista (${count(panel.critical.length)})` }, { value: 'retirados', label: `Retirados (${count(panel.dismissed.length)})` }]} />
+      { value: 'lista', label: `Na lista (${count(panel.critical.length)})` },
+      { value: 'demanda', label: `Sob demanda (${count(panel.onDemand.length)})` }, { value: 'retirados', label: `Retirados (${count(panel.dismissed.length)})` }]} />
     {notice && <p className="hd-notice sa-notice" role="status" tabIndex={-1} ref={status}><span>{notice.text}</span>
       {undone && <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void restore(undone)}>Desfazer</Button>}</p>}
     {(problem || error) && <p className="hd-notice" role="alert">{problem || 'A lista não atualizou. Os produtos abaixo são da última leitura.'}
       {!problem && <Button variant="outline" size="sm" onClick={retry}>Tentar de novo</Button>}</p>}
     {view === 'lista'
-      ? <CriticalBlock panel={panel} action={canEdit ? row => <DismissDialog row={row} onDone={changed} /> : undefined} />
+      ? <CriticalBlock key={view} panel={panel} action={canEdit ? row => <DismissDialog row={row} onDone={changed} /> : undefined} />
+      : view === 'demanda' ? <CriticalBlock key={view} panel={panel} onDemand />
       : <DismissedBlock panel={panel} canEdit={canEdit} restore={row => void restore(row)} busy={busy} />}
   </div>
 }

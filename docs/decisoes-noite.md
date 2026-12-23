@@ -95,3 +95,12 @@ Registro das escolhas feitas sem consulta, conforme o [prompt](../PROMPT_FIORA_N
 - **Sem conversão segura, sem preço.** Nota por embalagem sem volume conhecido fica fora da média; o valor cai no financeiro ou aparece como indisponível, nunca como o preço do frasco. Fora do mL o comportamento não mudou.
 - **Pendência de dado.** Nota lançada em MILILITROS com preço de frasco (ex.: tinta para carimbo, 40 mL a R$ 12,50) não tem como ser detectada pela unidade: conferir na nota.
 
+## Críticos: uso recorrente e sob demanda (23/12/2026)
+
+- **Problema.** A regra anterior olhava só a cobertura pela média de 6 meses. Um produto que saiu uma vez no semestre e zerou virava urgente, e a lista pedia compra do que não precisa.
+- **Média de 3 meses, com peso para o recente.** Decisão do usuário. Cobertura e projeção usam a maior média entre 30 e 90 dias, então quem acelerou entra antes na lista. Substitui a janela de 180 dias.
+- **Corte de 3 em 13 semanas.** `StockRules.RecurringWeeks`. É uma escolha da implementação, ainda não conferida com os dados do hospital: se sumir da lista algo que deveria estar, é o primeiro número a rever.
+- **O zerado olha para trás.** Os 90 dias dele terminam na última saída. Mantém a decisão de 21/12/2026: produto de uso constante em falta há meses continua crítico. O esporádico zerado, que entrava por aquela decisão, agora fica em Sob demanda.
+- **Não pode faltar.** Criticidade Z, item de carrinho ou maleta, ou com mínimo no cadastro. Esses entram mesmo com uso esporádico, quando zeram ou ficam abaixo do mínimo.
+- **SC fora de Críticos.** Decisão do usuário: ele não tem acesso às solicitações recentes, e o escritório sabe o que já foi pedido. A retirada com motivo cobre esse caso e vale também para o Excel e o PDF. Atenção, Podem faltar, Itens em estoque e a Ficha continuam lendo SC.
+- **O que não mudou.** O pedido de compras e a Reposição têm cálculo próprio. Não houve migration.
