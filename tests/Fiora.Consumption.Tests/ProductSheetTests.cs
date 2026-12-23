@@ -137,7 +137,7 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         var projection = sheet.Projection;
         Assert.True(projection.Available);
         Assert.Equal((7m, 105m), (projection.Rate, projection.Level));
-        Assert.Equal(180, projection.Points.Count);
+        Assert.Equal(90, projection.Points.Count);
         Assert.Equal(sheet.Kpis.RuptureOn, projection.RuptureOn);
         // 75 AMP de todos os locais, menos 7 do primeiro dia.
         Assert.Equal(68m, projection.Points[0].Stock);

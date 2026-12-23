@@ -126,7 +126,7 @@ public sealed class StockAttentionService(IDbContextFactory<AppDbContext> factor
             // A ruptura aqui parte só do que está no estoque: a pergunta é se ele dura até a entrega. O que não pode faltar e está
             // zerado já acabou, mesmo com uso esporádico.
             var rupture = critical && state.Total <= 0 ? today : state.Coverage is null || !state.Recurring ? (DateOnly?)null : HomeDashboardService.Project(state.Valid.Select(b => (b.Quantity, b.Expiry)), [], state.Rate, today,
-                StockRules.RuptureHorizonDays);
+                StockRules.DeliveryHorizonDays);
             var next = lines.Where(l => l.Expected >= today).MinBy(l => l.Expected);
             var overdue = lines.Where(l => l.Expected < today).MinBy(l => l.Expected);
             var kinds = new List<AttentionKind>();

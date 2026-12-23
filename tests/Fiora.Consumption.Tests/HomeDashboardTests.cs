@@ -118,8 +118,14 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         Assert.Equal("B", saline.Abc);
         Assert.Equal(2, panel.RuptureWindows.Single(w => w.Month == 2).Products);
         Assert.Equal((Today.AddDays(30), Today.AddDays(59)), (panel.RuptureWindows[1].From, panel.RuptureWindows[1].To));
-        Assert.Equal(6, panel.RuptureWindows.Count);
+        Assert.Equal(3, panel.RuptureWindows.Count);
         Assert.Equal(2, panel.Kpis.Rupture);
+        // A previsão vai até 3 meses: 89 dias de estoque entram no mês 3; 95 ficam de fora.
+        var bandage = Item(12, "ATADURA DE TESTE");
+        RuptureProduct? Bandage(decimal stock) => HomeDashboardService.Build(With(bandage, stock, new(12, 90, 30, 180, Today.AddDays(-1), EveryWeek)))
+            .Rupture.SingleOrDefault(r => r.ItemId == 12);
+        Assert.Equal((Today.AddDays(89), 3), (Bandage(89)!.RuptureOn, Bandage(89)!.Month));
+        Assert.Null(Bandage(95));
     }
 
     [Fact]
@@ -182,7 +188,7 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         var state = HomeDashboardService.Evaluate(data, 12);
         Assert.Equal((0m, 94000m), (state.Stock, state.Total));
         Assert.Equal(239.308m, Math.Round(state.Coverage!.Value, 3));
-        // A ruptura passa do horizonte de 180 dias: sem data prevista.
+        // A ruptura passa do horizonte de 90 dias: sem data prevista.
         Assert.Null(state.RuptureOn);
         var panel = HomeDashboardService.Build(data);
         Assert.DoesNotContain(panel.Critical, c => c.Code == "10012");
@@ -207,9 +213,9 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
     public void ZeroStockWithRecurringUseIsCriticalEvenWhenTheMirrorInactivatedIt()
     {
         // O espelho inativa o item sem saldo. Fio: sai toda semana, sem saldo, acaba hoje (cobertura 0, urgente).
-        // Sonda: parou de sair há 4 meses porque zerou; nos 90 dias até a última saída, saiu em 3 semanas, e entra também.
+        // Sonda: parou de sair há 80 dias porque zerou; nos 90 dias até a última saída, saiu em 3 semanas, e entra também.
         // Cânula: parou no mesmo dia, mas só saiu em 2 semanas: fica Sob demanda. Avental velho: nada em 6 meses, fica fora.
-        var stopped = Today.AddDays(-120);
+        var stopped = Today.AddDays(-80);
         var data = Scenario() with
         {
             Items = [.. Scenario().Items, Item(12, "FIO DE KIRSCHNER 2,0 X 300 MM", "UN") with { Active = false },
@@ -233,7 +239,8 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         Assert.DoesNotContain(panel.Critical, c => c.Code is "10014" or "10015");
         Assert.Equal((Today.AddDays(-180), Today.AddDays(-1)), (panel.Freshness.CoverageFrom, panel.Freshness.CoverageTo));
 
-        // Base mensal: o fio saiu em junho e julho (2 das 3 competências até a última saída); a sonda não consta das 6 lidas.
+        // Base mensal: o fio saiu em junho e julho (2 das 3 competências até a última saída) e, no diário, há 2 dias; a sonda não
+        // consta das 6 lidas.
         var monthly = data with
         {
             Covered90 = 10,
@@ -244,6 +251,39 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         Assert.Equal((1m, 2, 3, true), (row.DailyAverage, row.ActivePeriods, row.Periods, row.MonthlyBasis));
         Assert.DoesNotContain(fallback.Critical.Concat(fallback.OnDemand), c => c.Code == "10013");
         Assert.Equal((new DateOnly(2026, 9, 1), new DateOnly(2026, 11, 30)), (fallback.Freshness.CoverageFrom, fallback.Freshness.CoverageTo));
+    }
+
+    [Fact]
+    public void ZeroStockOnlyCountsWithUseInTheLastThreeMonths()
+    {
+        // O diário vai até ontem: os 90 dias começam em Today - 90. Uma sonda de uso constante, zerada desde a última saída.
+        HomeData Probe(DateOnly stopped, XyzCriticality? xyz = null)
+        {
+            var item = Item(12, "SONDA DE TESTE") with { Active = false, Criticality = xyz };
+            return With(item, 0, new(12, stopped >= Today.AddDays(-90) ? 5 : 0, 0, 90, stopped, 0)) with
+            {
+                Depletions = new Dictionary<int, DashboardDepletion> { [12] = new(12, stopped, 90, 30, EveryWeek, 90, 30) },
+            };
+        }
+        static bool Listed(HomePanel panel) => panel.Critical.Concat(panel.OnDemand).Any(p => p.ItemId == 12);
+        Assert.Equal(SheetStatus.Urgente, ProductSheetService.Status(HomeDashboardService.Evaluate(Probe(Today.AddDays(-90)), 12)));
+        // Um dia a mais e ela sai de Críticos e de Sob demanda: conta como sem consumo.
+        var old = Probe(Today.AddDays(-91));
+        var state = HomeDashboardService.Evaluate(old, 12);
+        Assert.Equal((SheetStatus.SemMovimento, 0m, null, false), (ProductSheetService.Status(state), state.Rate, state.Coverage, state.Recurring));
+        Assert.False(Listed(HomeDashboardService.Build(old)));
+        // O que não pode faltar continua na lista, com a média até a última saída.
+        var essential = HomeDashboardService.Build(Probe(Today.AddDays(-150), XyzCriticality.Z)).Critical.Single(c => c.ItemId == 12);
+        Assert.Equal((true, 1m, Today.AddDays(-150)), (essential.Urgent, essential.DailyAverage, essential.LastConsumption));
+
+        // Base mensal, com as competências fechadas até novembro: a última saída em setembro conta; em agosto, não.
+        HomeData Monthly(int month) => With(Item(12, "SONDA DE TESTE"), 0, null) with
+        {
+            Covered90 = 10,
+            Months = [new DashboardMonth(12, new(2026, month - 1, 1), 60, 30, "UN"), new DashboardMonth(12, new(2026, month, 1), 60, 30, "UN")],
+        };
+        Assert.Equal(SheetStatus.Urgente, ProductSheetService.Status(HomeDashboardService.Evaluate(Monthly(9), 12)));
+        Assert.Equal(SheetStatus.SemMovimento, ProductSheetService.Status(HomeDashboardService.Evaluate(Monthly(8), 12)));
     }
 
     /// <summary>O cenário mais um produto, com saldo no 996 e o consumo informado.</summary>
@@ -424,7 +464,7 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
             db.Items.AddRange(head, a, b, line);
             await db.SaveChangesAsync();
             var expiry = new DateTime(2028, 1, 31, 0, 0, 0, DateTimeKind.Utc);
-            foreach (var (item, site, quantity) in new[] { (a, pharmacy, 40m), (b, caf, 20m), (line, caf, 150m) })
+            foreach (var (item, site, quantity) in new[] { (a, pharmacy, 40m), (b, caf, 20m), (line, caf, 60m) })
                 db.Add(new StockBalance { Item = item, Location = site, Quantity = quantity, UpdatedAt = new DateTime(2026, 12, 17, 10, 0, 0, DateTimeKind.Utc),
                     Batch = new() { Item = item, BatchNumber = "L" + item.Code, Validity = expiry } });
             for (var day = 1; day <= 90; day++)
@@ -449,10 +489,10 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         Assert.Equal((Today.AddDays(-1), 90, false), (panel.Freshness.ConsumptionThrough, panel.Freshness.CoveredDays, panel.Freshness.MonthlyBasis));
         Assert.Equal(new DateTime(2026, 12, 17, 10, 0, 0, DateTimeKind.Utc), panel.Freshness.MirrorAt);
         var transfer = Assert.Single(panel.Transfers);
-        Assert.Equal(("20004", "999", "2390", "Consumo concentrado", 150m), (transfer.Code, transfer.FromCode, transfer.ToCode, transfer.Rule, transfer.Quantity));
+        Assert.Equal(("20004", "999", "2390", "Consumo concentrado", 60m), (transfer.Code, transfer.FromCode, transfer.ToCode, transfer.Rule, transfer.Quantity));
         Assert.Equal((new DateOnly(2026, 6, 1), new DateOnly(2026, 11, 1)), (panel.Freshness.SectorFrom!.Value, panel.Freshness.SectorTo!.Value));
-        // 150 AMP a 1 AMP/dia zeram no dia 150 (janela 6, dias 150 a 179); filhos não aparecem em nenhum bloco.
-        Assert.Equal((Today.AddDays(150), 6), (Assert.Single(panel.Rupture).RuptureOn, panel.Rupture[0].Month));
+        // 60 AMP a 1 AMP/dia zeram no dia 60 (janela 3, dias 60 a 89); filhos não aparecem em nenhum bloco.
+        Assert.Equal((Today.AddDays(60), 3), (Assert.Single(panel.Rupture).RuptureOn, panel.Rupture[0].Month));
         Assert.Empty(panel.Slow);
     }
 }

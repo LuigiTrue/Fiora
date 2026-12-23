@@ -31,7 +31,7 @@ A coluna **Quando acaba** conta só o estoque de hoje. SC não aparece nem entra
 | Estoque alto | Cobertura acima do limite, ou saldo sem nenhum consumo em 180 dias |
 
 - **SC aberta**: emitida nos últimos 3 meses, não encerrada e com saldo a receber no item (`OpenSolicitations`).
-- **Quando o estoque acaba**: projeção diária só com os lotes de hoje, sem contar o que vai chegar. A pergunta é se o estoque dura até a entrega. Uso esporádico não tem data, a não ser que o produto não possa faltar e esteja zerado.
+- **Quando o estoque acaba**: projeção diária de 180 dias só com os lotes de hoje, sem contar o que vai chegar (vai além dos 3 meses de Podem faltar porque a entrega pode estar marcada para mais tarde). A pergunta é se o estoque dura até a entrega. Uso esporádico não tem data, a não ser que o produto não possa faltar e esteja zerado.
 - **Limites**: 180 dias e 10%, em `stock_alert_settings`. Mudam em **Configurações → Alertas** e valem para todos.
 
 ### Aumento real de preço

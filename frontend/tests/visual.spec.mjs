@@ -104,10 +104,10 @@ test('Visão geral: banner igual ao da referência, no computador e no celular',
 test('Visão geral: indicadores das áreas, abas e atalhos', async ({ page }) => {
   await page.goto('/Home')
   // O cartão abre a aba dele e leva o foco ao título.
-  await page.getByRole('link', { name: /Podem faltar em 6 meses/ }).click()
+  await page.getByRole('link', { name: /Podem faltar em 3 meses/ }).click()
   await expect(page).toHaveURL(/\/Home\?aba=ruptura$/)
-  await expect(page.getByRole('heading', { name: 'Podem faltar em 6 meses' })).toBeFocused()
-  const rupture = page.getByRole('region', { name: 'Produtos com ruptura prevista em 6 meses' })
+  await expect(page.getByRole('heading', { name: 'Podem faltar em 3 meses' })).toBeFocused()
+  const rupture = page.getByRole('region', { name: 'Produtos com ruptura prevista em 3 meses' })
   await expect(rupture.locator('tbody tr')).toHaveCount(4)
   const second = page.getByRole('button', { name: /^Mês 2,/ })
   await second.click()

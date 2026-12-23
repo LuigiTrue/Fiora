@@ -55,9 +55,9 @@ function About({ sheet: { thresholds: t } }: { sheet: ProductSheet }) {
         <dl>
           <div><dt>Estoque e cobertura</dt><dd>Estoque total soma os lotes válidos de todos os locais, onde quer que estejam guardados;
             a cobertura divide esse total pela maior média diária entre 30 dias e {Math.round(t.coverageDays / 30)} meses, com dia sem registro contando como zero. Abaixo de {t.criticalDays} dias é crítico;
-            abaixo de {t.urgentDays}, urgente. Produto zerado olha os {Math.round(t.coverageDays / 30)} meses até a última saída. Utilizável é a parte nos estoques do pedido de compras, só para referência.</dd></div>
+            abaixo de {t.urgentDays}, urgente. Produto zerado que saiu nos últimos {Math.round(t.coverageDays / 30)} meses usa a média até a última saída; sem saída nesse prazo, conta como sem consumo, a não ser que não possa faltar. Utilizável é a parte nos estoques do pedido de compras, só para referência.</dd></div>
           <div><dt>Uso esporádico</dt><dd>Quem saiu em menos de {t.recurringWeeks} das últimas {Math.ceil(t.windowDays / 7)} semanas fica Sob demanda quando o estoque está baixo, sem data
-            prevista para acabar. Só é crítico o que não pode faltar (criticidade Z, item de carrinho ou maleta, ou com mínimo no cadastro), quando zera ou fica abaixo do mínimo.</dd></div>
+            prevista para acabar. Só é crítico o que não pode faltar (criticidade Z, item de carrinho ou maleta, ou com mínimo no cadastro), quando zera ou fica abaixo do mínimo, mesmo sem saída recente.</dd></div>
           <div><dt>Projeção</dt><dd>Simulação dia a dia por {t.horizonDays} dias: o consumo segue a maior média entre 30 e {t.windowDays} dias, os lotes vencem na
             validade e os pedidos no prazo entram na data prevista. Pedido com entrega vencida fica de fora.</dd></div>
           <div><dt>Valor e preço</dt><dd>Valor em estoque usa o último preço de cada produto. O preço médio pondera pela quantidade as notas de 12 meses
@@ -77,7 +77,7 @@ function Kpis({ sheet }: { sheet: ProductSheet }) {
     <div role="listitem"><StatCard icon={Warehouse} title="Estoque total" value={countCompact(k.total, unit)} exact={exact(k.total, unit)} unit={<Unit unit={unit} />}
       description={`${quantity(k.usable, unit)} utilizável nos estoques do pedido`} /></div>
     <div role="listitem"><StatCard icon={Activity} title="Consumo médio por dia" value={k.rate > 0 ? rate(k.rate) : 'Sem consumo'} unit={k.rate > 0 ? <Unit unit={unit} /> : undefined}
-      description={k.rate <= 0 ? 'Nenhuma saída em 6 meses' : k.monthlyBasis ? 'Pelos 3 últimos meses fechados: pouco consumo diário registrado'
+      description={k.rate <= 0 ? k.total > 0 ? 'Nenhuma saída em 6 meses' : 'Sem estoque e sem saída em 3 meses' : k.monthlyBasis ? 'Pelos 3 últimos meses fechados: pouco consumo diário registrado'
         : k.averageThrough ? `Nos ${t.windowDays} dias até a última saída, em ${day(k.averageThrough)}`
           : k.average90 <= 0 ? `Média de 6 meses: sem saída nos últimos ${t.windowDays} dias`
             : `A maior entre ${t.windowDays} dias (${rate(k.average90)}) e 30 dias (${rate(k.average30)})`} /></div>
@@ -168,7 +168,7 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
             ? <ProjectionChart projection={sheet.projection} unit={product.unit} criticalDays={sheet.thresholds.criticalDays} />
             : <Empty icon={CalendarClock} title="Sem projeção para este produto">
               {sheet.status === 'UnidadeDivergente' ? 'A unidade do relatório de consumo difere do cadastro. A projeção volta quando a unidade bater.'
-                : sheet.kpis.coverage != null ? 'Uso esporádico: a saída não segue um ritmo que dê para projetar.' : 'Sem consumo registrado: não há o que projetar.'}</Empty>}</div>
+                : sheet.kpis.coverage != null ? 'Uso esporádico: a saída não segue um ritmo que dê para projetar.' : 'Sem consumo recente: não há o que projetar.'}</Empty>}</div>
         </SectionPanel>
       </Tabs.Content>
       <Tabs.Content value="consumo"><ConsumptionTab sheet={sheet} /></Tabs.Content>

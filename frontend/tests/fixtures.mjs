@@ -1,7 +1,7 @@
 // Painel do Início com dados sintéticos: nomes e números inventados, nada do hospital.
-const windows = [1, 2, 3, 4, 5, 6].map((month, i) => {
+const windows = [1, 2, 3].map((month, i) => {
   const day = (n) => new Date(Date.UTC(2026, 0, 31 + n)).toISOString().slice(0, 10)
-  return { month, from: day(i * 30), to: day(i * 30 + 29), products: [1, 2, 0, 0, 1, 0][i] }
+  return { month, from: day(i * 30), to: day(i * 30 + 29), products: [1, 2, 1][i] }
 })
 export const panel = {
   today: '2026-01-31',
@@ -9,7 +9,7 @@ export const panel = {
     mirrorAt: '2026-01-31T15:00:00Z', consumptionThrough: '2026-01-30', coveredDays: 88, monthlyBasis: false, coverageFrom: '2025-11-02', coverageTo: '2026-01-30',
     sectorFrom: '2025-08-01', sectorTo: '2026-01-01', unitMismatch: 1,
   },
-  rules: { criticalDays: 15, urgentDays: 7, windowDays: 90, horizonDays: 180, slowCoverageDays: 180, slowWindowDays: 180, concentration: 0.9, expiryDays: 90, coverageDays: 90, recurringWeeks: 3 },
+  rules: { criticalDays: 15, urgentDays: 7, windowDays: 90, horizonDays: 90, slowCoverageDays: 180, slowWindowDays: 180, concentration: 0.9, expiryDays: 90, coverageDays: 90, recurringWeeks: 3 },
   kpis: { critical: 4, urgent: 2, rupture: 4, idleValue: 18450.5, idleItems: 4, idleUnpriced: 1, transfers: 3, transferProducts: 3 },
   critical: [
     { itemId: 21, code: '000321', name: 'Antídoto de teste 1 g', unit: 'FA', category: 'Medicamentos e soluções farmacêuticas', stock: 0, dailyAverage: 0.1, coverage: 0,
@@ -40,8 +40,8 @@ export const panel = {
       ruptureOn: '2026-03-12', days: 40, month: 2, incoming: 300, lateQuantity: 50, abc: 'B', xyz: 2 },
     { itemId: 6, code: '001030', name: 'Comprimido de teste 500 mg', unit: 'CP', category: 'Medicamento comum', stock: 2600, dailyRate: 48.4,
       ruptureOn: '2026-03-26', days: 54, month: 2, incoming: 0, lateQuantity: 0, abc: 'C', xyz: 2 },
-    { itemId: 7, code: '001040', name: 'Fita de teste para autoclave', unit: 'RL', category: 'Esterilização e controle do processamento', stock: 61, dailyRate: 0.4,
-      ruptureOn: '2026-06-20', days: 140, month: 5, incoming: 0, lateQuantity: 0, abc: null, xyz: null },
+    { itemId: 7, code: '001040', name: 'Fita de teste para autoclave', unit: 'RL', category: 'Esterilização e controle do processamento', stock: 30, dailyRate: 0.4,
+      ruptureOn: '2026-04-16', days: 75, month: 3, incoming: 0, lateQuantity: 0, abc: null, xyz: null },
   ],
   ruptureWindows: windows,
   slow: [
@@ -72,7 +72,7 @@ const members = [
   { itemId: 13, code: '000125', name: 'Ampola de teste 10 mg/2 mL fabricante B', unit: 'AMP', active: false, isMaster: false },
 ]
 /** Simulação igual à do servidor (FEFO, chegadas no dia, vencimento no dia seguinte à validade) só para a curva ficar coerente. */
-function simulate(today, lots, arrivals, rate, horizon = 180) {
+function simulate(today, lots, arrivals, rate, horizon = 90) {
   const stock = lots.map((l) => ({ ...l }))
   const points = []
   const events = []
@@ -454,7 +454,7 @@ const stockItems = Array.from({ length: 40 }, (_, i) => {
   const place = i % 2 ? { code: '998', name: 'Estoque de teste 998' } : { code: '997', name: 'Farmácia de teste 997' }
   return {
     itemId: 100 + i, active: i !== 7, rupture: seed.status === 'Regular', idle: seed.status === 'SemConsumo' || (seed.coverage ?? 0) > 180, placeStock: null,
-    dailyAverage: seed.coverage ? Math.round((seed.stock / seed.coverage) * 10) / 10 : 0, ruptureOn: seed.coverage && seed.coverage < 180 ? plus('2026-01-31', Math.floor(seed.coverage)) : null,
+    dailyAverage: seed.coverage ? Math.round((seed.stock / seed.coverage) * 10) / 10 : 0, ruptureOn: seed.coverage && seed.coverage < 90 ? plus('2026-01-31', Math.floor(seed.coverage)) : null,
     value: i === 3 ? null : seed.stock * 1.5, partialValue: i === 3, stocks: [place, ...(i === 0 ? [{ code: '999', name: 'Estoque de teste 999' }] : [])],
     nextExpiry: i % 3 ? plus('2026-02-20', i * 11) : null, expired: i === 0 ? 3 : 0, supplier: i % 2 ? 'Fornecedor de teste A' : 'Fornecedor de teste B', match: null, ...seed,
   }

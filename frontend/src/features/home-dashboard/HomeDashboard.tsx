@@ -43,10 +43,10 @@ function About({ panel: { rules } }: { panel: HomePanel }) {
             críticos ou sem saldo. Cada cartão abre a tela com os detalhes.</dd></div>
           <div><dt>Produtos com estoque crítico</dt><dd>Uso recorrente (saiu em pelo menos {rules.recurringWeeks} das últimas {Math.ceil(rules.windowDays / 7)} semanas) com cobertura
             abaixo de {rules.criticalDays} dias: estoque (lotes válidos em todos os locais) dividido pela maior média diária entre 30 dias e {months} meses; dia sem registro conta como
-            zero. Abaixo de {rules.urgentDays} dias é urgente. Produto zerado olha os {months} meses até a última saída, se ela foi há menos de 6. SC não entra na conta. Com menos de 30 dias de
+            zero. Abaixo de {rules.urgentDays} dias é urgente. Produto zerado só entra se saiu nos últimos {months} meses, com a média até a última saída. SC não entra na conta. Com menos de 30 dias de
             consumo diário, valem os 3 últimos meses fechados.</dd></div>
           <div><dt>Uso esporádico</dt><dd>Fica em Sob demanda, fora da contagem. Só é crítico o que não pode faltar (criticidade Z, item de carrinho ou maleta, ou com mínimo no
-            cadastro), quando zera ou fica abaixo do mínimo.</dd></div>
+            cadastro), quando zera ou fica abaixo do mínimo, mesmo sem saída recente.</dd></div>
           <div><dt>O que pode faltar em {Math.round(rules.horizonDays / 30)} meses</dt><dd>Simulação dia a dia por {rules.horizonDays} dias: lotes vencem na validade,
             pedidos entram na data prevista e o consumo segue a maior média entre 30 e {rules.windowDays} dias de cada produto. Pedido com entrega vencida e produto de uso esporádico não entram.</dd></div>
           <div><dt>O que está parado</dt><dd>Saldo de lotes válidos em todos os locais com cobertura acima de {rules.slowCoverageDays} dias ou sem consumo

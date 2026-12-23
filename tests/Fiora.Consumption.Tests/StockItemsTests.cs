@@ -38,9 +38,9 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
         DashboardBalance[] balances =
         [
             new(102, "996", 30, Today.AddDays(20)), new(102, "997", 20, Far),
-            new(103, "996", 1000, Far), new(104, "996", 5, Far), new(105, "997", 400, Far), new(106, "996", 9, Today.AddDays(-3)),
+            new(103, "996", 1000, Far), new(104, "996", 5, Far), new(105, "997", 320, Far), new(106, "996", 9, Today.AddDays(-3)),
         ];
-        // Média de 3 meses: seringa 10/dia (5 dias, urgente); luva 1/dia (1000 dias); equipo 4/dia (100 dias).
+        // Média de 3 meses: seringa 10/dia (5 dias, urgente); luva 1/dia (1000 dias); equipo 4/dia (80 dias, dentro da previsão de 3 meses).
         DashboardUsage[] usage =
         [
             new(102, 900, 300, 1800, Today.AddDays(-1), syringeWeeks), new(103, 90, 30, 180, Today.AddDays(-1), EveryWeek),
