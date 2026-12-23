@@ -3,23 +3,27 @@ import { ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Quantity } from '@/components/shared/Quantity'
 import type { CriticalProduct, HomePanel } from '@/api/dashboard'
+import type { AwaitingEntryList } from '@/api/stockAlerts'
 import { SectionPanel } from '@/components/fiora/shared'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
-import { days, rate, stamp } from '@/lib/format'
-import { unitLabel } from '@/lib/units'
-import { BandLegend, Classes, day, Empty, Ends, EssentialNote, ExportButtons, frequency, matches, plural, SearchField, TableFooter, Usage, usePaged } from './parts'
+import { stamp } from '@/lib/format'
+import { criticalColumns, criticalPdf, criticalRow } from './criticalReport'
+import { BandLegend, Classes, day, Empty, Ends, EssentialNote, ExportButtons, matches, plural, SearchField, TableFooter, Usage, usePaged } from './parts'
 
 type Band = '' | 'urgent' | 'attention'
-
-/** Situação por extenso, para o arquivo exportado. */
-const situation = (r: CriticalProduct) => !r.reason ? 'Sob demanda' : r.reason === 'Minimo' ? 'Abaixo do mínimo' : r.urgent ? 'Urgente' : 'Crítico'
 
 /**
  * Lista de críticos ou, com `onDemand`, a de uso esporádico, que não conta como crítica. A ordem vem do servidor.
  * `action` acrescenta uma última coluna com a ação da linha (a retirada da lista, em Análise de estoque).
+ * `awaiting` lê, só para o PDF, os produtos que já chegaram em NF sem entrada no sistema; fica fora para quem não abre as notas.
  */
-export function CriticalBlock({ panel, onDemand = false, action }: { panel: HomePanel; onDemand?: boolean; action?: (row: CriticalProduct) => ReactNode }) {
+export function CriticalBlock({ panel, onDemand = false, action, awaiting }: {
+  panel: HomePanel
+  onDemand?: boolean
+  action?: (row: CriticalProduct) => ReactNode
+  awaiting?: () => Promise<AwaitingEntryList>
+}) {
   const { rules, today, freshness } = panel
   const list = onDemand ? panel.onDemand : panel.critical
   const [search, setSearch] = useState('')
@@ -60,16 +64,9 @@ export function CriticalBlock({ panel, onDemand = false, action }: { panel: Home
       </Table>
       {!rows.length && <p className="hd-filtered" role="status">Nenhum produto com esses filtros. Tira algum e tenta de novo.</p>}
       <TableFooter total={rows.length} noun={['produto', 'produtos']} paged={paged}>
-        <ExportButtons disabled={!rows.length} build={() => ({
+        <ExportButtons disabled={!rows.length} build={async format => ({
           filename: (onDemand ? 'sob-demanda-' : 'criticos-') + today, title, sheet: onDemand ? 'Sob demanda' : 'Críticos', reference: reference(panel),
-          columns: [
-            { header: 'Código', width: 12 }, { header: 'Produto', width: 48 }, { header: 'Categoria', width: 30 }, { header: 'Unidade', width: 10 },
-            { header: 'Estoque', width: 18 }, { header: 'Média/dia', width: 12, format: v => rate(v) }, { header: 'Saídas', width: 18 },
-            { header: 'Última saída', width: 14 }, { header: 'Cobertura (dias)', width: 16, format: v => days(v) }, { header: 'Quando acaba', width: 16 },
-            { header: 'Situação', width: 18 }, { header: 'ABC', width: 6 }, { header: 'XYZ', width: 6 },
-          ],
-          rows: rows.map(r => [r.code, r.name, r.category, unitLabel(r.unit), r.stock, r.dailyAverage, frequency(r.activePeriods, r.periods, r.monthlyBasis).replace('saiu em ', ''),
-            day(r.lastConsumption, ''), r.coverage, r.stock <= 0 ? 'Zerado' : day(r.ruptureOn, 'Sem previsão'), situation(r), r.abc ?? '', r.xyz == null ? '' : 'XYZ'[r.xyz]]),
+          columns: criticalColumns, rows: rows.map(criticalRow), ...(format === 'pdf' ? criticalPdf(rows, await awaiting?.() ?? null) : {}),
         })} />
       </TableFooter>
     </> : onDemand ? <Empty icon={ShieldCheck} title="Nenhum produto sob demanda">Nenhum produto de uso esporádico com menos de {rules.criticalDays} dias de estoque.</Empty>

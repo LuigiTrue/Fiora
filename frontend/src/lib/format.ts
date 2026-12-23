@@ -116,6 +116,8 @@ export const decimal = (value: number) => upToOne.format(value)
 export const plural = (n: number, one: string, many = one + 's') => `${count(n)} ${n === 1 ? one : many}`
 
 const moment = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
+/** Data ISO (aaaa-mm-dd) em dd/mm/aaaa, sem fuso. */
+export const date = (iso: string) => new Date(iso.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
 /** Instante (data e hora) no horário de Brasília: "21/12/2026, 16:35". */
 export const stamp = (iso: string | null | undefined, empty = '—') => iso ? moment.format(new Date(iso)) : empty
 

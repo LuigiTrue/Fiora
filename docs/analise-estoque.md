@@ -18,6 +18,18 @@ A coluna **Quando acaba** conta só o estoque de hoje. SC não aparece nem entra
 - tira o produto da lista, do Excel, do PDF e das contagens de críticos do painel;
 - não esconde o produto em Atenção, em Itens em estoque nem na Ficha.
 
+### PDF
+
+O PDF de **Na lista** e o de **Sob demanda** (`criticalReport.ts`) têm uma tabela por tipo de produto, em ordem alfabética, sem a coluna Categoria. Dentro de cada tipo vale a ordem da tela. O Excel não mudou: uma tabela só, com a Categoria.
+
+O produto da lista que já chegou em NF, mas ainda sem entrada no sistema, leva a marca **Já chegou, sem entrada no sistema** com o número da nota e aparece na última tabela, com fornecedor, quantidade e data de recebimento (`GET /api/estoque/criticos/sem-entrada`, lido só ao gerar o PDF). As condições são três:
+
+- a NF está na lista do [Acompanhamento de Notas Fiscais](acompanhamento.md), sem baixa;
+- o checklist do cartão no Trello tem desmarcado um item que cita a **entrada** (`InvoiceRules.AwaitsEntry`), na última sincronização;
+- o produto, ou outro da mesma família, está no **Registro de Produtos** da nota.
+
+É só informação: o estoque impresso é o do espelho, e nenhum cálculo soma o que chegou. Nenhuma outra tela de estoque usa esses registros assim. O perfil Consulta não abre as notas; o PDF dele sai sem essa parte e diz isso. Se a leitura das notas falhar, o PDF não é gerado, para não esconder o que já chegou.
+
 ## Atenção
 
 `GET /api/estoque/atencao` devolve um produto por família com todas as ocorrências dele (`StockAttentionService`).

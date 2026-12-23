@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
 import { mockServices, components } from './fixtures.mjs'
 
@@ -253,6 +254,13 @@ test('Análise de estoque: críticos retirados e ocorrências de atenção', asy
   await expect(list.nth(3)).toContainText('Abaixo do mínimo')
   await expect(list.nth(3)).toContainText('mínimo de 200 UN no 997')
   await expect(page.getByRole('columnheader')).toHaveText(['Produto', 'Estoque', 'Consumo', 'Quando acaba', 'ABC · XYZ', 'Ação'])
+  // PDF: uma tabela por tipo, sem Categoria, e a dos produtos que chegaram em NF sem entrada. O jsPDF grava o texto sem compressão.
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar PDF' }).click()])
+  const pdf = readFileSync(await file.path(), 'latin1')
+  for (const text of ['Controlados: 1 produto', 'Medicamentos e soluções farmacêuticas: 2 produtos', 'Já chegou, sem entrada no sistema: NF 4521', 'Já chegaram, sem entrada no sistema: 1 produto', '600 FR'])
+    expect(pdf).toContain(`(${text})`)
+  expect(pdf).not.toContain('(Categoria)')
+  expect(pdf).not.toContain('000999')
   await page.getByRole('button', { name: 'Retirar Ampola de teste 10 mg/2 mL (M) da lista' }).click()
   await page.getByRole('dialog').getByRole('textbox', { name: 'Motivo (opcional)' }).fill('Usando o similar')
   await page.getByRole('dialog').getByRole('button', { name: 'Retirar da lista' }).click()

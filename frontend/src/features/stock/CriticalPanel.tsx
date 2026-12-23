@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ListRestart } from 'lucide-react'
 import { readPanel, type CriticalProduct, type HomePanel } from '@/api/dashboard'
-import { dismissCritical, restoreCritical } from '@/api/stockAlerts'
+import { dismissCritical, readAwaitingEntry, restoreCritical } from '@/api/stockAlerts'
 import { useSession } from '@/auth/SessionProvider'
 import { SectionPanel } from '@/components/fiora/shared'
 import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
@@ -97,6 +97,7 @@ export function CriticalPanel() {
     } catch (error) { setProblem(failure(error)) }
     finally { setBusy(null) }
   }
+  const awaiting = canEdit ? readAwaitingEntry : undefined
   const undone = notice?.undo != null ? panel.dismissed.find(d => d.product.itemId === notice.undo)?.product : undefined
   return <div className="hd-page">
     <SegmentedChoice legend="Mostrar" hideLegend value={view} onChange={setView} options={[
@@ -107,8 +108,8 @@ export function CriticalPanel() {
     {(problem || error) && <p className="hd-notice" role="alert">{problem || 'A lista não atualizou. Os produtos abaixo são da última leitura.'}
       {!problem && <Button variant="outline" size="sm" onClick={retry}>Tentar de novo</Button>}</p>}
     {view === 'lista'
-      ? <CriticalBlock key={view} panel={panel} action={canEdit ? row => <DismissDialog row={row} onDone={changed} /> : undefined} />
-      : view === 'demanda' ? <CriticalBlock key={view} panel={panel} onDemand />
+      ? <CriticalBlock key={view} panel={panel} awaiting={awaiting} action={canEdit ? row => <DismissDialog row={row} onDone={changed} /> : undefined} />
+      : view === 'demanda' ? <CriticalBlock key={view} panel={panel} awaiting={awaiting} onDemand />
       : <DismissedBlock panel={panel} canEdit={canEdit} restore={row => void restore(row)} busy={busy} />}
   </div>
 }

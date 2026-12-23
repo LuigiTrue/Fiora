@@ -479,6 +479,52 @@ public sealed class InvoiceTrackingTests : IDisposable
         Assert.DoesNotContain(InvoiceRules.Checklist,Assert.Single((await Query()).Rows).Issues);
     }
 
+    [Theory]
+    [InlineData("Entrada no Sistema", true)]
+    [InlineData("Conferência física, ENTRADA NO SOUL MV", true)]
+    [InlineData("Conferência física, Ateste", false)]
+    public void EntryPendencyIsReadFromTheChecklistItemName(string evidence, bool expected) => Assert.Equal(expected, InvoiceRules.AwaitsEntry(evidence));
+
+    [Fact]
+    public async Task ProductsAwaitEntryOnlyWhileTheirInvoiceIsListedWithTheItemUnchecked()
+    {
+        var products=new InvoiceProducts(db,TimeProvider.System);
+        transport.Items=["Conferência física"];
+        var entry=await register.Import(Input(),"operator","XML",default);
+        await using (var seed=db.CreateDbContext())
+        {
+            seed.Items.AddRange(new Item { Id=1,Code="000010",Name="SONDA DE TESTE (M)",Unit="UN" },new Item { Id=2,Code="000011",Name="SONDA DE TESTE FABRICANTE A",Unit="UN" });
+            seed.ItemFamilyLinks.Add(new() { ItemId=2,MasterItemId=1,Status=FamilyLinkStatus.Confirmed,DecidedBy="teste" });
+            // O mesmo produto por duas SCs na mesma nota.
+            seed.AddRange(new InvoiceProduct { DanfeId=entry.Id,ItemId=2,Quantity=50,ReceivedOn=clock.Today.AddDays(-2),OrderNumber="77",CreatedBy="teste" },
+                new InvoiceProduct { DanfeId=entry.Id,ItemId=2,Quantity=30.5m,ReceivedOn=clock.Today.AddDays(-1),OrderNumber="78",CreatedBy="teste" });
+            await seed.SaveChangesAsync();
+        }
+        // Outra pendência do checklist não conta, nem a nota que ainda não foi lida do Trello.
+        Assert.Empty((await products.AwaitingEntryAsync(default)).Rows);
+        await sync.Run(null,default);
+        Assert.Empty((await products.AwaitingEntryAsync(default)).Rows);
+
+        transport.Items=["Conferência física","Entrada no Sistema"];
+        await sync.Run(null,default);
+        var list=await products.AwaitingEntryAsync(default);
+        var row=Assert.Single(list.Rows);
+        // O mestre liga à lista de críticos; código e nome são do produto que veio na nota.
+        Assert.Equal((1,"000011","2849","TESTE",80.5m,clock.Today.AddDays(-1)),(row.ItemId,row.Code,row.Invoice,row.Supplier,row.Quantity,row.ReceivedOn));
+        Assert.NotNull(list.ReadAt);
+
+        transport.Checked=true;
+        await sync.Run(null,default);
+        Assert.Empty((await products.AwaitingEntryAsync(default)).Rows);
+        transport.Checked=false;
+        await sync.Run(null,default);
+        Assert.Single((await products.AwaitingEntryAsync(default)).Rows);
+        // Cartão fora da lista de origem: a nota sai do acompanhamento.
+        transport.Away=transport.Other=true;
+        await sync.Run(null,default);
+        Assert.Empty((await products.AwaitingEntryAsync(default)).Rows);
+    }
+
     [Fact]
     public async Task CheckedItemsDisappearAndCanReopenWithoutShowingAuditEvents()
     {

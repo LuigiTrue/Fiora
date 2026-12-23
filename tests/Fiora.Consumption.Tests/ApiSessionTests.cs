@@ -191,6 +191,8 @@ public sealed class ApiSessionTests
         await CsrfAsync(client);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/importacoes/Financeiro/confirmacao", new PreviewTicket("invalid"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(capture, new { chave = "teste" })).StatusCode);
+        // As notas são do acompanhamento: a Consulta exporta os críticos sem elas.
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/estoque/criticos/sem-entrada")).StatusCode);
         Assert.True((await users.RemoveFromRoleAsync(user, AuthRoles.Consulta)).Succeeded);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/estoque/itens")).StatusCode);
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");

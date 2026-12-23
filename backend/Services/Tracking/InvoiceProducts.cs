@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
 using Fiora.Domain.Entities;
+using Fiora.Services.Intelligence;
 using Fiora.Services.Purchasing;
 
 namespace Fiora.Services.Tracking;
@@ -17,6 +18,16 @@ public sealed record InvoiceProductList([property: Required] DateOnly Today, Dat
 /// <summary>SC com o produto, para escolher a que a nota atende. Sem <c>Missing</c>, já foi toda recebida.</summary>
 public sealed record SolicitationOption([property: Required] int Id, [property: Required] string Number, string? Supplier,
     [property: Required] decimal Quantity, [property: Required] decimal Missing, [property: Required] DateOnly IssuedOn, DateOnly? Expected);
+
+/// <summary>
+/// Produto que já chegou numa NF do acompanhamento, com a entrada no sistema ainda pendente. <c>ItemId</c> é o mestre da família,
+/// como nas listas de estoque; código, nome e unidade são do produto registrado na nota.
+/// </summary>
+public sealed record AwaitingEntry([property: Required] int ItemId, [property: Required] string Code, [property: Required] string Name,
+    [property: Required] string Unit, [property: Required] string Invoice, [property: Required] string Supplier,
+    [property: Required] decimal Quantity, [property: Required] DateOnly ReceivedOn);
+/// <summary><c>ReadAt</c> é a última leitura completa do Trello, de onde vem a pendência.</summary>
+public sealed record AwaitingEntryList(DateTimeOffset? ReadAt, [property: Required] AwaitingEntry[] Rows);
 
 /// <summary>
 /// Registro de Produtos do card da NF: o que chegou na nota, quanto e por qual SC. O número da SC diz ao Acompanhamento de
@@ -71,6 +82,30 @@ public sealed class InvoiceProducts(IDbContextFactory<AppDbContext> factory, Tim
                 .Select(l => new SolicitationOption(s.Id, s.Number, states[l.Id].Terms.Supplier, l.Quantity, states[l.Id].Missing,
                     s.IssuedOn ?? SolicitationProgress.Day(s.ReadAt), states[l.Id].Terms.Expected)))
             .OrderBy(o => o.Missing == 0).ThenByDescending(o => o.IssuedOn).ThenByDescending(o => o.Id).ToArray();
+    }
+
+    /// <summary>
+    /// Produtos registrados nas notas do acompanhamento que têm a entrada no sistema pendente no checklist do cartão. Só informa:
+    /// o saldo e os cálculos de estoque não mudam. Um produto aparece uma vez por nota, com a soma das SCs.
+    /// </summary>
+    public async Task<AwaitingEntryList> AwaitingEntryAsync(CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var settings = await db.Set<InvoiceSettings>().AsNoTracking().SingleOrDefaultAsync(ct) ?? new();
+        var rows = await (from n in TrackingDashboard.Listed(db, settings)
+                          where n.Operation != TrelloFlow.Paid && n.Operation != TrelloFlow.Analysis
+                          from issue in n.Issues
+                          where issue.Kind == InvoiceRules.Checklist && issue.State != InvoiceRules.Closed
+                          join p in db.Set<InvoiceProduct>().AsNoTracking() on n.Id equals p.DanfeId
+                          join i in db.Items on p.ItemId equals i.Id
+                          select new { n.Id, n.DanfeNumber, Supplier = n.Supplier.Name, issue.Evidence, p.ItemId, i.Code, i.Name, i.Unit, p.Quantity, p.ReceivedOn })
+            .ToListAsync(ct);
+        var families = await ProductFamilies.LoadAsync(db, ct);
+        return new(settings.Success, rows.Where(r => InvoiceRules.AwaitsEntry(r.Evidence)).GroupBy(r => (r.Id, r.ItemId))
+            .Select(g => (First: g.First(), Quantity: g.Sum(r => r.Quantity), Last: g.Max(r => r.ReceivedOn)))
+            .Select(g => new AwaitingEntry(families.MasterOf(g.First.ItemId), g.First.Code, g.First.Name, g.First.Unit, g.First.DanfeNumber,
+                g.First.Supplier, g.Quantity, g.Last))
+            .OrderBy(r => r.ReceivedOn).ThenBy(r => r.Invoice, StringComparer.Ordinal).ThenBy(r => r.Code, StringComparer.Ordinal).ToArray());
     }
 
     public async Task<InvoiceProductList> AddAsync(int danfeId, InvoiceProductInput input, string by, CancellationToken ct)
