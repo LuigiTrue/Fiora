@@ -10217,6 +10217,24 @@ export interface components {
             rules: components["schemas"]["DashboardRules"];
             freshness: components["schemas"]["DashboardFreshness"];
         };
+        AwaitingEntry: {
+            /** Format: int32 */
+            itemId: number;
+            code: string;
+            name: string;
+            unit: string;
+            invoice: string;
+            supplier: string;
+            /** Format: double */
+            quantity: number;
+            /** Format: date */
+            receivedOn: string;
+        };
+        AwaitingEntryList: {
+            /** Format: date-time */
+            readAt?: string | null;
+            rows: components["schemas"]["AwaitingEntry"][];
+        };
         DismissalInput: {
             reason: string | null;
         };

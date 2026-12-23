@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { date } from '@/lib/format'
 import { useProductHref } from '@/lib/useProductHref'
 import { Unit } from '@/components/shared/Quantity'
 import './stock.css'
@@ -9,7 +10,7 @@ import './stock.css'
 // Números saem do módulo único de formatação (Fase 2): estas telas continuam importando brl e qty daqui.
 export { brl, qty } from '@/lib/format'
 export { categoryNames } from '@/lib/categories'
-export const date = (iso: string) => new Date(iso.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+export { date }
 // Produtos sem controle de lote ficam no lote SEM LOTE, com validade 31/12/9999 (Batch.NoExpiry no backend).
 export const noExpiry = (iso: string | null | undefined) => !!iso && iso.startsWith('9999-12-31')
 export const expiry = (iso: string) => noExpiry(iso) ? 'Sem validade' : date(iso)

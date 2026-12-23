@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { exportTable, type ExportTable } from '@/lib/exportTable'
 import { date } from '@/features/stock/presentation'
 import { days, plural, quantity } from '@/lib/format'
+import { frequency } from './criticalReport'
 import './home.css'
 
 export const PAGE_SIZE = 15
@@ -17,7 +18,7 @@ export const day = (iso: string | null | undefined, empty = '—') => iso ? date
 export const shortDay = (iso: string) => date(iso).slice(0, 5)
 /** Dias corridos entre duas datas ISO, só para leitura ("em 12 dias"). */
 export const between = (from: string, to: string) => Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / 864e5)
-export { plural }
+export { frequency, plural }
 
 const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
 /** Busca por código (com zeros à esquerda) ou por nome, sem acento. */
@@ -54,13 +55,13 @@ export function TableFooter({ total, noun, paged, children }: {
   </div>
 }
 
-export function ExportButtons({ disabled, build }: { disabled: boolean; build: () => ExportTable | Promise<ExportTable> }) {
+export function ExportButtons({ disabled, build }: { disabled: boolean; build: (format: 'xlsx' | 'pdf') => ExportTable | Promise<ExportTable> }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function run(format: 'xlsx' | 'pdf') {
     setBusy(true)
     setError('')
-    try { await exportTable(format, await build()) }
+    try { await exportTable(format, await build(format)) }
     catch { setError('Aiiiim luiginho… o arquivo não saiu. Tenta gerar de novo.') }
     finally { setBusy(false) }
   }
@@ -70,10 +71,6 @@ export function ExportButtons({ disabled, build }: { disabled: boolean; build: (
     {error && <p role="alert" className="hd-export-error">{error}</p>}
   </>
 }
-
-/** Em quantas semanas o produto saiu; na base mensal, em quantos meses. */
-export const frequency = (active: number, periods: number, monthly: boolean) =>
-  active > 0 ? `saiu em ${active} de ${periods} ${monthly ? 'meses' : 'semanas'}` : 'sem saída em 3 meses'
 
 /** Média por dia, a frequência das saídas e a última delas: mostra se o uso é constante ou esporádico. `brief` omite a última, na prévia da Visão geral. */
 export function Usage({ row: r, brief = false }: { row: CriticalProduct; brief?: boolean }) {

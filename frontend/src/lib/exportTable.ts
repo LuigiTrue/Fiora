@@ -2,7 +2,13 @@ import { quantity } from './format'
 
 type Cell = string | number | null | undefined
 export type ExportColumn = { header: string; width: number; format?: (value: number) => string }
-export type ExportTable = { filename: string; title: string; sheet: string; reference: string; columns: ExportColumn[]; rows: Cell[][] }
+/** Tabela do PDF com título próprio, repetido a cada página. A largura das colunas é proporcional a `width`. */
+export type ExportSection = { title: string; note?: string; columns: ExportColumn[]; rows: Cell[][] }
+/** `notes` e `sections` valem só no PDF: linhas abaixo da referência e várias tabelas no lugar de `columns` e `rows`. */
+export type ExportTable = {
+  filename: string; title: string; sheet: string; reference: string; columns: ExportColumn[]; rows: Cell[][]
+  notes?: string[]; sections?: ExportSection[]
+}
 
 // Cabeçalho do PDF na cor primária Terracota (--primary, #853D29).
 const terracota: [number, number, number] = [133, 61, 41]
@@ -22,7 +28,25 @@ export async function exportTable(format: 'xlsx' | 'pdf', table: ExportTable) {
   pdf.text(table.title, 14, 16)
   pdf.setFontSize(10)
   pdf.text(table.reference, 14, 23)
-  autoTable(pdf, { startY: 29, head: [table.columns.map(c => c.header)], body: table.rows.map(row =>
-    row.map((value, i) => typeof value === 'number' ? (table.columns[i]?.format ?? quantity)(value) : value ?? '—')), headStyles: { fillColor: terracota } })
+  const body = ({ columns, rows }: Pick<ExportTable, 'columns' | 'rows'>) => rows.map(row =>
+    row.map((value, i) => typeof value === 'number' ? (columns[i]?.format ?? quantity)(value) : value ?? '—'))
+  let top = 23
+  for (const note of table.notes ?? []) pdf.text(note, 14, top += 6)
+  if (!table.sections) autoTable(pdf, { startY: top + 6, head: [table.columns.map(c => c.header)], body: body(table), headStyles: { fillColor: terracota } })
+  const { width, height } = { width: pdf.internal.pageSize.getWidth() - 28, height: pdf.internal.pageSize.getHeight() }
+  top += 6
+  for (const section of table.sections ?? []) {
+    // Título, cabeçalho e ao menos uma linha na mesma página.
+    if (top > height - 45) { pdf.addPage(); top = 14 }
+    const total = section.columns.reduce((sum, c) => sum + c.width, 0)
+    const line = (content: string, fontSize: number, bold: boolean) => [{ content, colSpan: section.columns.length,
+      styles: { fillColor: false as const, textColor: bold ? terracota : 60, fontSize, fontStyle: bold ? 'bold' as const : 'normal' as const, cellPadding: { top: 1, bottom: 1 } } }]
+    autoTable(pdf, {
+      startY: top, margin: { left: 14, right: 14 }, rowPageBreak: 'avoid', styles: { fontSize: 8.5, cellPadding: 1.5 }, headStyles: { fillColor: terracota },
+      head: [line(section.title, 11, true), ...(section.note ? [line(section.note, 8.5, false)] : []), section.columns.map(c => c.header)],
+      body: body(section), columnStyles: Object.fromEntries(section.columns.map((c, i) => [i, { cellWidth: width * c.width / total }])),
+      didDrawPage: ({ cursor }) => { top = (cursor?.y ?? top) + 8 },
+    })
+  }
   pdf.save(table.filename + '.pdf')
 }

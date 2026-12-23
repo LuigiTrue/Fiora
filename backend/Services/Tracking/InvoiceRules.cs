@@ -123,6 +123,11 @@ public sealed class InvoiceRules(TrackingClock clock)
     public const string Correction = "Carta de correção";
     /// <summary>Itens do checklist sem marcação, além de NF assinada, Cotação e Boleto, que têm pendência própria.</summary>
     public const string Checklist = "Checklist";
+    /// <summary>
+    /// A pendência do checklist inclui a entrada no sistema. O nome do item é o do cartão no Trello ("Entrada no sistema",
+    /// "Dar entrada no Soul MV"), por isso basta citar a entrada.
+    /// </summary>
+    public static bool AwaitsEntry(string evidence) => Normalize(evidence).Contains("ENTRADA");
     private const string ByLabel = "Etiqueta do Trello";
     // Etiqueta do quadro, como aparece no cartão, e a pendência do XML que ela já responde.
     private static readonly (string Label, string Text, string Kind)[] CorrectionLabels =

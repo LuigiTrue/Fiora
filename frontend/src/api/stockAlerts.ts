@@ -7,6 +7,7 @@ export type AttentionKind = Schema['AttentionKind']
 export type AttentionDelivery = Schema['AttentionDelivery']
 export type AttentionPrice = Schema['AttentionPrice']
 export type AlertLimits = Schema['AlertLimits']
+export type AwaitingEntryList = Schema['AwaitingEntryList']
 // O OpenAPI perde o nulo de registro e de enum opcionais.
 export type AttentionRow = Omit<Schema['AttentionRow'], 'delivery' | 'price' | 'xyz'> & {
   delivery: AttentionDelivery | null
@@ -29,6 +30,11 @@ export async function readLimits(signal: AbortSignal): Promise<AlertLimits> {
 }
 export async function saveLimits(limits: AlertLimits): Promise<AlertLimits> {
   return (await post('/api/estoque/atencao/limites', limits)).json()
+}
+
+/** Produtos que já chegaram em NF do acompanhamento e esperam a entrada no sistema. Só para quem edita operações. */
+export async function readAwaitingEntry(): Promise<AwaitingEntryList> {
+  return (await request('/api/estoque/criticos/sem-entrada')).json()
 }
 
 /** Tira o produto da lista de críticos por 15 dias, para todos os usuários. */

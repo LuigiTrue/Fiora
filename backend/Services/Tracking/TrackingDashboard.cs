@@ -82,6 +82,15 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
         DateTimeOffset? Synced, string? Error, DateOnly? Paid, string? CardUrl, Flag[] Flags, DateOnly?[] Dues, Point[] Events);
     private sealed record Item(TrackingRow Row, Summary Data);
 
+    /// <summary>Notas do acompanhamento: as que passaram pela lista de origem escolhida, inclusive as já baixadas.</summary>
+    public static IQueryable<Danfe> Listed(AppDbContext db, InvoiceSettings options)
+    {
+        var source = TrelloFlow.Source(options);
+        var prefix = "origem/" + source + "/";
+        return db.Danfes.AsNoTracking().Where(n => source != null && n.TrelloId != null && n.TrelloStage != null &&
+            n.Events.Any(e => e.ExternalId == prefix + n.TrelloId));
+    }
+
     public async Task<TrackingResult> Query(TrackingFilter f, CancellationToken ct)
     {
         if (f.Until?.Year < 2 || f.From > f.Until || f.Search?.Length > 128 || f.Supplier?.Length > 255)
@@ -91,11 +100,7 @@ public sealed class TrackingDashboard(IDbContextFactory<AppDbContext> factory, T
             e.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(30);
             await using var db = await factory.CreateDbContextAsync(ct);
             var options = await db.Set<InvoiceSettings>().AsNoTracking().SingleOrDefaultAsync(ct) ?? new();
-            var source = TrelloFlow.Source(options);
-            var prefix = "origem/" + source + "/";
-            var summaries = await db.Danfes.AsNoTracking().AsSplitQuery()
-                .Where(n => source != null && n.TrelloId != null && n.TrelloStage != null &&
-                    n.Events.Any(e => e.ExternalId == prefix + n.TrelloId)).Select(n => new Summary(n.Id,n.DanfeNumber,
+            var summaries = await Listed(db,options).AsSplitQuery().Select(n => new Summary(n.Id,n.DanfeNumber,
                 n.Supplier.Name, n.Quotation == null ? null : n.Quotation.QuotationNumber,
                 n.Origin == CardAdoption.Origin && n.AccessKey == null && n.Value == 0 ? null : n.Value,n.Issued,n.ReceivedAt,
                 n.PaymentDueAt,n.Operation,n.LastForward,n.SyncedAt,n.SyncError,n.Paid,n.TrelloUrl,

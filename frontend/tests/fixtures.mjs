@@ -72,6 +72,12 @@ const members = [
   { itemId: 13, code: '000125', name: 'Ampola de teste 10 mg/2 mL fabricante B', unit: 'AMP', active: false, isMaster: false },
 ]
 /** Simulação igual à do servidor (FEFO, chegadas no dia, vencimento no dia seguinte à validade) só para a curva ficar coerente. */
+// Chegou em NF sem entrada no sistema: um dos críticos e um produto que não está na lista.
+const awaitingEntry = { readAt: '2026-01-31T11:30:00Z', rows: [
+  { itemId: 2, code: '000456', name: 'Solução de teste 0,9% bolsa 500 mL', unit: 'FR', invoice: '4521', supplier: 'Fornecedor de teste A', quantity: 600, receivedOn: '2026-01-29' },
+  { itemId: 99, code: '000999', name: 'Produto de teste fora da lista', unit: 'UN', invoice: '4521', supplier: 'Fornecedor de teste A', quantity: 10, receivedOn: '2026-01-29' },
+] }
+
 function simulate(today, lots, arrivals, rate, horizon = 90) {
   const stock = lots.map((l) => ({ ...l }))
   const points = []
@@ -596,6 +602,7 @@ export async function mockServices(page) {
       else dismissed.delete(Number(critical[1]))
       return route.fulfill({ status: 204, body: '' })
     }
+    if (path === '/api/estoque/criticos/sem-entrada') return route.fulfill({ json: awaitingEntry })
     if (path === '/api/inicio/painel') return route.fulfill({ json: { ...panel, critical: panel.critical.filter((r) => !dismissed.has(r.itemId)),
       dismissed: panel.critical.filter((r) => dismissed.has(r.itemId)).map((product) => ({ product, reason: dismissed.get(product.itemId), by: 'teste', at: '2026-01-31T15:00:00Z', returnsOn: '2026-02-15' })) } })
     if (path === '/api/estoque/atencao') return route.fulfill({ json: { ...attention, limits } })
