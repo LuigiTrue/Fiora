@@ -89,6 +89,17 @@ public sealed class StockAlertTests(ConsumptionDatabase database) : IClassFixtur
     }
 
     [Fact]
+    public void AttentionLooksSixMonthsAheadEvenWithTheShorterForecast()
+    {
+        // Dura 120 dias: passa da previsão de 3 meses do painel, mas a entrega é só em 130.
+        var home = Home((101, 1200, 10));
+        Assert.Null(HomeDashboardService.Evaluate(home, 101).RuptureOn);
+        Assert.Empty(HomeDashboardService.Build(home).Rupture);
+        var row = Assert.Single(StockAttentionService.Build(home, [Request(2, 101, Today.AddDays(130))], [], Ipca, Limits).Rows);
+        Assert.Equal((AttentionKind.AcabaAntes, Today.AddDays(120)), (Assert.Single(row.Kinds), row.RuptureOn));
+    }
+
+    [Fact]
     public void SporadicProductRaisesNoShortageOccurrence()
     {
         // Os mesmos 5 dias de estoque, com SC sem prazo e sem SC, mas com saída em uma semana só.

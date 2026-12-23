@@ -373,7 +373,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             Expiry = d.Expiry.GroupBy(e => d.Families.MasterOf(e.Code)).ToDictionary(g => g.Key, g => g.ToList());
             Concentration = HomeDashboardService.Concentration(d, d.Families);
             // O espelho de estoque inativa o item que não vem no relatório (saldo zerado). Item inativo com consumo nos
-            // últimos 6 meses continua no painel: sem saldo e com uso recorrente, ele é o mais crítico de todos (decisão de 21/12/2026).
+            // últimos 6 meses continua na conta: o zerado com saída nos últimos 3 é crítico, e o que não pode faltar, sempre.
             var consumed = Daily
                 ? d.Usage.Where(u => u.Sum180 > 0).Select(u => u.ItemId).ToHashSet()
                 : d.Months.Where(m => m.Quantity > 0).Select(m => m.ItemId).ToHashSet();
@@ -421,10 +421,14 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         // Antes só os estoques do pedido de compras contavam, e produto guardado em setor ou em estoque sem marcação
         // aparecia com cobertura zero mesmo com saldo.
         var total = valid.Sum(b => b.Quantity);
-        var rates = Rate(c, id, members, depleted: total <= 0);
+        // O mínimo é o do mestre, como na Ficha; o saldo comparado é o da família, no local do mínimo quando ele foi escolhido.
+        var minimum = d.Minimums.GetValueOrDefault(id);
+        var kit = members.Any(d.KitItems.Contains);
+        var essential = info.Criticality == XyzCriticality.Z || kit || minimum != null;
+        var rates = Rate(c, id, members, depleted: total <= 0, essential);
         // Cobertura e projeção: a maior média entre 30 e 90 dias, para o consumo recente pesar mais (decisão de 23/12/2026). Produto
-        // que ainda tem saldo e não saiu nos 90 dias fica com a média de 6 meses.
-        var rate = Math.Max(rates.Average30, rates.Average90) is var recent && recent > 0 ? recent : rates.Average180;
+        // que ainda tem saldo e não saiu nos 90 dias fica com a média de 6 meses; sem saldo, conta como sem consumo.
+        var rate = Math.Max(rates.Average30, rates.Average90) is var recent && recent > 0 ? recent : total > 0 ? rates.Average180 : 0;
         decimal? coverage = null;
         DateOnly? ruptureOn = null;
         if (rate > 0 && compatible)
@@ -435,9 +439,6 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
                 ruptureOn = Project(valid.Select(b => (b.Quantity, b.Expiry)), incoming.Select(o => (o.Remaining, o.Expected!.Value)),
                     rate, d.Today, StockRules.RuptureHorizonDays);
         }
-        // O mínimo é o do mestre, como na Ficha; o saldo comparado é o da família, no local do mínimo quando ele foi escolhido.
-        var minimum = d.Minimums.GetValueOrDefault(id);
-        var kit = members.Any(d.KitItems.Contains);
 
         // Baixo giro: estoque válido em todos os locais, valorizado pelo preço de cada filho.
         var idle = rates.Sum180 <= 0 || (rates.Average90 > 0 && total / rates.Average90 > StockRules.SlowCoverageDays);
@@ -457,7 +458,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             c.Expiry.GetValueOrDefault(info.Code) ?? [], target)
         {
             Recurring = rates.Recurring, ActivePeriods = rates.ActivePeriods, Periods = rates.Periods, AverageThrough = rates.Through,
-            Minimum = minimum, Kit = kit, Essential = info.Criticality == XyzCriticality.Z || kit || minimum != null,
+            Minimum = minimum, Kit = kit, Essential = essential,
             BelowMinimum = minimum != null && valid.Where(b => minimum.Location == null || b.Location == minimum.Location).Sum(b => b.Quantity) < minimum.Quantity,
         };
     }
@@ -564,19 +565,22 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
     /// Médias diárias da família (180, 90 e 30 dias) e em quantas semanas ela saiu. Com pelo menos 30 dias cobertos pelo diário
     /// nos últimos 90, divide cada soma pelos dias cobertos na janela (dia sem registro conta como zero). Sem isso, usa as
     /// competências completas: a última, as 3 últimas e as 6 lidas. Sem saldo (<paramref name="depleted"/>), a janela termina na
-    /// última saída.
+    /// última saída, desde que ela tenha sido nos últimos 90 dias (decisão de 23/12/2026; eram 180). O que não pode faltar
+    /// (<paramref name="essential"/>) não tem esse limite.
     /// </summary>
-    private static Rates Rate(Context c, int id, IReadOnlyList<int> members, bool depleted)
+    private static Rates Rate(Context c, int id, IReadOnlyList<int> members, bool depleted, bool essential)
     {
         var d = c.Data;
         var rows = members.Select(m => c.Usage.GetValueOrDefault(m)).OfType<DashboardUsage>().ToList();
         var last = rows.Max(r => r.LastPositive);
+        var lapsed = !essential && !(last >= d.Through?.AddDays(-(StockRules.AverageWindowDays - 1)));
         if (!c.Daily)
         {
             var history = members.SelectMany(m => c.Months[m]).GroupBy(m => m.Month).Select(g => (Month: g.Key, Quantity: g.Sum(m => m.Quantity),
                 Days: g.Max(m => m.Days > 0 ? m.Days : g.Key.AddMonths(1).AddDays(-1).Day))).ToList();
             var closed = new DateOnly(d.Today.Year, d.Today.Month, 1).AddMonths(-1);
             var end = depleted ? history.Where(h => h.Quantity > 0).Select(h => (DateOnly?)h.Month).Max() ?? closed : closed;
+            if (lapsed && end <= closed.AddMonths(-StockRules.AverageMonths)) end = closed;
             decimal Average(int months)
             {
                 var window = history.Where(h => h.Month <= end && h.Month > end.AddMonths(-months)).ToList();
@@ -587,7 +591,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             return new(Average(StockRules.FallbackMonths), Average(StockRules.AverageMonths), Average(1), history.Sum(h => h.Quantity), true, last,
                 used, StockRules.AverageMonths, used >= StockRules.RecurringMonths, end < closed ? end.AddMonths(1).AddDays(-1) : null);
         }
-        var stop = depleted ? d.Depletions.GetValueOrDefault(id) : null;
+        var stop = depleted && !lapsed ? d.Depletions.GetValueOrDefault(id) : null;
         var (sum90, sum30, weeks, covered90, covered30) = stop != null ? (stop.Sum90, stop.Sum30, stop.Weeks, stop.Covered90, stop.Covered30)
             : (rows.Sum(r => r.Sum90), rows.Sum(r => r.Sum30), rows.Aggregate(0, (mask, r) => mask | r.Weeks), d.Covered90, d.Covered30);
         var average90 = covered90 > 0 ? Math.Max(0, sum90 / covered90) : 0;

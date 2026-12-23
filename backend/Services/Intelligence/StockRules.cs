@@ -35,10 +35,16 @@ public static class StockRules
     public const int FallbackMonths = 6;
     public const int AverageMonths = 3;
 
-    /// <summary>Horizonte da projeção de ruptura, dividido em janelas de 30 dias (Mês 1 a Mês 6).</summary>
-    public const int RuptureHorizonDays = 180;
+    /// <summary>
+    /// Horizonte da projeção de ruptura (Podem faltar, Itens em estoque e Ficha), dividido em janelas de 30 dias (Mês 1 a Mês 3).
+    /// Eram 6 meses até 23/12/2026.
+    /// </summary>
+    public const int RuptureHorizonDays = 90;
     public const int RuptureWindowDays = 30;
-    public const int RuptureWindows = 6;
+    public const int RuptureWindows = 3;
+
+    /// <summary>Até onde a aba Atenção olha para saber se o estoque dura até a entrega da SC, que pode estar marcada para depois de 3 meses.</summary>
+    public const int DeliveryHorizonDays = 180;
 
     /// <summary>Baixo giro: cobertura acima deste número de dias, ou nenhum consumo positivo na janela abaixo.</summary>
     public const int SlowCoverageDays = 180;
