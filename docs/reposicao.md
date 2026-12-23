@@ -18,6 +18,25 @@ A sugestão pelo nome, e o produto sem sugestão, aparecem **a confirmar** em Co
 
 **Fora da reposição.** Controlados e produtos com **abastecimento direto no 997** não ficam no Fracionamento e não aparecem na sugestão. Quem grava medicamento sem espécie decide que ele não é controlado. Por isso a tela já traz a espécie sugerida ao gravar o tipo.
 
+### Tabelas de tipos e espécies
+
+A migration `AddProductCatalog` prepara o cadastro em que a equipe cria os próprios tipos e espécies. **Ainda não há tela para isso**, e nada muda no uso: a leitura continua em `Kind` e `Species` de `item_classifications`.
+
+| Tabela | O que guarda |
+| --- | --- |
+| `product_types` | Tipo: nome, base (medicamento, soro ou material, que decide entre CAF e Almoxarifado) e se está ativo |
+| `species_groups` | Grupo que organiza as espécies na lista: Controle, Segurança, Classe terapêutica e Mecanismo de ação |
+| `product_species` | Espécie: nome, grupo, se entra na Reposição e se está ativa. Só **Controlado** fica fora |
+| `item_species` | Uma linha por espécie do produto. Só existe para produto com tipo gravado |
+| `item_classifications.TypeId` | O tipo do produto, um só |
+| `item_catalog_settings.Restock` | Forma de reposição: automática (0, o padrão de todos), sempre acompanhar (1) ou sob demanda (2). Ainda sem efeito |
+
+- **Registros do sistema.** Os tipos 1 a 3 e as espécies 1 a 5 correspondem aos códigos antigos mais 1 (`CatalogType.IdOf`, `CatalogSpecies.IdOf`). Podem ser renomeados, mas não excluídos, porque as sugestões apontam para eles.
+- **Nomes sem repetição.** `Key` é o nome em maiúsculas e sem acento, com índice único em cada tabela.
+- **Exclusão.** O banco recusa excluir tipo ou espécie em uso e grupo com espécies. Apagar o tipo gravado de um produto apaga as espécies dele.
+- **Gravação dupla.** `ItemClassification.Classify` escreve nas colunas antigas e nas tabelas novas. Com isso, voltar à versão anterior do Fiora não exige desfazer a migration.
+- **Antes de passar a ler das tabelas novas.** Compare com as colunas antigas: o que a versão anterior gravar depois da migration, durante a publicação ou após uma volta de versão, fica só nelas.
+
 ## Consumo por setor
 
 A reposição usa o consumo por setor do R_SAI_SETOR_ESP_CONSO (`sector_consumptions`), atribuído ao estoque da farmácia que abastece o setor (`ConsumptionSectors`):

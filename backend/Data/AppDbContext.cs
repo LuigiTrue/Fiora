@@ -38,6 +38,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         InvoiceMapping.Configure(modelBuilder);
         StockAlertMapping.Configure(modelBuilder);
         DeliveryMapping.Configure(modelBuilder);
+        ProductCatalogMapping.Configure(modelBuilder);
         modelBuilder.Entity<PurchaseRequest>(e =>
         {
             e.ToTable("purchase_requests");
@@ -137,14 +138,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(l => l.LocationId);
             e.HasOne<Item>().WithMany().HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Location>().WithMany().HasForeignKey(l => l.LocationId).OnDelete(DeleteBehavior.Restrict);
-        });
-        modelBuilder.Entity<ItemClassification>(e =>
-        {
-            // Tipo (medicamento, soro, material) e espécie definidos em Configurações → Tipos de produto.
-            e.ToTable("item_classifications");
-            e.HasKey(c => c.ItemId);
-            e.Property(c => c.UpdatedBy).HasMaxLength(256);
-            e.HasOne<Item>().WithOne().HasForeignKey<ItemClassification>(c => c.ItemId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<ReplenishmentPick>(e =>
         {
@@ -397,7 +390,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         modelBuilder.Entity<ItemCatalogSettings>(entity =>
         {
             entity.ToTable("item_catalog_settings", table =>
-                table.HasCheckConstraint("CK_item_catalog_settings_volume", "\"MillilitersPerPackage\" > 0"));
+            {
+                table.HasCheckConstraint("CK_item_catalog_settings_volume", "\"MillilitersPerPackage\" > 0");
+                table.HasCheckConstraint("CK_item_catalog_settings_restock", "\"Restock\" BETWEEN 0 AND 2");
+            });
+            entity.Property(s => s.Restock).HasDefaultValue(RestockMode.Automatic);
             entity.HasKey(s => s.ItemId);
             entity.HasOne<Item>().WithOne(i => i.CatalogSettings).HasForeignKey<ItemCatalogSettings>(s => s.ItemId);
             entity.HasOne<Location>().WithMany().HasForeignKey(s => s.DefaultLocationId).OnDelete(DeleteBehavior.Restrict);

@@ -148,6 +148,17 @@ O entrypoint monta `DATABASE_URL` a partir de `DB_HOST`, `DB_PORT`, `DB_NAME`, `
 
 As chaves de Data Protection ficam em `DataProtection__KeysPath` (`/var/data/keys`). Elas assinam cookies e criptografam os dados fiscais (`ProtectedFacts`) gravados no banco. Perder o disco deixa esses campos ilegíveis. Os snapshots diários do disco no Render servem de cópia.
 
+### Backup antes de uma mudança no banco
+
+O merge na `main` publica sozinho e já aplica as migrations. Antes de publicar uma versão com migration, abra o Shell do serviço `fiora-db` no painel e grave uma cópia no disco persistente, fora da pasta do banco:
+
+```bash
+pg_dump --format=custom --no-owner --no-acl -U fiora -d fiora -f /var/lib/postgresql/data/antes-da-migration.dump
+ls -lh /var/lib/postgresql/data/antes-da-migration.dump
+```
+
+A cópia tem dados do hospital: não a baixe nem a envie para fora do ambiente. Apague-a depois de conferir a versão nova.
+
 ### Trazer os dados do Aiven
 
 O Postgres do Render nasce vazio. Para copiar o banco atual, com o deploy já concluído, abra o Shell do serviço `fiora-db` no painel e execute, informando a URL do Aiven sem gravá-la em arquivo:

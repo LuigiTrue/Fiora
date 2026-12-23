@@ -191,6 +191,258 @@ namespace Fiora.Migrations
                     b.ToTable("batches", (string)null);
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.CatalogSpecies", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("GroupId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("InReplenishment")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("product_species", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Active = true,
+                            GroupId = 1,
+                            InReplenishment = false,
+                            Key = "CONTROLADO",
+                            Name = "Controlado",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Active = true,
+                            GroupId = 3,
+                            InReplenishment = true,
+                            Key = "ANTIBIOTICO",
+                            Name = "Antibiótico",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Active = true,
+                            GroupId = 3,
+                            InReplenishment = true,
+                            Key = "ANTIFUNGICO",
+                            Name = "Antifúngico",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Active = true,
+                            GroupId = 3,
+                            InReplenishment = true,
+                            Key = "ANTIVIRAL",
+                            Name = "Antiviral",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Active = true,
+                            GroupId = 2,
+                            InReplenishment = true,
+                            Key = "ALTA VIGILANCIA",
+                            Name = "Alta vigilância",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        });
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.CatalogSpeciesGroup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("species_groups", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Key = "CONTROLE",
+                            Name = "Controle",
+                            Order = 1,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Key = "SEGURANCA",
+                            Name = "Segurança",
+                            Order = 2,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Key = "CLASSE TERAPEUTICA",
+                            Name = "Classe terapêutica",
+                            Order = 3,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Key = "MECANISMO DE ACAO",
+                            Name = "Mecanismo de ação",
+                            Order = 4,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        });
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.CatalogType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("product_types", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_product_types_kind", "\"Kind\" BETWEEN 0 AND 2");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Active = true,
+                            Key = "MEDICAMENTO",
+                            Kind = 0,
+                            Name = "Medicamento",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Active = true,
+                            Key = "SORO",
+                            Kind = 1,
+                            Name = "Soro",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Active = true,
+                            Key = "MATERIAL",
+                            Kind = 2,
+                            Name = "Material",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedBy = "sistema"
+                        });
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.ConsumptionImportRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -785,6 +1037,11 @@ namespace Fiora.Migrations
                     b.Property<decimal?>("MillilitersPerPackage")
                         .HasColumnType("numeric");
 
+                    b.Property<int>("Restock")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("Version")
                         .HasColumnType("integer");
 
@@ -794,6 +1051,8 @@ namespace Fiora.Migrations
 
                     b.ToTable("item_catalog_settings", null, t =>
                         {
+                            t.HasCheckConstraint("CK_item_catalog_settings_restock", "\"Restock\" BETWEEN 0 AND 2");
+
                             t.HasCheckConstraint("CK_item_catalog_settings_volume", "\"MillilitersPerPackage\" > 0");
                         });
                 });
@@ -809,6 +1068,9 @@ namespace Fiora.Migrations
                     b.Property<int?>("Species")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("TypeId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -818,6 +1080,8 @@ namespace Fiora.Migrations
                         .HasColumnType("character varying(256)");
 
                     b.HasKey("ItemId");
+
+                    b.HasIndex("TypeId");
 
                     b.ToTable("item_classifications", (string)null);
                 });
@@ -892,6 +1156,21 @@ namespace Fiora.Migrations
                         {
                             t.HasCheckConstraint("CK_item_family_links_distinct", "\"ItemId\" <> \"MasterItemId\"");
                         });
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemSpecies", b =>
+                {
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SpeciesId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ItemId", "SpeciesId");
+
+                    b.HasIndex("SpeciesId");
+
+                    b.ToTable("item_species", (string)null);
                 });
 
             modelBuilder.Entity("Fiora.Domain.Entities.ItemStockLink", b =>
@@ -2589,6 +2868,14 @@ namespace Fiora.Migrations
                     b.Navigation("Item");
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.CatalogSpecies", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.CatalogSpeciesGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.CriticalDismissal", b =>
                 {
                     b.HasOne("Fiora.Domain.Entities.Item", null)
@@ -2707,6 +2994,11 @@ namespace Fiora.Migrations
                         .HasForeignKey("Fiora.Domain.Entities.ItemClassification", "ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Fiora.Domain.Entities.CatalogType", null)
+                        .WithMany()
+                        .HasForeignKey("TypeId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Fiora.Domain.Entities.ItemCriticalityChange", b =>
@@ -2730,6 +3022,21 @@ namespace Fiora.Migrations
                         .WithMany()
                         .HasForeignKey("MasterItemId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemSpecies", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.ItemClassification", null)
+                        .WithMany("SpeciesLinks")
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fiora.Domain.Entities.CatalogSpecies", null)
+                        .WithMany()
+                        .HasForeignKey("SpeciesId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -3091,6 +3398,11 @@ namespace Fiora.Migrations
                     b.Navigation("MonthlyConsumptions");
 
                     b.Navigation("StockBalances");
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.ItemClassification", b =>
+                {
+                    b.Navigation("SpeciesLinks");
                 });
 
             modelBuilder.Entity("Fiora.Domain.Entities.KitType", b =>

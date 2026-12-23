@@ -109,3 +109,10 @@ Registro das escolhas feitas sem consulta, conforme o [prompt](../PROMPT_FIORA_N
 - **O que segue em 6 meses.** Parados, Transferências sugeridas e a aba Atenção, que precisa alcançar entregas marcadas para depois de 3 meses.
 - **PDF de críticos.** Pedido do usuário, no mesmo dia: produtos separados por tipo, sem a coluna Categoria, e uma tabela com os que já chegaram em NF do Acompanhamento de Notas Fiscais e ainda não tiveram a entrada feita. O saldo continua o do banco, e só esta tela usa esse vínculo. O nome do item de entrada é o do cartão no Trello, que o Fiora não controla: vale qualquer item desmarcado que cite "entrada".
 - **PDF em duas partes.** Pedido do usuário depois de ver o primeiro PDF, no mesmo dia: só **MEDICAMENTOS** e **MATERIAIS**, no lugar de uma tabela por categoria, e o nome de quem gerou. Usa o tipo que já separa a Reposição; soro conta como medicamento. Produto sem tipo vai para materiais, por escolha da implementação: basta gravar o tipo em Configurações para mudar.
+
+## Tipos e espécies criados pela equipe: banco (23/12/2026)
+
+- **Um tipo, várias espécies.** Decisão do usuário: um medicamento tem mais de uma espécie, como a morfina, controlada e de alta vigilância. A tabela intermediária liga produto e espécie. O tipo fica no produto, porque repetido em cada linha poderia se contradizer.
+- **Grupos em tabela própria.** Assim a equipe cria e renomeia grupos sem programação. Os quatro iniciais e a distribuição das espécies atuais entre eles são proposta da implementação.
+- **Base do tipo.** Um tipo novo aponta para medicamento, soro ou material. É o que mantém a Reposição e o PDF de críticos funcionando com tipos que ainda não existem.
+- **Só acréscimos.** Nenhuma coluna saiu e a leitura não mudou nesta etapa. As colunas antigas saem depois que a tela nova estiver em uso.
