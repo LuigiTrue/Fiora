@@ -254,10 +254,10 @@ test('Análise de estoque: críticos retirados e ocorrências de atenção', asy
   await expect(list.nth(3)).toContainText('Abaixo do mínimo')
   await expect(list.nth(3)).toContainText('mínimo de 200 UN no 997')
   await expect(page.getByRole('columnheader')).toHaveText(['Produto', 'Estoque', 'Consumo', 'Quando acaba', 'ABC · XYZ', 'Ação'])
-  // PDF: uma tabela por tipo, sem Categoria, e a dos produtos que chegaram em NF sem entrada. O jsPDF grava o texto sem compressão.
+  // PDF: medicamentos e materiais, quem gerou e, no fim da parte, o que chegou em NF sem entrada. O jsPDF grava o texto sem compressão.
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar PDF' }).click()])
   const pdf = readFileSync(await file.path(), 'latin1')
-  for (const text of ['Controlados: 1 produto', 'Medicamentos e soluções farmacêuticas: 2 produtos', 'Já chegou, sem entrada no sistema: NF 4521', 'Já chegaram, sem entrada no sistema: 1 produto', '600 FR'])
+  for (const text of ['Gerado por Fiora Teste', 'MEDICAMENTOS: 3 produtos', 'MATERIAIS: 1 produto', 'Já chegou, sem entrada no sistema: NF 4521', 'Medicamentos que já chegaram, sem entrada no sistema: 1 produto', '600 FR'])
     expect(pdf).toContain(`(${text})`)
   expect(pdf).not.toContain('(Categoria)')
   expect(pdf).not.toContain('000999')

@@ -11,7 +11,7 @@ export const situation = (r: CriticalProduct) => !r.reason ? 'Sob demanda' : r.r
 export const frequency = (active: number, periods: number, monthly: boolean) =>
   active > 0 ? `saiu em ${active} de ${periods} ${monthly ? 'meses' : 'semanas'}` : 'sem saída em 3 meses'
 
-/** Colunas do Excel, com a categoria. O PDF usa as mesmas, menos ela, que vira o título de cada tabela. */
+/** Colunas do Excel, com a categoria. O PDF usa as mesmas, menos ela. */
 export const criticalColumns: ExportColumn[] = [
   { header: 'Código', width: 12 }, { header: 'Produto', width: 48 }, { header: 'Categoria', width: 30 }, { header: 'Unidade', width: 10 },
   { header: 'Estoque', width: 18 }, { header: 'Média/dia', width: 12, format: v => rate(v) }, { header: 'Saídas', width: 18 },
@@ -28,40 +28,42 @@ const withoutCategory = <T>(cells: T[]) => cells.filter((_, i) => i !== CATEGORY
 const pdfWidths = [16, 76, 16, 18, 18, 28, 20, 19, 21, 18, 11, 11]
 const pdfColumns = withoutCategory(criticalColumns).map((c, i) => ({ ...c, width: pdfWidths[i]! }))
 
+// Soro é da farmácia, como na reposição. O que não é medicamento, inclusive o produto sem tipo, fica nos materiais.
+const isMedication = (r: CriticalProduct) => r.kind === 'Medication' || r.kind === 'Solution'
+const arrivalColumns: ExportColumn[] = [{ header: 'Código', width: 12 }, { header: 'Produto', width: 60 }, { header: 'Estoque no sistema', width: 20 },
+  { header: 'NF', width: 14 }, { header: 'Fornecedor', width: 42 }, { header: 'Chegou na NF', width: 20 }, { header: 'Recebido em', width: 16 }]
+
 /**
- * PDF dos críticos: uma tabela por tipo de produto, na ordem que a tela já tem, e no fim os que chegaram em NF e ainda não
- * tiveram a entrada feita no sistema. O estoque é sempre o do banco: a quantidade da NF só aparece ao lado.
- * `awaiting` nulo é o perfil que não abre o Acompanhamento de Notas Fiscais, e o arquivo diz isso.
+ * PDF dos críticos, em duas partes: medicamentos e materiais, na ordem que a tela já tem. Cada parte termina com os produtos
+ * dela que chegaram em NF e ainda não tiveram a entrada feita no sistema. O estoque é sempre o do banco: a quantidade da NF
+ * só aparece ao lado. `awaiting` nulo é o perfil que não abre o Acompanhamento de Notas Fiscais, e o arquivo diz isso.
  */
-export function criticalPdf(rows: CriticalProduct[], awaiting: AwaitingEntryList | null): { notes: string[]; sections: ExportSection[] } {
+export function criticalPdf(rows: CriticalProduct[], awaiting: AwaitingEntryList | null, author: string): { notes: string[]; sections: ExportSection[] } {
   const arrivals = (r: CriticalProduct) => awaiting?.rows.filter(a => a.itemId === r.itemId) ?? []
-  const arrived = rows.flatMap(row => arrivals(row).map(note => ({ row, note })))
-  const waiting = new Set(arrived.map(a => a.row.itemId)).size
-  const types = [...new Set(rows.map(r => r.category))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-  const sections: ExportSection[] = types.map(type => {
-    const group = rows.filter(r => r.category === type)
-    return {
-      title: `${type}: ${plural(group.length, 'produto')}`, columns: pdfColumns,
+  const part = (name: string, group: CriticalProduct[]): ExportSection[] => {
+    if (!group.length) return []
+    const arrived = group.filter(r => arrivals(r).length)
+    return [{
+      title: `${name.toUpperCase()}: ${plural(group.length, 'produto')}`, columns: pdfColumns,
       rows: group.map(r => {
         const cells = withoutCategory(criticalRow(r))
-        const notes = [...new Set(arrivals(r).map(a => a.invoice))]
-        if (notes.length) cells[1] = `${r.name}\nJá chegou, sem entrada no sistema: NF ${notes.join(', ')}`
+        const invoices = [...new Set(arrivals(r).map(a => a.invoice))]
+        if (invoices.length) cells[1] = `${r.name}\nJá chegou, sem entrada no sistema: NF ${invoices.join(', ')}`
         return cells
       }),
-    }
-  })
-  if (awaiting && arrived.length) sections.push({
-    title: `Já chegaram, sem entrada no sistema: ${plural(waiting, 'produto')}`,
-    note: `Produtos desta lista registrados em NF do Acompanhamento de Notas Fiscais com a entrada pendente. O estoque é o do sistema e não inclui o que chegou. Trello lido em ${stamp(awaiting.readAt, 'data não registrada')}.`,
-    columns: [{ header: 'Código', width: 12 }, { header: 'Produto', width: 60 }, { header: 'Estoque no sistema', width: 20 }, { header: 'NF', width: 14 },
-      { header: 'Fornecedor', width: 42 }, { header: 'Chegou na NF', width: 20 }, { header: 'Recebido em', width: 16 }],
-    rows: arrived.map(({ row, note }) => [row.code, note.code === row.code ? row.name : `${row.name}\nNa NF: ${note.code} ${note.name}`,
-      quantity(row.stock, row.unit), note.invoice, note.supplier, quantity(note.quantity, note.unit), date(note.receivedOn)]),
-  })
+    }, ...(arrived.length ? [{
+      title: `${name} que já chegaram, sem entrada no sistema: ${plural(arrived.length, 'produto')}`, minor: true,
+      note: `Registrados em NF do Acompanhamento de Notas Fiscais com a entrada pendente. O estoque é o do sistema e não inclui o que chegou. Trello lido em ${stamp(awaiting?.readAt, 'data não registrada')}.`,
+      columns: arrivalColumns,
+      rows: arrived.flatMap(r => arrivals(r).map(a => [r.code, a.code === r.code ? r.name : `${r.name}\nNa NF: ${a.code} ${a.name}`,
+        quantity(r.stock, r.unit), a.invoice, a.supplier, quantity(a.quantity, a.unit), date(a.receivedOn)])),
+    }] : [])]
+  }
+  const waiting = rows.filter(r => arrivals(r).length).length
   return {
-    notes: [!awaiting ? 'As NFs sem entrada no sistema não entram neste arquivo: seu perfil não abre o Acompanhamento de Notas Fiscais.'
-      : waiting ? `${plural(waiting, 'produto já chegou', 'produtos já chegaram')} em NF e ${waiting === 1 ? 'aguarda' : 'aguardam'} entrada no sistema: veja a última tabela.`
+    notes: [`Gerado por ${author}`, !awaiting ? 'As NFs sem entrada no sistema não entram neste arquivo: seu perfil não abre o Acompanhamento de Notas Fiscais.'
+      : waiting ? `${plural(waiting, 'produto já chegou', 'produtos já chegaram')} em NF e ${waiting === 1 ? 'aguarda' : 'aguardam'} entrada no sistema: veja no fim de cada parte.`
         : 'Nenhum produto desta lista está em NF com entrada pendente no sistema.'],
-    sections,
+    sections: [...part('Medicamentos', rows.filter(isMedication)), ...part('Materiais', rows.filter(r => !isMedication(r)))],
   }
 }
