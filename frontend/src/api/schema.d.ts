@@ -3219,71 +3219,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/estoque/configuracoes/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header: {
-                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
-                    "X-CSRF-TOKEN": string;
-                };
-                path: {
-                    id: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["ExportSettings"];
-                    "text/json": components["schemas"]["ExportSettings"];
-                    "application/*+json": components["schemas"]["ExportSettings"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Entrada inválida ou validação CSRF recusada */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sessão ausente ou inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Perfil sem permissão */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/compras/pedidos": {
         parameters: {
             query?: never;
@@ -6812,134 +6747,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/estoque/configuracoes/tipos/{itemId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header: {
-                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
-                    "X-CSRF-TOKEN": string;
-                };
-                path: {
-                    itemId: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["ProductTypeInput"];
-                    "text/json": components["schemas"]["ProductTypeInput"];
-                    "application/*+json": components["schemas"]["ProductTypeInput"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Entrada inválida ou validação CSRF recusada */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sessão ausente ou inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Perfil sem permissão */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/estoque/configuracoes/tipos/confirmacao": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header: {
-                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
-                    "X-CSRF-TOKEN": string;
-                };
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["ProductTypeConfirmation"];
-                    "text/json": components["schemas"]["ProductTypeConfirmation"];
-                    "application/*+json": components["schemas"]["ProductTypeConfirmation"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Entrada inválida ou validação CSRF recusada */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Sessão ausente ou inválida */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Perfil sem permissão */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/reposicao/diaria": {
         parameters: {
             query?: never;
@@ -7262,6 +7069,1086 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/classificacao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CatalogTerms"];
+                        "application/json": components["schemas"]["CatalogTerms"];
+                        "text/json": components["schemas"]["CatalogTerms"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/produtos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    busca?: string;
+                    tipo?: number;
+                    especie?: number[];
+                    semEspecie?: boolean;
+                    criticidade?: components["schemas"]["XyzCriticality"];
+                    semCriticidade?: boolean;
+                    reposicao?: components["schemas"]["RestockMode"];
+                    estoque?: string;
+                    situacao?: components["schemas"]["ProductSituation"];
+                    limite?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CatalogPage"];
+                        "application/json": components["schemas"]["CatalogPage"];
+                        "text/json": components["schemas"]["CatalogPage"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/produtos/{codigo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    codigo: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CatalogProductDetail"];
+                        "application/json": components["schemas"]["CatalogProductDetail"];
+                        "text/json": components["schemas"]["CatalogProductDetail"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/produtos/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    itemId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CatalogProductInput"];
+                    "text/json": components["schemas"]["CatalogProductInput"];
+                    "application/*+json": components["schemas"]["CatalogProductInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/produtos/lote/previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["BulkInput"];
+                    "text/json": components["schemas"]["BulkInput"];
+                    "application/*+json": components["schemas"]["BulkInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BulkResult"];
+                        "application/json": components["schemas"]["BulkResult"];
+                        "text/json": components["schemas"]["BulkResult"];
+                    };
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/produtos/lote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["BulkInput"];
+                    "text/json": components["schemas"]["BulkInput"];
+                    "application/*+json": components["schemas"]["BulkInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BulkResult"];
+                        "application/json": components["schemas"]["BulkResult"];
+                        "text/json": components["schemas"]["BulkResult"];
+                    };
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/produtos/lote/desfazer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["BulkUndo"];
+                    "text/json": components["schemas"]["BulkUndo"];
+                    "application/*+json": components["schemas"]["BulkUndo"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BulkUndone"];
+                        "application/json": components["schemas"]["BulkUndone"];
+                        "text/json": components["schemas"]["BulkUndone"];
+                    };
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/tipos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TypeInput"];
+                    "text/json": components["schemas"]["TypeInput"];
+                    "application/*+json": components["schemas"]["TypeInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SavedTerm"];
+                        "application/json": components["schemas"]["SavedTerm"];
+                        "text/json": components["schemas"]["SavedTerm"];
+                    };
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/tipos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TypeInput"];
+                    "text/json": components["schemas"]["TypeInput"];
+                    "application/*+json": components["schemas"]["TypeInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SavedTerm"];
+                        "application/json": components["schemas"]["SavedTerm"];
+                        "text/json": components["schemas"]["SavedTerm"];
+                    };
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/tipos/{id}/exclusao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/especies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SpeciesInput"];
+                    "text/json": components["schemas"]["SpeciesInput"];
+                    "application/*+json": components["schemas"]["SpeciesInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SavedTerm"];
+                        "application/json": components["schemas"]["SavedTerm"];
+                        "text/json": components["schemas"]["SavedTerm"];
+                    };
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/especies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SpeciesInput"];
+                    "text/json": components["schemas"]["SpeciesInput"];
+                    "application/*+json": components["schemas"]["SpeciesInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SavedTerm"];
+                        "application/json": components["schemas"]["SavedTerm"];
+                        "text/json": components["schemas"]["SavedTerm"];
+                    };
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/especies/{id}/exclusao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/grupos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["GroupInput"];
+                    "text/json": components["schemas"]["GroupInput"];
+                    "application/*+json": components["schemas"]["GroupInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SavedTerm"];
+                        "application/json": components["schemas"]["SavedTerm"];
+                        "text/json": components["schemas"]["SavedTerm"];
+                    };
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/grupos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["GroupInput"];
+                    "text/json": components["schemas"]["GroupInput"];
+                    "application/*+json": components["schemas"]["GroupInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SavedTerm"];
+                        "application/json": components["schemas"]["SavedTerm"];
+                        "text/json": components["schemas"]["SavedTerm"];
+                    };
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/grupos/{id}/exclusao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/configuracoes/grupos/ordem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["GroupOrderInput"];
+                    "text/json": components["schemas"]["GroupOrderInput"];
+                    "application/*+json": components["schemas"]["GroupOrderInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Entrada inválida ou validação CSRF recusada */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -7637,19 +8524,6 @@ export interface components {
             version?: number;
             /** Format: int32 */
             section?: number;
-        };
-        ConfiguredProduct: {
-            /** Format: int32 */
-            id?: number;
-            code?: string;
-            name?: string;
-            unit?: string;
-            /** Format: double */
-            balance?: number;
-            /** Format: double */
-            stockValue?: number | null;
-            settings?: components["schemas"]["ExportSettings"];
-            issues?: string[];
         };
         ConfirmedReceipt: {
             number?: string;
@@ -8498,38 +9372,6 @@ export interface components {
             thresholds?: components["schemas"]["DashboardRules"];
             freshness?: components["schemas"]["DashboardFreshness"];
             editable?: boolean;
-        };
-        ProductSpecies: "Controlled" | "Antibiotic" | "Antifungal" | "Antiviral" | "HighAlert";
-        ProductTypeConfirmation: {
-            itemIds?: number[] | null;
-        };
-        ProductTypeInput: {
-            kind?: components["schemas"]["ProductKind"];
-            species?: components["schemas"]["ProductSpecies"];
-        };
-        ProductTypeRow: {
-            /** Format: int32 */
-            itemId?: number;
-            code?: string;
-            name?: string;
-            unit?: string;
-            kind?: components["schemas"]["ProductKind"];
-            species?: components["schemas"]["ProductSpecies"];
-            basis?: components["schemas"]["TypeBasis"];
-            review?: boolean;
-            suggestion?: components["schemas"]["ProductTypeSuggestion"];
-            stocks?: string[];
-            directTo997?: boolean;
-            family?: string | null;
-            updatedBy?: string | null;
-            /** Format: date-time */
-            updatedAt?: string | null;
-        };
-        ProductTypeSuggestion: {
-            kind?: components["schemas"]["ProductKind"];
-            species?: components["schemas"]["ProductSpecies"];
-            basis?: components["schemas"]["TypeBasis"];
-            readonly review?: boolean;
         };
         ProjectedDay: {
             /** Format: date */
@@ -9818,6 +10660,7 @@ export interface components {
         };
         /** @enum {string} */
         TrendDirection: "Alta" | "Estavel" | "Queda";
+        /** @enum {string} */
         TypeBasis: "Saved" | "Species" | "Catalog" | "Name" | "None";
         UpdateItemCriticalityDto: {
             /** Format: int32 */
@@ -10372,36 +11215,179 @@ export interface components {
             sites: components["schemas"]["StockSite"][];
             editable: boolean;
         };
-        ConfiguredProducts: {
-            products: components["schemas"]["ConfiguredProduct"][];
+        /** @enum {string} */
+        BulkAction: "SetType" | "AddSpecies" | "RemoveSpecies" | "SetRestock" | "Confirm";
+        BulkBefore: {
             /** Format: int32 */
-            total: number;
+            itemId?: number;
             /** Format: int32 */
-            review: number;
+            typeId?: number | null;
+            species?: number[];
+            restock?: components["schemas"]["RestockMode"];
         };
-        ProductTypePage: {
-            view: components["schemas"]["ProductTypeView"];
-            products: components["schemas"]["ProductTypeRow"][];
+        BulkInput: {
+            itemIds?: number[] | null;
+            action?: components["schemas"]["BulkAction"];
             /** Format: int32 */
-            total: number;
-            /** Format: int32 */
-            scope: number;
-            confirmable: number[];
-            counts: components["schemas"]["ProductTypeCounts"];
-            editable: boolean;
+            typeId?: number | null;
+            species?: number[] | null;
+            restock?: components["schemas"]["RestockMode"];
         };
-        ProductTypeView: "Review" | "Saved" | "Excluded" | "All";
-        ProductTypeCounts: {
+        BulkResult: {
             /** Format: int32 */
-            medications: number;
+            changed?: number;
             /** Format: int32 */
-            solutions: number;
+            same?: number;
             /** Format: int32 */
-            materials: number;
+            noType?: number;
             /** Format: int32 */
-            excluded: number;
+            confirmed?: number;
+            undo?: components["schemas"]["BulkUndo"];
+        };
+        BulkUndo: {
+            /** Format: date-time */
+            at?: string;
+            restock?: components["schemas"]["RestockMode"];
+            products?: components["schemas"]["BulkBefore"][] | null;
+        };
+        BulkUndone: {
             /** Format: int32 */
-            review: number;
+            restored?: number;
+            /** Format: int32 */
+            kept?: number;
+        };
+        CatalogCounts: {
+            /** Format: int32 */
+            products?: number;
+            /** Format: int32 */
+            review?: number;
+            /** Format: int32 */
+            noType?: number;
+            /** Format: int32 */
+            alerts?: number;
+        };
+        CatalogGroupRow: {
+            /** Format: int32 */
+            id?: number;
+            name?: string;
+        };
+        CatalogPage: {
+            products?: components["schemas"]["CatalogProduct"][];
+            /** Format: int32 */
+            total?: number;
+            codes?: string[];
+            itemIds?: number[];
+        };
+        CatalogProduct: {
+            /** Format: int32 */
+            itemId?: number;
+            code?: string;
+            name?: string;
+            unit?: string;
+            active?: boolean;
+            /** Format: int32 */
+            typeId?: number | null;
+            species?: number[];
+            basis?: components["schemas"]["TypeBasis"];
+            family?: string | null;
+            criticality?: components["schemas"]["XyzCriticality"];
+            restock?: components["schemas"]["RestockMode"];
+            defaultStock?: string | null;
+            stocks?: string[];
+            excluded?: boolean;
+            /** Format: int32 */
+            alerts?: number;
+            readonly review?: boolean;
+        };
+        CatalogProductDetail: {
+            product?: components["schemas"]["CatalogProduct"];
+            /** Format: double */
+            balance?: number;
+            /** Format: double */
+            stockValue?: number | null;
+            settings?: components["schemas"]["ExportSettings"];
+            issues?: string[];
+            directTo997?: boolean;
+            suggested?: components["schemas"]["CatalogSuggestion"];
+            /** Format: date-time */
+            classifiedAt?: string | null;
+            classifiedBy?: string | null;
+            /** Format: int32 */
+            criticalityVersion?: number;
+            masterCode?: string | null;
+            masterName?: string | null;
+        };
+        CatalogProductInput: {
+            settings?: components["schemas"]["ExportSettings"];
+            /** Format: int32 */
+            typeId?: number | null;
+            species?: number[] | null;
+            restock?: components["schemas"]["RestockMode"];
+            /** Format: date-time */
+            classifiedAt?: string | null;
+            criticality?: components["schemas"]["UpdateItemCriticalityDto"];
+        };
+        CatalogSpeciesRow: {
+            /** Format: int32 */
+            id?: number;
+            name?: string;
+            /** Format: int32 */
+            groupId?: number | null;
+            inReplenishment?: boolean;
+            active?: boolean;
+            system?: boolean;
+            /** Format: int32 */
+            products?: number;
+        };
+        CatalogSuggestion: {
+            /** Format: int32 */
+            typeId?: number | null;
+            species?: number[];
+            basis?: components["schemas"]["TypeBasis"];
+        };
+        CatalogTerms: {
+            types?: components["schemas"]["CatalogTypeRow"][];
+            species?: components["schemas"]["CatalogSpeciesRow"][];
+            groups?: components["schemas"]["CatalogGroupRow"][];
+            counts?: components["schemas"]["CatalogCounts"];
+            editable?: boolean;
+            criticalityEditable?: boolean;
+        };
+        CatalogTypeRow: {
+            /** Format: int32 */
+            id?: number;
+            name?: string;
+            warehouse?: boolean;
+            active?: boolean;
+            system?: boolean;
+            /** Format: int32 */
+            products?: number;
+        };
+        GroupInput: {
+            name?: string | null;
+        };
+        GroupOrderInput: {
+            ids?: number[] | null;
+        };
+        /** @enum {string} */
+        ProductSituation: "Review" | "NoType" | "Alert" | "Excluded" | "Saved";
+        /** @enum {string} */
+        RestockMode: "Automatic" | "Always" | "OnDemand";
+        SavedTerm: {
+            /** Format: int32 */
+            id?: number;
+        };
+        SpeciesInput: {
+            name?: string | null;
+            /** Format: int32 */
+            groupId?: number | null;
+            inReplenishment?: boolean;
+            active?: boolean;
+        };
+        TypeInput: {
+            name?: string | null;
+            warehouse?: boolean;
+            active?: boolean;
         };
     };
     responses: never;

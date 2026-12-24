@@ -51,13 +51,20 @@ public class XyzCriticalityService(IDbContextFactory<AppDbContext> factory, IHtt
     {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var principal = http.HttpContext?.User ?? new ClaimsPrincipal();
-        var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        var userId = principal.Identity?.IsAuthenticated == true ? principal.FindFirstValue(ClaimTypes.NameIdentifier) : null;
+        return await ApplyAsync(db, itemId, request, userId, clock, cancellationToken);
+    }
+
+    /// <summary>Confere e grava a criticidade no contexto de quem chama; o cadastro do produto faz isso junto com o resto.</summary>
+    public static async Task<ItemCriticalityDto> ApplyAsync(AppDbContext db, int itemId, UpdateItemCriticalityDto request, string? userId,
+        TimeProvider clock, CancellationToken cancellationToken)
+    {
         var permitted = from u in db.Users
                         join membership in db.UserRoles on u.Id equals membership.UserId
                         join role in db.Roles on membership.RoleId equals role.Id
                         where u.Id == userId && u.IsActive && (role.Name == AuthRoles.Farmacia || role.Name == AuthRoles.Admin)
                         select u.Id;
-        if (principal.Identity?.IsAuthenticated != true || userId is null || !await permitted.AnyAsync(cancellationToken))
+        if (userId is null || !await permitted.AnyAsync(cancellationToken))
             throw new UnauthorizedAccessException("A edição requer o perfil Farmácia ou Administração.");
 
         if (request.Criticality is { } level && !Enum.IsDefined(level))

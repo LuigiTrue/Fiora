@@ -116,3 +116,12 @@ Registro das escolhas feitas sem consulta, conforme o [prompt](../PROMPT_FIORA_N
 - **Grupos em tabela própria.** Assim a equipe cria e renomeia grupos sem programação. Os quatro iniciais e a distribuição das espécies atuais entre eles são proposta da implementação.
 - **Base do tipo.** Um tipo novo aponta para medicamento, soro ou material. É o que mantém a Reposição e o PDF de críticos funcionando com tipos que ainda não existem.
 - **Só acréscimos.** Nenhuma coluna saiu e a leitura não mudou nesta etapa. As colunas antigas saem depois que a tela nova estiver em uso.
+
+## Tipos e espécies criados pela equipe: tela (24/12/2026)
+
+- **Layout do Lovable.** Decisão do usuário: a tela segue `/configuracoes` do repositório de layout. Ficaram de fora a faixa de demonstração e **Criar produto**, porque o catálogo vem do espelho de estoque.
+- **Uma aba para as conexões.** Pastas, assinatura, Trello e Drive passaram para **Integrações**. Os endereços antigos continuam abrindo, e `aba=types` leva ao catálogo filtrado em **A confirmar**.
+- **Salvar confirma.** O painel grava o tipo e as espécies que estão na tela, mesmo que a pessoa só tenha mudado o estoque. O aviso de sugestão diz isso antes.
+- **Lote calculado no servidor.** A prévia e a gravação usam a mesma regra. Desfazer não mexe em produto alterado depois do lote.
+- **Forma de reposição sem efeito por enquanto.** A tela grava e avisa que a tabela de Críticos ainda não usa a escolha.
+- **Motivo da retirada em Críticos.** Continua opcional, por decisão do usuário.

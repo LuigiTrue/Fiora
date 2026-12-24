@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Fiora.Domain.Entities;
+using Fiora.Services.Implementatios;
 using Fiora.Services.Import;
 using Fiora.Services.Replenishment;
 using Xunit;
@@ -83,16 +84,29 @@ public class ProductTypeTests(ConsumptionDatabase database) : IClassFixture<Cons
     }
 
     [Fact]
-    public void SavedTypeWinsAndControlledOrDirectSupplyLeaveTheList()
+    public void SavedTypeWinsAndSpeciesOutOfReplenishmentOrDirectSupplyLeaveTheList()
     {
-        var saved = new ItemClassification { Kind = ProductKind.Solution };
-        var resolved = ProductTypeRules.Resolve(saved, "OMEPRAZOL 40MG", ItemType.CommonMedication, null, false);
-        Assert.Equal((ProductKind.Solution, (ProductSpecies?)null, TypeBasis.Saved, false), (resolved.Kind, resolved.Species, resolved.Basis, resolved.Excluded));
-        Assert.True(ProductTypeRules.Resolve(null, "MORFINA 10MG/ML", ItemType.HighAlertMedication, null, false).Excluded);
-        Assert.True(ProductTypeRules.Resolve(null, "OMEPRAZOL 40MG", ItemType.CommonMedication, null, true).Excluded);
+        const int controlled = 1, antibiotic = 2, custom = 40;
+        IReadOnlySet<int> outside = new HashSet<int> { controlled, custom };
+        ItemClassification Saved(params int[] species) => new() { Kind = ProductKind.Medication, TypeId = 9, SpeciesLinks = [.. species.Select(s => new ItemSpecies { SpeciesId = s })] };
+        ResolvedType Resolve(ItemClassification? saved, string name = "OMEPRAZOL 40MG", bool direct = false) =>
+            ProductTypeRules.Resolve(saved, name, ItemType.CommonMedication, null, direct, outside);
+
+        var resolved = Resolve(Saved(antibiotic));
+        Assert.Equal((ProductKind.Medication, 9, TypeBasis.Saved, false), (resolved.Kind, resolved.TypeId, resolved.Basis, resolved.Excluded));
+        Assert.Equal([antibiotic], resolved.Species);
+        // Uma espécie marcada como fora tira o produto, mesmo com outras que entram; vale também para espécie criada na tela.
+        Assert.True(Resolve(Saved(antibiotic, controlled)).Excluded);
+        Assert.True(Resolve(Saved(antibiotic, custom)).Excluded);
+        var suggested = Resolve(null, "MORFINA 10MG/ML");
+        Assert.True(suggested.Excluded);
+        Assert.Equal([controlled], suggested.Species);
+        var direct = Resolve(null, direct: true);
+        Assert.True(direct is { Excluded: true, OutBySpecies: false });
         // Quem gravou medicamento sem espécie decidiu que não é controlado.
-        Assert.False(ProductTypeRules.Resolve(new ItemClassification { Kind = ProductKind.Medication }, "MORFINA 10MG/ML",
-            ItemType.HighAlertMedication, null, false).Excluded);
+        Assert.False(Resolve(Saved(), "MORFINA 10MG/ML").Excluded);
+        // Linha de versão anterior às tabelas: o tipo vem da coluna antiga.
+        Assert.Equal(CatalogType.IdOf(ProductKind.Solution), Resolve(new ItemClassification { Kind = ProductKind.Solution }).TypeId);
     }
 
     [Theory]
@@ -124,83 +138,44 @@ public class ProductTypeTests(ConsumptionDatabase database) : IClassFixture<Cons
         Assert.Equal("997", ConsumptionSectors.Destination("HEMODIALISE", true, false, ["Nutrição"]));
     }
 
+    /// <summary>Gravação do painel, lote, desfazer e cadastro de tipos, espécies e grupos no PostgreSQL.</summary>
     [PostgresFact]
-    public async Task SavesConfirmsAndRemovesTypes()
+    public async Task SavesClassifiesInBulkAndUndoes()
     {
         await database.ClearAsync();
         await using (var db = database.CreateDbContext())
         {
             db.Items.AddRange(
                 new Item { Code = "0001", Name = "SORO FISIOLOGICO 0,9% 500ML", Unit = "FR", ItemType = ItemType.CommonMedication },
-                new Item { Code = "0002", Name = "OMEPRAZOL 40MG", Unit = "FA", ItemType = ItemType.CommonMedication },
-                new Item { Code = "0003", Name = "MONITOR", Unit = "UN", ItemType = ItemType.UnconfirmedUse },
-                new Item { Code = "0004", Name = "ANTIGO", Unit = "UN", ItemType = ItemType.CommonMedication, IsActive = false });
+                new Item { Code = "0002", Name = "MORFINA 10MG", Unit = "AMP", ItemType = ItemType.CommonMedication },
+                new Item { Code = "0003", Name = "MONITOR", Unit = "UN", ItemType = ItemType.UnconfirmedUse });
             await db.SaveChangesAsync();
         }
-        var service = new ProductTypeService(database, TimeProvider.System);
+        var service = new ProductCatalogService(database, new StockProductSettings(database, TimeProvider.System), TimeProvider.System);
         var token = CancellationToken.None;
-        var catalog = await service.ReadAsync(true, token);
-        Assert.Equal(["0003", "0002", "0001"], catalog.Products.Select(p => p.Code));
-        var soro = catalog.Products.Single(p => p.Code == "0001");
-        Assert.Equal((ProductKind.Solution, TypeBasis.Name, true), (soro.Kind!.Value, soro.Basis, soro.Review));
+        var group = await service.SaveGroupAsync(null, new("Via " + Guid.NewGuid().ToString("N")[..8]), "farmacia", token);
+        var species = await service.SaveSpeciesAsync(null, new("Oral " + Guid.NewGuid().ToString("N")[..8], group), "farmacia", token);
+        var page = await service.PageAsync(new(), 40, token);
+        Assert.Equal(["0003", "0002", "0001"], page.Codes);
 
-        // Confirmar grava a sugestão; o produto sem sugestão fica de fora.
-        Assert.Equal(2, await service.ConfirmAsync(catalog.Products.Select(p => p.ItemId).ToArray(), "farmacia", token));
-        Assert.Equal(0, await service.ConfirmAsync(catalog.Products.Select(p => p.ItemId).ToArray(), "farmacia", token));
-        catalog = await service.ReadAsync(true, token);
-        Assert.All(catalog.Products.Where(p => p.Code != "0003"), p => Assert.Equal((TypeBasis.Saved, false, "farmacia"), (p.Basis, p.Review, p.UpdatedBy)));
+        // Dar uma espécie a quem só tinha sugestão grava também o tipo e a espécie sugeridos; sem tipo, fica de fora.
+        var input = new BulkInput(page.ItemIds, BulkAction.AddSpecies, Species: [species]);
+        Assert.Equal(new BulkResult(2, 0, 1, 2), await service.BulkAsync(input, false, "farmacia", token));
+        var done = await service.BulkAsync(input, true, "farmacia", token);
+        var morfina = (await service.ProductAsync("0002", token))!;
+        Assert.Equal([CatalogSpecies.IdOf(ProductSpecies.Controlled), species], morfina.Product.Species);
+        Assert.True(morfina.Product.Excluded);
 
-        var omeprazol = catalog.Products.Single(p => p.Code == "0002");
-        Assert.True(await service.SaveAsync(omeprazol.ItemId, new(ProductKind.Medication, ProductSpecies.Antibiotic), "outra", token));
-        Assert.False(await service.SaveAsync(999_999, new(ProductKind.Medication, null), "outra", token));
-        await using (var db = database.CreateDbContext())
-        {
-            var row = await db.ItemClassifications.SingleAsync(c => c.ItemId == omeprazol.ItemId);
-            Assert.Equal((ProductKind.Medication, ProductSpecies.Antibiotic, "outra"), (row.Kind, row.Species!.Value, row.UpdatedBy));
-        }
+        // Quem foi alterado depois não volta com o desfazer.
+        await service.SaveAsync(morfina.Product.ItemId, new(morfina.Settings, morfina.Product.TypeId, [species], RestockMode.OnDemand, morfina.ClassifiedAt), "outra", null, token);
+        Assert.Equal(new BulkUndone(1, 1), await service.UndoAsync(done.Undo!, "farmacia", token));
+        Assert.Equal(TypeBasis.Name, (await service.ProductAsync("0001", token))!.Product.Basis);
+        morfina = (await service.ProductAsync("0002", token))!;
+        Assert.Equal((RestockMode.OnDemand, false, "outra"), (morfina.Product.Restock, morfina.Product.Excluded, morfina.ClassifiedBy));
 
-        // Tipo vazio apaga o gravado e volta à sugestão.
-        Assert.True(await service.SaveAsync(omeprazol.ItemId, new(null, null), "outra", token));
-        omeprazol = (await service.ReadAsync(true, token)).Products.Single(p => p.Code == "0002");
-        Assert.Equal((ProductKind.Medication, TypeBasis.Name, (string?)null), (omeprazol.Kind!.Value, omeprazol.Basis, omeprazol.UpdatedBy));
-
-        await using var read = database.CreateDbContext();
-        var resolved = await ProductTypeService.ResolveAsync(read, [soro.ItemId, omeprazol.ItemId], token);
-        Assert.Equal(TypeBasis.Saved, resolved[soro.ItemId].Basis);
-        Assert.Equal(TypeBasis.Name, resolved[omeprazol.ItemId].Basis);
-    }
-
-    /// <summary>A tela recebe só o começo da lista; contagens e códigos a confirmar vêm completos.</summary>
-    [Fact]
-    public void PageFiltersOnTheServerAndKeepsFullCounts()
-    {
-        static ProductTypeRow Row(int id, string code, string name, ProductKind? kind, TypeBasis basis, string[] stocks,
-            ProductSpecies? species = null, bool direct = false) =>
-            new(id, code, name, "UN", kind, species, basis, basis is TypeBasis.Name or TypeBasis.None, new(kind, species, basis), stocks, direct, null, null, null);
-        var catalog = new ProductTypeCatalog([
-            Row(1, "0001", "Água destilada 500 ML", ProductKind.Solution, TypeBasis.Name, ["997"]),
-            Row(2, "0002", "Morfina 10 MG", ProductKind.Medication, TypeBasis.Name, ["997"], ProductSpecies.Controlled),
-            Row(3, "0003", "Produto sem tipo", null, TypeBasis.None, ["1059"]),
-            Row(4, "0004", "Luva", ProductKind.Material, TypeBasis.Saved, ["998"]),
-            Row(5, "0005", "Avental", ProductKind.Material, TypeBasis.Name, ["2210"]),
-            Row(6, "0006", "Dipirona 500 MG", ProductKind.Medication, TypeBasis.Species, ["997"], direct: true),
-        ], true);
-
-        // Sem lista pedida, abre nos que faltam confirmar, só dos estoques da reposição.
-        var page = catalog.Page(null, false, null, 2);
-        Assert.Equal((ProductTypeView.Review, 3, 5), (page.View, page.Total, page.Scope));
-        Assert.Equal([1, 2], page.Products.Select(p => p.ItemId));
-        Assert.Equal([1, 2], page.Confirmable);
-        Assert.Equal(new ProductTypeCounts(0, 1, 1, 2, 3), page.Counts);
-
-        Assert.Equal([2, 6], catalog.Page(ProductTypeView.Excluded, false, null, 40).Products.Select(p => p.ItemId));
-        Assert.Equal([4], catalog.Page(ProductTypeView.Saved, false, "", 40).Products.Select(p => p.ItemId));
-        Assert.Equal(6, catalog.Page(ProductTypeView.All, true, null, 40).Total);
-        Assert.Equal([1], catalog.Page(ProductTypeView.All, true, "agua dest", 40).Products.Select(p => p.ItemId));
-        Assert.Empty(catalog.Page(ProductTypeView.All, true, null, 40).Confirmable);
-
-        // Nada a confirmar: abre em todos.
-        var done = new ProductTypeCatalog([.. catalog.Products.Where(p => !p.Review)], false).Page(null, false, null, 40);
-        Assert.Equal((ProductTypeView.All, 2, false), (done.View, done.Total, done.Editable));
+        // Leitura velha não passa por cima de quem gravou no meio.
+        Assert.Equal(409, (await Assert.ThrowsAsync<CatalogRefused>(() => service.SaveAsync(morfina.Product.ItemId,
+            new(morfina.Settings, 1, [], RestockMode.Automatic, null), "farmacia", null, token))).Status);
+        Assert.Equal(409, (await Assert.ThrowsAsync<CatalogRefused>(() => service.RemoveSpeciesAsync(species, token))).Status);
     }
 }

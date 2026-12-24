@@ -1,4 +1,3 @@
-.cfg-page { max-width: 72rem; margin-inline: auto; }
 .cfg-return { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin: 0 0 1rem; padding: .7rem .9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); font-size: .88rem; }
 .cfg-meta, .cfg-name small, .cfg-photo-row small { color: var(--muted-foreground); }
 .cfg-panel, .cfg-loading { border: 2px solid var(--foreground); box-shadow: var(--surface-shadow); background: var(--card); border-radius: var(--radius-card); }
@@ -160,31 +159,8 @@
   .cfg-inline button { width: 100%; }
 }
 
-/* Tipos de produto (reposição): uma linha por produto com tipo, espécie e a origem da sugestão. */
-.ptype-panel .cfg-table-head > div:first-child { flex: 1 1 24rem; max-width: 48rem; }
-.ptype-counts { color: var(--foreground); }
-.ptype-bulk { margin: 0 1.45rem .8rem; }
-.ptype-bulk .cfg-meta { margin: 0; }
-.ptype-panel > .cfg-bulk-confirm { margin: 0 1.45rem 1rem; }
-.ptype-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
-.ptype-row { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "name controls" "basis basis"; align-items: center; gap: .4rem 1.2rem; padding: .8rem 1.45rem; }
-.ptype-row + .ptype-row { border-top: 1px solid var(--border); }
-.ptype-row .cfg-name { grid-area: name; min-width: 0; font-size: .88rem; overflow-wrap: anywhere; }
-.ptype-controls { grid-area: controls; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem .75rem; }
-.ptype-controls .stk-select { width: 11.5rem; }
-.ptype-basis { grid-area: basis; display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .9rem; margin: 0; font-size: .78rem; color: var(--muted-foreground); }
-.ptype-basis .cfg-text-button { display: inline-flex; align-items: center; min-height: 24px; padding: 0; font-size: .8rem; }
-.ptype-out { color: var(--foreground); font-weight: 600; }
-.ptype-row[aria-busy=true] { opacity: .7; }
 .cfg-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .9rem 1.45rem; border-top: 1px solid var(--border); }
 .cfg-more .cfg-meta { margin: 0; }
-@media (max-width: 64rem) {
-  .ptype-row { grid-template-columns: minmax(0,1fr); grid-template-areas: "name" "controls" "basis"; }
-  .ptype-controls { justify-content: flex-start; }
-}
 @media (max-width: 44rem) {
-  .ptype-row, .cfg-more { padding-inline: 1rem; }
-  .ptype-bulk, .ptype-panel > .cfg-bulk-confirm { margin-inline: 1rem; }
-  .ptype-controls { display: grid; grid-template-columns: minmax(0,1fr); }
-  .ptype-controls .stk-select { width: 100%; }
+  .cfg-more { padding-inline: 1rem; }
 }

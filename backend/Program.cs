@@ -170,7 +170,7 @@ builder.Services.AddScoped<Fiora.Services.Purchasing.DeliveryTracking>();
 builder.Services.AddScoped<Fiora.Services.Import.StockPositionService>();
 builder.Services.AddScoped<Fiora.Services.Purchasing.AccuracyService>();
 builder.Services.AddScoped<Fiora.Services.Replenishment.StockCheckService>();
-builder.Services.AddScoped<Fiora.Services.Replenishment.ProductTypeService>();
+builder.Services.AddScoped<Fiora.Services.Replenishment.ProductCatalogService>();
 builder.Services.AddScoped<Fiora.Services.Replenishment.ReplenishmentPlanService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.DataHealthService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.AbcXyzService>();

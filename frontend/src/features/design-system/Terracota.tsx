@@ -40,6 +40,7 @@ import { Marker } from '@/components/ui/marker'
 import { BarList } from '@/components/shared/BarList'
 import { ColumnChart } from '@/components/shared/ColumnChart'
 import { PeriodFilter } from '@/components/shared/PeriodFilter'
+import { CatalogChip } from '@/features/settings/CatalogParts'
 import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Table, Metric, ItemName } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
@@ -229,6 +230,7 @@ function Library() {
             <CatalogBars />
             <CatalogColumns />
             <CatalogChoice />
+            <CatalogChips />
             <CatalogPeriod />
             <SectionPanel title="Navegação e feedback">
               <div className="grid min-w-0 gap-4 p-5 pt-0">
@@ -313,6 +315,14 @@ function CatalogChoice() {
       <SegmentedChoice legend="Compacta, sem valor" size="sm" value={loose} options={options} onChange={setLoose} />
       <SegmentedChoice legend="Desabilitada" size="sm" value="medication" options={options} onChange={() => undefined} disabled />
     </div>
+  </SectionPanel>
+}
+
+// Tipo e espécies de um produto, como no catálogo de Configurações.
+function CatalogChips() {
+  return <SectionPanel id="etiquetas" title="Etiqueta de classificação"
+    description="CatalogChip: tipo ou espécie do produto. Tracejada, com losango, é sugestão que ninguém confirmou.">
+    <div className="flex flex-wrap gap-3 px-5 pb-5"><CatalogChip>Medicamento</CatalogChip><CatalogChip suggested>Antibiótico</CatalogChip></div>
   </SectionPanel>
 }
 

@@ -38,18 +38,18 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
             new(version, null, null, 1, null, null, DefaultStock: home, CatalogVersion: catalog, Stocks: stocks);
 
         // Padrão fora da reposição, também no 998 e no 997: os dois são criados se faltarem.
-        Assert.Equal(204, await settings.SaveAsync(item.Id, Input(0, 0, "1102", "998", "1102", "997"), CancellationToken.None));
-        var product = (await settings.ProductAsync("0042", CancellationToken.None))!;
+        Assert.Equal(204, await Save(Input(0, 0, "1102", "998", "1102", "997")));
+        var product = (await settings.ConfiguredAsync(CancellationToken.None)).Single(p => p.Code == "0042");
         Assert.Equal("1102", product.Settings.DefaultStock);
         Assert.Equal(["1102", "997", "998"], product.Settings.Stocks!);
         Assert.Equal(1, product.Settings.CatalogVersion);
 
         // Mesmos vínculos em outra ordem não mudam a versão do catálogo.
-        Assert.Equal(204, await settings.SaveAsync(item.Id, Input(1, 1, "1102", "997", "998", "1102"), CancellationToken.None));
+        Assert.Equal(204, await Save(Input(1, 1, "1102", "997", "998", "1102")));
         Assert.Equal(1, (await Catalog()).Version);
         // Código desconhecido ou estoque desativado que não estava vinculado: recusa sem gravar.
-        Assert.Equal(400, await settings.SaveAsync(item.Id, Input(2, 1, "1102", "1102", "9999"), CancellationToken.None));
-        Assert.Equal(400, await settings.SaveAsync(item.Id, Input(2, 1, "1102", "1102", "2210"), CancellationToken.None));
+        Assert.Equal(400, await Save(Input(2, 1, "1102", "1102", "9999")));
+        Assert.Equal(400, await Save(Input(2, 1, "1102", "1102", "2210")));
         Assert.Equal(3, await Links());
 
         // O 998 vinculado aceita contagem; o 1059 também, por haver estoque de reposição vinculado.
@@ -58,15 +58,23 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         Assert.Equal(204, await replenishment.CountAsync("1059", new PhysicalCheck(Guid.NewGuid(), item.Id, 0, 0, "UN"), "teste", CancellationToken.None));
 
         // Retirar o 997 e o 998 desfaz o vínculo e a contagem deixa de valer ali.
-        Assert.Equal(204, await settings.SaveAsync(item.Id, Input(2, 1, "1102", "1102"), CancellationToken.None));
+        Assert.Equal(204, await Save(Input(2, 1, "1102", "1102")));
         Assert.Equal((2, 1), ((await Catalog()).Version, await Links()));
         Assert.Equal(404, await replenishment.CountAsync("998", new PhysicalCheck(Guid.NewGuid(), item.Id, 0, 0, "UN"), "teste", CancellationToken.None));
 
         // Sem a lista (cliente antigo), os vínculos ficam como estão; trocar o padrão inclui o novo.
-        Assert.Equal(204, await settings.SaveAsync(item.Id, Input(3, 2, "997", null), CancellationToken.None));
-        product = (await settings.ProductAsync("0042", CancellationToken.None))!;
+        Assert.Equal(204, await Save(Input(3, 2, "997", null)));
+        product = (await settings.ConfiguredAsync(CancellationToken.None)).Single(p => p.Code == "0042");
         Assert.Equal(["997", "1102"], product.Settings.Stocks!);
 
+        async Task<int> Save(ExportSettings input)
+        {
+            await using var write = database.CreateDbContext();
+            await using var tx = await write.Database.BeginTransactionAsync();
+            var status = await StockProductSettings.ApplyAsync(write, item.Id, input, CancellationToken.None);
+            if (status == 204) await tx.CommitAsync();
+            return status;
+        }
         async Task<ItemCatalogSettings> Catalog()
         {
             await using var read = database.CreateDbContext();
@@ -101,16 +109,17 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         await settings.LinkStockProductsAsync(ward.Id, [items[3].Id, items[4].Id], token);
 
         // Catálogo: o começo em ordem de nome, com o total e quantos têm alerta (todos sem estoque padrão, menos o balde).
-        var page = await settings.ProductsAsync(false, 2, token);
-        Assert.Equal((5, 4), (page.Total, page.Review));
+        var catalog = new ProductCatalogService(database, settings, TimeProvider.System);
+        var page = await catalog.PageAsync(new(), 2, token);
+        Assert.Equal((5, 4), (page.Total, (await catalog.TermsAsync(true, true, token)).Counts.Alerts));
         Assert.Equal(["0301", "0302"], page.Products.Select(p => p.Code));
-        page = await settings.ProductsAsync(true, 2, token);
-        Assert.Equal((4, 4), (page.Total, page.Review));
+        page = await catalog.PageAsync(new(Situation: ProductSituation.Alert), 2, token);
+        Assert.Equal((4, 4), (page.Total, page.ItemIds.Length));
         Assert.Equal(["0301", "0303"], page.Products.Select(p => p.Code));
 
         // Um produto pelo código exato: sem o zero inicial é outro código.
-        Assert.Equal("2310", (await settings.ProductAsync("0302", token))!.Settings.DefaultStock);
-        Assert.Null(await settings.ProductAsync("302", token));
+        Assert.Equal("2310", (await catalog.ProductAsync("0302", token))!.Settings.DefaultStock);
+        Assert.Null(await catalog.ProductAsync("302", token));
 
         // Estoque: a busca filtra só os vinculados; as contagens não mudam com ela.
         var sheet = (await settings.StockProductsAsync(ward.Id, token, limit: 1, loose: 1))!;

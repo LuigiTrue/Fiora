@@ -72,6 +72,10 @@ export const deliveriesHref = (filters: { sc?: string; prazo?: string; de?: stri
 /** Acompanhamento de NFs já filtrado por uma pendência. */
 export const trackingHref = (pendency: Pendency) => trackingPath + '?pendencia=' + pendency
 
+/** Catálogo de Configurações nos produtos da Reposição com tipo a confirmar ou sem tipo. */
+export const toClassifyHref = '/Configuracoes?situacao=confirmar&estoque=reposicao'
+export const untypedHref = '/Configuracoes?situacao=sem-tipo&estoque=reposicao'
+
 /** Configurações já no produto, com a volta para a tela de origem. */
 export const productSettingsHref = (code: string, from: string) => withReturn('/Configuracoes?produto=' + encodeURIComponent(code), from)
 

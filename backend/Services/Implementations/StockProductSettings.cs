@@ -78,8 +78,6 @@ public sealed record StockLinksInput(int[]? ItemIds);
 /// <summary>Resultado do vínculo em lote: <c>Linked</c> conta os produtos que ganharam vínculo agora.</summary>
 public sealed record StockLinksResult(StockProductResult Result, int Linked = 0);
 public sealed record StockSites(StockSite[] Sites, bool Editable);
-/// <summary>Trecho do catálogo: as linhas pedidas, quantas a lista tem e quantos produtos têm alerta.</summary>
-public sealed record ConfiguredProducts(ConfiguredProduct[] Products, int Total, int Review);
 
 public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
 {
@@ -116,21 +114,11 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
             editable);
     }
 
-    /// <summary>Primeiros <paramref name="limit"/> produtos em ordem de nome; <paramref name="review"/> traz só os com alerta.</summary>
-    public async Task<ConfiguredProducts> ProductsAsync(bool review, int limit, CancellationToken token)
-    {
-        var all = await ConfiguredAsync(token);
-        var flagged = all.Where(p => p.Issues.Count > 0).ToArray();
-        var rows = review ? flagged : all;
-        return new(rows.Take(limit).ToArray(), rows.Length, flagged.Length);
-    }
-
-    /// <summary>Um produto pelo código, com os zeros iniciais. Nulo quando não existe.</summary>
-    public async Task<ConfiguredProduct?> ProductAsync(string code, CancellationToken token) =>
-        (await ConfiguredAsync(token)).FirstOrDefault(p => p.Code == code);
-
-    // Os alertas comparam cada produto com o valor total do estoque: o cálculo lê o catálogo todo, e a resposta leva só o trecho.
-    private async Task<ConfiguredProduct[]> ConfiguredAsync(CancellationToken token)
+    /// <summary>
+    /// Todos os produtos, em ordem de nome, com regras, saldo e alertas. Lê o catálogo inteiro porque os alertas comparam
+    /// cada produto com o valor total do estoque.
+    /// </summary>
+    public async Task<ConfiguredProduct[]> ConfiguredAsync(CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);
         var sites = await db.Locations.Where(l => l.IsActive).ToDictionaryAsync(l => l.Id, l => l.Name, token);
@@ -323,11 +311,12 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
         return new(StockProductResult.Saved, linked);
     }
 
-    public async Task<int> SaveAsync(int id, ExportSettings input, CancellationToken token)
+    /// <summary>
+    /// Confere e aplica as regras do produto na transação de quem chama, que já segura a trava do catálogo e confirma tudo junto
+    /// com a classificação. Devolve 204, 400, 404, 409 (outra sessão alterou) ou 422 (conversão em mL).
+    /// </summary>
+    public static async Task<int> ApplyAsync(AppDbContext db, int id, ExportSettings input, CancellationToken token)
     {
-        await using var db = await factory.CreateDbContextAsync(token);
-        await using var tx = await db.Database.BeginTransactionAsync(token);
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)", token);
         var item = await db.Items.Include(i => i.CatalogSettings).Where(i => i.Id == id)
             .SingleOrDefaultAsync(token);
         if (item == null) return 404;
@@ -403,7 +392,6 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
         }
         rule.Version++;
         await db.SaveChangesAsync(token);
-        await tx.CommitAsync(token);
         return 204;
     }
 }

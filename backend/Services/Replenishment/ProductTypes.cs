@@ -26,10 +26,14 @@ public sealed record ProductTypeSuggestion(ProductKind? Kind, ProductSpecies? Sp
     public bool Review => Basis is TypeBasis.Name or TypeBasis.None;
 }
 
-/// <summary>Tipo em vigor: o gravado ou, sem ele, a sugestão. Controlados e abastecimento direto no 997 ficam fora da reposição.</summary>
-public sealed record ResolvedType(ProductKind? Kind, ProductSpecies? Species, TypeBasis Basis, bool DirectTo997)
+/// <summary>
+/// Classificação em vigor: a gravada ou, sem ela, a sugestão. Produto com espécie marcada como fora da Reposição e o de
+/// abastecimento direto no 997 ficam fora dela.
+/// </summary>
+/// <param name="OutBySpecies">Alguma das espécies está marcada como fora da Reposição, mesmo que as outras entrem.</param>
+public sealed record ResolvedType(ProductKind? Kind, int? TypeId, int[] Species, TypeBasis Basis, bool OutBySpecies, bool DirectTo997)
 {
-    public bool Excluded => Species == ProductSpecies.Controlled || DirectTo997;
+    public bool Excluded => OutBySpecies || DirectTo997;
 }
 
 /// <summary>
@@ -97,11 +101,19 @@ public static partial class ProductTypeRules
         return new(kind, species, basis);
     }
 
-    public static ResolvedType Resolve(ItemClassification? saved, string name, ItemType type, ItemFamily? family, bool directTo997)
+    /// <param name="outside">Espécies marcadas como fora da Reposição.</param>
+    public static ResolvedType Resolve(ItemClassification? saved, string name, ItemType type, ItemFamily? family, bool directTo997,
+        IReadOnlySet<int> outside)
     {
-        if (saved != null) return new(saved.Kind, saved.Species, TypeBasis.Saved, directTo997);
+        if (saved != null)
+        {
+            var links = saved.SpeciesLinks.Select(l => l.SpeciesId).Order().ToArray();
+            return new(saved.Kind, saved.TypeId ?? CatalogType.IdOf(saved.Kind), links, TypeBasis.Saved, links.Any(outside.Contains), directTo997);
+        }
         var suggestion = Suggest(name, type, family);
-        return new(suggestion.Kind, suggestion.Species, suggestion.Basis, directTo997);
+        int[] species = suggestion.Species is ProductSpecies s ? [CatalogSpecies.IdOf(s)] : [];
+        return new(suggestion.Kind, suggestion.Kind is ProductKind kind ? CatalogType.IdOf(kind) : null, species, suggestion.Basis,
+            species.Any(outside.Contains), directTo997);
     }
 
     /// <summary>Nome de soro ou solução de grande volume, com 100 mL ou mais.</summary>
@@ -180,141 +192,21 @@ public static partial class ProductTypeRules
     internal static string Text(string value) => " " + Separators().Replace(CsvReportFormat.Label(value), " ").Trim() + " ";
 }
 
-/// <summary>Produto na tela Tipos de produto.</summary>
-/// <param name="Stocks">Estoques vinculados, padrão primeiro.</param>
-/// <param name="Family">Espécie do produto na posição de estoque mais recente do MV, sem o código.</param>
-/// <param name="Suggestion">O que o Fiora sugere sem nada gravado; com tipo gravado, serve de referência.</param>
-public sealed record ProductTypeRow(int ItemId, string Code, string Name, string Unit, ProductKind? Kind, ProductSpecies? Species,
-    TypeBasis Basis, bool Review, ProductTypeSuggestion Suggestion, string[] Stocks, bool DirectTo997, string? Family,
-    string? UpdatedBy, DateTimeOffset? UpdatedAt);
-/// <summary>Listas da tela Tipos de produto: a confirmar, com tipo gravado, fora da reposição e todos.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<ProductTypeView>))]
-public enum ProductTypeView { Review, Saved, Excluded, All }
-/// <summary>Quantos produtos de cada tipo entram na reposição, quantos ficam fora e quantos faltam confirmar.</summary>
-public sealed record ProductTypeCounts(int Medications, int Solutions, int Materials, int Excluded, int Review);
-/// <summary>Trecho da lista pedida, com as contagens completas.</summary>
-/// <param name="View">Lista mostrada, útil quando a tela não pediu nenhuma.</param>
-/// <param name="Total">Quantos produtos a lista tem com a busca.</param>
-/// <param name="Scope">Quantos produtos há nos estoques da reposição ou, com o catálogo, ao todo.</param>
-/// <param name="Confirmable">Na lista a confirmar, todos os que têm sugestão de tipo, para gravar de uma vez exatamente o que foi contado.</param>
-public sealed record ProductTypePage(ProductTypeView View, ProductTypeRow[] Products, int Total, int Scope, int[] Confirmable,
-    ProductTypeCounts Counts, bool Editable);
-public sealed record ProductTypeCatalog(ProductTypeRow[] Products, bool Editable)
+/// <summary>Leitura da classificação em vigor. A gravação fica em <see cref="ProductCatalogService"/>.</summary>
+public static class ProductTypeService
 {
-    private static bool InSupply(ProductTypeRow p) => p.Stocks.Any(SupplyLocations.Includes);
-    /// <summary>Controlados e itens de abastecimento direto no 997 não passam pelo Fracionamento.</summary>
-    private static bool Excluded(ProductTypeRow p) => p.Species == ProductSpecies.Controlled || p.DirectTo997;
-
-    public ProductTypePage Page(ProductTypeView? asked, bool catalog, string? search, int limit)
-    {
-        var scope = catalog ? Products : Products.Where(InSupply).ToArray();
-        var view = asked ?? (scope.Any(p => p.Review) ? ProductTypeView.Review : ProductTypeView.All);
-        var rank = ProductSheetService.Ranker(search ?? "");
-        var rows = scope.Where(p => view switch
-        {
-            ProductTypeView.Review => p.Review,
-            ProductTypeView.Saved => p.Basis == TypeBasis.Saved,
-            ProductTypeView.Excluded => Excluded(p),
-            _ => true,
-        } && (string.IsNullOrWhiteSpace(search) || rank(p.Code, p.Name) != null)).ToArray();
-        int Count(ProductKind kind) => scope.Count(p => p.Kind == kind && !Excluded(p));
-        return new(view, rows.Take(limit).ToArray(), rows.Length, scope.Length,
-            view == ProductTypeView.Review ? rows.Where(p => p.Kind != null).Select(p => p.ItemId).ToArray() : [],
-            new(Count(ProductKind.Medication), Count(ProductKind.Solution), Count(ProductKind.Material), scope.Count(Excluded), scope.Count(p => p.Review)),
-            Editable);
-    }
-}
-/// <summary>Tipo e espécie a gravar. Tipo vazio apaga o que foi gravado e volta à sugestão.</summary>
-public sealed record ProductTypeInput(ProductKind? Kind, ProductSpecies? Species);
-/// <summary>Produtos cuja sugestão vira tipo gravado, como "Confirmar sugestões" na tela.</summary>
-public sealed record ProductTypeConfirmation(int[]? ItemIds);
-
-public sealed class ProductTypeService(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
-{
-    public async Task<ProductTypeCatalog> ReadAsync(bool editable, CancellationToken token)
-    {
-        await using var db = await factory.CreateDbContextAsync(token);
-        var items = await db.Items.AsNoTracking().Where(i => i.IsActive || db.ItemClassifications.Any(c => c.ItemId == i.Id))
-            .OrderBy(i => i.Name).ThenBy(i => i.Code).Select(i => new { i.Id, i.Code, i.Name, i.Unit, i.ItemType }).ToListAsync(token);
-        var saved = await db.ItemClassifications.AsNoTracking().ToDictionaryAsync(c => c.ItemId, token);
-        var direct = await DirectAsync(db, null, token);
-        var links = (await StockLinks.ReadAsync(db, token)).ToLookup(l => l.ItemId);
-        var families = await FamiliesAsync(db, null, token);
-        var rows = items.Select(i =>
-        {
-            var family = families.GetValueOrDefault(i.Id);
-            var suggestion = ProductTypeRules.Suggest(i.Name, i.ItemType, family);
-            var row = saved.GetValueOrDefault(i.Id);
-            return new ProductTypeRow(i.Id, i.Code, i.Name, i.Unit, row?.Kind ?? suggestion.Kind, row == null ? suggestion.Species : row.Species,
-                row == null ? suggestion.Basis : TypeBasis.Saved, row == null && suggestion.Review, suggestion, StockLinks.Order(links[i.Id]),
-                direct.Contains(i.Id), family?.Species is { Length: > 0 } species ? StockPositionCsvReader.NameOf(species.Trim()) : null,
-                row?.UpdatedBy, row?.UpdatedAt);
-        }).ToArray();
-        return new(rows, editable);
-    }
-
-    /// <summary>Grava o tipo e a espécie, ou apaga o gravado quando o tipo vem vazio. Falso quando o produto não existe.</summary>
-    public async Task<bool> SaveAsync(int itemId, ProductTypeInput input, string actor, CancellationToken token)
-    {
-        await using var db = await factory.CreateDbContextAsync(token);
-        await using var tx = await db.Database.BeginTransactionAsync(token);
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)", token);
-        if (!await db.Items.AnyAsync(i => i.Id == itemId, token)) return false;
-        var row = await db.ItemClassifications.Include(c => c.SpeciesLinks).SingleOrDefaultAsync(c => c.ItemId == itemId, token);
-        if (input.Kind is not ProductKind kind)
-        {
-            if (row != null) db.ItemClassifications.Remove(row);
-        }
-        else
-        {
-            row ??= db.ItemClassifications.Add(new ItemClassification { ItemId = itemId }).Entity;
-            row.Classify(kind, input.Species);
-            row.UpdatedAt = clock.GetUtcNow();
-            row.UpdatedBy = actor;
-        }
-        await db.SaveChangesAsync(token);
-        await tx.CommitAsync(token);
-        return true;
-    }
-
-    /// <summary>Grava a sugestão dos produtos ainda sem tipo gravado. Os sem sugestão de tipo ficam de fora. Devolve quantos gravou.</summary>
-    public async Task<int> ConfirmAsync(IReadOnlyCollection<int> itemIds, string actor, CancellationToken token)
-    {
-        await using var db = await factory.CreateDbContextAsync(token);
-        await using var tx = await db.Database.BeginTransactionAsync(token);
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)", token);
-        var ids = itemIds.Distinct().ToArray();
-        var saved = await db.ItemClassifications.Where(c => ids.Contains(c.ItemId)).Select(c => c.ItemId).ToListAsync(token);
-        var pending = ids.Except(saved).ToArray();
-        var items = await db.Items.AsNoTracking().Where(i => pending.Contains(i.Id)).Select(i => new { i.Id, i.Name, i.ItemType }).ToListAsync(token);
-        var families = await FamiliesAsync(db, pending, token);
-        var now = clock.GetUtcNow();
-        var count = 0;
-        foreach (var item in items)
-        {
-            var suggestion = ProductTypeRules.Suggest(item.Name, item.ItemType, families.GetValueOrDefault(item.Id));
-            if (suggestion.Kind is not ProductKind kind) continue;
-            var row = new ItemClassification { ItemId = item.Id, UpdatedAt = now, UpdatedBy = actor };
-            row.Classify(kind, suggestion.Species);
-            db.ItemClassifications.Add(row);
-            count++;
-        }
-        await db.SaveChangesAsync(token);
-        await tx.CommitAsync(token);
-        return count;
-    }
-
     /// <summary>Tipo em vigor de cada produto: o gravado ou a sugestão.</summary>
     public static async Task<Dictionary<int, ResolvedType>> ResolveAsync(AppDbContext db, IReadOnlyCollection<int> items, CancellationToken token)
     {
         if (items.Count == 0) return [];
         var ids = items.ToArray();
         var rows = await db.Items.AsNoTracking().Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.Name, i.ItemType }).ToListAsync(token);
-        var saved = await db.ItemClassifications.AsNoTracking().Where(c => ids.Contains(c.ItemId)).ToDictionaryAsync(c => c.ItemId, token);
+        var saved = await db.ItemClassifications.AsNoTracking().Include(c => c.SpeciesLinks).Where(c => ids.Contains(c.ItemId)).ToDictionaryAsync(c => c.ItemId, token);
+        var outside = await OutsideAsync(db, token);
         var direct = await DirectAsync(db, ids, token);
         var families = await FamiliesAsync(db, ids, token);
         return rows.ToDictionary(i => i.Id, i => ProductTypeRules.Resolve(saved.GetValueOrDefault(i.Id), i.Name, i.ItemType,
-            families.GetValueOrDefault(i.Id), direct.Contains(i.Id)));
+            families.GetValueOrDefault(i.Id), direct.Contains(i.Id), outside));
     }
 
     /// <summary>
@@ -327,6 +219,10 @@ public sealed class ProductTypeService(IDbContextFactory<AppDbContext> factory, 
         return masters.Distinct().ToDictionary(m => m, m => families.MembersOf(m).Where(id => types.GetValueOrDefault(id)?.Kind != null)
             .OrderBy(id => types[id].Basis).ThenBy(id => id != m).Select(id => types[id].Kind).FirstOrDefault());
     }
+
+    /// <summary>Espécies marcadas como fora da Reposição.</summary>
+    private static async Task<HashSet<int>> OutsideAsync(AppDbContext db, CancellationToken token) =>
+        (await db.Set<CatalogSpecies>().Where(s => !s.InReplenishment).Select(s => s.Id).ToListAsync(token)).ToHashSet();
 
     private static async Task<HashSet<int>> DirectAsync(AppDbContext db, int[]? ids, CancellationToken token)
     {

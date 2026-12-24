@@ -155,7 +155,7 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
                     l.Quantity))
                 .ToArray();
             return new ReplenishmentAlertRules.Placement(new(row.ItemId, row.Code, row.Name, row.Unit), g.Key.Site, g.Sum(b => b.Quantity),
-                lots, type?.Species == ProductSpecies.Controlled, type?.DirectTo997 == true, links[g.Key.ItemId].ToArray());
+                lots, type?.OutBySpecies == true, type?.DirectTo997 == true, links[g.Key.ItemId].ToArray());
         });
         var alerts = new List<ReplenishmentAlert>();
         foreach (var product in input.Products)
@@ -220,7 +220,7 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
             : linked.Contains(input.Destination!);
         if (!receives) return PickOutcome.Conflict($"O produto não está vinculado ao {input.Destination}. Atualize a lista.");
         var type = (await ProductTypeService.ResolveAsync(db, [input.ItemId], token))[input.ItemId];
-        if (type.Excluded) return PickOutcome.Invalid("Controlados e produtos de abastecimento direto no 997 ficam fora da reposição.");
+        if (type.Excluded) return PickOutcome.Invalid("Este produto está fora da reposição, pela espécie ou pelo abastecimento direto no 997.");
         var others = Active(db.ReplenishmentPicks.AsNoTracking(), await MirrorAtAsync(db, token));
         var other = await others.Where(p => p.ItemId == input.ItemId && p.Destination == input.Destination && p.Source == input.Source)
             .Select(p => p.Actor).FirstOrDefaultAsync(token);
@@ -383,6 +383,6 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
                 p.Lots.OrderBy(l => l.Validity ?? DateOnly.MaxValue).ThenBy(l => l.BatchNumber, StringComparer.Ordinal)
                     .Select(l => new ReplenishmentLot(l.BatchNumber, l.Validity, l.Quantity)).ToArray(), p.At, p.Actor));
         return new(mirrorAt, ConsumptionRates.Window(today, months), products, balances, picks,
-            excluded.Count(t => t.Species == ProductSpecies.Controlled), excluded.Count(t => t.Species != ProductSpecies.Controlled));
+            excluded.Count(t => t.OutBySpecies), excluded.Count(t => !t.OutBySpecies));
     }
 }

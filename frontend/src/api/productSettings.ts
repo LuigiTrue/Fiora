@@ -2,22 +2,12 @@ import { post, request } from './client'
 import type { components } from './schema'
 
 type Schema = components['schemas']
-export type ExportSettings = Required<Schema['ExportSettings']>
-export type Product = Required<Omit<Schema['ConfiguredProduct'], 'settings'>> & { settings: ExportSettings }
-export type ProductPage = { products: Product[]; total: number; review: number }
 export type StockSite = Required<Schema['StockSite']>
 export type Sites = { sites: StockSite[]; editable: boolean }
 
 /** Quantas linhas uma lista de Configurações traz de cada vez. */
 export const step = 40
 
-/** Começo do catálogo, em ordem de nome; `review` traz só os produtos com alerta. */
-export async function loadProducts({ review, limit }: { review: boolean; limit: number }, signal?: AbortSignal): Promise<ProductPage> {
-  return (await request(`/api/estoque/configuracoes/produtos?revisao=${review}&limite=${limit}`, { signal })).json()
-}
-export async function loadProduct(code: string, signal?: AbortSignal): Promise<Product> {
-  return (await request(`/api/estoque/configuracoes/produtos/${encodeURIComponent(code)}`, { signal })).json()
-}
 export async function loadSites(signal?: AbortSignal): Promise<Sites> {
   return (await request('/api/estoque/configuracoes/estoques', { signal })).json()
 }
@@ -56,5 +46,3 @@ export const saveStockProduct = (id: number, itemId: number, linked: boolean, se
 export async function linkStockProducts(id: number, itemIds: number[]): Promise<{ linked: number }> {
   return (await post(`/api/estoque/configuracoes/estoques/${id}/produtos/vinculos`, { itemIds })).json()
 }
-export const saveProductSettings = (id: number, settings: ExportSettings) =>
-  post(`/api/estoque/configuracoes/${id}`, settings)

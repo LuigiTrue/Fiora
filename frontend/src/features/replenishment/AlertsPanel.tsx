@@ -9,6 +9,7 @@ import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { count as formatCount, percent, quantity, rate } from '@/lib/format'
+import { productSettingsHref, toClassifyHref } from '@/modules'
 import { date, ItemName } from '@/features/stock/presentation'
 import { Context, PanelSkeleton, RefreshButton } from './DailyPanel'
 import { Note, plural } from './parts'
@@ -83,8 +84,9 @@ function LotRows({ lots, children }: { lots: AlertLot[]; children: (lot: AlertLo
   })}</ul>
 }
 
-function Settings({ tab, children }: { tab: 'products' | 'stores' | 'types'; children: string }) {
-  return <Link className="rp-text-button rp-alert-link" to={`/Configuracoes?aba=${tab}`}>{children}</Link>
+const alertsPath = '/Reposicao?aba=avisos'
+function Settings({ to, children }: { to: string; children: string }) {
+  return <Link className="rp-text-button rp-alert-link" to={to}>{children}</Link>
 }
 
 /** O que aconteceu, com lote, quantidade e data, e o que fazer: avisos de lote afetam o paciente e ficam sem rodeio. */
@@ -118,16 +120,16 @@ function Detail({ alert: a, data, openCounts }: { alert: ReplenishmentAlert; dat
     }
     case 'ControlledInHub':
       return <p>Controlado com {amount} no 1059. O Fracionamento não guarda controlados: confira o tipo ou transfira o saldo.{' '}
-        <Settings tab="types">Conferir em Tipos de produto</Settings></p>
+        <Settings to={productSettingsHref(a.code, alertsPath)}>Conferir o cadastro</Settings></p>
     case 'DirectInHub':
       return <p>Abastecimento direto no 997 com {amount} no 1059. Confira a regra do produto ou transfira o saldo.{' '}
-        <Settings tab="products">Conferir em Produtos</Settings></p>
+        <Settings to={productSettingsHref(a.code, alertsPath)}>Conferir o cadastro</Settings></p>
     case 'UnlinkedBalance':
       return <p>{amount} no {a.site}, que não está vinculado ao produto{a.site === '1059' ? ' (nem o 997 ou o 998)' : ''}. Vincule ou transfira o saldo.{' '}
-        <Settings tab="stores">Vincular em Estoques</Settings></p>
+        <Settings to="/Configuracoes?aba=stores">Vincular em Estoques</Settings></p>
     case 'UnitMismatch':
       return <p>Algum mês de consumo veio em outra unidade e ficou fora da média do {a.site}.{' '}
-        <Settings tab="products">Conferir a unidade em Produtos</Settings></p>
+        <Settings to="/Configuracoes">Conferir a unidade em Produtos</Settings></p>
   }
 }
 
@@ -188,7 +190,7 @@ export function AlertsPanel({ data, refreshing, refresh, openCounts }: {
     {data.mirrorAt && !fefoReady && <Note>A ordem FEFO compara espelhos seguidos e há {plural(data.mirrorDays, 'espelho', 'espelhos')} nos
       últimos {data.usageDays} dias. Com o espelho importado todo dia, a conferência começa no dia seguinte.</Note>}
     {data.review > 0 && <Note>{plural(data.review, 'produto da reposição está', 'produtos da reposição estão')} com o tipo sugerido pelo nome.{' '}
-      <Link to="/Configuracoes?aba=types">Confirme em Tipos de produto</Link>.</Note>}
+      <Link to={toClassifyHref}>Confirme em Configurações</Link>.</Note>}
     <div className="stats-grid rp-stats">{cards.map(card => {
       const n = card.alerts.length
       const waiting = card.id === 'fefo' && !fefoReady

@@ -31,29 +31,33 @@ public enum ProductSpecies
     HighAlert = 4,
 }
 
-/// <summary>Tipo e espécie definidos por alguém em Configurações → Tipos de produto. Sem linha, vale a sugestão.</summary>
+/// <summary>
+/// Tipo e espécies gravados por alguém em Configurações. Sem linha, vale a sugestão. A fonte são <see cref="TypeId"/> e
+/// <see cref="SpeciesLinks"/>; <see cref="Kind"/> repete a base do tipo e <see cref="Species"/> só existe para a versão anterior.
+/// </summary>
 public sealed class ItemClassification
 {
     public int ItemId { get; set; }
+    /// <summary>Base do tipo (<see cref="CatalogType.Kind"/>), repetida aqui: muda junto quando muda quem abastece o tipo.</summary>
     public ProductKind Kind { get; set; }
+    /// <summary>Coluna antiga, de uma espécie só. Ninguém mais lê; continua gravada para a versão anterior funcionar no mesmo banco.</summary>
     public ProductSpecies? Species { get; set; }
-    /// <summary>
-    /// Tipo em <c>product_types</c>. Até a tela de classificação nova, a leitura usa <see cref="Kind"/> e <see cref="Species"/>;
-    /// este campo e <see cref="SpeciesLinks"/> são gravados junto. Vazio só na linha gravada por versão anterior às tabelas.
-    /// </summary>
+    /// <summary>Tipo em <c>product_types</c>. Vazio só em linha gravada por versão anterior às tabelas.</summary>
     public int? TypeId { get; set; }
     public List<ItemSpecies> SpeciesLinks { get; set; } = [];
     public DateTimeOffset UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
 
-    /// <summary>Grava tipo e espécie nas colunas antigas e nas tabelas novas. Numa linha existente, carregue <see cref="SpeciesLinks"/> antes.</summary>
-    public void Classify(ProductKind kind, ProductSpecies? species)
+    /// <summary>Grava o tipo e todas as espécies. Numa linha existente, carregue <see cref="SpeciesLinks"/> antes.</summary>
+    public void Classify(int typeId, ProductKind kind, IReadOnlyCollection<int> species)
     {
         Kind = kind;
-        Species = species;
-        TypeId = CatalogType.IdOf(kind);
-        int? id = species is ProductSpecies s ? CatalogSpecies.IdOf(s) : null;
-        SpeciesLinks.RemoveAll(l => l.SpeciesId != id);
-        if (id is int added && SpeciesLinks.Count == 0) SpeciesLinks.Add(new() { ItemId = ItemId, SpeciesId = added });
+        TypeId = typeId;
+        SpeciesLinks.RemoveAll(l => !species.Contains(l.SpeciesId));
+        SpeciesLinks.AddRange(species.Distinct().Where(id => SpeciesLinks.All(l => l.SpeciesId != id)).ToArray()
+            .Select(id => new ItemSpecies { ItemId = ItemId, SpeciesId = id }));
+        // A coluna antiga guarda uma espécie: o controlado tem prioridade, porque é ele que tira o produto da reposição.
+        Species = kind == ProductKind.Material ? null : Enum.GetValues<ProductSpecies>().Where(s => species.Contains(CatalogSpecies.IdOf(s)))
+            .Select(s => (ProductSpecies?)s).FirstOrDefault();
     }
 }

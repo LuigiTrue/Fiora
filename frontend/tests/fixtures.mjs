@@ -207,46 +207,91 @@ export const productHits = [...members, { itemId: 14, code: '000126', name: 'Amp
   .map((m) => ({ itemId: m.itemId, code: m.code, name: m.name, unit: m.unit, active: m.active,
     masterCode: m.isMaster === false ? '000123' : null, masterName: m.isMaster === false ? members[0].name : null }))
 
-// Tipos de produto com dados sintéticos: nomes inventados, um de cada situação (sugestão pelo nome, gravado, controlado…).
-const typeRow = (itemId, code, name, unit, kind, basis, stocks, extra = {}) => {
-  const suggestion = { kind, species: extra.species ?? null, basis: basis === 'Saved' ? 'Species' : basis, review: basis === 'Name' || basis === 'None' }
-  return { itemId, code, name, unit, kind, species: null, basis, review: basis === 'Name' || basis === 'None', suggestion, stocks,
-    directTo997: false, family: null, updatedBy: null, updatedAt: null, ...extra }
-}
-export const productTypes = [
-  typeRow(31, '003010', 'Ampola de teste controlada 10 mg', 'AMP', 'Medication', 'Name', ['997'], { species: 'Controlled' }),
-  typeRow(32, '003020', 'Ampola de teste direta no 997', 'AMP', 'Medication', 'Species', ['997'], { directTo997: true, family: 'MEDICAMENTOS' }),
-  typeRow(33, '003030', 'Avental de teste descartável', 'UN', 'Material', 'Catalog', ['2210']),
-  typeRow(34, '003040', 'Comprimido de teste 500 mg', 'CP', 'Medication', 'Species', ['997', '1059'], { family: 'MEDICAMENTOS' }),
-  typeRow(35, '003050', 'Frasco de teste 250 mL', 'FR', 'Medication', 'Saved', ['997'], { updatedBy: 'outra', updatedAt: '2026-01-20T14:00:00Z' }),
-  typeRow(36, '003060', 'Luva de teste tamanho M', 'UN', 'Material', 'Catalog', ['998', '1059']),
-  typeRow(37, '003070', 'Produto de teste sem tipo', 'UN', null, 'None', ['1059']),
-  typeRow(38, '003080', 'Solução de teste 0,9% bolsa 500 mL', 'FR', 'Solution', 'Name', ['997', '998', '1059'], { family: 'MEDICAMENTOS' }),
-]
-
 const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const inSupply = (p) => p.stocks.some((code) => ['997', '998', '1059'].includes(code))
-const outOfSupply = (p) => p.species === 'Controlled' || p.directTo997
-/** A lista de tipos como a API devolve: filtrada, cortada no limite e com as contagens completas. */
-function typePage(products, query) {
-  const scope = products.filter((p) => query.get('catalogo') === 'true' || inSupply(p))
-  const view = query.get('situacao') ?? (scope.some((p) => p.review) ? 'Review' : 'All')
-  const show = { Review: (p) => p.review, Saved: (p) => p.basis === 'Saved', Excluded: outOfSupply, All: () => true }[view]
-  const rows = scope.filter((p) => show(p) && plain(p.code + ' ' + p.name).includes(plain(query.get('busca') ?? '')))
-  const total = (kind) => scope.filter((p) => p.kind === kind && !outOfSupply(p)).length
-  return { view, products: rows.slice(0, Number(query.get('limite'))), total: rows.length, scope: scope.length, editable: true,
-    confirmable: view === 'Review' ? rows.filter((p) => p.kind).map((p) => p.itemId) : [],
-    counts: { medications: total('Medication'), solutions: total('Solution'), materials: total('Material'), excluded: scope.filter(outOfSupply).length, review: scope.filter((p) => p.review).length } }
-}
 
-// Catálogo de Configurações: 45 produtos inventados, para a lista chegar em duas partes.
-const settingsRow = (n, code, name, extra = {}, issues = []) => ({ id: 700 + n, code, name, unit: 'UN', balance: 120, stockValue: 240, issues,
-  settings: { version: 0, sourceUnit: null, targetUnit: null, factor: 1, minimum: null, minimumLocationId: null, priceFactor: 1, directTo997: null, defaultStock: '997', catalogVersion: 1, stocks: ['997'], ...extra } })
-export const settingsProducts = [
-  settingsRow(1, '000123', 'Ampola de teste 10 mg/2 mL (M)', { minimum: 100 }, ['Abaixo do mínimo em todos os estoques: 70 de 100 UN.']),
-  settingsRow(2, '000456', 'Avental de teste', { defaultStock: null, stocks: [] }, ['Selecione o estoque padrão para incluir o produto na reposição.']),
-  ...Array.from({ length: 43 }, (_, i) => settingsRow(i + 3, String(5000 + i).padStart(6, '0'), `Produto de teste ${String(i + 1).padStart(2, '0')}`)),
-]
+// Catálogo de Configurações com dados sintéticos: um produto de cada situação e outros 41 iguais, para a lista chegar em duas partes.
+// Tipos 1 a 3 e espécies 1 a 5 são os do sistema, como no banco.
+const catalogRow = (n, code, name, extra = {}) => ({ itemId: 700 + n, code, name, unit: 'UN', active: true, typeId: 3, species: [], basis: 'Saved', review: false, family: null,
+  criticality: null, restock: 'Automatic', defaultStock: '997', stocks: ['997'], excluded: false, alerts: 0, ...extra })
+export const catalogProducts = [
+  catalogRow(1, '000123', 'Ampola de teste 10 mg/2 mL (M)', { unit: 'AMP', typeId: 1, species: [2, 6, 7], basis: 'Saved', criticality: 2, alerts: 1, stocks: ['997', '1055'] }),
+  catalogRow(2, '000456', 'Avental de teste', { defaultStock: null, stocks: [], alerts: 1 }),
+  catalogRow(3, '003010', 'Ampola de teste controlada 10 mg', { unit: 'AMP', typeId: 1, species: [1], basis: 'Species', family: 'PSICOTRÓPICOS', excluded: true }),
+  catalogRow(4, '003020', 'Comprimido de teste 500 mg', { unit: 'CP', typeId: 1, basis: 'Name' }),
+  catalogRow(5, '003030', 'Solução de teste 0,9% bolsa 500 mL', { unit: 'FR', typeId: 2, basis: 'Name', stocks: ['997', '1059'] }),
+  catalogRow(6, '003040', 'Produto de teste sem tipo', { typeId: null, basis: 'None' }),
+  ...Array.from({ length: 41 }, (_, i) => catalogRow(i + 7, String(5000 + i).padStart(6, '0'), `Produto de teste ${String(i + 1).padStart(2, '0')}`)),
+].map((p) => ({ ...p, review: p.typeId != null && p.basis === 'Name' }))
+const speciesRow = (id, name, groupId, extra = {}) => ({ id, name, groupId, inReplenishment: true, active: true, system: id <= 5, ...extra })
+export const catalogTerms = {
+  types: [[1, 'Medicamento', false], [2, 'Soro', false], [3, 'Material', true]].map(([id, name, warehouse]) => ({ id, name, warehouse, active: true, system: true })),
+  species: [speciesRow(1, 'Controlado', 1, { inReplenishment: false }), speciesRow(2, 'Antibiótico', 2), speciesRow(3, 'Antifúngico', 2), speciesRow(4, 'Antiviral', 2),
+    speciesRow(5, 'Alta vigilância', 1), speciesRow(6, 'Uso oral', 3), speciesRow(7, 'Refrigerado', null)],
+  groups: [{ id: 1, name: 'Controle' }, { id: 2, name: 'Ação' }, { id: 3, name: 'Via de uso' }],
+}
+/** O catálogo como a API devolve: filtra, recorta, grava e desfaz em memória. */
+function catalogApi() {
+  let products = catalogProducts, { types, species, groups } = catalogTerms
+  const count = (ok) => products.filter(ok).length
+  const show = { Review: (p) => p.review, NoType: (p) => p.typeId == null, Alert: (p) => p.alerts > 0, Excluded: (p) => p.excluded, Saved: (p) => p.basis === 'Saved' }
+  const put = (id, change) => { products = products.map((p) => p.itemId === id ? { ...p, ...change } : p) }
+  const saved = (change) => ({ ...change, basis: 'Saved', review: false })
+  const effect = ({ itemIds, action, typeId, species: ids = [], restock }) => {
+    const result = { changed: 0, same: 0, noType: 0, confirmed: 0, undo: null }, writes = []
+    for (const p of products.filter((p) => itemIds.includes(p.itemId))) {
+      const next = action === 'SetType' ? { typeId } : action === 'SetRestock' ? { restock } : action === 'AddSpecies' ? { species: [...new Set([...p.species, ...ids])] }
+        : action === 'RemoveSpecies' ? { species: p.species.filter((id) => !ids.includes(id)) } : {}
+      const same = Object.entries(next).every(([key, value]) => JSON.stringify(p[key]) === JSON.stringify(value)) && (action !== 'Confirm' && action !== 'SetType' || p.basis === 'Saved')
+      if (same) result.same++
+      else if (p.typeId == null && action !== 'SetType' && action !== 'SetRestock') result.noType++
+      else { result.changed++; if (p.basis !== 'Saved') result.confirmed++; writes.push([p, action === 'SetRestock' ? next : saved(next)]) }
+    }
+    return { result, writes }
+  }
+  return (rest, query, input, method) => {
+    if (rest === 'classificacao') return { types: types.map((t) => ({ ...t, products: count((p) => p.typeId === t.id) })), species: species.map((s) => ({ ...s, products: count((p) => p.species.includes(s.id)) })), groups,
+      counts: { products: products.length, review: count(show.Review), noType: count(show.NoType), alerts: count(show.Alert) }, editable: true, criticalityEditable: true }
+    if (rest === 'produtos') {
+      const wanted = query.getAll('especie').map(Number), group = (id) => species.find((s) => s.id === id)?.groupId ?? null
+      const rows = products.filter((p) => plain(p.code + ' ' + p.name).includes(plain(query.get('busca') ?? '')) && (!query.get('tipo') || p.typeId === Number(query.get('tipo')))
+        && (!query.get('situacao') || show[query.get('situacao')](p)) && (!query.get('criticidade') || p.criticality === Number(query.get('criticidade')))
+        && (!query.get('reposicao') || p.restock === query.get('reposicao')) && (query.get('semEspecie') !== 'true' || !p.species.length)
+        && (!query.get('estoque') || (query.get('estoque') === 'reposicao' ? p.stocks.some((c) => ['997', '998', '1059'].includes(c)) : p.stocks.includes(query.get('estoque'))))
+        && wanted.every((id) => wanted.some((other) => group(other) === group(id) && p.species.includes(other))))
+      return { products: rows.slice(0, Number(query.get('limite'))), total: rows.length, codes: rows.map((p) => p.code), itemIds: rows.map((p) => p.itemId) }
+    }
+    if (rest === 'produtos/lote/previa') return effect(input).result
+    if (rest === 'produtos/lote') {
+      const { result, writes } = effect(input)
+      for (const [p, change] of writes) put(p.itemId, change)
+      return { ...result, undo: { at: '2026-01-31T15:00:00Z', restock: input.restock, products: writes.map(([p]) => ({ itemId: p.itemId, typeId: p.basis === 'Saved' ? p.typeId : null, species: p.species, restock: p.restock })) } }
+    }
+    if (rest === 'produtos/lote/desfazer') {
+      for (const before of input.products) put(before.itemId, input.restock ? { restock: before.restock } : before.typeId == null ? catalogProducts.find((p) => p.itemId === before.itemId) : { typeId: before.typeId, species: before.species })
+      return { restored: input.products.length, kept: 0 }
+    }
+    if (rest.startsWith('produtos/')) {
+      if (method === 'POST') {
+        put(Number(rest.slice(9)), saved({ typeId: input.typeId, species: input.species, restock: input.restock, defaultStock: input.settings.defaultStock, stocks: input.settings.stocks,
+          ...(input.criticality && { criticality: input.criticality.criticality ?? null }) }))
+        return null
+      }
+      const p = products.find((p) => p.code === decodeURIComponent(rest.slice(9)))
+      return p && { product: p, balance: 120, stockValue: 240, directTo997: false, suggested: { typeId: p.typeId, species: [], basis: 'Species' }, masterCode: null, masterName: null, criticalityVersion: p.criticality == null ? 0 : 1,
+        issues: p.alerts ? [p.defaultStock ? 'Abaixo do mínimo em todos os estoques: 70 de 100 UN.' : 'Selecione o estoque padrão para incluir o produto na reposição.'] : [],
+        classifiedAt: p.basis === 'Saved' ? '2026-01-20T14:00:00Z' : null, classifiedBy: p.basis === 'Saved' ? 'outra' : null,
+        settings: { version: 0, sourceUnit: null, targetUnit: null, factor: 1, minimum: null, minimumLocationId: null, priceFactor: 1, directTo997: null, defaultStock: p.defaultStock, catalogVersion: 1, stocks: p.stocks } }
+    }
+    if (rest === 'grupos/ordem') { groups = input.ids.map((id) => groups.find((g) => g.id === id)); return null }
+    const [kind, id, remove] = rest.split('/')
+    if (!['tipos', 'especies', 'grupos'].includes(kind)) return undefined
+    const list = { tipos: types, especies: species, grupos: groups }[kind]
+    const next = id ? Number(id) : Math.max(...list.map((t) => t.id)) + 1
+    const rows = remove ? list.filter((t) => t.id !== next) : id ? list.map((t) => t.id === next ? { ...t, ...input } : t) : [...list, { system: false, ...input, id: next }]
+    if (kind === 'tipos') types = rows; else if (kind === 'especies') species = rows; else groups = rows
+    return remove ? null : { id: next }
+  }
+}
 const site = (id, code, name, role, extra = {}) => ({ id, code, name, purchaseRole: role, roleSaved: role != null, products: 3, suggestedRole: null, similar: [], linked: 0, sectorOrders: 0, suggestionReason: null, ...extra })
 export const settingsSites = [site(1, '997', 'Farmácia de teste', 0, { linked: 45 }), site(2, '1055', 'CME de teste', 0, { linked: 50, sectorOrders: 1 }), site(3, '990', 'Carrinho de teste', null)]
 const linkedProducts = Array.from({ length: 50 }, (_, i) => ({ itemId: 800 + i, code: String(8000 + i).padStart(6, '0'), name: `Vinculado de teste ${String(i + 1).padStart(2, '0')}`,
@@ -562,7 +607,7 @@ export async function mockServices(page) {
   let limits = attention.limits
   const checks = []
   let deliveries = deliveryRows()
-  let types = productTypes
+  const catalog = catalogApi()
   let loose = looseProducts
   const changes = []
   await page.route(/\/api\//, (route) => {
@@ -640,20 +685,11 @@ export async function mockServices(page) {
       const query = new URL(route.request().url()).searchParams
       const rest = path.slice('/api/estoque/configuracoes/'.length)
       const input = JSON.parse(route.request().postData() ?? '{}')
-      const save = (ids, change) => { types = types.map((p) => ids.includes(p.itemId) ? { ...p, ...change(p), basis: 'Saved', review: false, updatedBy: 'teste', updatedAt: '2026-01-31T15:00:00Z' } : p) }
-      if (rest === 'tipos') return route.fulfill({ json: typePage(types, query) })
-      if (rest === 'tipos/confirmacao') { save(input.itemIds, () => ({})); return route.fulfill({ json: { confirmed: input.itemIds.length } }) }
-      if (rest.startsWith('tipos/')) { save([Number(rest.slice(6))], () => ({ kind: input.kind, species: input.species ?? null })); return route.fulfill({ status: 204, body: '' }) }
       if (rest === 'estoques') return route.fulfill({ json: { sites: settingsSites, editable: true } })
-      if (rest === 'produtos') {
-        const flagged = settingsProducts.filter((p) => p.issues.length)
-        const rows = query.get('revisao') === 'true' ? flagged : settingsProducts
-        return route.fulfill({ json: { products: rows.slice(0, Number(query.get('limite'))), total: rows.length, review: flagged.length } })
-      }
-      if (rest.startsWith('produtos/')) {
-        const product = settingsProducts.find((p) => p.code === decodeURIComponent(rest.slice(9)))
-        return product ? route.fulfill({ json: product }) : route.fulfill({ status: 404, json: { title: 'Produto não encontrado.', status: 404 } })
-      }
+      const answer = catalog(rest, query, input, route.request().method())
+      if (answer === null) return route.fulfill({ status: 204, body: '' })
+      if (answer) return route.fulfill({ json: answer })
+      if (rest.startsWith('produtos/')) return route.fulfill({ status: 404, json: { title: 'Produto não encontrado.', status: 404 } })
       if (rest === 'estoques/2/produtos/vinculos') { loose = []; return route.fulfill({ json: { linked: input.itemIds.length } }) }
       if (/^estoques\/\d+\/produtos$/.test(rest)) {
         const found = linkedProducts.filter((p) => plain(p.code + ' ' + p.name).includes(plain(query.get('busca') ?? '')))
