@@ -10,6 +10,7 @@ using Fiora.Models.Analytics;
 using Fiora.Services.Implementatios;
 using Fiora.Services.Import;
 using Fiora.Services.Purchasing;
+using Fiora.Services.Replenishment;
 
 namespace Fiora.Services.Intelligence;
 
@@ -47,6 +48,11 @@ public sealed class StockItemsFilter
     /// <summary><c>com</c> ou <c>sem</c> SC aberta; <c>atrasada</c> pede SC aberta com a data de entrega vencida.</summary>
     [FromQuery(Name = "sc"), RegularExpression("com|sem|atrasada")] public string? Request { get; set; }
     [FromQuery(Name = "fornecedor"), StringLength(255)] public string? Supplier { get; set; }
+    /// <summary>Id do tipo em vigor do produto, ou <c>sem</c>.</summary>
+    [FromQuery(Name = "tipoProduto"), RegularExpression(@"sem|[1-9]\d{0,8}")] public string? Type { get; set; }
+    /// <summary>Ids das espécies: vale qualquer uma do mesmo grupo e uma de cada grupo. Espécie que não existe é ignorada.</summary>
+    [FromQuery(Name = "especie"), MaxLength(100)] public int[] Species { get; set; } = [];
+    [FromQuery(Name = "semEspecie")] public bool NoSpecies { get; set; }
     [FromQuery(Name = "ordem")] public StockItemOrder Order { get; set; } = StockItemOrder.Cobertura;
     [FromQuery(Name = "desc")] public bool Descending { get; set; }
     [FromQuery(Name = "pagina"), Range(1, 100000)] public int Page { get; set; } = 1;
@@ -113,7 +119,13 @@ public sealed record StockItemsPage([property: Required] DateOnly Today, [proper
 public sealed record StockItemEntry(StockItemRow Row, IReadOnlyDictionary<string, decimal> Places, IReadOnlyList<DateOnly> Expiries,
     IReadOnlyList<(string Code, string Name)> Members);
 
-public sealed record StockItemsBase(DateOnly Today, IReadOnlyList<StockItemEntry> Entries, StockItemsOptions Options, DashboardFreshness Freshness);
+public sealed record StockItemsBase(DateOnly Today, IReadOnlyList<StockItemEntry> Entries, StockItemsOptions Options, DashboardFreshness Freshness)
+{
+    /// <summary>Tipo e espécies pelo código do produto; quem não está aqui não tem tipo.</summary>
+    public IReadOnlyDictionary<string, ProductClass> Classes { get; init; } = new Dictionary<string, ProductClass>();
+    /// <summary>Grupo de cada espécie em uso.</summary>
+    public IReadOnlyDictionary<int, int?> SpeciesGroups { get; init; } = new Dictionary<int, int?>();
+}
 
 public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, TimeProvider clock, IMemoryCache memory)
 {
@@ -148,7 +160,11 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
                 .Select(g => g.OrderByDescending(e => e.EntryDate).ThenByDescending(e => e.Id)
                     .Select(e => new { e.ItemId, e.EntryDate, e.Supplier }).First()).ToListAsync(token))
             .Select(e => (e.ItemId, e.EntryDate, Supplier: e.Supplier.Trim())).ToList();
-        return Prepare(home, links, home.Solicitations, suppliers);
+        var classes = await ProductClasses.LoadAsync(db, token);
+        return Prepare(home, links, home.Solicitations, suppliers) with
+        {
+            Classes = classes.Products.ToDictionary(p => p.Code, StringComparer.Ordinal), SpeciesGroups = classes.Species.ToDictionary(s => s.Id, s => s.GroupId),
+        };
     }
 
     public static StockItemsBase Prepare(HomeData home, IReadOnlyCollection<StockLinks.Link> links, IReadOnlyCollection<OpenSolicitationLine> requests,
@@ -229,9 +245,14 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
         var term = f.Search?.Trim() ?? "";
         var rank = ProductSheetService.Ranker(term);
         var supplier = FamilyMatching.Normalize(f.Supplier?.Trim() ?? "");
+        var species = new SpeciesChoice(f.Species, source.SpeciesGroups);
+        int? type = int.TryParse(f.Type, out var id) ? id : null;
         foreach (var entry in source.Entries)
         {
             var r = entry.Row;
+            var classified = source.Classes.GetValueOrDefault(r.Code);
+            if (!string.IsNullOrEmpty(f.Type) && classified?.TypeId != type) continue;
+            if (f.NoSpecies && classified is { Species.Length: > 0 } || !species.Matches(classified?.Species ?? [])) continue;
             if (!string.IsNullOrEmpty(f.Stock) && r.Stocks.All(s => s.Code != f.Stock)) continue;
             if (!string.IsNullOrEmpty(f.Place) && !entry.Places.ContainsKey(f.Place)) continue;
             if (f.Balance == "com" && r.Stock <= 0 || f.Balance == StockItemsFilter.None && r.Stock > 0) continue;

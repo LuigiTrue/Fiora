@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useNotifications } from '@/components/layout/Notifications'
+import { useProductScope, useScoped } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { unitLabel } from '@/lib/units'
 import { date, ItemName, Metric, qty, Table } from './presentation'
@@ -14,19 +15,23 @@ import { StockLoading } from './StockLoading'
 import { StockSelect } from './StockSelect'
 import './kits.css'
 
+const nothing: ExpiringLot[] = []
 const deadline = (days: number) => days < 0 ? `Vencido há ${-days} ${days === -1 ? 'dia' : 'dias'}` : days === 0 ? 'Vence hoje' : `Em ${days} ${days === 1 ? 'dia' : 'dias'}`
 const stockList = (stocks: KitStock[]) => stocks.map(s => s.code).join(', ')
 
 function Exchange({ lots, window }: { lots: ExpiringLot[]; window: number }) {
+  const { active } = useProductScope()
   const [stock, setStock] = useState('')
   const stocks = [...new Map(lots.map(l => [l.stockCode, l.stockName])).entries()]
-  const shown = lots.filter(l => stock === '' || l.stockCode === stock)
+  // O estoque escolhido pode sair da lista com o filtro por tipo e espécie: aí valem todos.
+  const chosen = stocks.some(([code]) => code === stock) ? stock : ''
+  const shown = lots.filter(l => chosen === '' || l.stockCode === chosen)
   return <section className="stk-panel">
     <div className="stk-panel-title"><div><h2>Troca programada</h2>
       <p className="stk-caption">Lotes de carrinhos, maletas e kits que vencem nos próximos {window} dias. O pedido de compras já soma a troca dos que vencem no horizonte.</p></div>
-      {stocks.length > 1 && <StockSelect label="Filtrar por estoque" value={stock} onChange={setStock}
+      {stocks.length > 1 && <StockSelect label="Filtrar por estoque" value={chosen} onChange={setStock}
         options={[{ value: '', label: 'Todos os estoques' }, ...stocks.map(([code, name]) => ({ value: code, label: `${code} · ${name}` }))]} />}</div>
-    {shown.length === 0 ? <p className="stk-empty">Nenhum lote vence nos próximos {window} dias.</p> :
+    {shown.length === 0 ? <p className="stk-empty">{active ? `Nenhum lote desse tipo e espécie vence nos próximos ${window} dias.` : `Nenhum lote vence nos próximos ${window} dias.`}</p> :
       <Table title="Lotes para troca" columns={['Estoque', 'Produto', 'Lote', 'Validade', 'Quantidade', 'Prazo']}>
         {shown.map(l => <tr key={l.stockCode + l.itemId + l.batch} data-unmet={l.days < 0 || undefined}>
           <th scope="row">{l.stockCode}<small className="stk-code">{l.stockName}</small></th>
@@ -129,21 +134,22 @@ export function KitsPanel() {
   const { data: first, loading, error, retry } = useServiceRead(read)
   const [fresh, setFresh] = useState<KitOverview>()
   const data = fresh ?? first
+  const expiring = useScoped(data?.expiring ?? nothing)
   async function reload() {
     try { setFresh(await readKits()) }
     catch { retry() }
   }
   if (loading && !fresh) return <StockLoading section="carrinhos" />
   if (error || !data) return <section className="stk-panel"><p role="alert">Falha ao consultar carrinhos e maletas. {error}</p><Button onClick={retry}>Tentar novamente</Button></section>
-  const expired = data.expiring.filter(l => l.days < 0).length
+  const expired = expiring.filter(l => l.days < 0).length
   return <>
     <div className="stk-metrics">
-      <Metric icon={CalendarClock} label="Lotes para troca" value={qty(data.expiring.length)} detail={`Próximos ${data.window} dias`} />
+      <Metric icon={CalendarClock} label="Lotes para troca" value={qty(expiring.length)} detail={`Próximos ${data.window} dias`} />
       <Metric icon={PackageX} label="Lotes já vencidos" value={qty(expired)} detail="Trocar antes dos demais" />
       <Metric icon={ShieldCheck} label="Tipos confirmados" value={qty(data.types.length)}
         detail={data.suggestions.length ? `${data.suggestions.length} ${data.suggestions.length === 1 ? 'grupo para confirmar' : 'grupos para confirmar'}` : 'Nenhum grupo pendente'} />
     </div>
-    <Exchange lots={data.expiring} window={data.window} />
+    <Exchange lots={expiring} window={data.window} />
     <Compositions types={data.types} suggestions={data.suggestions} editable={data.editable} reload={reload} />
   </>
 }

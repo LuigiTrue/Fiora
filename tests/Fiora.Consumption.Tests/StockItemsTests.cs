@@ -5,6 +5,7 @@ using Fiora.Models.Analytics;
 using Fiora.Services.Implementatios;
 using Fiora.Services.Intelligence;
 using Fiora.Services.Purchasing;
+using Fiora.Services.Replenishment;
 
 namespace Fiora.Consumption.Tests;
 
@@ -61,6 +62,32 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
     }
 
     private static string[] Codes(StockItemsFilter filter) => StockItemsService.Page(Source(), filter).Rows.Select(r => r.Code).ToArray();
+
+    /// <summary>Filtro geral: tipo, sem tipo e espécies (qualquer uma do grupo, uma de cada grupo), combinados com os outros.</summary>
+    [Fact]
+    public void FiltersByTypeAndSpeciesTogetherWithTheOthers()
+    {
+        var source = Source() with
+        {
+            Classes = new ProductClass[] { new("00101", 3, [1, 3]), new("00103", 3, [2]), new("00104", 1, []), new("00105", 1, [2, 3]) }.ToDictionary(p => p.Code),
+            SpeciesGroups = new Dictionary<int, int?> { [1] = 10, [2] = 10, [3] = null },
+        };
+        string[] Found(StockItemsFilter filter) => StockItemsService.Page(source, filter).Rows.Select(r => r.Code).ToArray();
+        Assert.Equal(["00101", "00103"], Found(new() { Type = "3" }));
+        // 00106 não tem classificação nenhuma: conta como sem tipo e sem espécie.
+        Assert.Equal(["00106"], Found(new() { Type = StockItemsFilter.None }));
+        Assert.Equal(["00104", "00106"], Found(new() { NoSpecies = true }));
+        Assert.Equal(["00101", "00105", "00103"], Found(new() { Species = [1, 2] }));
+        Assert.Equal(["00101", "00105"], Found(new() { Species = [1, 2, 3] }));
+        Assert.Equal(["00105"], Found(new() { Type = "1", Species = [2] }));
+        Assert.Equal(["00101"], Found(new() { Type = "3", Situations = [StockSituation.Critico] }));
+        // Espécie excluída de um endereço antigo não esvazia a lista; tipo que não existe, sim.
+        Assert.Equal(5, Found(new() { Species = [99] }).Length);
+        Assert.Empty(Found(new() { Type = "99" }));
+        // Totais e contadores seguem o filtro.
+        var page = StockItemsService.Page(source, new() { Type = "1" });
+        Assert.Equal((2, 5), (page.Summary.Products, page.Summary.Catalog));
+    }
 
     [Fact]
     public void ListsOneRowPerFamilyByCoverageWithMissingCoverageLast()

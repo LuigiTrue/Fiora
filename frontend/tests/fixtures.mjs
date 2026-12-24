@@ -514,10 +514,28 @@ const situationRules = {
   Critico: (r) => ['Critico', 'Urgente'].includes(r.status), Urgente: (r) => r.status === 'Urgente', SobDemanda: (r) => r.status === 'SobDemanda', Ruptura: (r) => r.rupture, Regular: (r) => r.status === 'Regular',
   Excesso: (r) => r.status === 'Excesso', Parado: (r) => r.idle, SemConsumo: (r) => r.status === 'SemConsumo', SemMovimento: () => false, UnidadeDivergente: () => false,
 }
+// Classificação para o filtro geral: antibiótico e refrigerado em grupos diferentes; o que não está aqui fica sem tipo.
+const classTypes = [{ id: 1, name: 'Medicamento' }, { id: 2, name: 'Soro' }, { id: 3, name: 'Material' }]
+const classSpecies = [{ id: 2, name: 'Antibiótico', groupId: 2 }, { id: 3, name: 'Antifúngico', groupId: 2 }, { id: 7, name: 'Refrigerado', groupId: null }]
+const classed = {
+  '000321': [1, 3, 7], '000123': [1, 2, 7], '000456': [2], '000789': [3], '000654': [3], '001010': [3, 7], '001020': [3], '001030': [1, 2], '001040': [3],
+  '002010': [3], '002020': [3], '002030': [2], '000901': [3, 7], '000902': [2], '000903': [3], '000904': [1, 2], '000905': [3],
+  '004010': [2], '004020': [3], '004030': [1, 2], '004040': [3], '004060': [1, 7], '004070': [2], '004080': [1], '004090': [1], '004110': [3],
+}
+export const productClasses = { types: classTypes, species: classSpecies, groups: [{ id: 2, name: 'Classe' }],
+  products: [...Object.entries(classed).map(([code, [typeId, ...species]]) => ({ code, typeId, species })), { code: '002040', typeId: null, species: [] }] }
+/** A mesma regra do servidor em Itens em estoque. */
+function inScope(code, query) {
+  const type = query.get('tipoProduto'), species = query.getAll('especie').map(Number)
+  const product = productClasses.products.find((p) => p.code === code) ?? { typeId: null, species: [] }
+  const groups = Object.values(Object.groupBy(classSpecies.filter((s) => species.includes(s.id)), (s) => s.groupId ?? 0))
+  return (!type || (type === 'sem' ? product.typeId == null : product.typeId === Number(type))) && (!query.get('semEspecie') || !product.species.length)
+    && groups.every((g) => g.some((s) => product.species.includes(s.id)))
+}
 function stockItemsPage(query) {
   const get = (key) => query.get(key)
   const term = (get('busca') ?? '').toLowerCase()
-  const scope = stockItems.filter((r) => (!term || r.code.includes(term) || r.name.toLowerCase().includes(term))
+  const scope = stockItems.filter((r) => inScope(r.code, query) && (!term || r.code.includes(term) || r.name.toLowerCase().includes(term))
     && (!get('estoque') || r.stocks.some((s) => s.code === get('estoque'))) && (!get('grupo') || r.group === Number(get('grupo')))
     && (!get('abc') || (r.abc ?? 'sem') === get('abc'))
     && (!get('sc') || (get('sc') === 'sem' ? !r.request : get('sc') === 'com' ? r.request : r.request?.late))
@@ -737,6 +755,7 @@ export async function mockServices(page) {
     if (path === '/api/compras/entregas/historico') return route.fulfill({ json: changes.filter((c) => c.code === url.searchParams.get('codigo')) })
     if (path === '/api/compras/solicitacoes') return route.fulfill({ json: solicitations(deliveries, url.searchParams) })
     if (path === '/api/compras/pedidos') return route.fulfill({ json: [] })
+    if (path === '/api/estoque/classificacao') return route.fulfill({ json: productClasses })
     if (path === '/api/estoque/itens') return route.fulfill({ json: stockItemsPage(url.searchParams) })
     if (path === '/api/estoque/produtos') {
       const term = (url.searchParams.get('busca') ?? '').toLowerCase()

@@ -40,12 +40,11 @@ public sealed record CatalogFilter(string? Search = null, int? TypeId = null, in
     public CatalogProduct[] Apply(IEnumerable<CatalogProduct> products, IReadOnlyDictionary<int, int?> groups)
     {
         var rank = string.IsNullOrWhiteSpace(Search) ? null : ProductSheetService.Ranker(Search);
-        // Espécie que não existe mais não filtra: um endereço antigo mostra a lista, não um vazio sem explicação.
-        var species = (Species ?? []).Where(groups.ContainsKey).GroupBy(id => groups[id] ?? 0).Select(g => g.ToArray()).ToArray();
+        var species = new SpeciesChoice(Species ?? [], groups);
         return products.Where(p =>
             (TypeId == null || p.TypeId == TypeId) &&
             (!NoSpecies || p.Species.Length == 0) &&
-            species.All(group => group.Any(p.Species.Contains)) &&
+            species.Matches(p.Species) &&
             (Criticality == null || p.Criticality == Criticality) &&
             (!NoCriticality || p.Criticality == null) &&
             (Restock == null || p.Restock == Restock) &&

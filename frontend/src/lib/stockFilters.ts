@@ -1,5 +1,6 @@
 import type { components } from '@/api/schema'
 import { categoryNames } from './categories'
+import { isScoped, none, readScope, writeScope } from './productScope'
 
 // Filtros de Itens em estoque. O endereço da página é o estado: a lista, o caminho de navegação e a volta da Ficha leem daqui.
 export type Situation = components['schemas']['StockSituation']
@@ -53,6 +54,9 @@ const filters: Record<string, { valid: (value: string) => boolean; label: (value
   busca: { valid: text(100), label: v => `“${v.trim()}”` },
 }
 
+/** Tipo e espécie têm a barra própria no alto da tela, com os nomes do cadastro; aqui só entram no caminho de navegação. */
+const scopeLabel = 'Tipo e espécie'
+
 /** Só os filtros conhecidos e com valor válido: endereço editado à mão não derruba a consulta. */
 export function readFilters(search: string | URLSearchParams) {
   const source = new URLSearchParams(search), clean = new URLSearchParams()
@@ -60,6 +64,7 @@ export function readFilters(search: string | URLSearchParams) {
     const values = key === 'situacao' ? [...new Set(source.getAll(key))] : source.getAll(key).slice(0, 1)
     for (const value of values) if (valid(value)) clean.append(key, value.trim())
   }
+  writeScope(clean, readScope(source))
   const order = source.get('ordem')
   if (order && orders.some(o => o.value === order)) clean.set('ordem', order)
   const page = Number(source.get('pagina'))
@@ -72,6 +77,10 @@ export type ActiveFilter = { key: string; value: string; label: string }
 export const activeFilters = (search: string | URLSearchParams): ActiveFilter[] =>
   [...readFilters(search)].filter(([key]) => Object.hasOwn(filters, key)).map(([key, value]) => ({ key, value, label: filters[key].label(value) }))
 
+/** Filtros ligados no caminho de navegação: os da lista e, num item só, o tipo e a espécie. */
+export const filterTrail = (search: string | URLSearchParams) =>
+  [...(isScoped(readScope(search)) ? [scopeLabel] : []), ...activeFilters(search).map(f => f.label)]
+
 /** Parâmetros da API: os mesmos nomes do endereço, com a direção separada da ordem. */
 export function apiQuery(search: string | URLSearchParams, extra: Record<string, string> = {}) {
   const query = readFilters(search)
@@ -79,6 +88,10 @@ export function apiQuery(search: string | URLSearchParams, extra: Record<string,
   query.delete('ordem')
   if (order) query.set('ordem', order)
   if (direction) query.set('desc', 'true')
+  if (query.get('especie') === none) {
+    query.delete('especie')
+    query.set('semEspecie', 'true')
+  }
   for (const [key, value] of Object.entries(extra)) query.set(key, value)
   return query.toString()
 }

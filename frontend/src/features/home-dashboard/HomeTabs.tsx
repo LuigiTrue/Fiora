@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, CalendarClock, PackageCheck, ShieldCheck } from 'lucide-react'
 import type { HomePanel } from '@/api/dashboard'
 import { useAccess } from '@/auth/SessionProvider'
@@ -8,8 +8,11 @@ import { BarList, type Bar } from '@/components/shared/BarList'
 import { Quantity } from '@/components/shared/Quantity'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { count, days, money, moneyCompact, quantity } from '@/lib/format'
+import { withScope } from '@/lib/productScope'
+import { useProductScope } from '@/lib/useProductScope'
 import { stockItemsPath } from '@/modules'
-import { day, Empty, Ends, EssentialNote, OpenOrders, plural, shortDay, Usage } from './parts'
+import { day, Empty, Ends, EssentialNote, OpenOrders, plural, ScopedEmpty, shortDay, Usage } from './parts'
+import { useScopedPanel } from './scope'
 
 // Prévia de cada assunto do painel: poucas linhas, um gráfico que filtra e o caminho para a tela completa.
 const ROWS = 8, BARS = 10
@@ -20,9 +23,11 @@ export const homeTabs = [
 ] as const
 export type HomeTab = (typeof homeTabs)[number]['id']
 
+/** A tela de destino abre com o mesmo tipo e a mesma espécie. */
 function SeeAll({ to, where }: { to: string; where: string }) {
+  const [params] = useSearchParams()
   if (!useAccess().opens(to)) return null
-  return <Link className="text-link hd-see-all" to={to}>Ver tudo<span className="sr-only"> em {where}</span><ArrowRight size={14} aria-hidden="true" /></Link>
+  return <Link className="text-link hd-see-all" to={withScope(to, params)}>Ver tudo<span className="sr-only"> em {where}</span><ArrowRight size={14} aria-hidden="true" /></Link>
 }
 
 /** Quanto da lista está na prévia, com o filtro do gráfico escrito e fácil de tirar. */
@@ -51,14 +56,15 @@ function Filter({ title, label, className, bars, selected, onSelect }: {
 const Split = ({ children }: { children: ReactNode }) => <div className="hd-split">{children}</div>
 
 function Critical({ panel: { critical, rules } }: { panel: HomePanel }) {
+  const scoped = useProductScope().active
   const [group, setGroup] = useState<string | null>(null)
   const bars = useMemo(() => groupBars(critical, r => r.category, ['produto', 'produtos']), [critical])
   // A ordem vem do servidor: criticidade Z primeiro, depois o que acaba antes.
   const rows = critical.filter(r => !group || r.category === group)
   const all = <SeeAll to="/StockAnalysis?aba=criticos" where="Análise de estoque" />
   if (!critical.length) return <SectionPanel id="criticos" className="hd-block" title="Produtos com estoque crítico" action={all}>
-    <Empty icon={ShieldCheck} title={`Nada acaba nos próximos ${rules.criticalDays} dias`}>
-      Nenhum produto de uso recorrente nesse prazo, e nenhum dos que não podem faltar zerado ou abaixo do mínimo.</Empty></SectionPanel>
+    {scoped ? <ScopedEmpty /> : <Empty icon={ShieldCheck} title={`Nada acaba nos próximos ${rules.criticalDays} dias`}>
+      Nenhum produto de uso recorrente nesse prazo, e nenhum dos que não podem faltar zerado ou abaixo do mínimo.</Empty>}</SectionPanel>
   return <Split>
     <SectionPanel id="criticos" className="hd-block" title="Produtos com estoque crítico" action={all}>
       <Table title="Produtos críticos" numeric={[1]} columns={['Produto', 'Estoque', 'Consumo', 'Quando acaba']}>
@@ -76,6 +82,7 @@ function Critical({ panel: { critical, rules } }: { panel: HomePanel }) {
 }
 
 function Rupture({ panel: { rupture, ruptureWindows: windows, rules } }: { panel: HomePanel }) {
+  const scoped = useProductScope().active
   const [month, setMonth] = useState<string | null>(null)
   const months = Math.round(rules.horizonDays / 30)
   // A ordem vem do servidor: ruptura mais próxima primeiro.
@@ -83,8 +90,8 @@ function Rupture({ panel: { rupture, ruptureWindows: windows, rules } }: { panel
   const title = `Podem faltar em ${months} meses`
   const all = <SeeAll to={stockItemsPath + '?situacao=Ruptura&ordem=Ruptura'} where="Itens em estoque" />
   if (!rupture.length) return <SectionPanel id="ruptura" className="hd-block" title={title} action={all}>
-    <Empty icon={CalendarCheck} title={`Nenhuma ruptura prevista em ${months} meses`}>
-      Com o consumo atual e os pedidos no prazo, nenhum produto fora dos críticos fica sem estoque em {rules.horizonDays} dias.</Empty></SectionPanel>
+    {scoped ? <ScopedEmpty /> : <Empty icon={CalendarCheck} title={`Nenhuma ruptura prevista em ${months} meses`}>
+      Com o consumo atual e os pedidos no prazo, nenhum produto fora dos críticos fica sem estoque em {rules.horizonDays} dias.</Empty>}</SectionPanel>
   return <Split>
     <SectionPanel id="ruptura" className="hd-block" title={title} action={all}>
       <Table title={`Produtos com ruptura prevista em ${months} meses`} numeric={[1]} columns={['Produto', 'Estoque', 'Ruptura prevista', 'Pedido em aberto']}>
@@ -106,12 +113,13 @@ function Rupture({ panel: { rupture, ruptureWindows: windows, rules } }: { panel
 }
 
 function Idle({ panel: { slow, rules } }: { panel: HomePanel }) {
+  const scoped = useProductScope().active
   // A ordem vem do servidor: maior valor parado primeiro; sem preço no fim, por saldo.
   const top = slow.filter(r => r.value != null && r.value > 0).slice(0, BARS)
   const expiring = useMemo(() => slow.filter(r => r.expiringQuantity > 0).sort((a, b) => (a.nextExpiry ?? '').localeCompare(b.nextExpiry ?? '')), [slow])
   const all = <SeeAll to={stockItemsPath + '?situacao=Parado&ordem=Valor%3Adesc'} where="Itens em estoque" />
   if (!slow.length) return <SectionPanel id="parados" className="hd-block" title="Maior valor parado" action={all}>
-    <Empty icon={PackageCheck} title="Nenhum produto parado">Tudo que tem saldo teve consumo em {rules.slowWindowDays} dias e cobre até {rules.slowCoverageDays} dias.</Empty></SectionPanel>
+    {scoped ? <ScopedEmpty /> : <Empty icon={PackageCheck} title="Nenhum produto parado">Tudo que tem saldo teve consumo em {rules.slowWindowDays} dias e cobre até {rules.slowCoverageDays} dias.</Empty>}</SectionPanel>
   return <Split>
     <SectionPanel id="parados" className="hd-block" title="Maior valor parado" action={all}>
       {top.length ? <div className="hd-chart"><BarList className="hd-top-bars" label={`Maior valor parado, até ${BARS} produtos`} bars={top.map(r => ({
@@ -133,6 +141,7 @@ function Idle({ panel: { slow, rules } }: { panel: HomePanel }) {
 }
 
 function Misplaced({ panel: { transfers, freshness } }: { panel: HomePanel }) {
+  const scoped = useProductScope().active
   const { can } = useAccess()
   const [rule, setRule] = useState<string | null>(null)
   const bars = useMemo(() => groupBars(transfers, t => t.rule, ['sugestão', 'sugestões']), [transfers])
@@ -140,7 +149,7 @@ function Misplaced({ panel: { transfers, freshness } }: { panel: HomePanel }) {
   const all = <SeeAll to="/StockAnalysis?aba=transferencias" where="Análise de estoque" />
   const note = !freshness.sectorTo && <p className="hd-filtered">Sem o consumo por setor, a regra de consumo concentrado fica de fora. {can('ImportsEdit') && <Link to="/DataUpdates">Importar relatório</Link>}</p>
   if (!transfers.length) return <SectionPanel id="transferencias" className="hd-block" title="Fora do estoque indicado" action={all}>
-    <Empty icon={PackageCheck} title="Tudo guardado no lugar certo">Sem novidade por aqui: nenhum saldo fora do estoque indicado.</Empty>{note}</SectionPanel>
+    {scoped ? <ScopedEmpty /> : <Empty icon={PackageCheck} title="Tudo guardado no lugar certo">Sem novidade por aqui: nenhum saldo fora do estoque indicado.</Empty>}{note}</SectionPanel>
   return <Split>
     <SectionPanel id="transferencias" className="hd-block" title="Fora do estoque indicado" action={all}>
       <Table title="Sugestões de transferência" numeric={[1]} columns={['Produto', 'Quantidade', 'Onde está', 'Destino sugerido']}>
@@ -158,7 +167,10 @@ function Misplaced({ panel: { transfers, freshness } }: { panel: HomePanel }) {
   </Split>
 }
 
-export function HomeTabContent({ tab, panel }: { tab: HomeTab; panel: HomePanel }) {
-  return tab === 'criticos' ? <Critical panel={panel} /> : tab === 'ruptura' ? <Rupture panel={panel} />
-    : tab === 'parados' ? <Idle panel={panel} /> : <Misplaced panel={panel} />
+export function HomeTabContent({ tab, panel: all }: { tab: HomeTab; panel: HomePanel }) {
+  const { key } = useProductScope()
+  const panel = useScopedPanel(all)
+  // Com outro tipo ou espécie, o filtro escolhido no gráfico pode não existir mais: a aba recomeça.
+  return tab === 'criticos' ? <Critical key={key} panel={panel} /> : tab === 'ruptura' ? <Rupture key={key} panel={panel} />
+    : tab === 'parados' ? <Idle key={key} panel={panel} /> : <Misplaced key={key} panel={panel} />
 }

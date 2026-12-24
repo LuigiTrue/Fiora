@@ -5,6 +5,7 @@ import type { Session, SupplySite } from '@/api/client'
 import {
   destinations, hubDays, loadAlerts, loadDailyPlan, loadHubPlan, loadIndicators, type Destination, type PickView, type ReplenishmentLot,
 } from '@/api/replenishmentPlan'
+import { ProductScope } from '@/components/shared/ProductScope'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { AccessNotice } from '@/features/access/AccessNotice'
 import { can } from '@/modules'
@@ -51,6 +52,12 @@ function initialDays(search: string) {
   const text = new URLSearchParams(search).get('dias') ?? ''
   const days = Number(text)
   return /^\d{1,2}$/.test(text) && days >= hubDays.min && days <= hubDays.max ? days : hubDays.default
+}
+
+/** O que o filtro por tipo e espécie não muda em cada aba. */
+const scopeNotes: Record<string, string> = {
+  separar: '“Fora da lista” continua com todos os produtos.', solicitar: '“Fora da lista” continua com todos os produtos.',
+  indicadores: 'Vale para Repor primeiro. Os cartões e os gráficos continuam com todos os produtos.',
 }
 
 export default function ReplenishmentPage({ user }: { user: Session }) {
@@ -149,7 +156,7 @@ export default function ReplenishmentPage({ user }: { user: Session }) {
   if (!available.length) return <AccessNotice title="Nenhum estoque da reposição liberado para você">
     A Reposição trata do 997, do 998 e do 1059. Procure quem administra o Fiora para liberar um deles.</AccessNotice>
   return <div className="stk-page rp-page">
-    <Tabs.Root value={tab} onValueChange={value => choose(value)}>
+    <ProductScope note={scopeNotes[tab]}><Tabs.Root value={tab} onValueChange={value => choose(value)}>
       <PageTabList label="Reposição" tabs={available} />
       {(['separar', 'solicitar'] as const).map(id => <Tabs.Content key={id} value={id}>
         {daily.error ? <PanelError message={daily.error} retry={daily.retry} />
@@ -177,7 +184,7 @@ export default function ReplenishmentPage({ user }: { user: Session }) {
               openCounts={available.some(t => t.id === 'contagens') ? stock => { focusCounts.current = true; openCounts(stock) } : undefined} />}
       </Tabs.Content>
       <Tabs.Content value="contagens"><CountsPanel user={user} site={counting} choose={openCounts} focusTitle={focusCounts} /></Tabs.Content>
-    </Tabs.Root>
+    </Tabs.Root></ProductScope>
     <p className="sr-only" role="status" aria-live="polite">{picks.announcement}</p>
   </div>
 }

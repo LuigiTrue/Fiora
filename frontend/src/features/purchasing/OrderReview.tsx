@@ -13,6 +13,7 @@ import { StockSelect } from '@/features/stock/StockSelect'
 import { useAccess, useSession } from '@/auth/SessionProvider'
 import { AccessLink } from '@/components/shared/AccessLink'
 import { clearDraft, readDraft, useDraft, writeDraft } from '@/lib/drafts'
+import { useProductScope, useScoped } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { deliveriesHref, withReturn } from '@/modules'
 import { stamp as moment } from '@/lib/format'
@@ -102,9 +103,11 @@ function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage
   const [filter, setFilter] = useState('all')
   const [page, setPage] = useState({ n: 1, key: '' })
   const quantity = (l: OrderLine) => edits[l.itemId] !== undefined && edits[l.itemId] !== '' ? Number(edits[l.itemId]) : l.approved
+  const scope = useProductScope()
   const lines = order.lines.filter(l => l.section === stage.section)
-  const rows = lines.filter(l => matches(l, filter, search, quantity(l)))
-  const key = filter + search + stage.section
+  // O filtro geral só esconde linhas: o valor e a conclusão são da etapa inteira.
+  const rows = lines.filter(l => scope.has(l.code) && matches(l, filter, search, quantity(l)))
+  const key = filter + search + stage.section + scope.key
   const pages = Math.max(1, Math.ceil(rows.length / pageSize))
   const current = Math.min(page.key === key ? page.n : 1, pages)
   const total = lines.reduce((sum, l) => sum + ((quantity(l) ?? 0) > 0 && l.price != null ? quantity(l)! * l.price : 0), 0)
@@ -143,7 +146,7 @@ function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage
       : <div className="stk-tools"><span>{qty(rows.length)} {rows.length === 1 ? 'produto' : 'produtos'} · Página {current} de {pages}</span>
         <Button variant="outline" disabled={current <= 1} onClick={() => setPage({ n: current - 1, key })}>Anterior</Button>
         <Button variant="outline" disabled={current >= pages} onClick={() => setPage({ n: current + 1, key })}>Próxima</Button></div>}
-    <footer className="po-review-foot"><div><small>Valor previsto da etapa</small><strong>{brl(total)}</strong></div>
+    <footer className="po-review-foot"><div><small>Valor previsto da etapa{scope.active && ' inteira'}</small><strong>{brl(total)}</strong></div>
       {canApprove && !stage.complete && <Button variant="outline" onClick={() => void run(version => finishStage(order.id, stage.section, version))}>Concluir etapa</Button>}
     </footer>
   </>
@@ -152,7 +155,8 @@ function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage
 function Unclassified({ order, run }: { order: Order; run: Run }) {
   const [search, setSearch] = useState('')
   const term = search.trim().toLocaleLowerCase('pt-BR')
-  const rows = order.unclassified.filter(i => !term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term))
+  const shown = useScoped(order.unclassified)
+  const rows = shown.filter(i => !term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term))
   return <>
     <div className="stk-panel-title"><h3 className="po-stage-title">Produtos sem etapa</h3><span>{qty(order.unclassified.length)} {order.unclassified.length === 1 ? 'produto' : 'produtos'}</span></div>
     <p className="stk-caption">Escolha a etapa; ela vale também para os próximos pedidos. Se um setor faz o pedido, marque em <AccessLink to={storesHref()}>Configurações → Estoques</AccessLink>.</p>
@@ -164,6 +168,7 @@ function Unclassified({ order, run }: { order: Order; run: Run }) {
         <td data-label="Destino">{order.canEdit ? <StockSelect label={'Destino de ' + item.name} value="" onChange={v => void run(version => classify(order.id, item.itemId, version, Number(v)))}
           options={[{ value: '', label: 'Escolher etapa' }, ...suggestedFirst(destinations(order), item.suggestedSection)]} /> : 'Sem etapa'}</td></tr>)}
     </Table>
+    {rows.length === 0 && <p role="status" className="stk-empty">Nenhum produto com esses filtros. Tenta tirar algum.</p>}
     {rows.length > 50 && <p className="stk-caption">Mostrando 50 de {qty(rows.length)}. Use a busca para encontrar os demais.</p>}
   </>
 }
@@ -183,7 +188,8 @@ function SectorOrders({ order }: { order: Order }) {
   const groups = [...order.sectors.map(s => ({ key: s.code, name: s.name, code: s.code as string | null, count: order.sectorItems.filter(i => i.stocks.includes(s.code)).length })),
     ...legacy.map(name => ({ key: 'setor:' + name, name, code: null, count: order.sectorItems.filter(i => !i.stocks.length && i.sector === name).length }))]
   const inGroup = (i: Order['sectorItems'][number], key: string) => key.startsWith('setor:') ? !i.stocks.length && i.sector === key.slice(6) : i.stocks.includes(key)
-  const rows = order.sectorItems.filter(i => (stock === 'all' || inGroup(i, stock)) &&
+  const shown = useScoped(order.sectorItems), { active } = useProductScope()
+  const rows = shown.filter(i => (stock === 'all' || inGroup(i, stock)) &&
     (!term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term)))
   return <>
     <div className="stk-panel-title"><h3 className="po-stage-title">Pedido dos setores</h3><span>{qty(order.sectorItems.length)} {order.sectorItems.length === 1 ? 'produto' : 'produtos'}</span></div>
@@ -204,7 +210,7 @@ function SectorOrders({ order }: { order: Order }) {
     {order.sectorItems.length === 0
       ? <p role="status" className="stk-empty">Nenhum produto marcado como pedido pelo setor. Todos os produtos entram no cálculo.
         Se algum setor faz o próprio pedido, marque os produtos dele em Configurações → Estoques.</p>
-      : rows.length === 0 ? <p role="status" className="stk-empty">Nenhum produto com esse nome ou código neste estoque.</p>
+      : rows.length === 0 ? <p role="status" className="stk-empty">{active ? 'Nenhum produto com esses filtros. Tenta tirar algum.' : 'Nenhum produto com esse nome ou código neste estoque.'}</p>
       : <Table title="Produtos pedidos pelos setores" columns={['Produto', 'Pedido por']}>
         {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code} unit={item.unit} /></th>
           <td data-label="Pedido por">{item.sector}</td></tr>)}

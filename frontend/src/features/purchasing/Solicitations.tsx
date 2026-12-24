@@ -13,6 +13,7 @@ import { useNotifications } from '@/components/layout/Notifications'
 import { SearchField } from '@/features/home-dashboard/parts'
 import { brasiliaDay } from '@/features/imports/model'
 import { date, Table } from '@/features/stock/presentation'
+import { useProductScope, useScoped } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { useLatest } from '@/lib/useLatest'
 import { lastMonths, periodOf, writePeriod, type Period } from '@/lib/period'
@@ -116,14 +117,22 @@ function useProductSearch(text: string) {
   return term.length < 2 ? null : state.term === term ? state : { term, loading: true as const }
 }
 
+type Match = SolicitationProductSearch['lines'][number]
+const noMatch: Match[] = []
+const matchCode = (row: Match) => row.line.code
+
 function SearchResults({ search }: { search: NonNullable<ReturnType<typeof useProductSearch>> }) {
+  const { active } = useProductScope()
+  const lines = useScoped('result' in search && search.result ? search.result.lines : noMatch, matchCode)
   if ('loading' in search) return <div className="sol-results" role="status" aria-busy="true"><span className="sr-only">Procurando o produto…</span>
     {[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
   if (search.error || !search.result) return <p role="alert" className="sol-results">Falha na busca. {search.error}</p>
-  const { lines, total } = search.result
+  const { total, lines: found } = search.result
+  if (found.length && !lines.length) return <p className="stk-empty sol-results" role="status">Nenhum {found.length < total ? `dos ${found.length} primeiros itens` : 'item'} com “{search.term}” tem esse tipo e espécie.</p>
   if (!lines.length) return <p className="stk-empty sol-results" role="status">Nenhuma SC guardada com “{search.term}”. Confira o código, com ou sem os zeros à esquerda, ou parte da descrição.</p>
   return <div className="sol-results">
-    <p className="po-caption" role="status">{total === 1 ? '1 item encontrado' : `${total} itens encontrados`}{total > lines.length && `, mostrando os ${lines.length} primeiros`}. Abertas primeiro, da emissão mais recente para a mais antiga.</p>
+    <p className="po-caption" role="status">{active ? `${plural(lines.length, 'item', 'itens')} desse tipo e espécie, ${found.length < total ? `entre os ${found.length} primeiros de ${total} encontrados` : `de ${total} ${total === 1 ? 'encontrado' : 'encontrados'}`}`
+      : <>{total === 1 ? '1 item encontrado' : `${total} itens encontrados`}{total > lines.length && `, mostrando os ${lines.length} primeiros`}</>}. Abertas primeiro, da emissão mais recente para a mais antiga.</p>
     <MatchTable title={`SCs com ${search.term}`} rows={lines} />
   </div>
 }
@@ -148,6 +157,7 @@ function Close({ item, done }: { item: Solicitation; done: () => Promise<void> }
 
 function Card({ item, editable, period, done }: { item: Solicitation; editable: boolean; period: Period | null; done: () => Promise<void> }) {
   const pending = item.lines.filter(l => l.pending).length
+  const lines = useScoped(item.lines)
   const title = `SC ${item.number}`
   return <article className="sol-card" aria-labelledby={`sol-${item.id}`}>
     <header className="sol-head">
@@ -160,8 +170,9 @@ function Card({ item, editable, period, done }: { item: Solicitation; editable: 
       </div>
       <span className="poc-status" data-status={item.status}>{statusNames[item.status] ?? item.status}</span>
     </header>
+    {lines.length < item.lines.length && <p className="po-caption">Mostrando {lines.length} de {plural(item.lines.length, 'item', 'itens')}, pelo tipo e espécie.</p>}
     <Table title={'Itens da ' + title} columns={['Produto', 'Solicitado', 'Recebido', 'Falta', 'Entrega prevista']} numeric={[1, 2, 3]}>
-      {item.lines.map(l => <tr key={l.id} data-pending={l.pending || undefined}>
+      {lines.map(l => <tr key={l.id} data-pending={l.pending || undefined}>
         <th scope="row"><strong>{l.description}</strong><small className="stk-code">{[l.code, l.abc && 'classe ' + l.abc].filter(Boolean).join(' · ')}</small>
           {l.lastSupplier && <small className="stk-code">Última compra: {l.lastSupplier}{l.lastPrice != null && ', ' + unitPrice(l.lastPrice) + ' cada'}
             {l.lastPurchaseOn && ' em ' + date(l.lastPurchaseOn)}</small>}</th>
@@ -206,6 +217,7 @@ export function Solicitations() {
   const data = useLatest(fresh?.read === read ? fresh.data : first)
   const [text, setText] = useState('')
   const search = useProductSearch(text)
+  const { active, has } = useProductScope()
   async function reload() {
     try { setFresh({ read, data: await readSolicitations({ from, to }, view === 'all') }) }
     catch { retry() }
@@ -219,6 +231,8 @@ export function Solicitations() {
   if (!data) return error ? <section className="poc-block"><p role="alert">As SCs não carregaram. {error}</p>
     <Button variant="outline" onClick={retry}>Tentar de novo</Button></section> : <Loading />
   const { scan } = data
+  // A SC aparece quando algum item atende ao filtro geral; o cartão mostra só esses itens.
+  const shown = active ? data.solicitations.filter(s => s.lines.some(l => has(l.code))) : data.solicitations
   const standard = lastMonths(today)
   const period = from === standard.from && to === standard.to ? null : { from, to }
   return <section className="poc-block" aria-label="Solicitações de Compras" aria-busy={loading || undefined}>
@@ -240,12 +254,13 @@ export function Solicitations() {
         return query
       }, { replace: true })} />}
       {!search && <SegmentedChoice legend="Mostrar" hideLegend size="sm" value={view} onChange={setView}
-        options={[{ value: 'open', label: 'Em aberto' }, { value: 'all', label: `Todas (${data.total})` }]} />}
+        options={[{ value: 'open', label: 'Em aberto' }, { value: 'all', label: active ? 'Todas' : `Todas (${data.total})` }]} />}
     </div>
     {error && <p role="alert" className="po-notice">O período não carregou. {error} As SCs abaixo são da última leitura. <Button variant="outline" size="sm" onClick={retry}>Tentar de novo</Button></p>}
-    {search ? <SearchResults search={search} /> : data.solicitations.length === 0
+    {search ? <SearchResults search={search} /> : data.solicitations.length > 0 && shown.length === 0 ? <p className="stk-empty">Nenhuma SC {view === 'open' && 'em aberto '}com esse tipo e espécie neste período.</p>
+      : data.solicitations.length === 0
       ? <p className="stk-empty">{data.total === 0 ? 'Nenhuma SC emitida neste período. Mude as datas ou leia as pastas de cotação.'
         : 'Nenhuma SC em aberto neste período. Tudo que foi pedido já chegou ou foi encerrado.'}</p>
-      : <div className="sol-list">{data.solicitations.map(s => <Card key={s.id} item={s} editable={data.editable} period={period} done={reload} />)}</div>}
+      : <div className="sol-list">{shown.map(s => <Card key={s.id} item={s} editable={data.editable} period={period} done={reload} />)}</div>}
   </section>
 }

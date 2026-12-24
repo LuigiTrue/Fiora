@@ -1,0 +1,19 @@
+/* Filtro geral por tipo e espécie: uma linha acima das abas; no celular, os dois campos dividem a largura. */
+.product-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; margin: 0 0 17px; }
+.hd-page > .product-scope { margin: 0; }
+.product-scope-title { font-size: 13px; color: var(--muted-foreground); }
+.product-scope .stk-select { min-width: 190px; max-width: 280px; background: var(--card); }
+.product-scope p { margin: 0; font-size: 13px; }
+.product-scope .product-scope-note { flex-basis: 100%; font-size: 12px; color: var(--muted-foreground); text-wrap: pretty; }
+.product-scope-tag { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; max-width: 100%; padding: 3px 9px; border: 1px solid var(--border); border-radius: 2px; background: var(--muted); color: var(--foreground); font-size: 12px; text-align: left; overflow-wrap: anywhere; cursor: pointer; transition: border-color var(--transition-fast); }
+.product-scope-tag:hover { border-color: var(--foreground); }
+.product-scope-tag:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.product-scope-tag svg { flex-shrink: 0; color: var(--muted-foreground); }
+.product-scope-loading { display: grid; gap: 12px; }
+.product-scope-loading > :not(.sr-only) { height: 56px; }
+
+@media (max-width: 640px) {
+  .product-scope-title { display: none; }
+  .product-scope .stk-select { flex: 1 1 calc(50% - 5px); min-width: 0; max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) { .product-scope-tag { transition: none; } }

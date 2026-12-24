@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { quantity } from '@/lib/format'
 import { ItemName } from '@/features/stock/presentation'
+import { useProductScope } from '@/lib/useProductScope'
 import { kindOrder, kindTitle, lineKey, Lots, Note, pickedText, plural, shortfallText, sourcesText } from './parts'
 import type { Mark, Undo } from './usePlan'
 
@@ -112,6 +113,7 @@ export function PickList({ site, products, editable, me, busy, mark, undo, openR
   site: string; products: DailyProduct[]; editable: boolean; me: string; busy: ReadonlySet<string>
   mark: Mark; undo: Undo; openRequests: () => void
 }) {
+  const scoped = useProductScope().active
   const [hideDone, setHideDone] = useState(false)
   const rows = products.flatMap(product => product.lines.filter(l => l.source === hub).map(line => ({ product, line })))
   const done = rows.filter(r => r.line.pick).length
@@ -130,8 +132,8 @@ export function PickList({ site, products, editable, me, busy, mark, undo, openR
       <span>{done} de {plural(rows.length, 'produto separado', 'produtos separados')}</span>
       <progress max={rows.length} value={done} aria-label={`Separação no 1059: ${done} de ${rows.length}`} />
     </div>}
-    {rows.length === 0 ? <p className="rp-empty">Sem novidade no 1059 para o {site}.</p>
-      : visible.length === 0 ? <p className="rp-empty">Tudo separado. Menos uma labuta no dia.</p>
+    {rows.length === 0 ? <p className="rp-empty">{scoped ? `Nada desse tipo e espécie no 1059 para o ${site}.` : `Sem novidade no 1059 para o ${site}.`}</p>
+      : visible.length === 0 ? <p className="rp-empty">{scoped ? 'Tudo desse tipo e espécie já foi separado.' : 'Tudo separado. Menos uma labuta no dia.'}</p>
       : kindOrder.map(kind => {
         const group = visible.filter(r => r.product.kind === kind)
         if (!group.length) return null

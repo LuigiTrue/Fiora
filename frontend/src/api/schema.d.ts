@@ -4755,6 +4755,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/estoque/classificacao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProductClasses"];
+                        "application/json": components["schemas"]["ProductClasses"];
+                        "text/json": components["schemas"]["ProductClasses"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trello/status": {
         parameters: {
             query?: never;
@@ -9305,6 +9356,18 @@ export interface components {
             to?: number;
             stocks?: string[];
         };
+        ClassSpecies: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            /** Format: int32 */
+            groupId?: number | null;
+        };
+        ClassTerm: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+        };
         ClassifyInput: {
             /** Format: int32 */
             version?: number;
@@ -10127,6 +10190,18 @@ export interface components {
             instance?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        ProductClass: {
+            code: string;
+            /** Format: int32 */
+            typeId?: number | null;
+            species: number[];
+        };
+        ProductClasses: {
+            types: components["schemas"]["ClassTerm"][];
+            species: components["schemas"]["ClassSpecies"][];
+            groups: components["schemas"]["ClassTerm"][];
+            products: components["schemas"]["ProductClass"][];
         };
         ProductFamily: {
             master?: components["schemas"]["FamilyMember"];

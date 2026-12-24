@@ -30,7 +30,6 @@ public sealed record ReplenishmentIndicators(DateOnly Today, DateTime? MirrorAt,
 public static class ReplenishmentIndicatorRules
 {
     public const int HistoryDays = 14;
-    public const int PriorityCount = 8;
 
     private enum Band { Empty, Critical, Attention, Regular, NoConsumption }
 
@@ -76,7 +75,7 @@ public static class ReplenishmentIndicatorRules
         return product.Target - remaining < product.Target * criticalBelow / regularFrom ? Band.Critical : Band.Attention;
     }
 
-    /// <summary>Os produtos a repor com menor cobertura nos dois destinos; sem saldo e parciais desempatam primeiro.</summary>
+    /// <summary>Os produtos a repor nos dois destinos, da menor cobertura para a maior; sem saldo e parciais desempatam primeiro. A tela mostra o começo da lista, depois do filtro por tipo e espécie.</summary>
     public static PriorityProduct[] Priorities(IEnumerable<DailySite> sites) => sites
         .SelectMany(site => site.Products
             .Where(p => p.Status is ReplenishmentStatus.NoStock or ReplenishmentStatus.Partial or ReplenishmentStatus.Replenish
@@ -84,7 +83,6 @@ public static class ReplenishmentIndicatorRules
             .Select(p => (Site: site.Code, Product: p)))
         .OrderBy(x => x.Product.Coverage ?? decimal.MaxValue).ThenBy(x => DailyPlanner.Rank(x.Product.Status))
         .ThenBy(x => x.Product.Name, StringComparer.CurrentCulture).ThenBy(x => x.Site, StringComparer.Ordinal)
-        .Take(PriorityCount)
         .Select(x => new PriorityProduct(x.Site, x.Product.ItemId, x.Product.Code, x.Product.Name, x.Product.Unit, x.Product.Coverage,
             x.Product.Status, x.Product.Need, x.Product.Shortfall))
         .ToArray();

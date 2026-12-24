@@ -9,8 +9,9 @@ import { SectionPanel } from '@/components/fiora/shared'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { stamp } from '@/lib/format'
+import { useProductScope } from '@/lib/useProductScope'
 import { criticalColumns, criticalPdf, criticalRow } from './criticalReport'
-import { BandLegend, Classes, day, Empty, Ends, EssentialNote, ExportButtons, matches, plural, SearchField, TableFooter, Usage, usePaged } from './parts'
+import { BandLegend, Classes, day, Empty, Ends, EssentialNote, ExportButtons, matches, plural, ScopedEmpty, SearchField, TableFooter, Usage, usePaged } from './parts'
 
 type Band = '' | 'urgent' | 'attention'
 
@@ -27,11 +28,14 @@ export function CriticalBlock({ panel, onDemand = false, action, awaiting }: {
 }) {
   const { rules, today, freshness } = panel
   const author = useSession().user?.name ?? ''
+  const scope = useProductScope()
   const list = onDemand ? panel.onDemand : panel.critical
   const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('')
+  const [asked, setCategory] = useState('')
   const [band, setBand] = useState<Band>('')
   const categories = useMemo(() => [...new Set(list.map(r => r.category))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [list])
+  // A categoria escolhida pode sair da lista com o filtro geral: aí valem todas.
+  const category = categories.includes(asked) ? asked : ''
   const rows = useMemo(() => list.filter(r => matches(r, search) && (!category || r.category === category) &&
     (!band || r.urgent === (band === 'urgent'))), [list, search, category, band])
   const paged = usePaged(rows)
@@ -67,11 +71,11 @@ export function CriticalBlock({ panel, onDemand = false, action, awaiting }: {
       {!rows.length && <p className="hd-filtered" role="status">Nenhum produto com esses filtros. Tira algum e tenta de novo.</p>}
       <TableFooter total={rows.length} noun={['produto', 'produtos']} paged={paged}>
         <ExportButtons disabled={!rows.length} build={async format => ({
-          filename: (onDemand ? 'sob-demanda-' : 'criticos-') + today, title, sheet: onDemand ? 'Sob demanda' : 'Críticos', reference: reference(panel),
+          filename: (onDemand ? 'sob-demanda-' : 'criticos-') + today, title, sheet: onDemand ? 'Sob demanda' : 'Críticos', reference: reference(panel, scope.label),
           columns: criticalColumns, rows: rows.map(criticalRow), ...(format === 'pdf' ? criticalPdf(rows, await awaiting?.() ?? null, author) : {}),
         })} />
       </TableFooter>
-    </> : onDemand ? <Empty icon={ShieldCheck} title="Nenhum produto sob demanda">Nenhum produto de uso esporádico com menos de {rules.criticalDays} dias de estoque.</Empty>
+    </> : scope.active ? <ScopedEmpty /> : onDemand ? <Empty icon={ShieldCheck} title="Nenhum produto sob demanda">Nenhum produto de uso esporádico com menos de {rules.criticalDays} dias de estoque.</Empty>
       : <Empty icon={ShieldCheck} title={`Nada acaba nos próximos ${rules.criticalDays} dias`}>
         Nenhum produto de uso recorrente nesse prazo, e nenhum dos que não podem faltar zerado ou abaixo do mínimo.</Empty>}
   </SectionPanel>
@@ -83,7 +87,8 @@ export function consumptionPeriod({ freshness: f, rules }: HomePanel) {
   return f.coverageFrom && f.coverageTo ? `${months} meses (consumo de ${day(f.coverageFrom)} a ${day(f.coverageTo)})` : `${months} meses`
 }
 
-export function reference(panel: HomePanel) {
+/** Cabeçalho do arquivo exportado. `scope` diz o filtro geral por tipo e espécie, quando ligado. */
+export function reference(panel: HomePanel, scope = '') {
   const mirror = stamp(panel.freshness.mirrorAt, 'indisponível')
-  return `Calculado em ${day(panel.today)} | Espelho de estoque: ${mirror} | Consumo até ${day(panel.freshness.consumptionThrough, 'sem registro')} | Média da cobertura: ${consumptionPeriod(panel)}`
+  return `Calculado em ${day(panel.today)} | Espelho de estoque: ${mirror} | Consumo até ${day(panel.freshness.consumptionThrough, 'sem registro')} | Média da cobertura: ${consumptionPeriod(panel)}${scope && ' | ' + scope}`
 }
