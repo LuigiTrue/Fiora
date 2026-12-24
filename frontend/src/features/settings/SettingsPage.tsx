@@ -1,43 +1,45 @@
 import { lazy, Suspense } from 'react'
 import { Tabs } from 'radix-ui'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import type { Session } from '@/api/client'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { Button } from '@/components/ui/button'
-import { canCapture, returnTarget } from '@/modules'
+import { canCapture, returnTarget, toClassifyHref, withReturn } from '@/modules'
 import { AccountSettings } from './AccountSettings'
-import { ProductCatalog } from './ProductCatalog'
+import CatalogTab from './CatalogTab'
 import { SettingsLoading } from './SettingsLoading'
 import { StockSettings } from './StockSettings'
 import './settings.css'
+import './catalog.css'
 
-const TrelloSettings = lazy(() => import('./TrelloSettings'))
-const FolderSettings = lazy(() => import('./FolderSettings'))
-const DocumentSettings = lazy(() => import('./DocumentSettings'))
-const DriveSettings = lazy(() => import('./DriveSettings'))
-const ProductTypes = lazy(() => import('./ProductTypes'))
+const TermsTab = lazy(() => import('./TermsTab'))
 const AlertSettings = lazy(() => import('./AlertSettings'))
+const IntegrationSettings = lazy(() => import('./IntegrationSettings'))
+
+/** Endereços antigos: cada conexão tinha a própria aba. */
+const connections = ['documents', 'trello', 'drive']
 
 export default function SettingsPage({ user }: { user: Session }) {
   const admin = user.roles.includes('Admin')
   const [params, setParams] = useSearchParams()
   const back = returnTarget(params.toString())
+  const asked = params.get('aba') ?? ''
+  // A aba Tipos de produto virou um filtro do catálogo.
+  if (asked === 'types') return <Navigate replace to={back ? withReturn(toClassifyHref, back.to) : toClassifyHref} />
+  const connection = connections.includes(asked) ? asked : undefined
   const sections = [
     ...(user.canReadModules ? [
-      { id: 'products', label: 'Produtos', content: <ProductCatalog /> },
+      { id: 'products', label: 'Produtos', content: <CatalogTab /> },
+      { id: 'terms', label: 'Classificação', content: <TermsTab /> },
       { id: 'stores', label: 'Estoques', content: <StockSettings /> },
-      { id: 'types', label: 'Tipos de produto', content: <ProductTypes username={user.username} /> },
       { id: 'alerts', label: 'Alertas', content: <AlertSettings /> },
     ] : []),
-    ...(canCapture(user.roles) ? [{ id: 'documents', label: 'Integrações documentais', content:
-      <div className="grid gap-5"><FolderSettings username={user.username} />{admin && <DocumentSettings />}</div> }] : []),
-    ...(admin ? [{ id: 'trello', label: 'Trello', content: <TrelloSettings /> },
-      { id: 'drive', label: 'Google Drive', content: <DriveSettings /> }] : []),
+    ...(admin || canCapture(user.roles) ? [{ id: 'integrations', label: 'Integrações', content: <IntegrationSettings user={user} focus={connection} /> }] : []),
     { id: 'account', label: 'Conta', content: <AccountSettings user={user} /> },
   ]
   // A aba fica em ?aba=, e a primeira sai sem parâmetro. Trocar de aba mantém só a volta para a tela de origem.
-  const tab = sections.find(s => s.id === params.get('aba'))?.id ?? sections[0].id
+  const tab = sections.find(s => s.id === (connection ? 'integrations' : asked))?.id ?? sections[0].id
   function choose(next: string) {
     const kept = params.get('voltar')
     setParams({ ...(next !== sections[0].id && { aba: next }), ...(kept && { voltar: kept }) }, { replace: true })

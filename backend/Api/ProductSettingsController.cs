@@ -21,16 +21,6 @@ public sealed class ProductSettingsController(StockProductSettings settings, IAu
     public async Task<StockSites> Sites(CancellationToken token) =>
         await settings.SitesAsync((await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token);
 
-    /// <summary>Primeiros produtos do catálogo, em ordem de nome; <c>revisao</c> traz só os que têm alerta.</summary>
-    [HttpGet("produtos")]
-    public Task<ConfiguredProducts> Products([FromQuery] bool revisao = false, [FromQuery, Range(1, MaximumRows)] int limite = 40,
-        CancellationToken token = default) => settings.ProductsAsync(revisao, limite, token);
-
-    /// <summary>Configuração de um produto pelo código, para abrir direto pela busca ou pela Ficha.</summary>
-    [HttpGet("produtos/{codigo}")]
-    public async Task<ActionResult<ConfiguredProduct>> Product([StringLength(50)] string codigo, CancellationToken token) =>
-        await settings.ProductAsync(codigo, token) is { } product ? product : Problem(statusCode: 404, title: "Produto não encontrado.");
-
     /// <summary>
     /// Papel do estoque no pedido de compras: 0 incluído (o saldo conta), 4 carrinho/maleta/kit e 5 outro (fora do saldo).
     /// Vazio deixa o estoque pendente. 1, 2 e 3 são os setores antigos: continuam legíveis, mas não podem ser gravados,
@@ -109,19 +99,5 @@ public sealed class ProductSettingsController(StockProductSettings settings, IAu
         var by = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "";
         try { return await kits.SaveAsync(id, input, by, token) is int saved ? Ok(new { id = saved }) : NotFound(); }
         catch (InvalidOperationException ex) { return Problem(statusCode: 400, title: ex.Message); }
-    }
-
-    [HttpPost("{id:int}"), Authorize(Policy = Access.EditOperations)]
-    public async Task<IActionResult> Save(int id, ExportSettings input, CancellationToken token)
-    {
-        if (input.Validate() is string error) return Problem(statusCode: 400, title: error);
-        return (await settings.SaveAsync(id, input, token)) switch
-        {
-            204 => NoContent(),
-            409 => Problem(statusCode: 409, title: "O produto foi alterado em outra sessão. Recarregue os dados."),
-            422 => Problem(statusCode: 422, title: "Este produto possui uma conversão de embalagem em mL. Use a unidade mL na correção."),
-            404 => NotFound(),
-            _ => Problem(statusCode: 400, title: "Selecione um estoque ativo.")
-        };
     }
 }

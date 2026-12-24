@@ -1,6 +1,6 @@
-import type { ComponentProps, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Dialog } from 'radix-ui'
-import { ChevronRight, Search, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { step } from '@/api/productSettings'
@@ -18,17 +18,6 @@ export function EditSheet({ name, detail, children, onClosed }: { name: string; 
       <Dialog.Close className="cfg-close" aria-label="Fechar edição"><X size={18} /></Dialog.Close></header>
     {children}
   </Dialog.Content></Dialog.Portal>
-}
-
-type EntryProps = { name: string; code: string; details: ReactNode; description: string; children: () => ReactNode; open: boolean; onOpenChange: (open: boolean) => void }
-export function Entry({ name, code, details, description, children, open, onOpenChange }: EntryProps) {
-  return <Dialog.Root open={open} onOpenChange={onOpenChange}><li><Dialog.Trigger asChild><EntryRow name={name} code={code}>{details}</EntryRow></Dialog.Trigger></li>
-    <EditSheet name={name} detail={`${description} · ${code}`}>{children()}</EditSheet></Dialog.Root>
-}
-/** Linha que abre o painel de edição. */
-export function EntryRow({ name, code, children, ...button }: { name: string; code: string; children: ReactNode } & ComponentProps<'button'>) {
-  return <button type="button" className="cfg-entry" aria-label={'Editar ' + name} {...button}><span className="cfg-name"><strong>{name}</strong><small>{code}</small></span>
-    {children}<ChevronRight className="cfg-chevron" size={18} aria-hidden="true" /></button>
 }
 
 /** Fim de uma lista carregada aos poucos: quanto está na tela e o botão que busca mais. No teto da API, a saída é a busca. */

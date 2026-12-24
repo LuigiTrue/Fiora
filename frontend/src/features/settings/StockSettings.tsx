@@ -1,15 +1,18 @@
 import { useState } from 'react'
+import { Dialog } from 'radix-ui'
 import { TriangleAlert } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { loadSites, roleLabel, suggestionLabel, type Sites, type StockSite } from '@/api/productSettings'
+import { SectionPanel } from '@/components/fiora/shared'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { StockSelect } from '@/features/stock/StockSelect'
-import { plural } from '@/lib/format'
+import { count, plural } from '@/lib/format'
 import { useReload } from '@/lib/useReload'
+import { CatalogChip } from './CatalogParts'
 import { SettingsLoading } from './SettingsLoading'
 import { StockEditor } from './StockSheet'
-import { Entry, matches, SearchField } from './SettingsParts'
+import { EditSheet, matches, SearchField } from './SettingsParts'
 
 const stockFilters = [
   { value: 'all', label: 'Todos os estoques' }, { value: 'pending', label: 'Pendentes' },
@@ -35,32 +38,34 @@ function Stores({ data: { sites, editable }, reload }: { data: Sites; reload: ()
     setOpen(value ? id : undefined)
     if (!value && dirty) { setDirty(false); void reload() }
   }
-  return <section className="cfg-panel cfg-stores"><header className="cfg-table-head"><div><h2>Cadastro de estoques</h2>
-    <p className="cfg-meta" role="status">{plural(records.length, 'estoque', 'estoques')} · {plural(pending.length, 'pendente', 'pendentes')}</p>
-    <p className="cfg-meta">Só o saldo dos estoques com <strong>Sim</strong> conta no pedido de compras e na Visão geral.</p></div>
-    <div className="cfg-filters"><SearchField label="Buscar estoque por nome ou código" value={query} change={setQuery} />
-      <StockSelect label="Mostrar estoques" value={filter} onChange={setFilter} options={stockFilters} /></div></header>
+  const current = sites.find(s => s.id === open)
+  return <SectionPanel title="Estoques" description="Só o saldo dos estoques com Sim conta no pedido de compras e na Visão geral.">
+    <div className="cat-toolbar"><SearchField label="Buscar estoque por nome ou código" value={query} change={setQuery} />
+      <StockSelect label="Mostrar estoques" value={filter} onChange={setFilter} options={stockFilters} /></div>
     {pending.length > 0 && <Alert className="cfg-alert cfg-stores-alert"><TriangleAlert aria-hidden="true" />
       <AlertTitle>{plural(pending.length, 'estoque pendente', 'estoques pendentes')}</AlertTitle>
       <AlertDescription>Saldo pendente fica fora do pedido. Abra cada um e responda Sim ou Não.
         {filter !== 'pending' && <> <button type="button" className="cfg-text-button" onClick={() => setFilter('pending')}>Mostrar pendentes</button></>}</AlertDescription>
     </Alert>}
-    <div className="cfg-columns" aria-hidden="true"><span>Estoque</span><span>Pedido de compras</span><span>Produtos vinculados</span><span /></div>
-    <ul className="cfg-list">{records.map(s => <Entry key={s.id} name={s.name} code={s.code} description="Estoque"
-      open={open === s.id} onOpenChange={value => toggle(s.id, value)}
-      details={<><span className="cfg-role"><span className={s.purchaseRole === 0 ? 'cfg-class' : undefined}>{roleLabel(s.purchaseRole)}</span>
-        {s.purchaseRole == null && s.suggestedRole != null && <small>Sugestão: {suggestionLabel(s.suggestedRole)}</small>}</span>
-        <span className="cfg-linked">{s.linked === 0 ? 'Nenhum' : s.linked}{s.purchaseRole === 0 && s.sectorOrders > 0 && <small> · {s.sectorOrders} do setor</small>}
-          <small className="cfg-balance">{s.products} com saldo</small></span></>}>
-      {() => <StockEditor site={s} editable={editable} changed={changed} />}
-    </Entry>)}</ul>
-    {!records.length && <p className="cfg-empty">{sites.length ? <>Nada com esse nome. Confere o código, que zero à esquerda conta. <button type="button" onClick={() => { setQuery(''); setFilter('all') }}>Limpar busca</button></> : 'Nenhum estoque cadastrado.'}</p>}
-  </section>
+    {records.length > 0 && <div className="cat-scroll" role="region" aria-label="Estoques" tabIndex={0}><table className="data-table cat-table cat-stocks"><caption className="sr-only">Estoques</caption>
+      <thead><tr><th scope="col">Estoque</th><th scope="col">Entra no pedido de compras?</th><th scope="col" className="numeric">Produtos vinculados</th><th scope="col" className="numeric">Com saldo</th><th scope="col"><span className="sr-only">Ação</span></th></tr></thead>
+      <tbody>{records.map(s => <tr key={s.id}><th scope="row" className="cat-name">{s.name}<small>{s.code}</small></th>
+        <td data-label="Entra no pedido?">{s.purchaseRole == null ? <CatalogChip suggested={s.suggestedRole != null}>{s.suggestedRole != null ? suggestionLabel(s.suggestedRole) : 'Pendente'}</CatalogChip> : roleLabel(s.purchaseRole)}
+          {s.purchaseRole == null && s.suggestedRole != null && <small>Pendente de resposta</small>}</td>
+        <td data-label="Vinculados" className="numeric">{count(s.linked)}{s.purchaseRole === 0 && s.sectorOrders > 0 && <small>{count(s.sectorOrders)} do setor</small>}</td>
+        <td data-label="Com saldo" className="numeric">{count(s.products)}</td>
+        <td className="cat-go"><Button variant="ghost" size="sm" aria-haspopup="dialog" data-stock={s.id} onClick={() => toggle(s.id, true)}>{editable ? 'Editar' : 'Consultar'}<span className="sr-only"> {s.name}</span></Button></td></tr>)}</tbody></table></div>}
+    {!records.length && (sites.length ? <div className="cat-empty"><p>Nada com esse nome. Confere o código, que zero à esquerda conta.</p><Button variant="outline" size="sm" onClick={() => { setQuery(''); setFilter('all') }}>Limpar busca</Button></div> : <p className="cat-empty">Nenhum estoque cadastrado.</p>)}
+    <p className="cat-total" role="status">{plural(records.length, 'estoque', 'estoques')}.</p>
+    <Dialog.Root open={!!current} onOpenChange={value => { if (!value && current) toggle(current.id, false) }}>
+      {current && <EditSheet name={current.name} detail={`Estoque · ${current.code}`} onClosed={() => document.querySelector<HTMLElement>(`[data-stock="${current.id}"]`)?.focus()}><StockEditor site={current} editable={editable} changed={changed} /></EditSheet>}
+    </Dialog.Root>
+  </SectionPanel>
 }
 
 export function StockSettings() {
   const { value, error, retry, reload } = useReload(loadSites)
   if (value) return <Stores data={value} reload={reload} />
-  return error ? <section className="stk-panel"><p role="alert">Os estoques não carregaram. {error}</p><Button variant="outline" onClick={retry}>Tentar de novo</Button></section>
+  return error ? <SectionPanel title="Estoques"><div className="cat-empty" role="alert"><p>Os estoques não carregaram. {error}</p><Button variant="outline" onClick={retry}>Tentar de novo</Button></div></SectionPanel>
     : <SettingsLoading kind="catalog" />
 }

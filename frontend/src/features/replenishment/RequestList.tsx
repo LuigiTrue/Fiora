@@ -8,6 +8,7 @@ import { useNotifications } from '@/components/layout/Notifications'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { exact, quantity } from '@/lib/format'
+import { untypedHref } from '@/modules'
 import { date, ItemName, noExpiry } from '@/features/stock/presentation'
 import { unitLabel } from '@/lib/units'
 import { kindOrder, kindTitle, lineKey, Lots, pickedText, plural, shortfallText } from './parts'
@@ -120,7 +121,7 @@ function RequestGroup({ group, index, site, editable, me, busy, mark, undo, mark
       <div className="rp-group-actions rp-no-print">
         {group.source && <Button size="sm" variant="outline" onClick={() => void copy()}><Copy aria-hidden="true" />Copiar lista</Button>}
         {group.source && <Button size="sm" variant="outline" onClick={() => print(element)}><Printer aria-hidden="true" />Imprimir</Button>}
-        {!group.source && <Button size="sm" variant="outline" asChild><Link to="/Configuracoes?aba=types">Classificar em Configurações</Link></Button>}
+        {!group.source && <Button size="sm" variant="outline" asChild><Link to={untypedHref}>Classificar em Configurações</Link></Button>}
         {editable && group.source && pending.length > 1 && (confirming
           ? <span className="rp-confirm" role="group" aria-label="Confirmar marcação em lote">
               <Button size="sm" variant="secondary" data-confirm

@@ -4,23 +4,23 @@ A reposição abastece a Farmácia Central (997) e a Farmácia do Centro Cirúrg
 
 ## Tipos de produto
 
-O tipo separa a sugestão em **medicamentos**, **soros** e **materiais** e define a quem pedir quando falta no Fracionamento. Ele fica em `item_classifications` (migration `ClassifyProductTypes`): produto, tipo, espécie opcional, autor e data. Sem linha gravada, vale a sugestão do Fiora, calculada a cada leitura por `ProductTypeRules` (`Services/Replenishment/ProductTypes.cs`). A sugestão segue esta ordem:
+O tipo separa a sugestão em **medicamentos**, **soros** e **materiais** e define a quem pedir quando falta no Fracionamento. Ele fica em `item_classifications` (migration `ClassifyProductTypes`): produto, tipo, autor e data. As espécies ficam em `item_species`. Sem linha gravada, vale a sugestão do Fiora, calculada a cada leitura por `ProductTypeRules` (`Services/Replenishment/ProductTypes.cs`). A sugestão segue esta ordem:
 
 1. **Espécie do MV** na posição de estoque mais recente em que o produto aparece. "Medicamento" sugere medicamento, ou soro quando o nome segue a regra dos soros (abaixo). Espécies de material hospitalar, equipamento de enfermagem, cirurgias, higiene, limpeza, expediente, impressos e laboratório sugerem material. Espécie, classe ou subclasse de soros ou de soluções parenterais sugerem soro. Bem permanente fica sem sugestão.
 2. **Categoria do catálogo**: "Medicamentos e soluções farmacêuticas" sugere medicamento. As categorias de insumos, implantes, proteção, equipamentos, limpeza, expediente, identificação, TI, embalagens, rouparia, antissepsia, diagnóstico, esterilização e dispositivos de hemodiálise sugerem material. Nutrição clínica, concentrados de hemodiálise e uso não confirmado ficam sem sugestão.
 3. **Nome**: a classificação automática do catálogo (medicamento comum, antibiótico, alta vigilância, controlado ou material).
 
-A sugestão pelo nome, e o produto sem sugestão, aparecem **a confirmar** em Configurações → Tipos de produto. As que vêm da espécie do MV ou do catálogo já valem sem confirmação.
+A sugestão pelo nome, e o produto sem sugestão, aparecem em **A confirmar** e **Sem tipo**, em Configurações → Produtos. As que vêm da espécie do MV ou do catálogo já valem sem confirmação.
 
 **Regra dos soros.** O nome precisa trazer soro, cloreto de sódio, NaCl, SF, SG, fisiológico, glicose, glicosado, dextrose, ringer, água destilada ou bidestilada, água para injeção, manitol, bicarbonato de sódio ou solução polieletrolítica, **e** um volume de 100 mL ou mais ("500ML", "1.000 ML", "1L"). A ampola de 10 mL continua medicamento.
 
-**Espécie.** É opcional e serve só a medicamentos e soros: controlado, antibiótico, antifúngico, antiviral ou alta vigilância. A sugestão usa a categoria e o nome do catálogo, a subclasse do MV (psicotrópicos, controlados, antibióticos…) e listas de princípios ativos. Como o catálogo marca morfina e fentanil como alta vigilância antes de controlado, a lista de controlados da reposição inclui os opioides, os benzodiazepínicos e os demais itens da Portaria 344 comuns no hospital. Na reposição, só a espécie **controlado** pesa.
+**Espécies.** São opcionais, várias por produto, e valem para qualquer tipo. O Fiora sugere no máximo uma, só para medicamentos e soros: controlado, antibiótico, antifúngico, antiviral ou alta vigilância. A sugestão usa a categoria e o nome do catálogo, a subclasse do MV (psicotrópicos, controlados, antibióticos…) e listas de princípios ativos. Como o catálogo marca morfina e fentanil como alta vigilância antes de controlado, a lista de controlados da reposição inclui os opioides, os benzodiazepínicos e os demais itens da Portaria 344 comuns no hospital. Na reposição, pesam só as espécies marcadas como fora dela. De início, só **Controlado**.
 
-**Fora da reposição.** Controlados e produtos com **abastecimento direto no 997** não ficam no Fracionamento e não aparecem na sugestão. Quem grava medicamento sem espécie decide que ele não é controlado. Por isso a tela já traz a espécie sugerida ao gravar o tipo.
+**Fora da reposição.** Produtos com uma espécie fora da Reposição, mesmo que tenham outras, e produtos com **abastecimento direto no 997** não ficam no Fracionamento e não aparecem na sugestão. Quem grava medicamento sem espécie decide que ele não é controlado. Por isso o painel já traz a espécie sugerida, e o lote grava a sugestão junto.
 
 ### Tabelas de tipos e espécies
 
-A migration `AddProductCatalog` prepara o cadastro em que a equipe cria os próprios tipos e espécies. **Ainda não há tela para isso**, e nada muda no uso: a leitura continua em `Kind` e `Species` de `item_classifications`.
+A equipe cria os próprios tipos e espécies em Configurações → Classificação. As tabelas vêm da migration `AddProductCatalog` e são a fonte da leitura; `Kind` e `Species` de `item_classifications` só acompanham.
 
 | Tabela | O que guarda |
 | --- | --- |
@@ -29,13 +29,14 @@ A migration `AddProductCatalog` prepara o cadastro em que a equipe cria os próp
 | `product_species` | Espécie: nome, grupo, se entra na Reposição e se está ativa. Só **Controlado** fica fora |
 | `item_species` | Uma linha por espécie do produto. Só existe para produto com tipo gravado |
 | `item_classifications.TypeId` | O tipo do produto, um só |
-| `item_catalog_settings.Restock` | Forma de reposição: automática (0, o padrão de todos), sempre acompanhar (1) ou sob demanda (2). Ainda sem efeito |
+| `item_catalog_settings.Restock` | Forma de reposição: automática (0, o padrão de todos), sempre acompanhar (1) ou sob demanda (2). A tela grava, mas a tabela de Críticos ainda não usa |
 
 - **Registros do sistema.** Os tipos 1 a 3 e as espécies 1 a 5 correspondem aos códigos antigos mais 1 (`CatalogType.IdOf`, `CatalogSpecies.IdOf`). Podem ser renomeados, mas não excluídos, porque as sugestões apontam para eles.
 - **Nomes sem repetição.** `Key` é o nome em maiúsculas e sem acento, com índice único em cada tabela.
 - **Exclusão.** O banco recusa excluir tipo ou espécie em uso e grupo com espécies. Apagar o tipo gravado de um produto apaga as espécies dele.
 - **Gravação dupla.** `ItemClassification.Classify` escreve nas colunas antigas e nas tabelas novas. Com isso, voltar à versão anterior do Fiora não exige desfazer a migration.
-- **Antes de passar a ler das tabelas novas.** Compare com as colunas antigas: o que a versão anterior gravar depois da migration, durante a publicação ou após uma volta de versão, fica só nelas.
+- **Ressincronização.** A migration `ResyncProductClassification` leva às tabelas novas o que a versão anterior gravou só nas colunas antigas. Depois de voltar de versão e publicar de novo, repita essa conferência: a versão antiga não conhece as tabelas novas.
+- **Limite da volta de versão.** As colunas antigas guardam uma espécie só. Uma versão anterior veria **Controlado**, se houver, ou a primeira das cinco do sistema.
 
 ## Consumo por setor
 

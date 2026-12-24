@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
-import { abcXyz, criticalityHistory, patternLabel, setCriticality, type AbcClass, type AbcXyzItem, type Criticality, type Regularity } from '@/api/intelligence'
+import { abcXyz, criticalityHistory, criticalityLevels as levels, patternLabel, setCriticality, type AbcClass, type AbcXyzItem, type Criticality, type Regularity } from '@/api/intelligence'
 import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -13,12 +13,6 @@ import { percent as formatPercent, stamp } from '@/lib/format'
 
 const pageSize = 25
 const regularityNames: Record<Regularity, string> = { Regular: 'Regular', Variavel: 'Variável', Irregular: 'Irregular', Insuficiente: 'Dados insuficientes' }
-const levels: { value: Criticality; title: string; detail: string }[] = [
-  { value: 2, title: 'Z · Alta', detail: 'A falta compromete a assistência e não há substituto imediato.' },
-  { value: 1, title: 'Y · Média', detail: 'A falta é contornável com substituto ou remanejamento.' },
-  { value: 0, title: 'X · Baixa', detail: 'A falta não afeta a assistência.' },
-  { value: null, title: 'Sem criticidade', detail: 'Retira a classificação atual.' },
-]
 const level = (value: Criticality) => value == null ? 'Sem criticidade' : className(value)
 const percent = (n: number | null | undefined) => formatPercent(n)
 const range = (from: string, to: string) => from === to ? period(from) : period(from) + ' a ' + period(to)

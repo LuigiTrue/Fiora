@@ -53,3 +53,12 @@ export type AccuracyRow = Schema['AccuracyRow']
 export async function readAccuracy(signal: AbortSignal): Promise<AccuracyReport> {
   return (await request('/api/inteligencia/acuracia', { signal })).json()
 }
+
+/** Criticidade XYZ: o que a falta do produto causa. */
+export const criticalityLevels: { value: Criticality; title: string; detail: string }[] = [
+  { value: 2, title: 'Z · Alta', detail: 'A falta compromete a assistência e não há substituto imediato.' },
+  { value: 1, title: 'Y · Média', detail: 'A falta é contornável com substituto ou remanejamento.' },
+  { value: 0, title: 'X · Baixa', detail: 'A falta não afeta a assistência.' },
+  { value: null, title: 'Sem criticidade', detail: 'Retira a classificação atual.' },
+]
+export const criticalityLabel = (value: Criticality) => criticalityLevels.find(l => l.value === value)?.title ?? 'Sem criticidade'

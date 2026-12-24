@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Fiora.Domain.Entities;
 
 /// <summary>
@@ -17,6 +19,8 @@ public sealed class CatalogType
     public string UpdatedBy { get; set; } = string.Empty;
 
     public static int IdOf(ProductKind kind) => (int)kind + 1;
+    /// <summary>Do sistema: as sugestões do Fiora apontam para ele. Pode mudar de nome, não de abastecimento nem de situação.</summary>
+    public static bool IsSystem(int id) => id is >= 1 and <= 3;
 }
 
 /// <summary>Grupo que organiza as espécies na lista e no filtro. Não cria hierarquia com o tipo.</summary>
@@ -45,6 +49,8 @@ public sealed class CatalogSpecies
     public string UpdatedBy { get; set; } = string.Empty;
 
     public static int IdOf(ProductSpecies species) => (int)species + 1;
+    /// <summary>Do sistema: as sugestões do Fiora apontam para ela. Pode mudar de nome, de grupo e de reposição, não de situação.</summary>
+    public static bool IsSystem(int id) => id is >= 1 and <= 5;
 }
 
 /// <summary>Espécie de um produto com tipo gravado. O autor e a data ficam na classificação.</summary>
@@ -55,6 +61,7 @@ public sealed class ItemSpecies
 }
 
 /// <summary>Como o produto é acompanhado em Críticos: pela regra do consumo, sempre, ou só quando alguém pede.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<RestockMode>))]
 public enum RestockMode
 {
     Automatic = 0,

@@ -6,6 +6,7 @@ import { StatCard } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { count as formatCount } from '@/lib/format'
+import { toClassifyHref } from '@/modules'
 import { PickList } from './PickList'
 import { RequestList } from './RequestList'
 import { moment, Note, plural, workload } from './parts'
@@ -39,7 +40,7 @@ export function PlanNotes({ mirrorAt, consumption, review }: { mirrorAt: string 
     {mirrorAt && consumption.months === 0 && <Note tone="warning">Sem consumo por setor dos últimos 12 meses: a meta usa só o
       mínimo manual de cada produto. <Link to="/DataUpdates">Importe o R_SAI_SETOR_ESP_CONSO em Atualização de dados</Link>.</Note>}
     {review > 0 && <Note>{plural(review, 'produto desta lista está', 'produtos desta lista estão')} com o tipo sugerido pelo
-      nome, e o tipo decide se o pedido vai à CAF ou ao Almoxarifado. <Link to="/Configuracoes?aba=types">Confirme em Tipos de produto</Link>.</Note>}
+      nome, e o tipo decide se o pedido vai à CAF ou ao Almoxarifado. <Link to={toClassifyHref}>Confirme em Configurações</Link>.</Note>}
   </>
 }
 
