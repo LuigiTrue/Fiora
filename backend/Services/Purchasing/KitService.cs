@@ -51,7 +51,9 @@ public sealed class KitService(IDbContextFactory<AppDbContext> factory, TimeProv
 
         var typed = types.Select(t => new KitTypeView(t.Id, t.Name, t.ConfirmedAt, t.ConfirmedBy,
             locations.Where(l => l.KitTypeId == t.Id).OrderBy(l => l.Code, StringComparer.Ordinal).Select(l => Stock(l.Id)).ToArray(),
-            Parts(t.Components.Select(c => (c.ItemId, c.Quantity))))).ToArray();
+            Parts(t.Components.Select(c => (c.ItemId, c.Quantity)))))
+            // Tipo só com estoques e produtos fora do acesso não aparece.
+            .Where(t => db.Access.All || t.Stocks.Length > 0 || t.Components.Length > 0).ToArray();
         var loose = locations.Where(l => l.KitTypeId == null && Contents(l.Id).Count > 0).ToDictionary(l => l.Code, l => l.Id);
         var suggestions = KitGrouping.Groups(loose.ToDictionary(l => l.Key, l => (IReadOnlySet<int>)Contents(l.Value).Keys.ToHashSet()))
             .Select(group => new KitSuggestion(group.Select(c => Stock(loose[c])).ToArray(),

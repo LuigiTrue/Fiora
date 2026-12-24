@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Copy, Printer } from 'lucide-react'
+import { useAccess } from '@/auth/SessionProvider'
 import { Quantity } from '@/components/shared/Quantity'
 import { doneLabel, siteLabel, sourceOrder, type DailyProduct, type ReplenishmentLine } from '@/api/replenishmentPlan'
 import type { ProductKind } from '@/api/productTypes'
@@ -48,8 +49,8 @@ function print(target: HTMLElement | null) {
   setTimeout(clear, 1000)
 }
 
-function RequestLine({ product, line, site, editable, me, working, action, mark, undo, detail }: {
-  product: DailyProduct; line: ReplenishmentLine; site: string; editable: boolean; me: string; working: boolean; action: string
+function RequestLine({ product, line, site, own, editable, me, working, action, mark, undo, detail }: {
+  product: DailyProduct; line: ReplenishmentLine; site: string; own: boolean; editable: boolean; me: string; working: boolean; action: string
   mark: Mark; undo: Undo; detail?: (product: DailyProduct) => string | null
 }) {
   const cell = useRef<HTMLTableCellElement>(null)
@@ -69,7 +70,7 @@ function RequestLine({ product, line, site, editable, me, working, action, mark,
       {product.shortfall > 0 && <small className="rp-critical">{shortfallText(product, site)}</small>}</th>
     <td data-label="Quantidade" className="numeric rp-qty"><Quantity value={line.quantity} unit={product.unit} /></td>
     <td data-label="Lotes" className="rp-cell-lots">{line.lots.length ? <Lots lots={line.lots} unit={product.unit} className="rp-lots-compact" />
-      : <span className="stk-code">Lotes depois de classificar</span>}</td>
+      : <span className="stk-code">{line.source && !own ? 'Saldo da origem fora do seu acesso' : 'Lotes depois de classificar'}</span>}</td>
     <td data-label="Situação" className="rp-no-print rp-cell-state" ref={cell}>{line.pick
       ? <span className="rp-done">{pickedText(line, line.pick, me)}
           {editable && <button type="button" className="rp-text-button" disabled={working}
@@ -87,6 +88,7 @@ function RequestGroup({ group, index, site, editable, me, busy, mark, undo, mark
   mark: Mark; undo: Undo; markAll: MarkAll; detail?: (product: DailyProduct) => string | null
 }) {
   const { notify } = useNotifications()
+  const { can, stock } = useAccess()
   const [confirming, setConfirming] = useState(false)
   const [element, setElement] = useState<HTMLElement | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -98,6 +100,8 @@ function RequestGroup({ group, index, site, editable, me, busy, mark, undo, mark
     toggled.current = false
     head.current?.querySelector<HTMLElement>(confirming ? '[data-confirm]' : '[data-bulk]')?.focus()
   }, [confirming])
+  // Origem fora do acesso: dá para saber a quem pedir, não para registrar a retirada.
+  const own = !group.source || stock(group.source)
   const pending = group.rows.filter(r => !r.line.pick && r.line.source)
   const title = group.source ? `${siteLabel(group.source)} · ${kindTitle(group.kind)}` : 'Sem tipo: classifique para pedir'
   const action = doneLabel(group.source)
@@ -121,8 +125,8 @@ function RequestGroup({ group, index, site, editable, me, busy, mark, undo, mark
       <div className="rp-group-actions rp-no-print">
         {group.source && <Button size="sm" variant="outline" onClick={() => void copy()}><Copy aria-hidden="true" />Copiar lista</Button>}
         {group.source && <Button size="sm" variant="outline" onClick={() => print(element)}><Printer aria-hidden="true" />Imprimir</Button>}
-        {!group.source && <Button size="sm" variant="outline" asChild><Link to={untypedHref}>Classificar em Configurações</Link></Button>}
-        {editable && group.source && pending.length > 1 && (confirming
+        {!group.source && can('CatalogEdit') && <Button size="sm" variant="outline" asChild><Link to={untypedHref}>Classificar em Configurações</Link></Button>}
+        {editable && own && group.source && pending.length > 1 && (confirming
           ? <span className="rp-confirm" role="group" aria-label="Confirmar marcação em lote">
               <Button size="sm" variant="secondary" data-confirm
                 onClick={() => { setConfirming(false); void markAll(pending).then(() => heading.current?.focus()) }}>Marcar {pending.length}</Button>
@@ -140,7 +144,7 @@ function RequestGroup({ group, index, site, editable, me, busy, mark, undo, mark
       </tr></thead>
       <tbody>{group.rows.map(({ product, line }) => {
         const key = lineKey(site, product.itemId, line.source)
-        return <RequestLine key={key} product={product} line={line} site={site} editable={editable} me={me} working={busy.has(key)}
+        return <RequestLine key={key} product={product} line={line} site={site} own={own} editable={editable && own} me={me} working={busy.has(key)}
           action={action} mark={mark} undo={undo} detail={detail} />
       })}</tbody>
     </table>

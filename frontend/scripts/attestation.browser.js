@@ -13,7 +13,8 @@ async (page) => {
       const path = new URL(route.request().url()).pathname
       switch (path) {
         case '/api/auth/me':
-          return route.fulfill({ json: { username: 'teste', name: 'Teste', roles: ['Farmacia'], canReadModules: true } })
+          return route.fulfill({ json: { username: 'teste', name: 'Teste', admin: false, mustChangePassword: false, complete: false,
+            features: ['InvoicesView', 'InvoicesEdit'], seesProducts: true, stocks: ['997'] } })
         case '/api/auth/csrf': return route.fulfill({ json: { token: 'teste' } })
         case '/api/autentique/registro': return route.fulfill({ status: 204 })
         case '/api/autentique/configuracao': return route.fulfill({ json: { signers: [], sandbox: true } })

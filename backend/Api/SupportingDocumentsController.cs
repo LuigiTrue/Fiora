@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Fiora.Domain.Entities;
 using Fiora.Infrastructure.Identity;
 using Fiora.Models;
 using Fiora.Services.Documents;
@@ -27,7 +28,7 @@ public sealed record SupportingLookup([Required] string Kind, [Required] string 
 /// Cotação e comprovante de entrada da NF: leitura do PDF para sugerir página e local da assinatura,
 /// separação das páginas do fornecedor e envio ao Autentique com um só signatário, o responsável pelo recebimento.
 /// </summary>
-[ApiController, Authorize(Policy = Access.EditOperations), Route("api/documentos-apoio")]
+[ApiController, Requires(Feature.InvoicesEdit), Route("api/documentos-apoio")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(409), ProducesResponseType<ProblemDetails>(503)]
 public sealed class SupportingDocumentsController(SupportingPdf reader, IAutentiqueService autentique) : ControllerBase

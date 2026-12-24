@@ -7,7 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { TriangleAlert } from 'lucide-react'
 import { period } from '@/features/stock/presentation'
-import { quantity, unitPrice } from '@/lib/format'
+import { plural, quantity, unitPrice } from '@/lib/format'
 import { ImportIssues, ImportTrace, type Phase } from './ImportTrace'
 import { fileProblem, instructions, tabs, type Receipt } from './model'
 
@@ -174,6 +174,7 @@ function ImportDialog({ kind, target, saving, refresh, onReceipt, restoreFocus }
             unitPrice(product.unitPurchasePrice, 'Indeterminado')}</li>)}</ul>
         {showProducts && productLimit < (preview.report.products?.length ?? 0) && <Button variant="outline" onClick={() => setProductLimit(productLimit + 25)}>Mostrar mais produtos</Button>}
       </details>}
+    {(preview?.report?.hiddenProducts ?? 0) > 0 && <p className="cat-note">O arquivo tem mais {plural(preview!.report!.hiddenProducts, 'produto', 'produtos')} fora do seu acesso. A gravação inclui todos.</p>}
     {phase === 'validating' && <ImportTrace kind={kind} />}
     <ImportIssues stage="Validação" issues={preview?.report?.issues ?? []} expanded={phase === 'invalid'} />
     <ImportIssues stage={phase === 'invalid' ? 'Validação' : 'Gravação'} issues={resultIssues} expanded={phase === 'invalid' || phase === 'failed'} />

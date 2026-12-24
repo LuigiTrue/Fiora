@@ -8,6 +8,7 @@ import { ImportPanel } from './ImportPanel'
 import { DataHealthPanel } from './DataHealthPanel'
 import { PositionPanel } from './PositionPanel'
 import { brasiliaDay, readReceipts, tabs, type Receipt } from './model'
+import { can } from '@/modules'
 import './imports.css'
 
 const pageTabs = [{ id: 'Situacao', label: 'Situação dos dados' }, ...tabs, { id: 'Posicao', label: 'Posição mensal' }]
@@ -18,14 +19,14 @@ export default function DataUpdatesPage({ user }: { user: Session }) {
   const { data, loading, error, retry } = useServiceRead(registrations)
   const key = 'fiora-vital.stock-imports.v1.' + encodeURIComponent(user.username)
   const [receipts, setReceipts] = useState(() => readReceipts(key))
-  const canEdit = user.roles.some(role => ['Admin', 'Farmacia', 'Almoxarifado'].includes(role))
+  const canEdit = can(user, 'ImportsEdit')
   function recordReceipt(row: Receipt) {
     const next = [row, ...receipts]
     try { sessionStorage.setItem(key, JSON.stringify(next)) } catch { /* Disponível em memória durante a visita. */ }
     setReceipts(next)
   }
 
-  const panel = (id: Kind) => <ImportPanel kind={id} allowed={id === 'PDF' || canEdit} today={brasiliaDay()}
+  const panel = (id: Kind) => <ImportPanel kind={id} allowed={canEdit} today={brasiliaDay()}
     records={data ?? []} receipts={receipts} loading={loading} historyError={error ?? ''} refresh={retry} onReceipt={recordReceipt} />
   return <div className="stk-page imp-page"><Tabs.Root value={tab} onValueChange={setTab}>
     <PageTabList label="Atualização de dados" tabs={pageTabs} />

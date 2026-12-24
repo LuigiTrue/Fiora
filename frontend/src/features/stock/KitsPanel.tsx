@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { CalendarClock, PackageX, ShieldCheck } from 'lucide-react'
+import { AccessLink } from '@/components/shared/AccessLink'
 import { Quantity } from '@/components/shared/Quantity'
 import { readKits, removeKit, saveKit, type ExpiringLot, type KitOverview, type KitPart, type KitStock, type KitType } from '@/api/kits'
 import { Button } from '@/components/ui/button'
@@ -107,7 +107,7 @@ function Compositions({ types, suggestions, editable, reload }: { types: KitType
       <p className="stk-caption">O Fiora agrupa os estoques que guardam quase os mesmos produtos e sugere o núcleo: o que está em todos, com a quantidade mais frequente.
         Depois de confirmada, a composição vira o mínimo do estoque central no pedido de compras.</p></div></div>
     {types.length === 0 && suggestions.length === 0 && <p className="stk-empty">Nenhum estoque classificado como carrinho, maleta ou kit. Classifica em Configurações → Estoques.
-      {' '}<Link to="/Configuracoes?aba=stores">Classificar estoques</Link></p>}
+      {' '}<AccessLink to="/Configuracoes?aba=stores">Classificar estoques</AccessLink></p>}
     {suggestions.map(s => <article key={stockList(s.stocks)} className="kit-group" data-pending>
       <header><div><h3>Grupo sugerido · {s.stocks.length} {s.stocks.length === 1 ? 'estoque' : 'estoques'}</h3>
         <p className="stk-caption">{s.stocks.map(x => `${x.code} ${x.name}`).join(' · ')}</p></div>

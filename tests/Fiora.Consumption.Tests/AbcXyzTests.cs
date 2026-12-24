@@ -116,6 +116,7 @@ public class AbcXyzTests(ConsumptionDatabase database) : IClassFixture<Consumpti
         Assert.Equal(530m, withPartial.Items.Single(i => i.Code == "A1").Quantity);
 
         var history = await service.HistoryAsync(a1.ItemId!.Value, default);
+        Assert.NotNull(history);
         Assert.Equal([2, 1], history.Select(h => h.Version));
         Assert.Equal(("Farmacêutica Teste", XyzCriticality.Y, XyzCriticality.Z, "Sem substituto"),
             (history[0].ChangedBy, history[0].Previous, history[0].Current, history[0].Reason));

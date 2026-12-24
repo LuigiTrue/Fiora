@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowDownRight, ArrowUpRight, ClipboardList, Clock3, FileText, Minus, PackageCheck, ShoppingCart } from 'lucide-react'
+import { AccessLink } from '@/components/shared/AccessLink'
+import { useAccess } from '@/auth/SessionProvider'
 import { Quantity, Unit } from '@/components/shared/Quantity'
 import type { ProductSheet } from '@/api/products'
 import { searchSolicitations } from '@/api/solicitations'
@@ -46,6 +47,7 @@ function MvSolicitations({ codes }: { codes: string[] }) {
 /** SCs em aberto, histórico, pedidos sem SC, últimas entradas com nota e o preço (média ponderada de 12 meses na unidade do cadastro). */
 export function PurchasesTab({ sheet }: { sheet: ProductSheet }) {
   const { purchases: p, product, family } = sheet
+  const { can } = useAccess()
   const unit = product.unit
   const many = family.members.length > 1
   const prices = p.prices
@@ -65,7 +67,7 @@ export function PurchasesTab({ sheet }: { sheet: ProductSheet }) {
       {p.orders.length
         ? <Table title="SCs em aberto" columns={['SC', 'Fornecedor', 'Pedida', 'Recebida', 'Falta', 'Entrega prevista']} numeric={[2, 3, 4]}>
           {p.orders.map(o => <tr key={o.number + o.code}>
-            <th scope="row"><span className="hd-cell"><Link className="item-link" to={deliveriesHref({ sc: o.number })}>{o.number}</Link>{many && <small>Produto {o.code}</small>}</span></th>
+            <th scope="row"><span className="hd-cell"><AccessLink className="item-link" to={deliveriesHref({ sc: o.number })}>{o.number}</AccessLink>{many && <small>Produto {o.code}</small>}</span></th>
             <td data-label="Fornecedor">{o.supplier || '—'}</td>
             <td data-label="Pedida" className="numeric"><Quantity value={o.quantity} unit={unit} /></td>
             <td data-label="Recebida" className="numeric"><Quantity value={o.received} unit={unit} /></td>
@@ -77,8 +79,8 @@ export function PurchasesTab({ sheet }: { sheet: ProductSheet }) {
         </Table>
         : <Empty icon={ShoppingCart} title="Nenhuma SC em aberto">Nada a receber deste produto.</Empty>}
     </SectionPanel>
-    <MvSolicitations codes={many ? family.members.map(m => m.code) : [product.code]} />
-    <SectionPanel className="hd-block" title="Pedidos sem SC"
+    {can('SolicitationsView') && <MvSolicitations codes={many ? family.members.map(m => m.code) : [product.code]} />}
+    {can('PurchasingView') && <SectionPanel className="hd-block" title="Pedidos sem SC"
       description="Aprovados nos últimos 60 dias que ainda não viraram SC, e pedidos em elaboração.">
       {p.requests.length
         ? <Table title="Pedidos sem SC" columns={['Pedido', 'Referência', 'Quantidade', 'Situação']} numeric={[2]}>
@@ -90,7 +92,7 @@ export function PurchasesTab({ sheet }: { sheet: ProductSheet }) {
           </tr>)}
         </Table>
         : <Empty icon={PackageCheck} title="Nenhum pedido sem SC">Sem novidade: tudo que foi aprovado já virou SC.</Empty>}
-    </SectionPanel>
+    </SectionPanel>}
     <SectionPanel className="hd-block" title="Últimas entradas com nota" description="As 10 entradas mais recentes com nota fiscal, de até 24 meses.">
       {p.entries.length
         ? <Table title="Últimas entradas com nota" columns={['Data', 'Nota e fornecedor', 'Quantidade', 'Preço unitário', 'Total']} numeric={[2, 3, 4]}>

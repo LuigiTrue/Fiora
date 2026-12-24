@@ -31,6 +31,14 @@ public sealed class StockPositionService(IDbContextFactory<AppDbContext> factory
     {
         if (date > Today) throw new InvalidDataException("A data da posição não pode estar no futuro.");
         var file = await StockPositionCsvReader.ReadAsync(stream, token);
+        // Grava a posição do hospital inteiro; o resumo devolvido segue o acesso de quem importou.
+        using (AccessContext.Unfiltered()) await SaveAsync(file, fileName, date, by, token);
+        await using var db = await factory.CreateDbContextAsync(token);
+        return (await SummaryAsync(db, date, token))!;
+    }
+
+    private async Task SaveAsync(PositionFile file, string fileName, DateOnly date, string by, CancellationToken token)
+    {
         await using var db = await factory.CreateDbContextAsync(token);
         var codes = file.Rows.Select(r => r.Code).Distinct().ToArray();
         var items = await db.Items.AsNoTracking().Where(i => codes.Contains(i.Code)).ToDictionaryAsync(i => i.Code, i => i.Id, token);
@@ -49,7 +57,6 @@ public sealed class StockPositionService(IDbContextFactory<AppDbContext> factory
         });
         await db.SaveChangesAsync(token);
         await tx.CommitAsync(token);
-        return (await SummaryAsync(db, date, token))!;
     }
 
     public async Task<PositionOverview> ReadAsync(bool editable, CancellationToken token)
@@ -72,7 +79,7 @@ public sealed class StockPositionService(IDbContextFactory<AppDbContext> factory
                             where s.Day == date && stocks.Contains(l.Code)
                             group s by new { s.ItemId, i.Code, i.Name, i.Unit, Stock = l.Code } into g
                             select new { g.Key.ItemId, g.Key.Code, g.Key.Name, g.Key.Unit, g.Key.Stock, Quantity = g.Sum(x => x.Quantity) }).ToListAsync(token);
-        var hasMirror = mirror.Count > 0 || await db.StockSnapshots.AnyAsync(s => s.Day == date, token);
+        var hasMirror = mirror.Count > 0 || await db.StockSnapshots.IgnoreQueryFilters().AnyAsync(s => s.Day == date, token);
         var differences = new List<PositionDifference>();
         var compared = 0;
         if (hasMirror)
@@ -95,7 +102,8 @@ public sealed class StockPositionService(IDbContextFactory<AppDbContext> factory
         var known = lines.Where(l => l.ItemId != null).ToList();
         var references = lines.Where(l => l.StockCode == CentralPharmacy && (l.Minimum > 0 || l.Maximum > 0 || l.ReorderPoint > 0))
             .OrderBy(l => l.Name).Select(l => new PositionReference(l.Code, l.Name, l.Unit, l.Minimum, l.Maximum, l.ReorderPoint, l.Quantity)).ToArray();
-        return new(date, header.SourceFileName, new DateTimeOffset(DateTime.SpecifyKind(header.ImportedAt, DateTimeKind.Utc)), header.ImportedBy, header.Total,
+        return new(date, header.SourceFileName, new DateTimeOffset(DateTime.SpecifyKind(header.ImportedAt, DateTimeKind.Utc)), header.ImportedBy,
+            db.Access.All ? header.Total : lines.Sum(l => l.Value),
             lines.Count, lines.Select(l => l.Code).Distinct().Count(), lines.Where(l => l.ItemId == null).Select(l => l.Code).Distinct().Count(),
             known.Where(l => StockFamily.Section(l.Species, l.Subclass) != null).Select(l => l.ItemId).Distinct().Count(),
             hasMirror ? date : null, compared,

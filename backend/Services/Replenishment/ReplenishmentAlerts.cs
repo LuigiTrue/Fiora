@@ -86,7 +86,8 @@ public static class ReplenishmentAlertRules
             var negative = mine.Where(l => l.Quantity < 0).OrderBy(l => l.Batch, StringComparer.Ordinal)
                 .Select(l => new ReplenishmentAlertLot(l.Batch, Dated(l.Batch, l.Expiry) ? l.Expiry : null, l.Quantity)).ToArray();
             if (negative.Length > 0) yield return Alert(ReplenishmentAlertKind.NegativeBalance, product, site, negative);
-            var linked = site == ReplenishmentSites.Hub || product.Destinations.Contains(site);
+            // Com um destino fora do acesso, falta parte do consumo que esvazia o 1059: não há como projetar a sobra.
+            var linked = site == ReplenishmentSites.Hub ? !product.Elsewhere : product.Destinations.Contains(site);
             if (linked && Unused(product, site, mine, today) is { } unused) yield return unused;
         }
     }

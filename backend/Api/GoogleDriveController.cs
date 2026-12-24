@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Fiora.Domain.Entities;
 using Microsoft.Extensions.Options;
 using Fiora.Infrastructure.Identity;
 using Fiora.Models;
@@ -20,7 +21,7 @@ public sealed record DriveQuotationResult(
 /// Conexão do Fiora com a conta Google que enxerga a pasta das cotações e consultas somente de leitura ao Drive.
 /// A autorização é feita uma vez pelo Admin; o refresh token fica protegido no servidor.
 /// </summary>
-[ApiController, Authorize(Policy = Access.EditOperations), Route("api/google-drive")]
+[ApiController, Requires(Feature.InvoicesEdit), Route("api/google-drive")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(409), ProducesResponseType<ProblemDetails>(503)]
 public sealed class GoogleDriveController(GoogleDriveService drive, DriveIndex index, QuotationLocator locator,
@@ -41,7 +42,7 @@ public sealed class GoogleDriveController(GoogleDriveService drive, DriveIndex i
     public IActionResult Status() => Ok(drive.Status(RedirectUri));
 
     /// <summary>Redireciona o Admin ao consentimento do Google. O retorno volta para /api/google-drive/retorno.</summary>
-    [HttpGet("conectar"), Authorize(Roles = AuthRoles.Admin), ProducesResponseType(302)]
+    [HttpGet("conectar"), AdminOnly, ProducesResponseType(302)]
     public IActionResult Connect()
     {
         if (!Request.IsHttps && !environment.IsDevelopment()) return Back("erro", "https");
@@ -49,7 +50,7 @@ public sealed class GoogleDriveController(GoogleDriveService drive, DriveIndex i
         catch (DriveException ex) { return Back("erro", ex.Code); }
     }
 
-    [HttpGet("retorno"), Authorize(Roles = AuthRoles.Admin), ProducesResponseType(302)]
+    [HttpGet("retorno"), AdminOnly, ProducesResponseType(302)]
     public async Task<IActionResult> Return([FromQuery] string? code, [FromQuery] string? state, [FromQuery] string? error,
         CancellationToken token)
     {
@@ -79,10 +80,10 @@ public sealed class GoogleDriveController(GoogleDriveService drive, DriveIndex i
     private RedirectResult Back(string result, string? reason) =>
         Redirect("/Configuracoes?aba=drive&drive=" + result + (reason == null ? "" : "&motivo=" + Uri.EscapeDataString(reason)));
 
-    [HttpPost("teste"), Authorize(Roles = AuthRoles.Admin), ProducesResponseType<DriveConnection>(200)]
+    [HttpPost("teste"), AdminOnly, ProducesResponseType<DriveConnection>(200)]
     public Task<IActionResult> Test(CancellationToken token) => Handle(async () => Ok(await drive.TestAsync(token)));
 
-    [HttpPost("desconectar"), Authorize(Roles = AuthRoles.Admin), ProducesResponseType(204)]
+    [HttpPost("desconectar"), AdminOnly, ProducesResponseType(204)]
     public Task<IActionResult> Disconnect(CancellationToken token) => Handle(async () =>
     {
         await drive.DisconnectAsync(token);

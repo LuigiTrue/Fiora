@@ -15,6 +15,7 @@ export const situations: Record<Situation, string> = {
   SemConsumo: 'Sem consumo',
   SemMovimento: 'Sem estoque e sem consumo',
   UnidadeDivergente: 'Unidade divergente',
+  SaldoParcial: 'Saldo parcial',
 }
 export const balances = { com: 'Com saldo', sem: 'Sem saldo' }
 export const requests = { com: 'Com SC aberta', sem: 'Sem SC aberta', atrasada: 'SC com entrega atrasada' }

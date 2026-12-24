@@ -12,7 +12,7 @@ import { PageTabList } from '@/components/ui/PageTabList'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { date, expiry, period, qty, StockName, Table } from '@/features/stock/presentation'
 import { useServiceRead } from '@/lib/useServiceRead'
-import { useSession } from '@/auth/SessionProvider'
+import { useAccess, useSession } from '@/auth/SessionProvider'
 import { readDraft, useDraft } from '@/lib/drafts'
 import { DraftNote } from './DraftNote'
 import type { Run } from './OrderReview'
@@ -156,6 +156,7 @@ function Decision({ order, line, run }: { order: Order; line: OrderLine; run: Ru
 function Move({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
   const [section, setSection] = useState('')
   const from = useLocation()
+  const { opens } = useAccess()
   function submit(event: FormEvent) {
     event.preventDefault()
     if (section) void run(version => classify(order.id, line.itemId, version, Number(section)))
@@ -166,7 +167,7 @@ function Move({ order, line, run }: { order: Order; line: OrderLine; run: Run })
       options={[{ value: '', label: 'Escolher etapa' }, ...order.stages.filter(s => s.section !== line.section).map(s => ({ value: String(s.section), label: s.name }))]} />
     <footer className="po-confirm"><Button type="submit" disabled={!section}>Mover para a etapa</Button></footer>
     <p className="stk-caption">Algum setor faz o pedido deste produto? Marque <strong>Pedido pelo setor</strong> no estoque dele e aplique a mudança neste pedido.{' '}
-      <Link to={withReturn('/Configuracoes?aba=stores', from.pathname + from.search)}>Abrir Configurações → Estoques</Link></p>
+      {opens('/Configuracoes?aba=stores') && <Link to={withReturn('/Configuracoes?aba=stores', from.pathname + from.search)}>Abrir Configurações → Estoques</Link>}</p>
   </form>
 }
 

@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, CalendarClock, PackageCheck, ShieldCheck } from 'lucide-react'
 import type { HomePanel } from '@/api/dashboard'
+import { useAccess } from '@/auth/SessionProvider'
 import { SectionPanel } from '@/components/fiora/shared'
 import { BarList, type Bar } from '@/components/shared/BarList'
 import { Quantity } from '@/components/shared/Quantity'
@@ -20,6 +21,7 @@ export const homeTabs = [
 export type HomeTab = (typeof homeTabs)[number]['id']
 
 function SeeAll({ to, where }: { to: string; where: string }) {
+  if (!useAccess().opens(to)) return null
   return <Link className="text-link hd-see-all" to={to}>Ver tudo<span className="sr-only"> em {where}</span><ArrowRight size={14} aria-hidden="true" /></Link>
 }
 
@@ -131,11 +133,12 @@ function Idle({ panel: { slow, rules } }: { panel: HomePanel }) {
 }
 
 function Misplaced({ panel: { transfers, freshness } }: { panel: HomePanel }) {
+  const { can } = useAccess()
   const [rule, setRule] = useState<string | null>(null)
   const bars = useMemo(() => groupBars(transfers, t => t.rule, ['sugestão', 'sugestões']), [transfers])
   const rows = transfers.filter(t => !rule || t.rule === rule)
   const all = <SeeAll to="/StockAnalysis?aba=transferencias" where="Análise de estoque" />
-  const note = !freshness.sectorTo && <p className="hd-filtered">Sem o consumo por setor, a regra de consumo concentrado fica de fora. <Link to="/DataUpdates">Importar relatório</Link></p>
+  const note = !freshness.sectorTo && <p className="hd-filtered">Sem o consumo por setor, a regra de consumo concentrado fica de fora. {can('ImportsEdit') && <Link to="/DataUpdates">Importar relatório</Link>}</p>
   if (!transfers.length) return <SectionPanel id="transferencias" className="hd-block" title="Fora do estoque indicado" action={all}>
     <Empty icon={PackageCheck} title="Tudo guardado no lugar certo">Sem novidade por aqui: nenhum saldo fora do estoque indicado.</Empty>{note}</SectionPanel>
   return <Split>

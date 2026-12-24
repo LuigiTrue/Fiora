@@ -75,7 +75,8 @@ public sealed class InvoiceProducts(IDbContextFactory<AppDbContext> factory, Tim
     public async Task<SolicitationOption[]> SolicitationsAsync(int itemId, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
-        if (await db.Items.Where(i => i.Id == itemId).Select(i => i.Code).SingleOrDefaultAsync(ct) is not { } code) return [];
+        if (await db.Items.Where(i => i.Id == itemId).Select(i => i.Code).SingleOrDefaultAsync(ct) is not { } code)
+            throw new TrackingException("Produto não encontrado.", 404);
         var (key, since) = (SolicitationProgress.CodeKey(code), Today.AddMonths(-12));
         var (rows, states) = await LoadAsync(db, s => s.ClosedAt == null && (s.IssuedOn ?? SolicitationProgress.Day(s.ReadAt)) >= since, ct);
         return rows.SelectMany(s => s.Lines.Where(l => SolicitationProgress.CodeKey(l.Code) == key && states[l.Id].Status != DeliveryStatus.Cancelado)
@@ -113,7 +114,7 @@ public sealed class InvoiceProducts(IDbContextFactory<AppDbContext> factory, Tim
         await using (var db = await factory.CreateDbContextAsync(ct))
         {
             if (!await db.Danfes.AnyAsync(n => n.Id == danfeId, ct)) throw Missing();
-            if (!await db.Items.AnyAsync(i => i.Id == input.ItemId, ct)) throw new TrackingException("Produto não encontrado. Escolha o produto na busca.");
+            if (!await db.Items.AnyAsync(i => i.Id == input.ItemId, ct)) throw new TrackingException("Produto não encontrado. Escolha o produto na busca.", 404);
             if (input.Quantity <= 0) throw new TrackingException("Informe a quantidade recebida, maior que zero.");
             if (decimal.Round(input.Quantity, 3) != input.Quantity) throw new TrackingException("Use no máximo três casas decimais na quantidade.");
             if (input.ReceivedOn > Today) throw new TrackingException("A data de recebimento não pode estar no futuro.");

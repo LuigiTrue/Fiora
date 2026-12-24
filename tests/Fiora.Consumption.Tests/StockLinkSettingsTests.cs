@@ -111,7 +111,7 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         // Catálogo: o começo em ordem de nome, com o total e quantos têm alerta (todos sem estoque padrão, menos o balde).
         var catalog = new ProductCatalogService(database, settings, TimeProvider.System);
         var page = await catalog.PageAsync(new(), 2, token);
-        Assert.Equal((5, 4), (page.Total, (await catalog.TermsAsync(true, true, token)).Counts.Alerts));
+        Assert.Equal((5, 4), (page.Total, (await catalog.TermsAsync(true, true, true, token)).Counts.Alerts));
         Assert.Equal(["0301", "0302"], page.Products.Select(p => p.Code));
         page = await catalog.PageAsync(new(Situation: ProductSituation.Alert), 2, token);
         Assert.Equal((4, 4), (page.Total, page.ItemIds.Length));

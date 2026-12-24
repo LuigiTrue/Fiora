@@ -46,7 +46,7 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 | Notas com pendência | Notas na lista de origem do Trello com alguma pendência aberta ([regras](acompanhamento.md)). O cartão mostra só o total; o que falta em cada nota fica na tela dela | `/NotasFiscais/Acompanhamento?pendencia=pendentes` |
 | Faltas na reposição | Produtos do 997 e do 998 sem saldo ou críticos, com as mesmas faixas da aba Indicadores da Reposição | `/Reposicao?aba=indicadores` |
 
-O total de notas segue a permissão do Acompanhamento: perfil sem edição operacional recebe `invoices` nulo e não vê o cartão. A data do espelho de estoque fica na linha de atualização, com link para a Atualização de dados.
+O total de notas segue a permissão do Acompanhamento: cada área (`purchases`, `invoices`, `replenishment`) vem nula para quem não a consulta, e o cartão some. A data do espelho de estoque fica na linha de atualização, com link para a Atualização de dados.
 
 ## Abas
 
@@ -131,7 +131,8 @@ O consumo por setor vem do relatório financeiro (R_SAI_SETOR_ESP_CONSO), que pa
 
 - **Carregando:** Skeleton da atualização, das duas filas de cartões e dos dois painéis da aba, com aviso para leitor de tela. As abas já funcionam enquanto os dados carregam.
 - **Erro:** mensagem e "Tentar de novo" na parte que falhou; o resto da tela continua.
-- **Sem permissão:** perfil sem leitura dos módulos vê o aviso de acesso e os módulos liberados; a API responde 403.
+- **Sem permissão:** quem não tem **Visão geral** vê os atalhos das telas liberadas; quem não tem nada, o aviso para procurar o administrador. A API responde 403.
+- **Produto também em estoque não liberado:** fica fora de críticos, ruptura e parados, e um aviso mostra quantos são ([acesso](acesso.md)).
 - **Vazio:** cada aba explica o que significa não ter itens (sem humor em críticos, ruptura e valores).
 - **Dado indisponível:** "Sem preço", "Sem consumo" e "Sem registro" nunca viram zero.
 

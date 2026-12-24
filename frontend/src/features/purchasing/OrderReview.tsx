@@ -10,7 +10,8 @@ import { PageTabList } from '@/components/ui/PageTabList'
 import { Skeleton } from '@/components/ui/skeleton'
 import { brl, date, ItemName, qty, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
-import { useSession } from '@/auth/SessionProvider'
+import { useAccess, useSession } from '@/auth/SessionProvider'
+import { AccessLink } from '@/components/shared/AccessLink'
 import { clearDraft, readDraft, useDraft, writeDraft } from '@/lib/drafts'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { deliveriesHref, withReturn } from '@/modules'
@@ -96,6 +97,7 @@ function Parameters({ stage, order, run }: { stage: Stage; order: Order; run: Ru
 }
 
 function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage: Stage; edits: Record<number, string>; setEdit: (id: number, v: string) => void; run: Run }) {
+  const canApprove = useAccess().can('PurchasingApprove') && order.canEdit
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [page, setPage] = useState({ n: 1, key: '' })
@@ -142,7 +144,7 @@ function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage
         <Button variant="outline" disabled={current <= 1} onClick={() => setPage({ n: current - 1, key })}>Anterior</Button>
         <Button variant="outline" disabled={current >= pages} onClick={() => setPage({ n: current + 1, key })}>Próxima</Button></div>}
     <footer className="po-review-foot"><div><small>Valor previsto da etapa</small><strong>{brl(total)}</strong></div>
-      {order.canEdit && !stage.complete && <Button variant="outline" onClick={() => void run(version => finishStage(order.id, stage.section, version))}>Concluir etapa</Button>}
+      {canApprove && !stage.complete && <Button variant="outline" onClick={() => void run(version => finishStage(order.id, stage.section, version))}>Concluir etapa</Button>}
     </footer>
   </>
 }
@@ -153,7 +155,7 @@ function Unclassified({ order, run }: { order: Order; run: Run }) {
   const rows = order.unclassified.filter(i => !term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term))
   return <>
     <div className="stk-panel-title"><h3 className="po-stage-title">Produtos sem etapa</h3><span>{qty(order.unclassified.length)} {order.unclassified.length === 1 ? 'produto' : 'produtos'}</span></div>
-    <p className="stk-caption">Escolha a etapa; ela vale também para os próximos pedidos. Se um setor faz o pedido, marque em <Link to={storesHref()}>Configurações → Estoques</Link>.</p>
+    <p className="stk-caption">Escolha a etapa; ela vale também para os próximos pedidos. Se um setor faz o pedido, marque em <AccessLink to={storesHref()}>Configurações → Estoques</AccessLink>.</p>
     <div className="stk-tools"><label className="stk-search"><Search size={16} aria-hidden="true" /><Input type="search" value={search} maxLength={255}
       aria-label="Nome ou código do produto" placeholder="Nome ou código do produto" onChange={e => setSearch(e.target.value)} /></label></div>
     <Table title="Produtos sem etapa" columns={['Produto', 'Destino']}>
@@ -172,6 +174,7 @@ const suggestedFirst = (options: { value: string; label: string }[], section: nu
   ...options.filter(o => o.value !== String(section))]
 
 function SectorOrders({ order }: { order: Order }) {
+  const { can } = useAccess()
   const [search, setSearch] = useState('')
   const [stock, setStock] = useState('all')
   const term = search.trim().toLocaleLowerCase('pt-BR')
@@ -188,7 +191,7 @@ function SectorOrders({ order }: { order: Order }) {
     {groups.length > 0 && <ul className="po-sector-stocks" aria-label="Estoques que fazem pedido próprio">
       {groups.map(g => <li key={g.key}><span><strong>{g.name}</strong><small className="stk-code">{g.code ? 'Estoque ' + g.code : 'Separado antes da configuração por estoque'}</small></span>
         <span className="po-sector-count">{qty(g.count)} {g.count === 1 ? 'produto' : 'produtos'}</span>
-        <Link to={storesHref(g.code ?? undefined)} aria-label={'Cadastrar produtos de ' + g.name}>Cadastrar produtos<ArrowRight size={14} aria-hidden="true" /></Link></li>)}
+        {can('CatalogEdit') && <Link to={storesHref(g.code ?? undefined)} aria-label={'Cadastrar produtos de ' + g.name}>Cadastrar produtos<ArrowRight size={14} aria-hidden="true" /></Link>}</li>)}
     </ul>}
     <div className="stk-tools">
       {order.sectorItems.length > 0 && <>
@@ -196,7 +199,7 @@ function SectorOrders({ order }: { order: Order }) {
           aria-label="Nome ou código do produto" placeholder="Nome ou código do produto" onChange={e => setSearch(e.target.value)} /></label>
         {groups.length > 1 && <StockSelect label="Estoque" value={stock} onChange={setStock}
           options={[{ value: 'all', label: 'Todos os estoques' }, ...groups.map(g => ({ value: g.key, label: g.name }))]} />}</>}
-      <Button asChild variant="outline"><Link to={storesHref()}>Configurar estoques</Link></Button>
+      {can('CatalogEdit') && <Button asChild variant="outline"><Link to={storesHref()}>Configurar estoques</Link></Button>}
     </div>
     {order.sectorItems.length === 0
       ? <p role="status" className="stk-empty">Nenhum produto marcado como pedido pelo setor. Todos os produtos entram no cálculo.
@@ -266,6 +269,7 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour:
  */
 export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: string; initial?: Order; back: () => void; tab?: string; onTab: (tab: string) => void }) {
   const username = useSession().user?.username ?? ''
+  const { can } = useAccess()
   const read = useCallback(async (signal: AbortSignal) => { await queues.get(id); return openOrder(id, signal) }, [id])
   const [fresh, setFresh] = useState(!initial)
   const fetched = useServiceRead(read, fresh)
@@ -389,7 +393,7 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
       <small>Referência {date(order.reference)} · {order.owner} · criado em {date(order.created)}{order.complete && ' · Aprovado'}</small>
       {order.transfersCheckedAt && <small>Transferências conferidas{order.transfersCheckedBy && ' por ' + order.transfersCheckedBy} em {moment(order.transfersCheckedAt)}</small>}
       {order.notes && <p className="po-caption">{order.notes}</p>}</div>
-      {order.complete && <Button asChild variant="outline"><Link to={deliveriesHref()}><Truck size={16} aria-hidden="true" />Acompanhar entregas</Link></Button>}
+      {order.complete && can('SolicitationsView') && <Button asChild variant="outline"><Link to={deliveriesHref()}><Truck size={16} aria-hidden="true" />Acompanhar entregas</Link></Button>}
       {order.canEdit && <Button variant="outline" disabled={state.busy} onClick={() => void run(version => recalculate(order.id, version))}>Recalcular pedido</Button>}
     </header>
     <Summary order={order} edits={edits} />
@@ -400,7 +404,7 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
       {order.pendingStocks.length === 1 ? 'O estoque ' : 'Os estoques '}{order.pendingStocks.map(s => s.code + ' ' + s.name).join(', ')}
       {order.pendingStocks.length === 1 ? ' tem saldo no espelho e ainda não foi classificado. O saldo dele' : ' têm saldo no espelho e ainda não foram classificados. O saldo deles'} fica
       fora do pedido. Classifique os estoques e recalcule o pedido.</span>
-      <Link to={storesHref()}>Classificar estoques</Link></p>}
+      {can('CatalogEdit') && <Link to={storesHref()}>Classificar estoques</Link>}</p>}
     {order.configChanges.length > 0 && !order.complete && <ConfigChanges order={order} run={run}
       applied={() => setState({ busy: false, notice: 'Configuração aplicada. Os produtos que voltaram foram calculados nas etapas.' })} />}
     {!order.currentProjection && !order.complete && <p role="status" className="po-notice">Este pedido foi calculado com regras anteriores. Recalcule o pedido antes de revisar.</p>}
@@ -425,12 +429,12 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
         {dirty > 0 && saving.status === 'failed'
           ? <Button variant="outline" disabled={state.busy} onClick={reload}>Tentar de novo</Button>
           : <Button variant="outline" disabled={!dirty || state.busy || saving.status === 'saving'} onClick={() => void flush()}>Salvar agora</Button>}
-        <Dialog><DialogTrigger asChild><Button disabled={state.busy}>Aprovar pedido completo</Button></DialogTrigger>
+        {can('PurchasingApprove') && <Dialog><DialogTrigger asChild><Button disabled={state.busy}>Aprovar pedido completo</Button></DialogTrigger>
           <DialogContent><DialogTitle>Aprovar o pedido completo?</DialogTitle>
             <DialogDescription>As quantidades aprovadas de todas as etapas serão gravadas e o pedido deixa de aceitar alterações.{dirty > 0 && ` As ${dirty} alterações ainda não salvas entram na aprovação.`}</DialogDescription>
             <footer className="po-confirm"><DialogClose asChild><Button variant="outline">Voltar à revisão</Button></DialogClose>
               <DialogClose asChild><Button onClick={() => void approve()}>Aprovar pedido</Button></DialogClose></footer>
-          </DialogContent></Dialog>
+          </DialogContent></Dialog>}
       </footer>}
     </section>
   </div>

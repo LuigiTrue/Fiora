@@ -174,12 +174,13 @@ function Card({ item, editable, period, done }: { item: Solicitation; editable: 
     <footer className="sol-foot">
       <p className="stk-code">{item.invoices.length === 0 ? 'Nenhuma NF conferida ainda.'
         : 'NFs conferidas: ' + item.invoices.map(i => `${i.number} (${i.supplier}${i.outside ? `, ${plural(i.outside, 'item', 'itens')} fora da SC` : ''})`).join('; ')}
-        {item.warning && <><br />{item.warning}</>}</p>
+        {item.warning && <><br />{item.warning}</>}
+        {editable && item.restricted && <><br />Esta SC tem itens fora do seu acesso. Só quem vê todos pode encerrar ou reabrir.</>}</p>
       <div className="sol-actions">
         <Button asChild variant="ghost" size="sm"><Link to={deliveriesHref({ sc: item.number, ...(period && { de: period.from, ate: period.to }) })}><Truck />Ver entregas</Link></Button>
         {item.fileUrl ? <Button asChild variant="ghost" size="sm"><a href={item.fileUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />Abrir no Drive</a></Button>
           : <span className="stk-code">{item.source} · {item.fileName}</span>}
-        {editable && <Close item={item} done={done} />}
+        {editable && !item.restricted && <Close item={item} done={done} />}
       </div>
     </footer>
   </article>

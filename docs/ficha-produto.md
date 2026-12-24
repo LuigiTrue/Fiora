@@ -9,7 +9,7 @@ Todo o cálculo é do servidor: `GET /api/estoque/produtos/{codigo}` (`ProductSh
 - O código de um filho abre a ficha do **mestre**, com a família somada, e devolve o código aberto em `highlight`. A tela avisa ("Você abriu … filho deste mestre") e destaca a linha na aba Família, com o rótulo "Código aberto" (não só cor).
 - Os números do topo, a projeção e as compras somam a família inteira. Lote, validade e reposição continuam no código de cada produto; as tabelas de lotes, pedidos e entradas mostram o código do membro quando a família tem filhos.
 - As regras do cadastro (estoque padrão, mínimo, máximo, embalagem, conversão do espelho e etapa do pedido) são as do mestre.
-- Quem edita (Admin, Farmácia, Almoxarifado; `editable` na resposta) confirma ou recusa sugestões do vinculador, desfaz vínculos (com confirmação) e vincula manualmente pela busca. As rotas são as da [Fase 1](api.md) (`POST /api/estoque/familias/vinculos` e `.../recusas`); o servidor recusa cadeia, unidade diferente e produto já vinculado a outro mestre (409 com a mensagem em português, mostrada na tela). Depois de cada mudança a ficha recarrega sem piscar o Skeleton.
+- Quem edita (**Itens em estoque: Vincular famílias**; `editable` na resposta) confirma ou recusa sugestões do vinculador, desfaz vínculos (com confirmação) e vincula manualmente pela busca. As rotas são as da [Fase 1](api.md) (`POST /api/estoque/familias/vinculos` e `.../recusas`); o servidor recusa cadeia, unidade diferente e produto já vinculado a outro mestre (409 com a mensagem em português, mostrada na tela). Depois de cada mudança a ficha recarrega sem piscar o Skeleton.
 
 ## Conteúdo
 
@@ -55,7 +55,7 @@ O servidor devolve `kind`, `level` e os campos usados por cada tipo; a frase fic
 
 ## Estados
 
-Skeleton com a estrutura da ficha (busca, cabeçalho, seis números, regras, abas e um bloco); "Produto não encontrado" para código inexistente (404), com dica sobre zeros à esquerda; erro de rede com "Tentar de novo"; falha ao recarregar mantém a última leitura com aviso; perfil sem leitura dos módulos vai para `/acesso-negado`; cada bloco tem estado vazio próprio. As tabelas viram cartões abaixo de 640 px. Os gráficos (`ColumnChart` e a projeção) têm tooltip pelo ponteiro e pelas setas do teclado e a tabela de valores recolhível.
+Skeleton com a estrutura da ficha (busca, cabeçalho, seis números, regras, abas e um bloco); "Produto não encontrado" para código inexistente (404), com dica sobre zeros à esquerda; erro de rede com "Tentar de novo"; falha ao recarregar mantém a última leitura com aviso; usuário sem **Itens em estoque** vai para `/acesso-negado`; cada bloco tem estado vazio próprio. As tabelas viram cartões abaixo de 640 px. Os gráficos (`ColumnChart` e a projeção) têm tooltip pelo ponteiro e pelas setas do teclado e a tabela de valores recolhível.
 
 ## Testes
 

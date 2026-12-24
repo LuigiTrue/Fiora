@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Fiora.Data;
+using Fiora.Domain.Entities;
 using Fiora.Services.Documents;
 using Fiora.Services.Drive;
 using Fiora.Services.Interfaces;
@@ -19,10 +21,10 @@ public sealed class SolicitationUpload
 /// Solicitações de compra do Soul MV lidas das pastas de cotação do Google Drive: lista por período em Pedidos de compras → SC,
 /// leitura sob demanda, envio de PDF e conferência da NF na criação do cartão. Regras em docs/solicitacoes-compra.md.
 /// </summary>
-[ApiController, Authorize(Policy = Access.ReadModules), Route("api/compras/solicitacoes")]
+[ApiController, Route("api/compras/solicitacoes")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(409), ProducesResponseType<ProblemDetails>(503)]
-public sealed class PurchaseSolicitationsController(PurchaseSolicitationService service, IAuthorizationService authorization) : ControllerBase
+public sealed class PurchaseSolicitationsController(PurchaseSolicitationService service) : ControllerBase
 {
     private static readonly SemaphoreSlim Manual = new(1, 1);
     private static DateTimeOffset last = DateTimeOffset.MinValue;
@@ -32,12 +34,12 @@ public sealed class PurchaseSolicitationsController(PurchaseSolicitationService 
     /// SCs emitidas entre <paramref name="de"/> e <paramref name="ate"/>, no máximo 3 meses (400 se passar); sem datas, os últimos 3.
     /// Traz as abertas, parciais e a confirmar; com <c>todas=true</c>, também as entregues e encerradas.
     /// </summary>
-    [HttpGet, ProducesResponseType<SolicitationOverview>(200)]
+    [HttpGet, Requires(Feature.SolicitationsView), ProducesResponseType<SolicitationOverview>(200)]
     public Task<IActionResult> Read([FromQuery] DateOnly? de, [FromQuery] DateOnly? ate, [FromQuery] bool todas, CancellationToken token) => Handle(async () =>
-        Ok(await service.ReadAsync(de, ate, todas, (await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token)));
+        Ok(await service.ReadAsync(de, ate, todas, this.Can(Feature.SolicitationsEdit), token)));
 
     /// <summary>Itens das solicitações com o produto: por <paramref name="codigo"/> (um ou mais) ou pelo texto <paramref name="q"/>.</summary>
-    [HttpGet("produtos"), ProducesResponseType<SolicitationProductSearch>(200)]
+    [HttpGet("produtos"), Requires(Feature.SolicitationsView), ProducesResponseType<SolicitationProductSearch>(200)]
     public Task<IActionResult> Search([FromQuery] string? q, [FromQuery] string[]? codigo, CancellationToken token) => Handle(async () =>
     {
         if (q?.Length > 120 || codigo?.Length > 50 || codigo?.Any(c => c.Length > 20) == true)
@@ -46,11 +48,11 @@ public sealed class PurchaseSolicitationsController(PurchaseSolicitationService 
     });
 
     /// <summary>Lê agora as pastas de cotação ainda não lidas. Uma leitura manual por minuto.</summary>
-    [HttpPost("drive"), Authorize(Policy = Access.EditOperations), ProducesResponseType<SolicitationImport>(200), ProducesResponseType<ProblemDetails>(429)]
+    [HttpPost("drive"), Requires(Feature.SolicitationsEdit), ProducesResponseType<SolicitationImport>(200), ProducesResponseType<ProblemDetails>(429)]
     public Task<IActionResult> Sweep(CancellationToken token) => Manually(() => service.SweepAsync(Actor, token), token);
 
     /// <summary>Lê as solicitações salvas no Drive no período, até 93 dias. Divide o limite de uma leitura manual por minuto.</summary>
-    [HttpPost("drive/periodo"), Authorize(Policy = Access.EditOperations), ProducesResponseType<SolicitationImport>(200), ProducesResponseType<ProblemDetails>(429)]
+    [HttpPost("drive/periodo"), Requires(Feature.SolicitationsEdit), ProducesResponseType<SolicitationImport>(200), ProducesResponseType<ProblemDetails>(429)]
     public async Task<IActionResult> Period(SolicitationPeriodInput input, CancellationToken token)
     {
         try { service.ValidatePeriod(input.From, input.To); }
@@ -60,6 +62,8 @@ public sealed class PurchaseSolicitationsController(PurchaseSolicitationService 
 
     private Task<IActionResult> Manually(Func<Task<SolicitationImport>> read, CancellationToken token) => Handle(async () =>
     {
+        // A SC é gravada inteira, com os itens de todos os setores; a lista continua mostrando só os do acesso.
+        using var _ = AccessContext.Unfiltered();
         if (!await Manual.WaitAsync(0, token)) return Problem(statusCode: 429, title: "A leitura do Drive já está em andamento.");
         try
         {
@@ -70,7 +74,7 @@ public sealed class PurchaseSolicitationsController(PurchaseSolicitationService 
         finally { Manual.Release(); }
     });
 
-    [HttpPost("arquivo"), Authorize(Policy = Access.EditOperations), Consumes("multipart/form-data"), RequestSizeLimit(21 * 1024 * 1024)]
+    [HttpPost("arquivo"), Requires(Feature.SolicitationsEdit), Consumes("multipart/form-data"), RequestSizeLimit(21 * 1024 * 1024)]
     [ProducesResponseType<SolicitationImport>(200), ProducesResponseType<ProblemDetails>(422)]
     public Task<IActionResult> Upload([FromForm] SolicitationUpload upload, CancellationToken token) => Handle(async () =>
     {
@@ -79,22 +83,29 @@ public sealed class PurchaseSolicitationsController(PurchaseSolicitationService 
         await using var data = new MemoryStream();
         await upload.Pdf.CopyToAsync(data, token);
         var quotation = string.IsNullOrWhiteSpace(upload.Quotation) ? null : upload.Quotation.Trim();
+        using var _ = AccessContext.Unfiltered();
         return Ok(await service.ImportFileAsync(data.ToArray(), upload.Pdf.FileName, quotation, Actor, token));
     });
 
-    [HttpPost("{id:int}/encerramento"), Authorize(Policy = Access.EditOperations), ProducesResponseType(204), ProducesResponseType(404)]
-    public async Task<IActionResult> Close(int id, CancellationToken token) =>
-        await service.CloseAsync(id, true, Actor, token) ? NoContent() : NotFound();
+    /// <summary>Encerra a SC inteira. 409: ela tem itens fora do acesso de quem pediu.</summary>
+    [HttpPost("{id:int}/encerramento"), Requires(Feature.SolicitationsEdit), ProducesResponseType(204), ProducesResponseType(404)]
+    public Task<IActionResult> Close(int id, CancellationToken token) => Handle(async () =>
+        await service.CloseAsync(id, true, Actor, token) ? NoContent() : NotFound());
 
-    [HttpPost("{id:int}/reabertura"), Authorize(Policy = Access.EditOperations), ProducesResponseType(204), ProducesResponseType(404)]
-    public async Task<IActionResult> Reopen(int id, CancellationToken token) =>
-        await service.CloseAsync(id, false, Actor, token) ? NoContent() : NotFound();
+    [HttpPost("{id:int}/reabertura"), Requires(Feature.SolicitationsEdit), ProducesResponseType(204), ProducesResponseType(404)]
+    public Task<IActionResult> Reopen(int id, CancellationToken token) => Handle(async () =>
+        await service.CloseAsync(id, false, Actor, token) ? NoContent() : NotFound());
 
     /// <summary>Confere a NF com as solicitações da cotação e registra a entrega. Chamado na preparação do cartão.</summary>
-    [HttpPost("conferencia"), Authorize(Policy = Access.EditOperations), RequestSizeLimit(12 * 1024 * 1024)]
+    [HttpPost("conferencia"), Requires(Feature.InvoicesEdit, Feature.SolicitationsEdit), RequestSizeLimit(12 * 1024 * 1024)]
     [ProducesResponseType<SolicitationCheckResult>(200)]
     public Task<IActionResult> Check(SolicitationCheckInput input, CancellationToken token) => Handle(async () =>
-        Ok(await service.CheckAsync(input, Actor, token)));
+    {
+        var viewer = HttpContext.Session()!.Scope;
+        // A nota é conferida e registrada inteira; a resposta traz só os itens da SC que quem conferiu pode ver.
+        using var _ = AccessContext.Unfiltered();
+        return Ok(PurchaseSolicitationService.Restrict(await service.CheckAsync(input, Actor, token), viewer, input.Quotation));
+    });
 
     private async Task<IActionResult> Handle(Func<Task<IActionResult>> action)
     {

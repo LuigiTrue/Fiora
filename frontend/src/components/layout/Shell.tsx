@@ -12,12 +12,15 @@ import { Menu, Search, ChevronDown, LogOut } from 'lucide-react'
 import { useProfile } from '@/features/settings/preferences'
 import { activeFilters } from '@/lib/stockFilters'
 import { useStockItemsReturn } from '@/lib/useProductHref'
-import { homePage, pageForPath, productPath, returnTarget, stockItemsPath } from '@/modules'
+import { homePage, modulesFor, pageForPath, productPath, returnTarget, stockItemsPath } from '@/modules'
+import { PasswordPage } from '@/pages/PasswordPage'
+import { NoProducts } from '@/features/access/AccessNotice'
 
 export function Shell() {
   const { user } = useSession()
   const location = useLocation()
   if (!user) return <Navigate replace to="/Login" state={{ from: location.pathname + location.search }} />
+  if (user.mustChangePassword) return <PasswordPage user={user} />
   return (
     <NotificationsProvider key={user.username}>
       <PageActionsProvider>
@@ -31,7 +34,9 @@ function AuthenticatedShell({ user }: { user: Session }) {
   const { refresh } = useSession()
   const { notify } = useNotifications()
   const { pathname, search: query } = useLocation()
-  const page = pageForPath(pathname)
+  const found = pageForPath(pathname)
+  // Quem só tem as SCs vê a tela de compras com o nome delas.
+  const page = { ...found, name: modulesFor(user).find(m => m.path === found.path)?.name ?? found.name }
   const back = returnTarget(query)
   const trail = page.path === stockItemsPath ? activeFilters(query).map(f => f.label) : undefined
   const stockItems = useStockItemsReturn()
@@ -129,6 +134,7 @@ function AuthenticatedShell({ user }: { user: Session }) {
               <PageActionsSlot />
             </PageHeader>
           )}
+          {user.features.length > 0 && !user.seesProducts && <NoProducts />}
           <Outlet />
         </main>
         <footer className="app-footer">

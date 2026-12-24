@@ -43,6 +43,10 @@ public sealed class ProductFamilies
         return links.Count == 0 ? None : new(links);
     }
 
+    /// <summary>Todos os filhos de família, inclusive de mestre fora do acesso: eles não recebem outra sugestão.</summary>
+    public static async Task<HashSet<int>> ChildrenAsync(AppDbContext db, CancellationToken token) =>
+        (await db.ItemFamilyLinks.IgnoreQueryFilters().Where(l => l.Status == FamilyLinkStatus.Confirmed).Select(l => l.ItemId).ToListAsync(token)).ToHashSet();
+
     public bool IsEmpty => masterById.Count == 0;
     public int MasterOf(int itemId) => masterById.TryGetValue(itemId, out var master) ? master : itemId;
     public string MasterOf(string code) => masterByCode.TryGetValue(code, out var master) ? master : code;
@@ -62,6 +66,11 @@ public sealed class ProductFamilies
         var master = MasterOf(code);
         return [master, .. childrenByCode[master]];
     }
+    /// <summary>
+    /// Parte do saldo da família está em estoque fora do acesso. O consumo é do hospital inteiro, então cobertura, ruptura e
+    /// sugestões ficam indisponíveis.
+    /// </summary>
+    public bool Partial(AccessScope scope, int itemId) => scope.Shared.Count > 0 && MembersOf(itemId).Any(scope.Shared.Contains);
     /// <summary>Todos os membros das famílias dos produtos informados, para consultar o banco de uma vez.</summary>
     public int[] Expand(IEnumerable<int> itemIds) => itemIds.SelectMany(MembersOf).Distinct().ToArray();
     public string[] Expand(IEnumerable<string> codes) => codes.SelectMany(MembersOf).Distinct().ToArray();
@@ -83,7 +92,7 @@ public sealed class ProductFamilyService(IDbContextFactory<AppDbContext> factory
         var decisions = await db.ItemFamilyLinks.AsNoTracking().ToListAsync(token);
         var byId = items.ToDictionary(i => i.ItemId);
         var confirmed = decisions.Where(d => d.Status == FamilyLinkStatus.Confirmed).ToList();
-        var children = confirmed.Select(d => d.ItemId).ToHashSet();
+        var children = await ProductFamilies.ChildrenAsync(db, token);
         var decided = decisions.Select(d => (d.ItemId, d.MasterItemId)).ToHashSet();
         // Só produtos ativos recebem sugestão: os inativos saíram do espelho e não pesam nos cálculos atuais.
         var candidates = items.Where(i => i.Active).Select(i => new FamilyCandidate(i.ItemId, i.Code, i.Name, i.Unit)).ToList();
@@ -95,7 +104,7 @@ public sealed class ProductFamilyService(IDbContextFactory<AppDbContext> factory
                 g.Select(d => byId[d.ItemId]).OrderBy(c => c.Name, StringComparer.Ordinal).ToList(),
                 g.Max(d => d.DecidedAt), g.OrderByDescending(d => d.DecidedAt).First().DecidedBy))
             .OrderBy(f => f.Master.Name, StringComparer.Ordinal).ToList();
-        return new(items.Count(i => i.Active && FamilyMatching.IsMaster(i.Name)), children.Count, suggestions, families);
+        return new(items.Count(i => i.Active && FamilyMatching.IsMaster(i.Name)), confirmed.Count, suggestions, families);
     }
 
     /// <summary>
@@ -116,7 +125,8 @@ public sealed class ProductFamilyService(IDbContextFactory<AppDbContext> factory
         if (child is null || master is null) return "Produto não encontrado.";
         if (!FamilyMatching.SameUnit(child.Unit, master.Unit))
             return $"Unidades diferentes ({child.Unit} e {master.Unit}): somar estoque e consumo misturaria quantidades.";
-        var links = await db.ItemFamilyLinks.Where(l => l.ItemId == input.ItemId || l.ItemId == input.MasterItemId
+        // Sem o filtro: um vínculo com produto fora do acesso também impede este.
+        var links = await db.ItemFamilyLinks.IgnoreQueryFilters().Where(l => l.ItemId == input.ItemId || l.ItemId == input.MasterItemId
             || l.MasterItemId == input.ItemId || l.MasterItemId == input.MasterItemId).ToListAsync(token);
         bool Confirmed(ItemFamilyLink l) => l.Status == FamilyLinkStatus.Confirmed;
         if (links.Any(l => Confirmed(l) && l.ItemId == input.MasterItemId)) return "O mestre escolhido já é filho de outra família.";

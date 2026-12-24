@@ -9,4 +9,6 @@ public class ApplicationUser : IdentityUser
     public bool IsActive { get; set; } = true;
     public bool PasswordChangeRequested { get; set; }
     public DateTime? PasswordChangeRequestedAt { get; set; }
+    /// <summary>Senha provisória: até trocá-la, a sessão só serve para trocar a senha e sair.</summary>
+    public bool MustChangePassword { get; set; }
 }

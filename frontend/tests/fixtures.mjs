@@ -10,7 +10,7 @@ export const panel = {
     sectorFrom: '2025-08-01', sectorTo: '2026-01-01', unitMismatch: 1,
   },
   rules: { criticalDays: 15, urgentDays: 7, windowDays: 90, horizonDays: 90, slowCoverageDays: 180, slowWindowDays: 180, concentration: 0.9, expiryDays: 90, coverageDays: 90, recurringWeeks: 3 },
-  kpis: { critical: 4, urgent: 2, rupture: 4, idleValue: 18450.5, idleItems: 4, idleUnpriced: 1, transfers: 3, transferProducts: 3 },
+  kpis: { critical: 4, urgent: 2, rupture: 4, idleValue: 18450.5, idleItems: 4, idleUnpriced: 1, transfers: 3, transferProducts: 3, shared: 0 },
   critical: [
     { itemId: 21, kind: 'Medication', code: '000321', name: 'Antídoto de teste 1 g', unit: 'FA', category: 'Medicamentos e soluções farmacêuticas', stock: 0, dailyAverage: 0.1, coverage: 0,
       ruptureOn: '2026-01-31', abc: 'C', xyz: 2, monthlyBasis: false, urgent: true, reason: 'SemEstoque', activePeriods: 1, periods: 13, lastConsumption: '2025-12-02',
@@ -134,7 +134,7 @@ export function productSheet(highlight = null) {
     status: 'Critico',
     rules: { defaultStock: '997', defaultStockName: 'Farmácia de teste 997', directTo997: true, minimum: 120, minimumStock: '997', maximum: 600, pack: 50,
       section: 'Medicamentos', sourceUnit: 'CX', targetUnit: 'AMP', factor: 50, milliliters: 2, stocks: [{ code: '997', name: 'Farmácia de teste 997' }] },
-    kpis: { total: 100, usable: 95, average90: 7, average30: 7.4, rate, monthlyBasis: false, coverage: 13.57, ruptureOn: projection.rupture, value: 232.5,
+    kpis: { shared: false, total: 100, usable: 95, average90: 7, average30: 7.4, rate, monthlyBasis: false, coverage: 13.57, ruptureOn: projection.rupture, value: 232.5,
       recurring: true, activePeriods: 13, periods: 13, averageThrough: null,
       partialValue: true, lastPurchase: { unitPrice: 2.6, on: '2026-01-21', code: '000124', supplier: 'Fornecedor de teste A', unit: 'AMP' } },
     family: {
@@ -250,7 +250,7 @@ function catalogApi() {
   }
   return (rest, query, input, method) => {
     if (rest === 'classificacao') return { types: types.map((t) => ({ ...t, products: count((p) => p.typeId === t.id) })), species: species.map((s) => ({ ...s, products: count((p) => p.species.includes(s.id)) })), groups,
-      counts: { products: products.length, review: count(show.Review), noType: count(show.NoType), alerts: count(show.Alert) }, editable: true, criticalityEditable: true }
+      counts: { products: products.length, review: count(show.Review), noType: count(show.NoType), alerts: count(show.Alert) }, editable: true, termsEditable: true, criticalityEditable: true, typeRequired: false }
     if (rest === 'produtos') {
       const wanted = query.getAll('especie').map(Number), group = (id) => species.find((s) => s.id === id)?.groupId ?? null
       const rows = products.filter((p) => plain(p.code + ' ' + p.name).includes(plain(query.get('busca') ?? '')) && (!query.get('tipo') || p.typeId === Number(query.get('tipo')))
@@ -280,7 +280,7 @@ function catalogApi() {
       return p && { product: p, balance: 120, stockValue: 240, directTo997: false, suggested: { typeId: p.typeId, species: [], basis: 'Species' }, masterCode: null, masterName: null, criticalityVersion: p.criticality == null ? 0 : 1,
         issues: p.alerts ? [p.defaultStock ? 'Abaixo do mínimo em todos os estoques: 70 de 100 UN.' : 'Selecione o estoque padrão para incluir o produto na reposição.'] : [],
         classifiedAt: p.basis === 'Saved' ? '2026-01-20T14:00:00Z' : null, classifiedBy: p.basis === 'Saved' ? 'outra' : null,
-        settings: { version: 0, sourceUnit: null, targetUnit: null, factor: 1, minimum: null, minimumLocationId: null, priceFactor: 1, directTo997: null, defaultStock: p.defaultStock, catalogVersion: 1, stocks: p.stocks } }
+        settings: { version: 0, sourceUnit: null, targetUnit: null, factor: 1, minimum: null, minimumLocationId: null, priceFactor: 1, directTo997: null, defaultStock: p.defaultStock, catalogVersion: 1, stocks: p.stocks, defaultElsewhere: false, minimumElsewhere: false } }
     }
     if (rest === 'grupos/ordem') { groups = input.ids.map((id) => groups.find((g) => g.id === id)); return null }
     const [kind, id, remove] = rest.split('/')
@@ -601,6 +601,72 @@ function solicitations(rows, params) {
     solicitations: list.filter((s) => params.get('todas') || s.status !== 'Entregue'), scan: { driveReady: true, folders: 40, scanned: 40, lastScan: '2026-01-31T15:00:00Z' } }
 }
 
+// Contas de teste: `adminSession` vê tudo; as outras repetem o que a API devolve para cada situação.
+const features = [
+  ['OverviewView', 'Visão geral', 'Consultar'], ['StockView', 'Itens e ficha do produto', 'Consultar'], ['StockEdit', 'Itens e ficha do produto', 'Vincular famílias', 'StockView'],
+  ['AnalysisView', 'Análise de estoque', 'Consultar'], ['AnalysisEdit', 'Análise de estoque', 'Retirar críticos', 'AnalysisView'],
+  ['CriticalityView', 'Criticidade XYZ', 'Consultar'], ['CriticalityEdit', 'Criticidade XYZ', 'Definir', 'CriticalityView'],
+  ['ReplenishmentView', 'Reposição', 'Consultar'], ['ReplenishmentEdit', 'Reposição', 'Registrar separações', 'ReplenishmentView'],
+  ['CountsView', 'Contagens', 'Consultar'], ['CountsEdit', 'Contagens', 'Registrar', 'CountsView'],
+  ['PurchasingView', 'Pedidos de compras', 'Consultar'], ['PurchasingEdit', 'Pedidos de compras', 'Criar e ajustar', 'PurchasingView'],
+  ['PurchasingApprove', 'Pedidos de compras', 'Aprovar', 'PurchasingEdit'],
+  ['SolicitationsView', 'Solicitações e entregas', 'Consultar'], ['SolicitationsEdit', 'Solicitações e entregas', 'Alterar', 'SolicitationsView'],
+  ['InvoicesView', 'Notas fiscais', 'Consultar'], ['InvoicesEdit', 'Notas fiscais', 'Alterar', 'InvoicesView'],
+  ['ImportsView', 'Atualização de dados', 'Consultar'], ['ImportsEdit', 'Atualização de dados', 'Importar', 'ImportsView'],
+  ['CatalogView', 'Cadastros', 'Consultar'], ['CatalogEdit', 'Cadastros', 'Alterar', 'CatalogView'],
+].map(([feature, area, label, requires = null]) => ({ feature, area, label, requires, description: `Descrição de teste: ${label.toLowerCase()} em ${area.toLowerCase()}.`,
+  edit: requires != null, needsComplete: feature.startsWith('Purchasing') }))
+export const session = (changes = {}) => ({ username: 'nutricao', name: 'Pessoa da Nutrição', admin: false, mustChangePassword: false, complete: false, features: [], seesProducts: true, stocks: ['1055'], ...changes })
+export const adminSession = session({ username: 'teste', name: 'Fiora Teste', admin: true, complete: true, features: features.map((f) => f.feature), stocks: null })
+
+const accessStocks = [['997', 'Farmácia de teste 997'], ['998', 'Estoque de teste 998'], ['1055', 'Cozinha de teste'], ['1059', 'Fracionamento de teste']]
+  .map(([code, name], i) => ({ id: i + 1, code, name, active: true }))
+const accessTypes = ['Medicamento', 'Solução', 'Material', 'Nutrição de teste'].map((name, i) => ({ id: i + 1, name, active: true }))
+const person = (id, username, name, changes = {}) => ({ id, username, name, email: username + '@exemplo.test', active: true, admin: false, mustChangePassword: false, complete: false,
+  features: [], stocks: [], types: [], version: 'v1', ...changes })
+
+/** Cadastro de usuários em memória, com a mesma recusa do servidor para o último administrador. */
+export async function mockUsers(page) {
+  const users = [
+    person('u1', 'teste', 'Fiora Teste', { admin: true, complete: true }),
+    person('u2', 'nutricao', 'Pessoa da Nutrição', { features: ['StockView', 'AnalysisView'], stocks: [3], types: [4] }),
+    person('u3', 'compras', 'Pessoa de Compras', { features: ['PurchasingView', 'PurchasingEdit'], stocks: [1, 2], types: [1, 2, 3, 4], mustChangePassword: true }),
+    person('u4', 'saiu', 'Pessoa que Saiu', { active: false }),
+  ]
+  const audit = [
+    { id: 2, at: '2026-01-31T13:00:00Z', actor: 'teste', target: 'nutricao', action: 'AccessChanged', before: { features: ['Itens e ficha do produto: Consultar'], stocks: [], types: ['Material'] },
+      after: { features: ['Itens e ficha do produto: Consultar', 'Análise de estoque: Consultar'], stocks: ['1055 · Cozinha de teste'], types: ['Nutrição de teste'] } },
+    { id: 1, at: '2026-01-30T12:00:00Z', actor: 'teste', target: 'nutricao', action: 'Created', before: null,
+      after: { name: 'Pessoa da Nutrição', email: 'nutricao@exemplo.test', admin: false, active: true, features: [], stocks: [], types: [] } },
+  ]
+  const sent = []
+  await page.route(/\/api\/usuarios/, (route) => {
+    const url = new URL(route.request().url())
+    const rest = url.pathname.split('/api/usuarios')[1]
+    if (rest === '/auditoria') {
+      const chosen = users.find((u) => u.id === url.searchParams.get('usuario'))
+      const rows = audit.filter((a) => !chosen || a.target === chosen.username)
+      return route.fulfill({ json: { rows, total: rows.length, page: 1, pages: 1 } })
+    }
+    if (route.request().method() === 'GET')
+      return route.fulfill({ json: { users: [...users].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')), features, stocks: accessStocks, types: accessTypes, withoutType: 12, withoutStock: 3 } })
+    const input = route.request().postDataJSON()
+    sent.push({ path: rest, input })
+    if (!rest) {
+      users.push(person('u' + (users.length + 1), input.username, input.name, { ...input, mustChangePassword: true }))
+      return route.fulfill({ json: { id: 'u' + users.length, password: 'Ab3d-Ef4h-Jk5m' } })
+    }
+    const [, id, action] = rest.split('/')
+    const user = users.find((u) => u.id === id)
+    if (action === 'senha') { user.mustChangePassword = true; return route.fulfill({ json: { id, password: 'Zz9y-Xx8w-Vv7u' } }) }
+    if (action) { user.active = action === 'reativacao'; return route.fulfill({ status: 204, body: '' }) }
+    if (user.admin && !input.admin) return route.fulfill({ status: 409, json: { title: 'Este é o único administrador ativo. Torne outra pessoa administradora antes.', status: 409 } })
+    Object.assign(user, input)
+    return route.fulfill({ status: 204, body: '' })
+  })
+  return sent
+}
+
 export async function mockServices(page) {
   const picks = new Map()
   const dismissed = new Map()
@@ -712,7 +778,7 @@ export async function mockServices(page) {
         rows: [], count: 0, page: 1, pages: 1, stale: 0, categories: [], priorities: [], suppliers: [], timeline: [],
         options: { critical: 3, high: 7, moderate: 15, lists: {}, revision: 1 },
       },
-      '/api/auth/me': { username: 'teste', name: 'Fiora Teste', roles: ['Admin'], canReadModules: true },
+      '/api/auth/me': adminSession,
       '/api/estoque/indicadores': {
         month: '2026-01-01',
         today: '2026-01-31',

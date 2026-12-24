@@ -77,7 +77,14 @@ public sealed record SolicitationView(
     /// <summary>Todas as cotações em que a solicitação foi encontrada, da primeira para a última.</summary>
     [property: Required] string[] Quotations,
     /// <summary>Almoxarifado, CAF ou o nome do setor do título da SC.</summary>
-    [property: Required] string Destination);
+    [property: Required] string Destination)
+{
+    /// <summary>
+    /// A SC tem itens fora do acesso de quem consulta: situação e valores são só dos itens mostrados, o total e o arquivo da SC
+    /// não aparecem, e ela não pode ser encerrada aqui.
+    /// </summary>
+    [Required] public bool Restricted { get; init; }
+}
 
 /// <summary>Uma solicitação sem os itens.</summary>
 public sealed record SolicitationSummary(
@@ -512,7 +519,20 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         var states = await SolicitationDelivery.ReadAsync(db, rows, ct);
         var today = Today;
         var notes = receipts.ToLookup(x => x.SolicitationId);
-        return rows.Select(r => View(r, notes[r.Id].ToList(), states, today)).ToList();
+        if (db.Access.All) return rows.Select(r => View(r, notes[r.Id].ToList(), states, today)).ToList();
+        // SC sem item liberado não aparece; com parte dos itens fora do acesso, some o que diz respeito à SC inteira.
+        var restricted = await RestrictedAsync(db, rows.Where(r => r.Lines.Count > 0).Select(r => r.Id).ToArray(), ct);
+        return rows.Where(r => r.Lines.Count > 0).Select(r => View(r, notes[r.Id].ToList(), states, today)).Select(v => restricted.Contains(v.Id)
+            ? v with { Restricted = true, Total = null, FileUrl = null, Warning = null } : v).ToList();
+    }
+
+    /// <summary>Das SCs informadas, as que têm item fora do acesso.</summary>
+    private static async Task<HashSet<int>> RestrictedAsync(AppDbContext db, int[] ids, CancellationToken ct)
+    {
+        if (db.Access.All) return [];
+        var shown = await db.Set<PurchaseSolicitationLine>().Where(l => ids.Contains(l.SolicitationId)).Select(l => l.Id).ToArrayAsync(ct);
+        return (await db.Set<PurchaseSolicitationLine>().IgnoreQueryFilters().Where(l => ids.Contains(l.SolicitationId) && !shown.Contains(l.Id))
+            .Select(l => l.SolicitationId).Distinct().ToListAsync(ct)).ToHashSet();
     }
 
     private static IOrderedEnumerable<SolicitationView> Ordered(IEnumerable<SolicitationView> views) => views
@@ -618,12 +638,17 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         static string? Name(string? sector) => string.IsNullOrWhiteSpace(sector) ? null : sector.Trim();
     }
 
-    /// <summary>Encerra (ou reabre) à mão: item cancelado no Soul MV ou saldo que não virá.</summary>
+    /// <summary>
+    /// Encerra (ou reabre) à mão: item cancelado no Soul MV ou saldo que não virá. Falso quando a SC não existe ou não tem item no
+    /// acesso. Vale para a SC inteira, então com item fora do acesso é recusado.
+    /// </summary>
     public async Task<bool> CloseAsync(int id, bool close, string actor, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var row = await db.Set<PurchaseSolicitation>().SingleOrDefaultAsync(s => s.Id == id, ct);
-        if (row == null) return false;
+        if (row == null || !db.Access.All && !await db.Set<PurchaseSolicitationLine>().AnyAsync(l => l.SolicitationId == id, ct)) return false;
+        if ((await RestrictedAsync(db, [id], ct)).Count > 0)
+            throw new TrackingException($"A SC {row.Number} tem itens fora do seu acesso. Peça a um administrador para {(close ? "encerrar" : "reabrir")}.", 409);
         row.ClosedAt = close ? clock.GetUtcNow() : null;
         row.ClosedBy = close ? Cut(actor, 256) : null;
         await db.SaveChangesAsync(ct);
@@ -691,6 +716,29 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         return new(findings.Length == 0 ? "confere" : "divergente", findings.Length == 0
             ? "A NF confere com a solicitação de compra." : $"{findings.Length} divergência(s) com a solicitação de compra.",
             numbers, findings, waiting, matched, block);
+    }
+
+    /// <summary>
+    /// Tira da conferência os itens da SC fora do acesso. O que é só da nota (sem código do cadastro) fica: quem confere já tem o
+    /// documento. O texto do cartão avisa que há divergência em outros itens.
+    /// </summary>
+    public static SolicitationCheckResult Restrict(SolicitationCheckResult result, AccessScope viewer, string? quotation)
+    {
+        if (viewer.All) return result;
+        bool Visible(CheckFinding f) => f.Code == null || viewer.ItemKeys.Contains(SolicitationProgress.CodeKey(f.Code));
+        var findings = result.Findings.Where(Visible).ToArray();
+        var waiting = result.Waiting.Where(Visible).ToArray();
+        var hidden = result.Findings.Length - findings.Length;
+        if (hidden == 0 && waiting.Length == result.Waiting.Length) return result;
+        var others = hidden == 0 ? "" : hidden == 1 ? "1 divergência em item fora do acesso de quem conferiu." : $"{hidden} divergências em itens fora do acesso de quem conferiu.";
+        var block = findings.Length == 0 && hidden > 0
+            ? $"{(result.Solicitations.Length == 1 ? "Solicitação" : "Solicitações")} {string.Join(", ", result.Solicitations)} · cotação {quotation}"
+            : SolicitationCheck.Block(result.Solicitations, quotation ?? "", findings, waiting, result.Matched);
+        return result with
+        {
+            Findings = findings, Waiting = waiting, Block = hidden == 0 ? block : block + "\n" + others,
+            Message = hidden == 0 ? result.Message : result.Message + " " + others,
+        };
     }
 
     private static SolicitationCheckResult Result(string status, string message) => new(status, message, [], [], [], 0, "");

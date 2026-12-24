@@ -23,10 +23,9 @@ public class XyzCriticalityTests(ConsumptionDatabase database) : IClassFixture<C
         await database.ClearAsync();
         await using var db = database.CreateDbContext();
         var pharmacist = new ApplicationUser { UserName = "pharm" };
-        var role = new IdentityRole(AuthRoles.Farmacia);
         db.Users.Add(pharmacist);
-        db.Roles.Add(role);
-        db.UserRoles.Add(new() { UserId = pharmacist.Id, RoleId = role.Id });
+        db.AddRange(new UserFeature { UserId = pharmacist.Id, Feature = Feature.CriticalityView },
+            new UserFeature { UserId = pharmacist.Id, Feature = Feature.CriticalityEdit });
         var a = new Item { Code = "001", Name = "Produto A", Unit = "UN", CreatedAt = DateTime.UtcNow };
         db.Items.AddRange(a, new() { Code = "002", Name = "Produto B", Unit = "UN", CreatedAt = DateTime.UtcNow });
         await db.SaveChangesAsync();
@@ -62,10 +61,8 @@ public class XyzCriticalityTests(ConsumptionDatabase database) : IClassFixture<C
         await database.ClearAsync();
         await using var db = database.CreateDbContext();
         var user = new ApplicationUser { UserName = "reader" };
-        var role = new IdentityRole(AuthRoles.Consulta);
         db.Users.Add(user);
-        db.Roles.Add(role);
-        db.UserRoles.Add(new() { UserId = user.Id, RoleId = role.Id });
+        db.Add(new UserFeature { UserId = user.Id, Feature = Feature.CriticalityView });
         var item = new Item { Code = "R", Name = "Produto", Unit = "UN", CreatedAt = DateTime.UtcNow };
         db.Items.Add(item);
         await db.SaveChangesAsync();

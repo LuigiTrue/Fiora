@@ -12,18 +12,19 @@ import { date, ItemName, Table } from '@/features/stock/presentation'
 import { count, percent } from '@/lib/format'
 import { unitLabel } from '@/lib/units'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { can } from '@/modules'
 import { PanelError } from './DailyPanel'
 
 const sites: SupplySite[] = ['997', '998', '1059']
 
-/** `?estoque=` abre no estoque do aviso que trouxe a pessoa até aqui; sem ele, ou com outro código, vale o 997. */
-export function countSite(search: string): SupplySite {
-  const asked = new URLSearchParams(search).get('estoque')
-  return sites.find(site => site === asked) ?? '997'
+/** `?estoque=` abre no estoque do aviso que trouxe a pessoa até aqui; sem ele, ou com outro código, vale o primeiro liberado. */
+export function countSite(user: Session, search: string): SupplySite {
+  const asked = new URLSearchParams(search).get('estoque'), allowed = countSites(user)
+  return allowed.find(site => site === asked) ?? allowed[0] ?? '997'
 }
 
-/** Quem registra contagem: a mesma regra da API (Admin, Farmácia e Almoxarifado). */
-const canCount = (user: Session) => user.roles.some(r => ['Admin', 'Farmacia', 'Almoxarifado'].includes(r))
+/** Estoques com contagem que o usuário vê. */
+export const countSites = (user: Session) => sites.filter(site => !user.stocks || user.stocks.includes(site))
 
 /** Contagem física de um produto: o saldo no sistema vai junto e a API recusa se ele mudou desde a consulta. */
 function CountForm({ site, row, saved }: { site: SupplySite; row: CountRow; saved: () => void }) {
@@ -79,8 +80,8 @@ export function CountsPanel({ user, site, choose, focusTitle }: {
   return <div className="rp-tab" aria-busy={loading}>
     <div className="rp-header">
       <SegmentedChoice legend="Estoque" hideLegend size="sm" value={site} onChange={value => { reset(); choose(value) }}
-        options={sites.map(value => ({ value, label: value }))} />
-      {canCount(user) && <Button size="sm" variant={editing ? 'outline' : 'default'} aria-expanded={editing} aria-controls="rp-count" disabled={!data}
+        options={countSites(user).map(value => ({ value, label: value }))} />
+      {can(user, 'CountsEdit') && <Button size="sm" variant={editing ? 'outline' : 'default'} aria-expanded={editing} aria-controls="rp-count" disabled={!data}
         onClick={() => { const next = !editing; reset(); setEditing(next) }}><ClipboardCheck aria-hidden="true" />{editing ? 'Fechar' : 'Registrar contagem'}</Button>}
     </div>
     {notice && <p role="status" className="rp-context">{notice}</p>}

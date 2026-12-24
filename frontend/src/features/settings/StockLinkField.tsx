@@ -6,15 +6,15 @@ const supply = ['997', '998', '1059']
 export type StockOption = { code: string; name: string; supply: boolean; inactive: boolean }
 
 /**
- * Todos os estoques ativos do catálogo, com os de reposição (criados no primeiro vínculo, se ainda não existirem)
+ * Os estoques ativos liberados para o usuário. Com `create` (administrador), entram também os de reposição, criados no primeiro vínculo,
  * e os vínculos já salvos em estoques desativados. A ordem fica fixa enquanto o painel está aberto:
  * vinculados primeiro, depois 997, 998 e 1059, e o restante por nome.
  */
-export function stockOptions(sites: StockSite[], linked: string[]): StockOption[] {
+export function stockOptions(sites: StockSite[], linked: string[], create: boolean): StockOption[] {
   const options = new Map<string, StockOption>()
   for (const site of sites)
     options.set(site.code, { code: site.code, name: site.name, supply: supply.includes(site.code), inactive: false })
-  for (const code of supply)
+  if (create) for (const code of supply)
     if (!options.has(code)) options.set(code, { code, name: `Estoque ${code}`, supply: true, inactive: false })
   for (const code of linked)
     if (!options.has(code)) options.set(code, { code, name: `Estoque ${code}`, supply: supply.includes(code), inactive: true })

@@ -3,6 +3,7 @@ import { Boxes, PackageX, Scale, Target } from 'lucide-react'
 import { readAccuracy, type AccuracyReport, type AccuracyRow } from '@/api/intelligence'
 import { Button } from '@/components/ui/button'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { useSession } from '@/auth/SessionProvider'
 import { brl, date, Metric, period, qty, Table } from './presentation'
 import { StockLoading } from './StockLoading'
 import { days as formatDays, decimal, percent as formatPercent } from '@/lib/format'
@@ -43,11 +44,13 @@ function Errors({ report }: { report: AccuracyReport }) {
 }
 
 export function AccuracyPanel() {
+  const { user } = useSession()
   const read = useCallback((signal: AbortSignal) => readAccuracy(signal), [])
   const { data, loading, error, retry } = useServiceRead(read)
   if (loading) return <StockLoading section="acuracia" />
   if (error || !data) return <section className="stk-panel"><p role="alert">Falha ao consultar a acurácia. {error}</p><Button onClick={retry}>Tentar novamente</Button></section>
   const overall = data.overall
+  const part = !!user?.stocks
   const loss = data.losses.reduce((sum, l) => sum + l.value, 0)
   const lots = data.losses.reduce((sum, l) => sum + l.lots, 0)
   const available = data.availability.rows[0]
@@ -62,7 +65,7 @@ export function AccuracyPanel() {
       <p className="stk-empty">É preciso ter 120 dias de consumo diário importado desde janeiro de 2026 para o primeiro ponto de comparação.</p></section>}
     <section className="stk-panel">
       <div className="stk-panel-title"><div><h2>Cobertura e giro por etapa</h2>
-        <p className="stk-caption">Consumo médio dos últimos 90 dias. Giro: consumo de um ano ÷ saldo.</p></div></div>
+        <p className="stk-caption">Consumo médio dos últimos 90 dias. Giro: consumo de um ano ÷ saldo.{part && ' Sem os produtos que também estão em estoque que você não vê.'}</p></div></div>
       {data.stocks.length === 0 ? <p className="stk-empty">Sem saldo ou consumo com preço.</p> :
         <Table title="Cobertura e giro por etapa" columns={['Etapa', 'Produtos com saldo', 'Saldo', 'Consumo por dia', 'Cobertura', 'Giro']}>
           {data.stocks.map(s => <tr key={s.stage}><th scope="row">{s.stage}</th><td data-label="Produtos com saldo">{qty(s.items)}</td>

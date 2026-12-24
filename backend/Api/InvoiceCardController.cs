@@ -2,13 +2,14 @@ using Fiora.Services.Tracking;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Fiora.Domain.Entities;
 using Fiora.Infrastructure.Identity;
 using Fiora.Models;
 using Fiora.Services.Interfaces;
 
 namespace Fiora.Api;
 
-[ApiController, Authorize(Policy = Access.EditOperations), Route("api/trello/notas")]
+[ApiController, Requires(Feature.InvoicesEdit), Route("api/trello/notas")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Produces("application/json")]
 [ProducesResponseType<InvoiceCardPlan>(200), ProducesResponseType<InvoiceCardPlan>(202)]

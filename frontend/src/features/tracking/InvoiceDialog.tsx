@@ -43,7 +43,8 @@ function Facts({n,payment}:{n:Detail;payment:boolean}) {
   </div>
 }
 
-export function InvoiceDialog({id,refresh,close,username}:{id:number;username:string;refresh:()=>void;close:()=>void}) {
+/** `edit`: pode alterar notas. Sem isso a ficha só consulta. */
+export function InvoiceDialog({id,edit,refresh,close,username}:{id:number;edit:boolean;username:string;refresh:()=>void;close:()=>void}) {
   const [n,setNote]=useState<Detail>()
   const [error,setError]=useState('')
   const [message,setMessage]=useState('')
@@ -99,7 +100,7 @@ export function InvoiceDialog({id,refresh,close,username}:{id:number;username:st
           <strong>{outside?(n.paid?'Baixa presumida pelo Trello':'Saiu da lista · no financeiro')
             :issues.length===0?'Nada faltando. Pode seguir.':issues.length===1?'1 coisa pra corrigir no Trello':issues.length+' coisas pra corrigir no Trello'}</strong>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" disabled={busy} onClick={()=>void apply()}><RefreshCw className={busy?'motion-safe:animate-spin':''}/>Ler de novo</Button>
+            {edit && <Button variant="outline" size="sm" disabled={busy} onClick={()=>void apply()}><RefreshCw className={busy?'motion-safe:animate-spin':''}/>Ler de novo</Button>}
             {n.cardUrl && <Button size="sm" asChild><a href={n.cardUrl} target="_blank" rel="noopener noreferrer"><ExternalLink/>Abrir no Trello</a></Button>}
           </div>
         </div>
@@ -110,7 +111,7 @@ export function InvoiceDialog({id,refresh,close,username}:{id:number;username:st
             <div className="grid gap-0.5"><strong>{i.label}</strong>
               <span className="text-xs text-muted-foreground wrap-anywhere">{i.evidence} · desde {date(i.identified)}</span>
               {i.notes && <span className="wrap-anywhere">{i.notes}</span>}</div>
-            {!(action && value===i.kind) && <div className="flex flex-wrap gap-1">
+            {edit && !(action && value===i.kind) && <div className="flex flex-wrap gap-1">
               {['Contrato','Número da cotação','Carta de correção'].includes(i.kind) && <Button size="sm" variant="ghost" disabled={busy} onClick={()=>choose('Carta de correção',i.kind)}>Carta de correção</Button>}
               <Button variant="ghost" size="sm" disabled={busy} onClick={()=>choose('Resolver',i.kind)}>Já resolvido</Button>
             </div>}
@@ -127,8 +128,8 @@ export function InvoiceDialog({id,refresh,close,username}:{id:number;username:st
           </form>}
         </li>)}</ul>}
       </Tabs.Content>
-      <Tabs.Content value="Produtos"><InvoiceProducts id={n.id}/></Tabs.Content>
-      <Tabs.Content value="Dados da nota"><Facts n={n} payment={!!n.cardId && !outside && !n.paid}/></Tabs.Content>
+      <Tabs.Content value="Produtos"><InvoiceProducts id={n.id} edit={edit}/></Tabs.Content>
+      <Tabs.Content value="Dados da nota"><Facts n={n} payment={edit && !!n.cardId && !outside && !n.paid}/></Tabs.Content>
     </Tabs.Root>}
   </Modal>
 }

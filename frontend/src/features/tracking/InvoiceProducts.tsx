@@ -17,7 +17,7 @@ type Form = { quantity: string; receivedOn: string; order: string }
  * Aba Registro de Produtos do card da NF: o que chegou nesta nota, quanto, quando e por qual SC.
  * O Acompanhamento de Entregas usa este registro como chegada da SC.
  */
-export function InvoiceProducts({ id }: { id: number }) {
+export function InvoiceProducts({ id, edit }: { id: number; edit: boolean }) {
   const [list, setList] = useState<List>()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -63,7 +63,7 @@ export function InvoiceProducts({ id }: { id: number }) {
     : <div className="grid gap-3" role="status" aria-label="Abrindo os produtos desta nota…"><Skeleton className="h-40" /><Skeleton className="h-24" /></div>
   const items = new Set(list.rows.map(r => r.itemId)).size
   return <div className="grid gap-5 nfp">
-    <form className="grid gap-3" onSubmit={e => void submit(e)} aria-busy={busy}>
+    {edit && <form className="grid gap-3" onSubmit={e => void submit(e)} aria-busy={busy}>
       <div><h3>Registrar produto que chegou</h3>
         <p className="text-muted-foreground">Um registro por produto e SC. Se o mesmo produto veio por duas SCs, registre duas vezes.</p></div>
       {picked
@@ -91,23 +91,23 @@ export function InvoiceProducts({ id }: { id: number }) {
       <div className="flex flex-wrap items-center justify-end gap-2">
         {!picked && <span className="text-muted-foreground">Escolha o produto na busca para registrar.</span>}
         <Button disabled={!picked || busy}><PackageCheck />Registrar produto</Button></div>
-    </form>
+    </form>}
     {error && <p role="alert">{error}</p>}
     <p role="status" className="nfp-message">{message}</p>
     <section className="grid gap-2" aria-labelledby={'nfp-list-' + id}>
       <h3 id={'nfp-list-' + id}>Produtos desta nota{list.rows.length > 0 && <span className="text-muted-foreground"> · {list.rows.length} {list.rows.length === 1 ? 'registro' : 'registros'}, {items} {items === 1 ? 'produto' : 'produtos'}</span>}</h3>
       {list.rows.length === 0
-        ? <p className="text-muted-foreground">Nenhum produto registrado nesta nota. Registre o que chegou para a entrega contar na SC.</p>
+        ? <p className="text-muted-foreground">Nenhum produto registrado nesta nota.{edit && ' Registre o que chegou para a entrega contar na SC.'}</p>
         : <ul className="track-issues">{list.rows.map(r => <li key={r.id} className="nfp-row">
           <div className="grid min-w-0 gap-0.5"><strong className="wrap-anywhere">{r.name}</strong>
             <span className="text-xs text-muted-foreground">{r.code} · recebido em {date(r.receivedOn)} · por {r.createdBy}, {stamp(r.createdAt)}</span>
             <span className="text-xs">{!r.solicitation ? 'Sem SC informada' : !r.solicitationId ? `SC ${r.solicitation} · não encontrada para este produto`
               : [`SC ${r.solicitation}`, r.solicitationSupplier, qty(r.solicitationQuantity, r.unit) + ' na SC', r.expected ? 'prevista ' + date(r.expected) : 'sem prazo'].filter(Boolean).join(' · ')}</span></div>
           <strong className="nfp-qty"><Quantity value={r.quantity} unit={r.unit} /></strong>
-          {removing === r.id
+          {edit && (removing === r.id
             ? <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" disabled={busy} onClick={() => setRemoving(undefined)}>Manter</Button>
               <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove(r.id)}>Remover registro</Button></div>
-            : <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={'Remover ' + r.name + ' desta nota'} onClick={() => setRemoving(r.id)}><Trash2 /></Button>}
+            : <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={'Remover ' + r.name + ' desta nota'} onClick={() => setRemoving(r.id)}><Trash2 /></Button>)}
         </li>)}</ul>}
     </section>
   </div>

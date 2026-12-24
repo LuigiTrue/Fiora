@@ -10,15 +10,17 @@ namespace Fiora.Services.Implementatios;
 
 public sealed record ExportSettings(int Version, string? SourceUnit, string? TargetUnit, decimal Factor,
     decimal? Minimum, int? MinimumLocationId, decimal PriceFactor = 1m, bool? DirectTo997 = null, string? DefaultStock = null, int? CatalogVersion = null,
-    string[]? Stocks = null)
+    string[]? Stocks = null, bool DefaultElsewhere = false, bool MinimumElsewhere = false)
 {
     /// <summary>
     /// <c>Stocks</c> lista os códigos de todos os estoques vinculados, padrão incluído. Omitido, os vínculos não mudam.
-    /// O padrão recebe o consumo diário, que o relatório não separa por estoque.
+    /// O padrão recebe o consumo diário, que o relatório não separa por estoque. <c>DefaultElsewhere</c>: o padrão é um estoque
+    /// fora do acesso de quem lê, então <c>DefaultStock</c> vem vazio, e nem o padrão nem o abastecimento direto mudam.
+    /// <c>MinimumElsewhere</c>: o mesmo para o mínimo gravado em estoque fora do acesso, que vem vazio e fica como está.
     /// </summary>
     public string? Validate()
     {
-        if (DirectTo997 == true && DefaultStock != "997")
+        if (DirectTo997 == true && DefaultStock != "997" && !DefaultElsewhere)
             return "Selecione o estoque padrão 997 para o abastecimento direto.";
         if (Stocks != null)
         {
@@ -27,7 +29,7 @@ public sealed record ExportSettings(int Version, string? SourceUnit, string? Tar
                 return "Confira os estoques vinculados.";
             if (DefaultStock != null && !Stocks.Contains(DefaultStock, StringComparer.Ordinal))
                 return "O estoque padrão precisa estar entre os estoques vinculados.";
-            if (DefaultStock == null && Stocks.Length > 0)
+            if (DefaultStock == null && Stocks.Length > 0 && !DefaultElsewhere)
                 return "Escolha o estoque padrão entre os vinculados: é ele que recebe o consumo diário.";
         }
         if (Version < 0 || (SourceUnit == null) != (TargetUnit == null) ||
@@ -126,6 +128,7 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
             .Select(i => new { i.Id, i.Code, i.Name, i.Unit, Max = i.CatalogSettings!.MaximumStock,
                 LegacyMinimum = db.Set<PurchaseProduct>().Where(p => p.ItemId == i.Id && p.Minimum > 0).Select(p => (decimal?)p.Minimum).SingleOrDefault(),
                 CatalogVersion = i.CatalogSettings == null ? 0 : i.CatalogSettings.Version,
+                i.CatalogSettings!.DefaultLocationId,
                 DefaultStock = db.Locations.Where(l => (int?)l.Id == i.CatalogSettings!.DefaultLocationId).Select(l => l.Code).SingleOrDefault(),
                 Volume = i.CatalogSettings!.MillilitersPerPackage }).ToListAsync(token);
         var rules = await db.Set<StockExportRule>().AsNoTracking().ToDictionaryAsync(r => r.ItemId, token);
@@ -152,16 +155,20 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
         return items.Select(i =>
         {
             rules.TryGetValue(i.Id, out var r);
+            var minimumElsewhere = r?.MinimumLocationId is int kept && !db.Access.AllowsLocation(kept);
             var settings = new ExportSettings(r?.Version ?? 0, r?.SourceUnit, r?.TargetUnit, r?.Factor ?? 1,
-                r == null ? i.LegacyMinimum : r.Minimum, r?.MinimumLocationId, r?.PriceFactor ?? 1, r?.DirectTo997, i.DefaultStock, i.CatalogVersion,
-                StockLinks.Order(links[i.Id]));
+                r == null ? i.LegacyMinimum : minimumElsewhere ? null : r.Minimum, minimumElsewhere ? null : r?.MinimumLocationId,
+                r?.PriceFactor ?? 1, r?.DirectTo997, i.DefaultStock, i.CatalogVersion,
+                StockLinks.Order(links[i.Id]), i.DefaultLocationId != null && i.DefaultStock == null, minimumElsewhere);
+            // Parte do saldo está em estoque fora do acesso: o que falta aqui pode estar lá.
+            var partial = db.Access.Shared.Contains(i.Id);
             var stock = balances[i.Id].Sum(b => b.Quantity);
             var issues = new List<string>();
-            if (i.DefaultStock == null) issues.Add("Selecione o estoque padrão para incluir o produto na reposição.");
+            if (i.DefaultLocationId == null) issues.Add("Selecione o estoque padrão para incluir o produto na reposição.");
             if (r?.SourceUnit == null && Regex.IsMatch(i.Unit.Trim(), @"^(l|lt|litros?|ml)$", RegexOptions.IgnoreCase) &&
                 Regex.IsMatch(i.Name, @"\d\s*(l|lt|litros?|ml)\b", RegexOptions.IgnoreCase))
                 issues.Add("Conferir unidade do espelho e volume da embalagem.");
-            if (valued.Count >= 5 && valued.TryGetValue(i.Id, out var itemValue) && itemValue > totalValue * .25m)
+            if (db.Access.Complete && valued.Count >= 5 && valued.TryGetValue(i.Id, out var itemValue) && itemValue > totalValue * .25m)
                 issues.Add($"Valor concentrado: {itemValue.ToString("C", Pt)} ({(itemValue / totalValue).ToString("P0", Pt)} do saldo com preço conhecido).");
             if (i.Max is decimal max && stock > max)
             {
@@ -173,7 +180,7 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
             {
                 var local = settings.MinimumLocationId;
                 var quantity = balances[i.Id].Where(b => local == null || b.LocationId == local).Sum(b => b.Quantity);
-                if (quantity < minimum)
+                if ((local != null || !partial) && quantity < minimum)
                 {
                     var scope = local == null ? "todos os estoques" : sites.GetValueOrDefault(local.Value) ?? $"estoque {local}";
                     issues.Add($"Abaixo do mínimo em {scope}: {quantity.ToString("G29", Pt)} de {minimum.ToString("G29", Pt)} {i.Unit}.");
@@ -322,22 +329,33 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
         if (item == null) return 404;
         if (item.CatalogSettings?.MillilitersPerPackage != null && input.TargetUnit != null &&
             !string.Equals(input.TargetUnit.Trim(), item.Unit, StringComparison.OrdinalIgnoreCase)) return 422;
-        if (input.MinimumLocationId is int location && !await db.Locations.AnyAsync(l => l.Id == location && l.IsActive, token)) return 400;
         var rule = await db.Set<StockExportRule>().FindAsync([id], token);
+        if (input.MinimumLocationId is int location && !await db.Locations.AnyAsync(l => l.Id == location && l.IsActive, token)) return 400;
         if ((rule?.Version ?? 0) != input.Version) return 409;
+        // O mínimo gravado em estoque fora do acesso não aparece para quem edita e fica como está.
+        var minimumElsewhere = rule?.MinimumLocationId is int kept && !db.Access.AllowsLocation(kept);
+        if (minimumElsewhere != input.MinimumElsewhere) return 409;
+        if (minimumElsewhere && input.Minimum != null) return 400;
         if (rule == null) { rule = new() { ItemId = id }; db.Add(rule); }
         rule.SourceUnit = input.SourceUnit?.Trim();
         rule.TargetUnit = input.TargetUnit?.Trim();
         rule.Factor = input.Factor;
         rule.PriceFactor = input.PriceFactor;
-        rule.Minimum = input.Minimum;
-        rule.MinimumLocationId = input.MinimumLocationId;
+        if (!minimumElsewhere)
+        {
+            rule.Minimum = input.Minimum;
+            rule.MinimumLocationId = input.MinimumLocationId;
+        }
         if (input.CatalogVersion is int version)
         {
             var catalog = item.CatalogSettings;
             if ((catalog?.Version ?? 0) != version) return 409;
             var currentId = catalog?.DefaultLocationId;
-            if (input.DirectTo997 == true && input.DefaultStock != "997") return 400;
+            // Quem não vê o estoque padrão não pode trocá-lo. Os vínculos fora do acesso também não aparecem aqui e ficam como estão.
+            var elsewhere = currentId is int current && !db.Access.AllowsLocation(current);
+            if (elsewhere != input.DefaultElsewhere) return 409;
+            if (elsewhere ? input.DefaultStock != null || (input.DirectTo997 == true) != (rule.DirectTo997 == true)
+                : input.DirectTo997 == true && input.DefaultStock != "997") return 400;
             var linked = await db.ItemStockLinks.Where(l => l.ItemId == id).ToListAsync(token);
             var linkedIds = linked.Select(l => l.LocationId).ToHashSet();
             // Qualquer estoque ativo pode ser vinculado; 997, 998 e 1059 são criados se ainda não existirem.
@@ -347,14 +365,15 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
                 var site = await db.Locations.SingleOrDefaultAsync(l => l.Code == code, token);
                 if (site == null)
                 {
-                    if (!SupplyLocations.Includes(code)) return null;
+                    // Estoque novo é liberado pelo administrador; o que já existe fora do acesso se comporta como inexistente.
+                    if (!db.Access.All || !SupplyLocations.Includes(code)) return null;
                     site = new Location { Code = code, Name = $"Estoque {code}" };
                     db.Locations.Add(site);
                     await db.SaveChangesAsync(token);
                 }
                 return site.IsActive || site.Id == currentId || linkedIds.Contains(site.Id) ? site : null;
             }
-            int? locationId = null;
+            var locationId = elsewhere ? currentId : null;
             if (input.DefaultStock != null)
             {
                 if (await Resolve(input.DefaultStock) is not { } site) return 400;
@@ -375,7 +394,7 @@ public sealed class StockProductSettings(IDbContextFactory<AppDbContext> factory
                     if (await Resolve(code) is not { } site) return 400;
                     ids.Add(site.Id);
                 }
-                if (locationId is int main) ids.Add(main);
+                if (locationId is int main && !elsewhere) ids.Add(main);
                 if (!ids.SetEquals(linkedIds))
                 {
                     db.ItemStockLinks.RemoveRange(linked.Where(l => !ids.Contains(l.LocationId)));

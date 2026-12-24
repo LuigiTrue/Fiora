@@ -1,12 +1,14 @@
 using Fiora.Services.Tracking;
 using Microsoft.AspNetCore.Mvc;
 using Fiora.Api;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Fiora.Data;
 using Fiora.Domain.Entities;
 using Fiora.Infrastructure.Identity;
@@ -14,6 +16,7 @@ using Fiora.Services.Implementatios;
 using Fiora.Services.Import;
 using Fiora.Infrastructure.Json;
 using Fiora.Models;
+using Fiora.Services.Access;
 using Fiora.Services.Import.Interfaces;
 using Fiora.Services.Interfaces;
 
@@ -23,7 +26,11 @@ var port = Environment.GetEnvironmentVariable("PORT");
 if (!string.IsNullOrWhiteSpace(port))
     builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
-builder.Services.AddControllers(o => o.Filters.Add<CsrfFilter>());
+builder.Services.AddControllers(o =>
+{
+    o.Filters.Add<CsrfFilter>();
+    o.Filters.Add<OutOfScopeFilter>();
+});
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(o =>
@@ -66,7 +73,10 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
 })
     .AddEntityFrameworkStores<AppDbContext>()
+    .AddErrorDescriber<PortugueseIdentityErrors>()
     .AddDefaultTokenProviders();
+// Depois do Identity, que registra o próprio hasher só quando não há outro.
+builder.Services.Replace(ServiceDescriptor.Singleton<IPasswordHasher<ApplicationUser>, BcryptPasswordHasher>());
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
@@ -80,11 +90,11 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
 });
-builder.Services.AddAuthorization(options =>
-{
-    options.AddPolicy(Access.ReadModules, p => p.RequireRole(AuthRoles.All));
-    options.AddPolicy(Access.EditOperations, p => p.RequireRole(AuthRoles.Admin, AuthRoles.Farmacia, AuthRoles.Almoxarifado));
-});
+builder.Services.AddAuthorization();
+builder.Services.AddSingleton<IAuthorizationHandler, AccessHandler>();
+builder.Services.AddSingleton<AccessScopeLoader>();
+builder.Services.AddScoped<UserAdministration>();
+builder.Services.AddRateLimiter(LoginLimit.Configure);
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -226,34 +236,21 @@ if (args.Contains("--migrate") || args.Contains("--seed-admin"))
         await db.Database.MigrateAsync();
     }
 
-    var adminName = app.Configuration["IdentitySeed:AdminUserName"] ?? IdentitySeedData.DefaultAdminUserName;
-    if (!string.IsNullOrWhiteSpace(app.Configuration["IdentitySeed:AdminPassword"]))
+    if (string.IsNullOrWhiteSpace(app.Configuration["IdentitySeed:AdminPassword"]))
     {
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        var existing = await users.FindByNameAsync(adminName);
-        await IdentitySeedData.SeedAsync(scope.ServiceProvider, app.Configuration);
-        if (existing is null)
-            Console.WriteLine($"Administrador '{adminName}' criado com a senha de IdentitySeed__AdminPassword.");
-        else if (app.Configuration.GetValue<bool>("IdentitySeed:ResetPassword"))
-        {
-            // Redefinição pontual: remova IdentitySeed__ResetPassword depois do deploy.
-            var token = await users.GeneratePasswordResetTokenAsync(existing);
-            var reset = await users.ResetPasswordAsync(existing, token, app.Configuration["IdentitySeed:AdminPassword"]!);
-            if (!reset.Succeeded)
-                throw new InvalidOperationException("Falha ao redefinir a senha do administrador: " +
-                    string.Join("; ", reset.Errors.Select(e => e.Description)));
-            await users.ResetAccessFailedCountAsync(existing);
-            await users.SetLockoutEndDateAsync(existing, null);
-            Console.WriteLine($"Senha do administrador '{adminName}' redefinida e bloqueio removido. Remova IdentitySeed__ResetPassword.");
-        }
-        else
-            Console.WriteLine($"Administrador '{adminName}' já existia: a senha atual foi mantida. " +
-                "Para redefini-la, defina IdentitySeed__ResetPassword=true e faça um novo deploy.");
-    }
-    else if (args.Contains("--seed-admin"))
-        throw new InvalidOperationException("Defina IdentitySeed__AdminPassword para criar o administrador inicial.");
-    else
+        if (args.Contains("--seed-admin"))
+            throw new InvalidOperationException("Defina IdentitySeed__AdminPassword para criar o administrador inicial.");
         Console.WriteLine("IdentitySeed__AdminPassword ausente: nenhum administrador foi criado.");
+        return;
+    }
+    Console.WriteLine(await IdentitySeedData.SeedAsync(scope.ServiceProvider, app.Configuration) switch
+    {
+        SeedOutcome.Created => "Administrador criado com a senha de IdentitySeed__AdminPassword, que deve ser trocada na primeira entrada.",
+        // Redefinição pontual: a variável não pode ficar ligada, ou cada publicação trocaria a senha de novo.
+        SeedOutcome.Recovered => "Acesso do administrador recuperado com a senha de IdentitySeed__AdminPassword, que deve ser trocada na " +
+            "primeira entrada. Remova IdentitySeed__ResetPassword.",
+        _ => "Já existe administrador ativo: usuários e senhas foram mantidos.",
+    });
     return;
 }
 
@@ -264,7 +261,10 @@ if (!app.Environment.IsDevelopment())
 
 app.UseStatusCodePages();
 app.UseStaticFiles();
+app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
+app.UseUserAccess();
 app.UseAuthorization();
 if (app.Environment.IsDevelopment())
 {

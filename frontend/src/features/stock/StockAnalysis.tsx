@@ -4,11 +4,13 @@ import { Tabs } from 'radix-ui'
 import { CalendarClock, CircleDollarSign, PackageX } from 'lucide-react'
 import { readPanel } from '@/api/dashboard'
 import { readIndicators } from '@/api/indicators'
+import { useAccess } from '@/auth/SessionProvider'
 import { Button } from '@/components/ui/button'
 import { Unavailable } from '@/components/shared/Unavailable'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { TransferBlock } from '@/features/home-dashboard/TransferBlock'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { plural } from '@/lib/format'
 import { AbcPanel, CriticalityPanel, useAbcXyz } from './AbcXyz'
 import { AttentionPanel } from './AttentionPanel'
 import { CriticalPanel } from './CriticalPanel'
@@ -38,6 +40,7 @@ function Expiry() {
     <Metric icon={CircleDollarSign} label="Valor conhecido em risco" value={data.risk == null ? 'Indisponível' : brl(data.risk)} detail={'Calculado em ' + date(data.today)} />
     <Metric icon={PackageX} label="Lotes sem preço" value={qty(data.unpricedLots)} />
   </div>
+    {data.sharedLots > 0 && <p className="stk-caption" role="note">{plural(data.sharedLots, 'lote ficou', 'lotes ficaram')} fora do cálculo: o produto também está em estoque que você não vê, e o consumo é do hospital inteiro.</p>}
     <Unavailable title="Risco por vencimento">A lista de lotes com validade, saldo, uso projetado e quantidade em risco ainda está indisponível para consulta.</Unavailable></>
 }
 
@@ -55,10 +58,12 @@ export default function StockAnalysis() {
   const [params, setParams] = useSearchParams()
   const asked = params.get('aba')
   const starting = pathname.toLowerCase().replace(/\/$/, '').endsWith('/curvaabc') ? 'abc' : 'criticos'
-  const tab = tabs.find(t => t.id === asked)?.id ?? starting
+  const { opens } = useAccess()
+  const shown = tabs.filter(t => opens('/StockAnalysis?aba=' + t.id))
+  const tab = (shown.find(t => t.id === asked) ?? shown.find(t => t.id === starting) ?? shown[0]).id
   const abc = useAbcXyz(tab === 'abc' || tab === 'xyz')
   return <div className="stk-page"><Tabs.Root value={tab} onValueChange={next => setParams({ aba: next }, { replace: true })}>
-    <PageTabList label="Análises de estoque" tabs={tabs} />
+    <PageTabList label="Análises de estoque" tabs={shown} />
     <Tabs.Content value="criticos"><CriticalPanel /></Tabs.Content>
     <Tabs.Content value="atencao"><AttentionPanel /></Tabs.Content>
     <Tabs.Content value="abc"><AbcPanel analysis={abc} /></Tabs.Content>

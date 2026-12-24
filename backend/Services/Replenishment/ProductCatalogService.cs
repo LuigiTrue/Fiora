@@ -18,9 +18,12 @@ public sealed record CatalogGroupRow(int Id, string Name);
 /// <summary>Quantos produtos há no catálogo, quantos têm sugestão a confirmar, quantos estão sem tipo e quantos têm alerta.</summary>
 public sealed record CatalogCounts(int Products, int Review, int NoType, int Alerts);
 /// <summary>Tipos, espécies e grupos em ordem de tela, com o uso de cada um.</summary>
-/// <param name="CriticalityEditable">A criticidade é da Farmácia e da Administração.</param>
+/// <param name="Editable">Pode editar os produtos que vê.</param>
+/// <param name="TermsEditable">Pode editar tipos, espécies e grupos, que valem para todos os setores.</param>
+/// <param name="CriticalityEditable">Pode definir a criticidade.</param>
+/// <param name="TypeRequired">Sem tipo gravado, só administradores veem o produto: quem não é não pode apagá-lo.</param>
 public sealed record CatalogTerms(CatalogTypeRow[] Types, CatalogSpeciesRow[] Species, CatalogGroupRow[] Groups, CatalogCounts Counts,
-    bool Editable, bool CriticalityEditable);
+    bool Editable, bool TermsEditable, bool CriticalityEditable, bool TypeRequired);
 
 /// <summary>Trecho da lista filtrada.</summary>
 /// <param name="Total">Quantos produtos atendem aos filtros.</param>
@@ -77,7 +80,7 @@ public sealed class ProductCatalogService(IDbContextFactory<AppDbContext> factor
     /// <summary>Mais que o catálogo inteiro de hoje; acima disso, o pedido não veio da tela.</summary>
     public const int MaximumBulk = 20_000;
 
-    public async Task<CatalogTerms> TermsAsync(bool editable, bool criticality, CancellationToken token)
+    public async Task<CatalogTerms> TermsAsync(bool editable, bool terms, bool criticality, CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);
         var products = await ProductsAsync(db, await settings.ConfiguredAsync(token), token);
@@ -93,7 +96,7 @@ public sealed class ProductCatalogService(IDbContextFactory<AppDbContext> factor
             species.Select(s => new CatalogSpeciesRow(s.Id, s.Name, s.GroupId, s.InReplenishment, s.Active, CatalogSpecies.IsSystem(s.Id),
                 bySpecies.GetValueOrDefault(s.Id))).ToArray(),
             groups, new(products.Length, products.Count(p => p.Review), products.Count(p => p.Active && p.TypeId == null), products.Count(p => p.Alerts > 0)),
-            editable, criticality);
+            editable, terms, criticality, !db.Access.All);
     }
 
     public async Task<CatalogPage> PageAsync(CatalogFilter filter, int limit, CancellationToken token)
@@ -148,6 +151,8 @@ public sealed class ProductCatalogService(IDbContextFactory<AppDbContext> factor
         if (saved?.UpdatedAt != input.ClassifiedAt) throw new CatalogRefused(409, Changed);
         if (input.TypeId is not int typeId)
         {
+            if (!db.Access.All)
+                throw new CatalogRefused(400, "Escolha o tipo do produto. Sem tipo gravado, só administradores o veem.");
             if (saved != null) db.ItemClassifications.Remove(saved);
         }
         else if (saved == null || saved.TypeId != typeId || !saved.SpeciesLinks.Select(l => l.SpeciesId).ToHashSet().SetEquals(species))
@@ -267,7 +272,11 @@ public sealed class ProductCatalogService(IDbContextFactory<AppDbContext> factor
             foreach (var before in products)
             {
                 if (!saved.TryGetValue(before.ItemId, out var row) || row.UpdatedAt != input.At) continue;
-                if (before.TypeId is not int typeId) db.ItemClassifications.Remove(row);
+                if (before.TypeId is not int typeId)
+                {
+                    if (!db.Access.All) continue;
+                    db.ItemClassifications.Remove(row);
+                }
                 // Tipo ou espécie excluídos no meio do caminho: o produto fica como está.
                 else if (types.TryGetValue(typeId, out var type) && before.Species.All(known.Contains)) Write(row, type, before.Species, actor, now);
                 else continue;

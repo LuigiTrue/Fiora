@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ShieldCheck } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { AccessLink } from '@/components/shared/AccessLink'
 import { Quantity } from '@/components/shared/Quantity'
 import type { CriticalProduct, HomePanel } from '@/api/dashboard'
 import type { AwaitingEntryList } from '@/api/stockAlerts'
@@ -51,7 +51,7 @@ export function CriticalBlock({ panel, onDemand = false, action, awaiting }: {
         {!onDemand && <StockSelect label="Filtrar faixa" value={band} onChange={v => { setBand(v as Band); paged.reset() }}
           options={[{ value: '', label: 'Todas as faixas' }, { value: 'urgent', label: 'Só urgentes' }, { value: 'attention', label: 'Só críticos' }]} />}
       </div>
-      {onDemand ? <div className="hd-legend"><p>Algum destes não pode faltar? <Link className="sa-term" to="/StockAnalysis?aba=xyz">Defina a criticidade Z</Link> ou
+      {onDemand ? <div className="hd-legend"><p>Algum destes não pode faltar? <AccessLink className="sa-term" to="/StockAnalysis?aba=xyz">Defina a criticidade Z</AccessLink> ou
         um mínimo no cadastro: ele passa a contar como crítico quando zerar ou ficar abaixo do mínimo.</p></div> : <BandLegend rules={rules} />}
       <Table title={onDemand ? 'Produtos de uso esporádico com pouco estoque' : 'Produtos críticos'} numeric={[1]}
         columns={['Produto', 'Estoque', 'Consumo', 'Quando acaba', 'ABC · XYZ', ...(action ? ['Ação'] : [])]}>

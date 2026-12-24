@@ -4,6 +4,7 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Plus } from 'lucide-react'
 import { createOrder, listOrders, type Order } from '@/api/purchasing'
 import { registrations } from '@/api/imports'
+import { useAccess } from '@/auth/SessionProvider'
 import { readIndicators } from '@/api/indicators'
 import { PageActions } from '@/components/layout/PageActions'
 import { Button } from '@/components/ui/button'
@@ -22,6 +23,7 @@ import { Solicitations } from './Solicitations'
 import './purchasing.css'
 
 function Sources() {
+  const { opens } = useAccess()
   const consumption = useServiceRead(registrations)
   const readStock = useCallback((signal: AbortSignal) => readIndicators('', signal), [])
   const stock = useServiceRead(readStock)
@@ -45,7 +47,7 @@ function Sources() {
           <Button variant="outline" size="sm" onClick={source.retry}>Tentar novamente</Button></> : <>
           <Icon size={19} aria-hidden="true" /><div><b>{source.name}</b>
             <small>{source.detail}</small></div>
-          {!source.current && <Button asChild variant="outline" size="sm"><Link to="/DataUpdates">Atualizar</Link></Button>}</>}
+          {!source.current && opens('/DataUpdates') && <Button asChild variant="outline" size="sm"><Link to="/DataUpdates">Atualizar</Link></Button>}</>}
       </div>
     })}<small>As bases são atualizadas em Atualização de dados.</small>
   </section>
@@ -100,14 +102,17 @@ const money = (n: number | null | undefined) => n == null ? 'Indisponível' : br
 type Situation = 'open' | 'done' | 'sc'
 // Valor de ?aba= de cada aba da lista; Em revisão é a aba sem parâmetro. `ocs` é o endereço antigo da aba de SCs.
 const situations: Record<Situation, string | null> = { open: null, done: 'aprovados', sc: 'sc' }
-const situationOf = (aba: string | null): Situation => aba === 'aprovados' ? 'done' : aba === 'sc' || aba === 'ocs' ? 'sc' : 'open'
+/** Só valem as abas liberadas: sem os pedidos, a lista abre nas SCs; sem as SCs, em Em revisão. */
+const situationOf = (aba: string | null, orders: boolean, requests: boolean): Situation =>
+  requests && (!orders || aba === 'sc' || aba === 'ocs') ? 'sc' : aba === 'aprovados' ? 'done' : 'open'
 
 function Requests({ done, open }: { done: boolean; open: (id: string) => void }) {
+  const canCreate = useAccess().can('PurchasingEdit')
   const read = useCallback((signal: AbortSignal) => listOrders(done, signal), [done])
   const { data, loading, error, retry } = useServiceRead(read)
   return loading ? <div className="po-orders" role="status"><span className="sr-only">Abrindo os pedidos…</span>{[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
     : error ? <><p role="alert">Falha ao consultar os pedidos. {error}</p><Button onClick={retry}>Tentar novamente</Button></>
-    : data!.length === 0 ? <p className="po-caption po-empty" role="status">{done ? 'Nenhum pedido aprovado.' : 'Nenhum pedido em revisão. Sem novidade, por enquanto. Crie um pedido pra gerar as sugestões.'}</p>
+    : data!.length === 0 ? <p className="po-caption po-empty" role="status">{done ? 'Nenhum pedido aprovado.' : 'Nenhum pedido em revisão. Sem novidade, por enquanto.' + (canCreate ? ' Crie um pedido pra gerar as sugestões.' : '')}</p>
     : <ul className="po-orders">{data!.map(order => <li key={order.id}><button type="button" onClick={() => open(order.id)}>
       <div><strong>{order.description}</strong><small>{order.owner} · criado em {date(order.created)}</small></div>
       <span>{order.complete ? 'Aprovado' : `${order.finishedStages} de ${order.stages} etapas concluídas`}</span>
@@ -117,10 +122,15 @@ function Requests({ done, open }: { done: boolean; open: (id: string) => void })
 }
 
 function Orders({ start, open, tab, setTab }: { start: () => void; open: (id: string) => void; tab: Situation; setTab: (tab: Situation) => void }) {
+  const { can } = useAccess()
+  const orders = can('PurchasingView')
+  // Só as SCs: uma aba sozinha não escolhe nada, e o título da tela já diz do que se trata.
+  if (!orders) return <section className="stk-panel"><Solicitations /></section>
   return <Tabs.Root value={tab} onValueChange={v => setTab(v as Situation)}>
-    <PageActions><Button onClick={start}><Plus size={16} aria-hidden="true" />Novo pedido</Button></PageActions>
+    {can('PurchasingEdit') && <PageActions><Button onClick={start}><Plus size={16} aria-hidden="true" />Novo pedido</Button></PageActions>}
     <section className="stk-panel">
-      <PageTabList label="Pedidos e solicitações" tabs={[{ id: 'open', label: 'Em revisão' }, { id: 'done', label: 'Aprovados' }, { id: 'sc', label: 'Solicitações de Compras (SC)' }]} />
+      <PageTabList label="Pedidos e solicitações" tabs={[{ id: 'open', label: 'Em revisão' }, { id: 'done', label: 'Aprovados' },
+        ...(can('SolicitationsView') ? [{ id: 'sc', label: 'Solicitações de Compras (SC)' }] : [])]} />
       <Tabs.Content value="open"><Requests done={false} open={open} /></Tabs.Content>
       <Tabs.Content value="done"><Requests done open={open} /></Tabs.Content>
       <Tabs.Content value="sc"><Solicitations /></Tabs.Content>
@@ -131,12 +141,13 @@ function Orders({ start, open, tab, setTab }: { start: () => void; open: (id: st
 export default function PurchasingPage() {
   // O pedido aberto fica no endereço (?pedido=…&aba=…): o atalho para Configurações volta direto para ele.
   const [params, setParams] = useSearchParams()
+  const { can } = useAccess()
   const id = params.get('pedido')
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState<Order>()
   // Ao abrir um pedido, a aba de origem fica guardada para o botão de voltar.
   const [origin, setOrigin] = useState<Situation>('open')
-  const tab = id ? origin : situationOf(params.get('aba'))
+  const tab = id ? origin : situationOf(params.get('aba'), can('PurchasingView'), can('SolicitationsView'))
   const listParams = (situation: Situation): Record<string, string> => { const aba = situations[situation]; return aba ? { aba } : {} }
   function open(order: string, initial?: Order) {
     if (!id) setOrigin(tab)

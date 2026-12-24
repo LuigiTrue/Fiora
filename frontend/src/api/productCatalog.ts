@@ -13,7 +13,8 @@ export type CatalogType = Required<Schema['CatalogTypeRow']>
 export type CatalogSpecies = Omit<Required<Schema['CatalogSpeciesRow']>, 'groupId'> & { groupId: number | null }
 export type CatalogGroup = Required<Schema['CatalogGroupRow']>
 export type CatalogTerms = { types: CatalogType[]; species: CatalogSpecies[]; groups: CatalogGroup[]; counts: Required<Schema['CatalogCounts']>
-  editable: boolean; criticalityEditable: boolean }
+  /** `termsEditable`: tipos, espécies e grupos valem para todos os setores. `typeRequired`: só administradores deixam produto sem tipo. */
+  editable: boolean; termsEditable: boolean; criticalityEditable: boolean; typeRequired: boolean }
 export type CatalogPage = { products: CatalogProduct[]; total: number; codes: string[]; itemIds: number[] }
 export type CatalogDetail = {
   product: CatalogProduct; balance: number; stockValue: number | null; settings: ExportSettings; issues: string[]; directTo997: boolean

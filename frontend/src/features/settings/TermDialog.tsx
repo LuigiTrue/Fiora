@@ -42,7 +42,7 @@ function SpeciesProducts({ id, name, editable, adding, marks, setMarks }: { id: 
 export function TermDialog({ kind, id, terms, closed, saved, existing }: { kind: TermKind; id: number | null; terms: CatalogTerms; closed: () => void
   saved: (id: number | null, message: string) => void | Promise<void>; existing?: (id: number) => void }) {
   const { one, label } = termNames[kind]
-  const editable = terms.editable
+  const editable = terms.termsEditable
   const type = kind === 'tipos' ? terms.types.find(t => t.id === id) : undefined
   const species = kind === 'especies' ? terms.species.find(s => s.id === id) : undefined
   const list: { id: number; name: string }[] = kind === 'tipos' ? terms.types : kind === 'especies' ? terms.species : terms.groups

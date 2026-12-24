@@ -49,7 +49,8 @@ public static class ReplenishmentIndicatorRules
     public static StockCoverage Coverage(string site, IEnumerable<DailyProduct> products)
     {
         var (critical, regular) = Limits(site);
-        var bands = products.Select(p => (p.Kind, Band: BandOf(p, critical, regular))).ToList();
+        // Sem meta conhecida (parte dos estoques fora do acesso), o produto não tem faixa.
+        var bands = products.Where(p => p.Status != ReplenishmentStatus.Unavailable || p.Target > 0).Select(p => (p.Kind, Band: BandOf(p, critical, regular))).ToList();
         var kinds = new ProductKind?[] { ProductKind.Medication, ProductKind.Solution, ProductKind.Material, null };
         // Sem tipo só aparece quando há produto sem tipo.
         return new(site, critical, regular, kinds.Select(kind =>
@@ -78,7 +79,8 @@ public static class ReplenishmentIndicatorRules
     /// <summary>Os produtos a repor com menor cobertura nos dois destinos; sem saldo e parciais desempatam primeiro.</summary>
     public static PriorityProduct[] Priorities(IEnumerable<DailySite> sites) => sites
         .SelectMany(site => site.Products
-            .Where(p => p.Status is ReplenishmentStatus.NoStock or ReplenishmentStatus.Partial or ReplenishmentStatus.Replenish)
+            .Where(p => p.Status is ReplenishmentStatus.NoStock or ReplenishmentStatus.Partial or ReplenishmentStatus.Replenish
+                or ReplenishmentStatus.Unavailable)
             .Select(p => (Site: site.Code, Product: p)))
         .OrderBy(x => x.Product.Coverage ?? decimal.MaxValue).ThenBy(x => DailyPlanner.Rank(x.Product.Status))
         .ThenBy(x => x.Product.Name, StringComparer.CurrentCulture).ThenBy(x => x.Site, StringComparer.Ordinal)
@@ -99,7 +101,7 @@ public static class ReplenishmentIndicatorRules
         var marked = picks.ToLookup(p => (p.Day, p.Site));
         var result = new List<SupplyDay>();
         for (var day = today.AddDays(1 - HistoryDays); day <= today; day = day.AddDays(1))
-            foreach (var site in ReplenishmentSites.Destinations)
+            foreach (var site in ReplenishmentSites.Destinations.Where(targets.ContainsKey))
             {
                 var goals = targets.GetValueOrDefault(site) ?? [];
                 int? products = null, stocked = null;

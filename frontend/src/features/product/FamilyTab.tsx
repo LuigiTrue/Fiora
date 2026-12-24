@@ -133,6 +133,6 @@ export function FamilyTab({ sheet, reload }: { sheet: ProductSheet; reload: () =
           </div>}
         </div>
       </SectionPanel>
-      : <p className="pd-readonly"><Lock size={15} aria-hidden="true" />Seu perfil consulta a família. Confirmar, recusar e vincular ficam com Farmácia, Almoxarifado e a administração.</p>}
+      : <p className="pd-readonly"><Lock size={15} aria-hidden="true" />Você consulta a família. Para confirmar, recusar ou vincular, peça a liberação a quem administra o Fiora.</p>}
   </div>
 }

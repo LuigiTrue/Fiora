@@ -69,6 +69,8 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
             if (origins.Count > 0) (from, to) = (origins[0], origins[^1].AddDays(Accuracy.Horizon));
         }
 
+        // Cobertura, giro e disponibilidade comparam o consumo do hospital com o saldo: só com o saldo inteiro à vista.
+        var whole = recent.Where(r => !families.Partial(db.Access, r.Key)).ToDictionary(r => r.Key, r => r.Value);
         var priced = trials.Where(t => Price(t.ItemId).HasValue).Select(t => (Trial: t, Price: Price(t.ItemId)!.Value)).ToList();
         var unpriced = trials.Where(t => !Price(t.ItemId).HasValue).Select(t => t.ItemId).Distinct().Count();
         var patterns = await AbcXyzService.PatternsAsync(db, to ?? today, token);
@@ -85,8 +87,8 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
             By(id => PatternName(patterns(id).Kind), [.. Enum.GetValues<DemandKind>().Select(k => PatternName(k)), PatternName(null)]),
             By(Abc, ["A", "B", "C", "Sem classe"]),
             By(Stage, [.. Sections.Current.Select(s => Sections.Names[s]), .. Sections.Sectors, Sections.ByStockName, "Sem etapa"]),
-            await StocksAsync(db, recent, Stage, Price, families, token), await LossesAsync(db, today, id => Own(id) ?? Price(families.MasterOf(id)), token),
-            await AvailabilityAsync(db, today, recent, Abc, families, token));
+            await StocksAsync(db, whole, Stage, Price, families, token), await LossesAsync(db, today, id => Own(id) ?? Price(families.MasterOf(id)), token),
+            await AvailabilityAsync(db, today, whole, Abc, families, token));
     }
 
     private static string StageName(int section) => Sections.StageName(section);
@@ -108,7 +110,7 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
         var locations = await PurchaseLocations(db);
         var stock = (await db.StockBalances.AsNoTracking().Where(b => b.Quantity > 0 && locations.Contains(b.LocationId))
             .GroupBy(b => b.ItemId).Select(g => new { ItemId = g.Key, Quantity = g.Sum(b => b.Quantity) }).ToListAsync(token))
-            .GroupBy(s => families.MasterOf(s.ItemId)).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity));
+            .GroupBy(s => families.MasterOf(s.ItemId)).Where(g => !families.Partial(db.Access, g.Key)).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity));
         return stock.Keys.Union(daily.Keys).Where(id => price(id).HasValue).GroupBy(stage).Select(g =>
         {
             var value = g.Sum(id => stock.GetValueOrDefault(id) * price(id)!.Value);
@@ -129,6 +131,7 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
             FROM stock_snapshots
             WHERE "Validity" >= {since} AND "Validity" < {today} AND "Validity" < {NoExpiry} AND "Day" >= "Validity"
               AND "Quantity" > 0 AND "LocationId" = ANY({locations})
+              AND (CAST({db.VisibleItems} AS integer[]) IS NULL OR "ItemId" = ANY(CAST({db.VisibleItems} AS integer[])))
             ORDER BY "LocationId", "ItemId", "BatchNumber", "Validity", "Day"
             """).ToListAsync(token);
         return Enumerable.Range(0, LossMonths).Select(i => since.AddMonths(i)).Select(month =>
@@ -149,7 +152,7 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
     {
         var since = today.AddDays(-RecentDays);
         var locations = await PurchaseLocations(db);
-        var days = await db.StockSnapshots.AsNoTracking().Where(s => s.Day >= since && s.Day < today).Select(s => s.Day).Distinct().OrderBy(d => d).ToListAsync(token);
+        var days = await db.StockSnapshots.IgnoreQueryFilters().AsNoTracking().Where(s => s.Day >= since && s.Day < today).Select(s => s.Day).Distinct().OrderBy(d => d).ToListAsync(token);
         if (days.Count == 0 || daily.Count == 0) return new(days.Count, null, null, []);
         var items = daily.Keys.ToArray();
         var members = families.Expand(items);

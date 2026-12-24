@@ -3,6 +3,8 @@ import { useSearchParams, Link } from 'react-router-dom'
 import { Tabs } from 'radix-ui'
 import { Activity, ArrowLeftRight, ArrowUpRight, Building2, CalendarClock, CalendarDays, CircleHelp, Database, Hourglass, PackageX, TriangleAlert, Warehouse } from 'lucide-react'
 import { readPanel, type HomePanel } from '@/api/dashboard'
+import { useAccess } from '@/auth/SessionProvider'
+import { AccessLink } from '@/components/shared/AccessLink'
 import { PageBanner } from '@/components/fiora/page-banner'
 import { PageHeader, StatCard } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
@@ -26,9 +28,10 @@ export function HomeHeader({ panel }: { panel?: HomePanel }) {
 }
 
 function HomeBanner() {
+  const { can } = useAccess()
   return <PageBanner icon={Warehouse} context="Gestão hospitalar integrada" title={<>O cuidado começa<br />no abastecimento.</>}
     description={<>Conecte estoque, compras e documentos.<br />Acompanhe toda a jornada dos seus suprimentos.</>} index="01 / FLUXO DE SUPRIMENTOS">
-    <Button asChild><Link to={stockItemsPath}>Explorar estoque <ArrowUpRight aria-hidden="true" /></Link></Button>
+    {can('StockView') && <Button asChild><Link to={stockItemsPath}>Explorar estoque <ArrowUpRight aria-hidden="true" /></Link></Button>}
   </PageBanner>
 }
 
@@ -58,21 +61,23 @@ function About({ panel: { rules } }: { panel: HomePanel }) {
       </div></DialogContent></Dialog>
 }
 
-function Freshness({ panel: { freshness: f, rules } }: { panel: HomePanel }) {
+function Freshness({ panel: { freshness: f, rules, kpis } }: { panel: HomePanel }) {
   const sectors = f.sectorFrom && f.sectorTo ? `${period(f.sectorFrom)} a ${period(f.sectorTo)}` : null
   return <>
     <ul className="hd-freshness" aria-label="Atualização dos dados">
-      <li><CalendarDays size={15} aria-hidden="true" /><Link to="/DataUpdates">Espelho de estoque</Link> <strong>{stamp(f.mirrorAt, 'indisponível')}</strong></li>
+      <li><CalendarDays size={15} aria-hidden="true" /><AccessLink to="/DataUpdates">Espelho de estoque</AccessLink> <strong>{stamp(f.mirrorAt, 'indisponível')}</strong></li>
       <li><Activity size={15} aria-hidden="true" />Consumo diário {f.consumptionThrough
         ? <><strong>até {day(f.consumptionThrough)}</strong><span>· {f.coveredDays} de {rules.windowDays} dias com registro</span></>
         : <strong>sem registro</strong>}</li>
       <li><Building2 size={15} aria-hidden="true" />Consumo por setor <strong>{sectors ?? 'não importado'}</strong></li>
     </ul>
-    {(f.monthlyBasis || f.unitMismatch > 0) && <div className="hd-notices">
+    {(f.monthlyBasis || f.unitMismatch > 0 || kpis.shared > 0) && <div className="hd-notices">
       {f.monthlyBasis && <p className="hd-notice"><TriangleAlert size={16} aria-hidden="true" />
         <span>Menos de 30 dias de consumo diário nos últimos {rules.windowDays}: as médias usam os 3 últimos meses fechados.</span></p>}
       {f.unitMismatch > 0 && <p className="hd-notice"><TriangleAlert size={16} aria-hidden="true" />
         <span>{plural(f.unitMismatch, 'produto ficou', 'produtos ficaram')} fora de críticos e ruptura porque a unidade do relatório de consumo difere do cadastro. Confira a unidade na Atualização de dados.</span></p>}
+      {kpis.shared > 0 && <p className="hd-notice"><TriangleAlert size={16} aria-hidden="true" />
+        <span>{plural(kpis.shared, 'produto também está', 'produtos também estão')} em estoque que você não vê. O saldo mostrado é parcial, então {kpis.shared === 1 ? 'ele fica' : 'eles ficam'} fora de críticos, ruptura e parados.</span></p>}
     </div>}
   </>
 }

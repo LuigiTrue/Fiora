@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
+import { useAccess } from '@/auth/SessionProvider'
 import { Card } from '@/components/ui/card'
 import { date } from '@/lib/format'
 import { useProductHref } from '@/lib/useProductHref'
@@ -47,7 +48,8 @@ export function StockName({ code, name }: { code: string; name?: string | null }
 
 export function ItemName({ name, code, unit, link = true }: { name: string; code: string; unit?: string | null; link?: boolean }) {
   const productHref = useProductHref()
+  const { can } = useAccess()
   const label = <strong>{name}</strong>
-  return <>{link && code ? <Link className="item-link" to={productHref(code)}>{label}</Link> : label}
+  return <>{link && code && can('StockView') ? <Link className="item-link" to={productHref(code)}>{label}</Link> : label}
     <small className="stk-code">{code}{unit?.trim() && <> · <Unit unit={unit} /></>}</small></>
 }

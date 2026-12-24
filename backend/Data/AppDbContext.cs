@@ -5,7 +5,7 @@ using Fiora.Domain.Entities;
 
 namespace Fiora.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<ApplicationUser, IdentityRole, string>(options)
+public partial class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<ApplicationUser, IdentityRole, string>(options)
 {
     public DbSet<Item> Items => Set<Item>();
     public DbSet<ItemCriticalityChange> ItemCriticalityChanges => Set<ItemCriticalityChange>();
@@ -31,6 +31,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<SectorConsumption> SectorConsumptions => Set<SectorConsumption>();
     public DbSet<ItemClassification> ItemClassifications => Set<ItemClassification>();
     public DbSet<ReplenishmentPick> ReplenishmentPicks => Set<ReplenishmentPick>();
+    public DbSet<UserFeature> UserFeatures => Set<UserFeature>();
+    public DbSet<UserLocation> UserLocations => Set<UserLocation>();
+    public DbSet<UserProductType> UserProductTypes => Set<UserProductType>();
+    public DbSet<AccessAudit> AccessAudits => Set<AccessAudit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +43,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         StockAlertMapping.Configure(modelBuilder);
         DeliveryMapping.Configure(modelBuilder);
         ProductCatalogMapping.Configure(modelBuilder);
+        AccessMapping.Configure(modelBuilder);
+        FilterByAccess(modelBuilder);
         modelBuilder.Entity<PurchaseRequest>(e =>
         {
             e.ToTable("purchase_requests");

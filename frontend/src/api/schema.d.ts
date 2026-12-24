@@ -4,6 +4,686 @@
  */
 
 export interface paths {
+    "/api/auth/senha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PasswordInput"];
+                    "text/json": components["schemas"]["PasswordInput"];
+                    "application/*+json": components["schemas"]["PasswordInput"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Too Many Requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usuarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["UserDirectory"];
+                        "application/json": components["schemas"]["UserDirectory"];
+                        "text/json": components["schemas"]["UserDirectory"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["NewUserInput"];
+                    "text/json": components["schemas"]["NewUserInput"];
+                    "application/*+json": components["schemas"]["NewUserInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TemporaryPassword"];
+                        "application/json": components["schemas"]["TemporaryPassword"];
+                        "text/json": components["schemas"]["TemporaryPassword"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usuarios/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UserInput"];
+                    "text/json": components["schemas"]["UserInput"];
+                    "application/*+json": components["schemas"]["UserInput"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usuarios/{id}/desativacao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usuarios/{id}/reativacao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usuarios/{id}/senha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TemporaryPassword"];
+                        "application/json": components["schemas"]["TemporaryPassword"];
+                        "text/json": components["schemas"]["TemporaryPassword"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usuarios/auditoria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    usuario?: string;
+                    pagina?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AuditPage"];
+                        "application/json": components["schemas"]["AuditPage"];
+                        "text/json": components["schemas"]["AuditPage"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/estoque/produtos/{codigo}": {
         parameters: {
             query?: never;
@@ -8159,6 +8839,111 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        AccessAction: "Created" | "Edited" | "AccessChanged" | "Deactivated" | "Reactivated" | "PasswordReset" | "PasswordChanged";
+        AccessFeature: {
+            feature: components["schemas"]["Feature"];
+            area: string;
+            label: string;
+            description: string;
+            edit: boolean;
+            requires?: components["schemas"]["Feature"];
+            needsComplete: boolean;
+        };
+        AccessStock: {
+            /** Format: int32 */
+            id: number;
+            code: string;
+            name: string;
+            active: boolean;
+        };
+        AccessType: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            active: boolean;
+        };
+        AuditPage: {
+            rows: components["schemas"]["AuditRow"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pages: number;
+        };
+        AuditRow: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            at: string;
+            actor: string;
+            target: string;
+            action: components["schemas"]["AccessAction"];
+            before?: components["schemas"]["AuditValues"];
+            after?: components["schemas"]["AuditValues"];
+        };
+        AuditValues: {
+            name?: string | null;
+            email?: string | null;
+            admin?: boolean | null;
+            active?: boolean | null;
+            features?: string[] | null;
+            stocks?: string[] | null;
+            types?: string[] | null;
+        };
+        /** @enum {string} */
+        Feature: "OverviewView" | "StockView" | "StockEdit" | "AnalysisView" | "AnalysisEdit" | "CriticalityView" | "CriticalityEdit" | "ReplenishmentView" | "ReplenishmentEdit" | "CountsView" | "CountsEdit" | "PurchasingView" | "PurchasingEdit" | "PurchasingApprove" | "SolicitationsView" | "SolicitationsEdit" | "InvoicesView" | "InvoicesEdit" | "ImportsView" | "ImportsEdit" | "CatalogView" | "CatalogEdit";
+        NewUserInput: {
+            username?: string;
+            name?: string;
+            email?: string;
+            admin?: boolean;
+            features?: components["schemas"]["Feature"][] | null;
+            stocks?: number[] | null;
+            types?: number[] | null;
+        };
+        PasswordInput: {
+            current?: string;
+            password?: string;
+        };
+        TemporaryPassword: {
+            id: string;
+            password: string;
+        };
+        UserDirectory: {
+            users: components["schemas"]["UserRow"][];
+            features: components["schemas"]["AccessFeature"][];
+            stocks: components["schemas"]["AccessStock"][];
+            types: components["schemas"]["AccessType"][];
+            /** Format: int32 */
+            withoutType: number;
+            /** Format: int32 */
+            withoutStock: number;
+        };
+        UserInput: {
+            name?: string;
+            email?: string;
+            admin?: boolean;
+            features?: components["schemas"]["Feature"][] | null;
+            stocks?: number[] | null;
+            types?: number[] | null;
+            version?: string;
+        };
+        UserRow: {
+            id: string;
+            username: string;
+            name: string;
+            email: string;
+            active: boolean;
+            admin: boolean;
+            mustChangePassword: boolean;
+            complete: boolean;
+            features: components["schemas"]["Feature"][];
+            stocks: number[];
+            types: number[];
+            version: string;
+        };
         CheckFinding: {
             kind: string;
             text: string;
@@ -8352,6 +9137,7 @@ export interface components {
             daysLate: number;
             quotations: string[];
             destination: string;
+            restricted: boolean;
         };
         AbcClassSummary: {
             class?: string;
@@ -8425,7 +9211,7 @@ export interface components {
             reason?: string;
         };
         /** @enum {string} */
-        AlertKind: "Cobertura" | "Essencial" | "SobDemanda" | "Ruptura" | "EntregaVencida" | "UnidadeConsumo" | "Transferencia" | "BaixoGiro" | "Validade" | "LoteVencido" | "SaldoNegativo" | "ValidadeImplausivel" | "UnidadeEntrada" | "PrecoAusente" | "ValorParcial" | "CategoriaPendente" | "MediaMensal" | "Sugestoes";
+        AlertKind: "Cobertura" | "Essencial" | "SobDemanda" | "Ruptura" | "EntregaVencida" | "UnidadeConsumo" | "Transferencia" | "BaixoGiro" | "Validade" | "LoteVencido" | "SaldoNegativo" | "ValidadeImplausivel" | "UnidadeEntrada" | "PrecoAusente" | "ValorParcial" | "CategoriaPendente" | "MediaMensal" | "Sugestoes" | "SaldoParcial";
         /** @enum {string} */
         AlertLevel: "Critico" | "Atencao" | "Informativo";
         /**
@@ -8765,6 +9551,8 @@ export interface components {
             transfers?: number;
             /** Format: int32 */
             transferProducts?: number;
+            /** Format: int32 */
+            shared: number;
         };
         DashboardRules: {
             /** Format: int32 */
@@ -8840,6 +9628,8 @@ export interface components {
             /** Format: int32 */
             catalogVersion?: number | null;
             stocks?: string[] | null;
+            defaultElsewhere?: boolean;
+            minimumElsewhere?: boolean;
         };
         FamilyLinkInput: {
             /** Format: int32 */
@@ -9138,6 +9928,8 @@ export interface components {
             /** Format: int32 */
             entryCount?: number | null;
             canConfirm?: boolean;
+            /** Format: int32 */
+            hiddenProducts: number;
         };
         MonthlyImportProductDto: {
             productCode?: string;
@@ -9547,7 +10339,7 @@ export interface components {
             actor?: string;
         };
         /** @enum {string} */
-        ReplenishmentStatus: "Replenish" | "Partial" | "NoStock" | "Separated" | "Stocked" | "NoConsumption" | "UnitMismatch";
+        ReplenishmentStatus: "Replenish" | "Partial" | "NoStock" | "Separated" | "Stocked" | "NoConsumption" | "UnitMismatch" | "Unavailable";
         /**
          * Format: int32
          * @enum {integer}
@@ -9674,8 +10466,12 @@ export interface components {
         SessionResponse: {
             username: string;
             name: string;
-            roles: string[];
-            canReadModules: boolean;
+            admin: boolean;
+            mustChangePassword: boolean;
+            complete: boolean;
+            features: components["schemas"]["Feature"][];
+            seesProducts: boolean;
+            stocks?: string[] | null;
         };
         SheetAlert: {
             kind?: components["schemas"]["AlertKind"];
@@ -9768,6 +10564,7 @@ export interface components {
             periods?: number;
             /** Format: date */
             averageThrough?: string | null;
+            shared: boolean;
         };
         SheetLocation: {
             code?: string;
@@ -9927,6 +10724,7 @@ export interface components {
             /** Format: double */
             milliliters?: number | null;
             stocks?: components["schemas"]["SheetStock"][];
+            defaultElsewhere: boolean;
         };
         SheetSector: {
             code?: string;
@@ -9937,7 +10735,7 @@ export interface components {
             share?: number;
         };
         /** @enum {string} */
-        SheetStatus: "Urgente" | "Critico" | "SobDemanda" | "Regular" | "Excesso" | "SemConsumo" | "SemMovimento" | "UnidadeDivergente";
+        SheetStatus: "Urgente" | "Critico" | "SobDemanda" | "Regular" | "Excesso" | "SemConsumo" | "SemMovimento" | "UnidadeDivergente" | "SaldoParcial";
         SheetSuggestion: {
             /** Format: int32 */
             itemId?: number;
@@ -10128,6 +10926,8 @@ export interface components {
             unpricedLots: number;
             /** Format: int32 */
             riskLots: number;
+            /** Format: int32 */
+            sharedLots: number;
         };
         StockSite: {
             /** Format: int32 */
@@ -10976,7 +11776,8 @@ export interface components {
             code: string;
             name: string;
         };
-        StockSituation: "Critico" | "Urgente" | "SobDemanda" | "Ruptura" | "Regular" | "Excesso" | "Parado" | "SemConsumo" | "SemMovimento" | "UnidadeDivergente";
+        /** @enum {string} */
+        StockSituation: "Critico" | "Urgente" | "SobDemanda" | "Ruptura" | "Regular" | "Excesso" | "Parado" | "SemConsumo" | "SemMovimento" | "UnidadeDivergente" | "SaldoParcial";
         StockItemOrder: "Cobertura" | "Nome" | "Saldo" | "Valor" | "Ruptura" | "Validade";
         StockSituationCount: {
             situation: components["schemas"]["StockSituation"];
@@ -11184,9 +11985,9 @@ export interface components {
         AreaIndicators: {
             /** Format: date */
             today: string;
-            purchases: components["schemas"]["PurchaseArea"];
-            invoices: components["schemas"]["InvoiceArea"];
-            replenishment: components["schemas"]["SiteShortage"][];
+            purchases?: components["schemas"]["PurchaseArea"];
+            invoices?: components["schemas"]["InvoiceArea"];
+            replenishment?: components["schemas"]["SiteShortage"][] | null;
         };
         PurchaseArea: {
             /** Format: int32 */
@@ -11352,6 +12153,8 @@ export interface components {
             counts?: components["schemas"]["CatalogCounts"];
             editable?: boolean;
             criticalityEditable?: boolean;
+            termsEditable: boolean;
+            typeRequired: boolean;
         };
         CatalogTypeRow: {
             /** Format: int32 */

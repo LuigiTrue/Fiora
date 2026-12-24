@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
 import { Ban, PackageCheck, PackagePlus, RefreshCw, Siren } from 'lucide-react'
-import { destinations, siteLabel, type ConsumptionWindow, type DailyPlan, type Destination } from '@/api/replenishmentPlan'
+import { AccessLink } from '@/components/shared/AccessLink'
+import { siteLabel, type ConsumptionWindow, type DailyPlan, type Destination } from '@/api/replenishmentPlan'
 import { StatCard } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -36,11 +36,11 @@ export function RefreshButton({ refreshing, onClick }: { refreshing: boolean; on
 export function PlanNotes({ mirrorAt, consumption, review }: { mirrorAt: string | null; consumption: ConsumptionWindow; review: number }) {
   return <>
     {!mirrorAt && <Note tone="warning">Sem espelho de estoque importado, a reposição não tem saldo para calcular.{' '}
-      <Link to="/DataUpdates">Importe o espelho em Atualização de dados</Link>.</Note>}
+      <AccessLink to="/DataUpdates">Importe o espelho em Atualização de dados</AccessLink>.</Note>}
     {mirrorAt && consumption.months === 0 && <Note tone="warning">Sem consumo por setor dos últimos 12 meses: a meta usa só o
-      mínimo manual de cada produto. <Link to="/DataUpdates">Importe o R_SAI_SETOR_ESP_CONSO em Atualização de dados</Link>.</Note>}
+      mínimo manual de cada produto. <AccessLink to="/DataUpdates">Importe o R_SAI_SETOR_ESP_CONSO em Atualização de dados</AccessLink>.</Note>}
     {review > 0 && <Note>{plural(review, 'produto desta lista está', 'produtos desta lista estão')} com o tipo sugerido pelo
-      nome, e o tipo decide se o pedido vai à CAF ou ao Almoxarifado. <Link to={toClassifyHref}>Confirme em Configurações</Link>.</Note>}
+      nome, e o tipo decide se o pedido vai à CAF ou ao Almoxarifado. <AccessLink to={toClassifyHref}>Confirme em Configurações</AccessLink>.</Note>}
   </>
 }
 
@@ -50,13 +50,15 @@ export function DailyPanel({ mode, plan, site, setSite, refreshing, refresh, me,
   refresh: () => void; me: string; busy: ReadonlySet<string>; actions: PickActions; openRequests: () => void
 }) {
   const load = workload(plan, site)
-  const counts = Object.fromEntries(destinations.map(code => [code, workload(plan, code).open]))
+  // O plano só traz os estoques liberados.
+  const sites = plan.sites.map(s => s.code as Destination)
+  const counts = Object.fromEntries(sites.map(code => [code, workload(plan, code).open]))
   const excluded = plan.controlled + plan.direct
   const common = { site, products: load.products, editable: plan.editable, me, busy, mark: actions.mark, undo: actions.undo }
   return <div className="rp-tab" aria-busy={refreshing}>
     <div className="rp-header">
       <div className="rp-sites" role="group" aria-label="Estoque que recebe a reposição">
-        {destinations.map(code => <Button key={code} size="sm" variant={site === code ? 'secondary' : 'outline'} aria-pressed={site === code}
+        {sites.map(code => <Button key={code} size="sm" variant={site === code ? 'secondary' : 'outline'} aria-pressed={site === code}
           onClick={() => setSite(code)}>
           <span>{shortNames[code]} <strong>{code}</strong></span>
           <span className="rp-count" aria-hidden="true">{counts[code]}</span><span className="sr-only">, {plural(counts[code], 'produto', 'produtos')} a repor</span>

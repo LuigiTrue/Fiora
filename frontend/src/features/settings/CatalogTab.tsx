@@ -145,7 +145,7 @@ export default function CatalogTab() {
     </div>
     {editable && counts.review > 0 && filters.get('situacao') !== 'confirmar' && <div className="cat-notice"><Lightbulb aria-hidden="true" /><div><strong>Há sugestões esperando sua revisão.</strong><small>O Fiora chutou o tipo pelo nome. Só vira cadastro quando alguém confirma.</small></div>
       <Button asChild variant="outline" size="sm"><Link to={situation('confirmar')}>Revisar sugestões</Link></Button></div>}
-    <SectionPanel id="cat-lista" title="Catálogo de produtos" description={editable ? 'Classifique uma vez e encontre em todo o Fiora.' : 'Seu perfil só consulta: dá para filtrar e abrir, não para mudar.'}>
+    <SectionPanel id="cat-lista" title="Catálogo de produtos" description={editable ? 'Classifique uma vez e encontre em todo o Fiora.' : 'Seu usuário só consulta: dá para filtrar e abrir, não para mudar.'}>
       <CatalogFilters terms={data} stocks={stocks} filters={filters} apply={apply} clear={clear} />
       {editable && page && selected.length > 0 && <BulkBar selected={selected} page={page} select={select} choose={setBulk} />}
       {error && <div className="cat-empty" role="alert"><p>A lista não atualizou. {error}</p><Button variant="outline" size="sm" onClick={retry}>Tentar de novo</Button></div>}

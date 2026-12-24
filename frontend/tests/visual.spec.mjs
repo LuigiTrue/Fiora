@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
-import { mockServices, components } from './fixtures.mjs'
+import { mockServices, mockUsers, components, session } from './fixtures.mjs'
 
 test.beforeEach(async ({ page }) => {
   await mockServices(page)
@@ -78,13 +78,147 @@ test('Navegação entre módulos, perfil e permissões', async ({ page }) => {
   await expect(page.getByText('Sem novidade por aqui.')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.route('**/api/auth/me', (r) =>
-    r.fulfill({ json: { username: 'leitura', name: 'Leitura', canReadModules: false, roles: [] } }),
+    r.fulfill({ json: session({ seesProducts: false, stocks: [] }) }),
   )
   await page.goto('/Home')
   await expect(page.locator('.app-sidebar')).toBeVisible()
   await expect(page.locator('.app-sidebar')).not.toContainText('Notas fiscais')
   await expect(page.locator('.hd-kpis')).toHaveCount(0)
-  await expect(page.getByText(/Seu perfil ainda não tem acesso aos indicadores de estoque/)).toBeVisible()
+  await expect(page.getByRole('note')).toContainText('Procure quem administra o Fiora')
+})
+
+test('Acesso: menu, abas e botões seguem o que foi liberado', async ({ page }) => {
+  const as = (changes) => page.route('**/api/auth/me', (r) => r.fulfill({ json: session(changes) }))
+  const menu = page.locator('.app-sidebar')
+  await as({ features: ['StockView', 'AnalysisView', 'SolicitationsView'] })
+  await page.goto('/Home')
+  // Sem a Visão geral, o Início traz as telas liberadas.
+  await expect(page.getByRole('navigation', { name: 'Suas telas' }).getByRole('link')).toHaveText(
+    ['Itens em estoque', 'Análise de estoque', 'Solicitações de Compras (SC)', 'Acompanhamento de Entregas', 'Configurações'])
+  await expect(menu).not.toContainText('Notas fiscais')
+  await expect(menu).not.toContainText('Reposição')
+  // Endereço digitado à mão não abre tela fora do acesso.
+  await page.goto('/Reposicao')
+  await expect(page.getByRole('heading', { level: 1, name: 'Acesso não autorizado' })).toBeVisible()
+  // Análise de estoque sem criticidade: a aba XYZ some.
+  await page.goto('/StockAnalysis')
+  await expect(page.getByRole('tab', { name: 'Críticos' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: /XYZ/ })).toHaveCount(0)
+  // Compras só com as SCs: sem abas de pedido e sem "Novo pedido".
+  await page.goto('/PedidoCompras')
+  await expect(page.getByRole('heading', { level: 1, name: 'Solicitações de Compras (SC)' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Em revisão' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Novo pedido' })).toHaveCount(0)
+  // Configurações fica só com a própria conta.
+  await page.goto('/Configuracoes?aba=users')
+  await expect(page.getByRole('tab')).toHaveText(['Conta'])
+})
+
+test('Acesso: Reposição mostra só os estoques liberados', async ({ page }) => {
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: session({ features: ['ReplenishmentView'], stocks: ['1055'] }) }))
+  await page.goto('/Reposicao')
+  await expect(page.getByRole('note')).toContainText('Nenhum estoque da reposição liberado')
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: session({ features: ['ReplenishmentView', 'CountsView'], stocks: ['1059'] }) }))
+  await page.reload()
+  await expect(page.getByRole('tab')).toHaveText(['Fracionamento', 'Avisos', 'Contagens'])
+})
+
+test('Acesso: senha provisória obriga a troca antes de qualquer tela', async ({ page }) => {
+  let changed = null
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: session({ mustChangePassword: !changed, features: changed ? ['StockView'] : [] }) }))
+  await page.route('**/api/auth/senha', (r) => { changed = r.request().postDataJSON(); return r.fulfill({ status: 204, body: '' }) })
+  await page.goto('/Estoque/Itens')
+  await expect(page.locator('.app-sidebar')).toHaveCount(0)
+  await page.getByLabel('Senha provisória', { exact: true }).fill('Ab3d-Ef4h-Jk5m')
+  await page.getByLabel('Senha nova', { exact: true }).fill('fraca')
+  await page.getByLabel('Repita a senha nova', { exact: true }).fill('fraca')
+  await page.getByRole('button', { name: 'Trocar senha' }).click()
+  await expect(page.getByRole('alert')).toContainText('ainda não atende às regras')
+  await expect(page.getByLabel('Senha nova', { exact: true })).toBeFocused()
+  await page.getByLabel('Senha nova', { exact: true }).fill('Sintetica123!')
+  await page.getByLabel('Repita a senha nova', { exact: true }).fill('Sintetica123!')
+  await page.getByRole('button', { name: 'Trocar senha' }).click()
+  await expect(page.locator('.app-sidebar')).toBeVisible()
+  expect(changed).toEqual({ current: 'Ab3d-Ef4h-Jk5m', password: 'Sintetica123!' })
+})
+
+test('Usuários: criar, liberar acesso, redefinir senha e consultar o histórico', async ({ page }) => {
+  const sent = await mockUsers(page)
+  await page.goto('/Configuracoes?aba=users')
+  const list = page.getByRole('table', { name: 'Usuários' })
+  await expect(list.locator('tbody tr')).toHaveCount(3)
+  // O filtro fica no endereço e sobrevive ao recarregar.
+  await page.getByRole('combobox', { name: 'Situação do usuário' }).click()
+  await page.getByRole('option', { name: 'Desativados' }).click()
+  await expect(page).toHaveURL(/mostrar=desativados/)
+  await page.reload()
+  await expect(list.locator('tbody tr')).toHaveText([/Pessoa que Saiu/])
+  await page.getByRole('combobox', { name: 'Situação do usuário' }).click()
+  await page.getByRole('option', { name: 'Ativos', exact: true }).click()
+  await expect(page.getByText('15 produtos ativos só aparecem para administradores.')).toBeVisible()
+  // Novo usuário começa sem nada; marcar uma alteração traz a consulta, e desmarcar a consulta tira a alteração.
+  await page.getByRole('button', { name: 'Novo usuário' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Criar usuário' })
+  await expect(sheet.getByRole('checkbox', { checked: true })).toHaveCount(0)
+  await sheet.getByLabel('Nome completo').fill('Pessoa Nova')
+  await sheet.getByLabel('E-mail').fill('nova@exemplo.test')
+  await sheet.getByLabel('Usuário para entrar').fill('nova')
+  const stock = sheet.getByRole('group', { name: 'Itens e ficha do produto' })
+  await stock.getByRole('checkbox', { name: /Vincular famílias/ }).check()
+  await expect(stock.getByRole('checkbox', { name: /Consultar/ })).toBeChecked()
+  await stock.getByRole('checkbox', { name: /Consultar/ }).uncheck()
+  await expect(stock.getByRole('checkbox', { name: /Vincular famílias/ })).not.toBeChecked()
+  await stock.getByRole('checkbox', { name: /Consultar/ }).check()
+  await expect(sheet.getByRole('status').first()).toContainText('nenhum produto aparece')
+  await sheet.getByRole('checkbox', { name: /Cozinha de teste/ }).check()
+  await sheet.getByRole('checkbox', { name: 'Nutrição de teste' }).check()
+  await expect(sheet.getByRole('status').first()).toContainText('Vê os produtos de 1 tipo em 1 estoque')
+  // Pedidos de compras só vale com tudo liberado.
+  await sheet.getByRole('group', { name: /Pedidos de compras/ }).getByRole('checkbox', { name: /Consultar/ }).check()
+  await expect(sheet.getByRole('status').first()).toContainText('faltam 3 estoques e 3 tipos')
+  await sheet.getByRole('group', { name: /Pedidos de compras/ }).getByRole('checkbox', { name: /Consultar/ }).uncheck()
+  await sheet.getByRole('button', { name: 'Criar usuário' }).click()
+  const once = page.getByRole('dialog', { name: 'Senha provisória de Pessoa Nova' })
+  await expect(once).toContainText('Ab3d-Ef4h-Jk5m')
+  await once.getByRole('button', { name: 'Já anotei' }).click()
+  await expect(list.locator('tbody tr')).toHaveCount(4)
+  await expect(page.getByText('Ab3d-Ef4h-Jk5m')).toHaveCount(0)
+  expect(sent[0]).toEqual({ path: '', input: { username: 'nova', name: 'Pessoa Nova', email: 'nova@exemplo.test', admin: false, features: ['StockView'], stocks: [3], types: [4] } })
+  // Editar: Escape com alteração pendente pergunta antes de descartar, e o foco volta para a linha.
+  await list.getByRole('button', { name: 'Editar Pessoa da Nutrição' }).click()
+  const edit = page.getByRole('dialog', { name: 'Pessoa da Nutrição' })
+  await edit.getByRole('checkbox', { name: /Farmácia de teste 997/ }).check()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Continuar editando' }).click()
+  await edit.getByRole('button', { name: 'Salvar usuário' }).click()
+  await expect(edit).toHaveCount(0)
+  await expect(list.getByRole('button', { name: 'Editar Pessoa da Nutrição' })).toBeFocused()
+  expect(sent[1]).toMatchObject({ path: '/u2', input: { version: 'v1', stocks: [3, 1], features: ['StockView', 'AnalysisView'] } })
+  // Desativar confirma antes e tira a pessoa da lista de ativos; não há exclusão.
+  await list.getByRole('button', { name: 'Editar Pessoa de Compras' }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: /Excluir/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Desativar usuário' }).click()
+  await page.getByRole('dialog', { name: 'Desativar Pessoa de Compras?' }).getByRole('button', { name: 'Desativar usuário' }).click()
+  await expect(page.getByRole('button', { name: 'Reativar usuário' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(list.locator('tbody tr')).toHaveCount(3)
+  // O último administrador não perde o papel: a recusa do servidor aparece no painel.
+  await list.getByRole('button', { name: 'Editar Fiora Teste' }).click()
+  await page.getByRole('checkbox', { name: /Administrador/ }).uncheck()
+  await page.getByRole('button', { name: 'Salvar usuário' }).click()
+  await expect(page.getByRole('alert')).toContainText('único administrador ativo')
+  await expect(page.getByRole('button', { name: 'Desativar usuário' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Descartar alterações' }).click()
+  // Histórico: quem fez, em quem, antes e depois.
+  await page.getByRole('radio', { name: 'Histórico' }).click()
+  await expect(page).toHaveURL(/lista=historico/)
+  const audit = page.getByRole('table', { name: 'Histórico de acesso' })
+  await expect(audit.locator('tbody tr')).toHaveCount(2)
+  await expect(audit.locator('tbody tr').first()).toContainText('Estoques: liberou 1055 · Cozinha de teste')
+  await expect(audit.locator('tbody tr').first()).toContainText('Tipos de produto: retirou Material')
+  await audit.getByText('Antes e depois').first().click()
+  await expect(audit.getByRole('heading', { name: 'Antes' }).first()).toBeVisible()
 })
 
 test('Visão geral: banner igual ao da referência, no computador e no celular', async ({ page }) => {

@@ -49,17 +49,22 @@ public class AreaIndicatorsTests
                 Solicitation("900003", Today.AddMonths(-3).AddDays(-1), Today.AddDays(-60), "104"));
             await context.SaveChangesAsync();
         }
-        var areas = await Service().ReadAsync(true, default);
+        var areas = await Service().ReadAsync(true, true, true, default);
         Assert.Equal(new PurchaseArea(2, 3, 2, 3), areas.Purchases);
         var screen = await new DeliveryTracking(db, clock).ReadAsync(null, null, false, default);
-        Assert.Equal(screen.Rows.Count(r => r.DaysLate > 0), areas.Purchases.Late);
-        Assert.Equal(screen.Rows.Count(r => r.Missing > 0 && r.Expected == null), areas.Purchases.WithoutTerm);
+        Assert.Equal(screen.Rows.Count(r => r.DaysLate > 0), areas.Purchases!.Late);
+        Assert.Equal(screen.Rows.Count(r => r.Missing > 0 && r.Expected == null), areas.Purchases!.WithoutTerm);
     }
 
     [Fact]
-    public async Task InvoicesStayOutForWhoCannotOpenTheTrackingScreen()
+    public async Task EachAreaStaysOutForWhoCannotOpenItsScreen()
     {
-        Assert.Null((await Service().ReadAsync(false, default)).Invoices);
-        Assert.Equal(new InvoiceArea(0, 0, null), (await Service().ReadAsync(true, default)).Invoices);
+        var none = await Service().ReadAsync(false, false, false, default);
+        Assert.Null(none.Purchases);
+        Assert.Null(none.Invoices);
+        Assert.Null(none.Replenishment);
+        var invoices = await Service().ReadAsync(false, true, false, default);
+        Assert.Equal(new InvoiceArea(0, 0, null), invoices.Invoices);
+        Assert.Null(invoices.Purchases);
     }
 }

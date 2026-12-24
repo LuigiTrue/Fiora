@@ -94,6 +94,10 @@ export function alertText(alert: SheetAlert, sheet: ProductSheet): Text {
     case 'Sugestoes': return {
       title: `${plural(alert.count ?? 0, 'sugestão', 'sugestões')} de vínculo na família esperando decisão.`,
     }
+    case 'SaldoParcial': return {
+      title: 'Este produto também está em estoque que você não vê.',
+      detail: 'O saldo mostrado é só dos seus estoques, e o consumo é do hospital inteiro. Cobertura, ruptura e projeção ficam indisponíveis.',
+    }
   }
 }
 
