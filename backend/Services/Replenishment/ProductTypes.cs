@@ -216,9 +216,13 @@ public static class ProductTypeService
     public static async Task<Dictionary<int, ProductKind?>> FamilyKindsAsync(AppDbContext db, ProductFamilies families, IReadOnlyCollection<int> masters, CancellationToken token)
     {
         var types = await ResolveAsync(db, [.. masters.SelectMany(families.MembersOf).Distinct()], token);
-        return masters.Distinct().ToDictionary(m => m, m => families.MembersOf(m).Where(id => types.GetValueOrDefault(id)?.Kind != null)
-            .OrderBy(id => types[id].Basis).ThenBy(id => id != m).Select(id => types[id].Kind).FirstOrDefault());
+        return masters.Distinct().ToDictionary(m => m, m => OfFamily(types, families, m)?.Kind);
     }
+
+    /// <summary>Classificação que vale para o mestre, pela regra de <see cref="FamilyKindsAsync"/>. Vazia quando ninguém da família tem tipo.</summary>
+    public static ResolvedType? OfFamily(IReadOnlyDictionary<int, ResolvedType> types, ProductFamilies families, int master) =>
+        families.MembersOf(master).Where(id => types.GetValueOrDefault(id)?.Kind != null)
+            .OrderBy(id => types[id].Basis).ThenBy(id => id != master).Select(id => types[id]).FirstOrDefault();
 
     /// <summary>Espécies marcadas como fora da Reposição.</summary>
     private static async Task<HashSet<int>> OutsideAsync(AppDbContext db, CancellationToken token) =>

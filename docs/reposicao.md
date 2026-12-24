@@ -110,7 +110,7 @@ A tela mostra uma barra por tipo (medicamentos, soros, materiais e, quando há, 
 
 **Últimos 14 dias.** Para cada dia e destino, o serviço conta os produtos com meta hoje e quantos deles tinham saldo para essa meta no espelho daquele dia (`stock_snapshots`, só lotes dentro da validade). Dia sem espelho fica sem valor. A meta é a de hoje para todos os dias: o histórico mostra se o saldo de cada dia cobriria a meta atual. O mesmo dia traz quantos produtos foram marcados (data de Brasília), separados do 1059 ou solicitados à CAF ou ao Almoxarifado. Um produto marcado duas vezes no dia, da mesma origem, conta uma vez.
 
-**Repor primeiro.** Os 8 produtos a repor (sem saldo, parcial ou repor) com a menor cobertura no 997 e no 998. O desempate segue a situação, o nome e o estoque.
+**Repor primeiro.** Os 8 produtos a repor (sem saldo, parcial ou repor) com a menor cobertura no 997 e no 998. O desempate segue a situação, o nome e o estoque. A API manda a lista inteira: o [filtro geral por tipo e espécie](itens-em-estoque.md#filtro-geral-por-tipo-e-espécie) vale antes do corte nos 8. Ele também vale para as outras abas, e Marcar todos, copiar e imprimir usam só o que está na tela.
 
 ## Avisos
 

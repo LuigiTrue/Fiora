@@ -73,6 +73,28 @@ public sealed class ProductFamilyTests(ConsumptionDatabase database) : IClassFix
         Assert.Equal(ProductKind.Medication, (await ProductTypeService.FamilyKindsAsync(db, family, [1], default))[1]);
     }
 
+    /// <summary>Filtro geral por tipo e espécie: o mestre segue a melhor fonte da família; cada filho, a própria classificação.</summary>
+    [Fact]
+    public async Task ClassificationForTheFilterUsesTheFamilyForTheMaster()
+    {
+        await using var db = new Memory().CreateDbContext();
+        await db.Database.EnsureCreatedAsync();
+        db.Items.AddRange(new Item { Id = 1, Code = "000001", Name = "PRODUTO DE TESTE A (M)", Unit = "UN", ItemType = ItemType.CommonMedication },
+            new Item { Id = 2, Code = "000002", Name = "PRODUTO DE TESTE A FABRICANTE", Unit = "UN", ItemType = ItemType.CommonMedication },
+            new Item { Id = 4, Code = "000004", Name = "PRODUTO DE TESTE B", Unit = "UN", ItemType = ItemType.UnconfirmedUse });
+        db.ItemFamilyLinks.Add(new ItemFamilyLink { ItemId = 2, MasterItemId = 1, Status = FamilyLinkStatus.Confirmed });
+        var saved = new ItemClassification { ItemId = 2, UpdatedBy = "teste" };
+        saved.Classify(3, ProductKind.Material, [2, 5]);
+        db.ItemClassifications.Add(saved);
+        await db.SaveChangesAsync();
+        var classes = await ProductClasses.LoadAsync(db, default);
+        Assert.Equal(["000001 3 2,5", "000002 3 2,5", "000004  "], classes.Products.Select(p => $"{p.Code} {p.TypeId} {string.Join(',', p.Species)}"));
+        // Só o que está em uso vira opção do filtro.
+        Assert.Equal([3], classes.Types.Select(t => t.Id));
+        Assert.Equal([2, 5], classes.Species.Select(s => s.Id).Order());
+        Assert.Equal(classes.Species.Select(s => s.GroupId!.Value).Distinct().Order(), classes.Groups.Select(g => g.Id).Order());
+    }
+
     [Fact]
     public void IncompatibleUnitNeverLinks()
     {

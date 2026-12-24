@@ -1,4 +1,4 @@
-import { activeFilters } from './lib/stockFilters'
+import { filterTrail } from './lib/stockFilters'
 import type { Pendency } from './lib/trackingFilters'
 import type { Feature, Session } from './api/client'
 
@@ -123,7 +123,7 @@ export function returnTarget(search: string) {
   const page = pageForPath(to.split(/[?#]/)[0])
   if (page.path !== homePage.path && !modules.some(m => m.path === page.path) && page.path !== productPath) return null
   const order = page.path === '/PedidoCompras' && new URLSearchParams(to.split('?')[1] ?? '').has('pedido')
-  const trail = page.path === stockItemsPath ? activeFilters(to.split('?')[1] ?? '').map(f => f.label) : []
+  const trail = page.path === stockItemsPath ? filterTrail(to.split('?')[1] ?? '') : []
   return { to, name: order ? 'Pedido de compras' : page.name, label: order ? 'Voltar ao pedido' : 'Voltar para ' + page.name, trail }
 }
 

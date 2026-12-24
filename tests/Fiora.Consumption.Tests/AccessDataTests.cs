@@ -47,6 +47,7 @@ public sealed class AccessDataTests(ConsumptionDatabase database) : IClassFixtur
     private static Query[] Queries(AccessHospital h) =>
     [
         new("/api/estoque/produtos?busca=SEGREDO"), new("/api/estoque/itens", true), new("/api/estoque/itens?texto=SEGREDO", true, Secret: false), new("/api/estoque/familias"),
+        new("/api/estoque/classificacao", Secret: false),
         new("/api/inicio/painel", true, true), new("/api/inicio/areas", Secret: false),
         new("/api/estoque/atencao", true), new("/api/estoque/indicadores?inicio=2020-01-01&fim=2020-01-01", true, Secret: false),
         new("/api/estoque/criticos/sem-entrada"),
@@ -90,6 +91,23 @@ public sealed class AccessDataTests(ConsumptionDatabase database) : IClassFixtur
     {
         await EmptyAsync();
         await CheckAsync(database);
+    }
+
+    /// <summary>O filtro geral só oferece tipos e produtos do acesso; quem administra também recebe o produto sem estoque liberado.</summary>
+    [Fact]
+    public async Task ClassificationForTheFilterFollowsTheAccess()
+    {
+        var (app, h, nutrition, admin) = await StartAsync();
+        using var _ = app; using var __ = nutrition; using var ___ = admin;
+        const string path = "/api/estoque/classificacao";
+        static string[] Read(JsonElement data, string list, string field) => data.GetProperty(list).EnumerateArray().Select(x => x.GetProperty(field).ToString()).ToArray();
+        var mine = await JsonAsync(nutrition, path);
+        Assert.Equal(["077001", "077002"], Read(mine, "products", "code"));
+        Assert.Equal(["Nutrição"], Read(mine, "types", "name"));
+        var all = await JsonAsync(admin, path);
+        Assert.Contains("088001", Read(all, "products", "code"));
+        Assert.Contains("Remédio de teste", Read(all, "types", "name"));
+        Assert.Equal(h.Drug.ToString(), all.GetProperty("products").EnumerateArray().Single(p => p.GetProperty("code").GetString() == "088001").GetProperty("typeId").ToString());
     }
 
     [PostgresFact]

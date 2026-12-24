@@ -2,6 +2,8 @@
 
 Tela `/StockAnalysis`. A aba fica no endereço (`?aba=`) e a ordem é: **Críticos** (abre primeiro), **Atenção**, **Curva ABC**, **Criticidade XYZ**, **Vencimentos**, **Carrinhos e maletas**, **Acurácia** e **Transferências**. As abas Consumo e Cobertura por local saíram: o consumo de cada produto está na [Ficha](ficha-produto.md), e a cobertura, com filtro por estoque e local, em [Itens em estoque](itens-em-estoque.md).
 
+O [filtro geral por tipo e espécie](itens-em-estoque.md#filtro-geral-por-tipo-e-espécie) vale para todas as abas com lista de produtos e para os arquivos exportados. Em Vencimentos e Acurácia, que não listam produtos, ele fica desligado.
+
 ## Críticos
 
 A regra é a do [dashboard de BI](dashboard-bi.md#produtos-com-estoque-crítico), e os dados vêm de `GET /api/inicio/painel`. A tela tem três visões:

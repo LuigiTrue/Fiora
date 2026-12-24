@@ -7,6 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { Skeleton } from '@/components/ui/skeleton'
 import { useNotifications } from '@/components/layout/Notifications'
 import { brl, date, ItemName, Metric, qty, StockName, Table } from '@/features/stock/presentation'
+import { useProductScope, useScoped } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { brasiliaDay } from './model'
 
@@ -52,23 +53,27 @@ function ImportPosition({ done }: { done: (summary: PositionSummary) => void }) 
 
 function Differences({ summary }: { summary: PositionSummary }) {
   const [limit, setLimit] = useState(25)
+  const differences = useScoped(summary.differences)
   if (!summary.mirrorDay) return <p className="stk-empty">Nenhum espelho importado em {date(summary.positionDate)}. Importe o espelho do mesmo dia para conferir a posição.</p>
   if (summary.differences.length === 0) return <p className="stk-empty">A posição confere com o espelho de {date(summary.mirrorDay)} em todos os {summary.compared} produtos e estoques comparados.</p>
+  if (differences.length === 0) return <p className="stk-empty">Nenhuma diferença em produtos desse tipo e espécie.</p>
   return <>
     <Table title="Diferenças entre a posição e o espelho" columns={['Produto', 'Estoque', 'Posição', 'Espelho', 'Diferença']}>
-      {summary.differences.slice(0, limit).map(d => <tr key={d.code + d.stockCode}>
+      {differences.slice(0, limit).map(d => <tr key={d.code + d.stockCode}>
         <th scope="row"><ItemName name={d.name} code={d.code} /></th>
         <td data-label="Estoque"><StockName code={d.stockCode} name={d.stockName} /></td>
         <td data-label="Posição">{d.position == null ? 'Fora da posição' : <Quantity value={d.position} unit={d.unit} />}</td>
         <td data-label="Espelho">{d.mirror == null ? 'Fora do espelho' : <Quantity value={d.mirror} unit={d.unit} />}</td>
         <td data-label="Diferença">{signed(d.difference)}</td></tr>)}
     </Table>
-    {limit < summary.differences.length && <Button variant="outline" className="pos-more" onClick={() => setLimit(limit + 50)}>
-      Mostrar mais ({summary.differences.length - limit} restantes)</Button>}
+    {limit < differences.length && <Button variant="outline" className="pos-more" onClick={() => setLimit(limit + 50)}>
+      Mostrar mais ({differences.length - limit} restantes)</Button>}
   </>
 }
 
 function Summary({ summary }: { summary: PositionSummary }) {
+  const { active } = useProductScope()
+  const references = useScoped(summary.references)
   return <>
     <div className="stk-metrics">
       <Metric icon={FileCheck2} label="Produtos na posição" value={qty(summary.products)}
@@ -93,9 +98,9 @@ function Summary({ summary }: { summary: PositionSummary }) {
     <section className="stk-panel">
       <div className="stk-panel-title"><div><h2>Mínimos e máximos do CAF</h2>
         <p className="stk-caption">Só referência: o pedido do Fiora não usa esses valores.</p></div></div>
-      {summary.references.length === 0 ? <p className="stk-empty">Nenhum produto do CAF tem mínimo, máximo ou ponto de pedido nesta posição.</p> :
+      {references.length === 0 ? <p className="stk-empty">Nenhum produto {active ? 'desse tipo e espécie' : 'do CAF'} tem mínimo, máximo ou ponto de pedido nesta posição.</p> :
         <Table title="Mínimos e máximos do CAF" columns={['Produto', 'Mínimo', 'Ponto de pedido', 'Máximo', 'Saldo na posição']}>
-          {summary.references.map(r => <tr key={r.code}><th scope="row"><ItemName name={r.name} code={r.code} /></th>
+          {references.map(r => <tr key={r.code}><th scope="row"><ItemName name={r.name} code={r.code} /></th>
             <td data-label="Mínimo"><Quantity value={r.minimum} unit={r.unit} /></td><td data-label="Ponto de pedido"><Quantity value={r.reorderPoint} unit={r.unit} /></td>
             <td data-label="Máximo"><Quantity value={r.maximum} unit={r.unit} /></td><td data-label="Saldo na posição"><Quantity value={r.quantity} unit={r.unit} /></td></tr>)}
         </Table>}

@@ -9,6 +9,7 @@ import { readIndicators } from '@/api/indicators'
 import { PageActions } from '@/components/layout/PageActions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ProductScope } from '@/components/shared/ProductScope'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { Skeleton } from '@/components/ui/skeleton'
 import { brasiliaDay, monthStatus } from '@/features/imports/model'
@@ -18,6 +19,7 @@ import '@/features/stock/kits.css'
 import { useDraft } from '@/lib/drafts'
 import { DraftNote } from './DraftNote'
 import { OrderReview } from './OrderReview'
+import { keepScope } from '@/lib/productScope'
 import { deliveriesHref } from '@/modules'
 import { Solicitations } from './Solicitations'
 import './purchasing.css'
@@ -125,7 +127,7 @@ function Orders({ start, open, tab, setTab }: { start: () => void; open: (id: st
   const { can } = useAccess()
   const orders = can('PurchasingView')
   // Só as SCs: uma aba sozinha não escolhe nada, e o título da tela já diz do que se trata.
-  if (!orders) return <section className="stk-panel"><Solicitations /></section>
+  if (!orders) return <section className="stk-panel"><ProductScope><Solicitations /></ProductScope></section>
   return <Tabs.Root value={tab} onValueChange={v => setTab(v as Situation)}>
     {can('PurchasingEdit') && <PageActions><Button onClick={start}><Plus size={16} aria-hidden="true" />Novo pedido</Button></PageActions>}
     <section className="stk-panel">
@@ -133,7 +135,7 @@ function Orders({ start, open, tab, setTab }: { start: () => void; open: (id: st
         ...(can('SolicitationsView') ? [{ id: 'sc', label: 'Solicitações de Compras (SC)' }] : [])]} />
       <Tabs.Content value="open"><Requests done={false} open={open} /></Tabs.Content>
       <Tabs.Content value="done"><Requests done open={open} /></Tabs.Content>
-      <Tabs.Content value="sc"><Solicitations /></Tabs.Content>
+      <Tabs.Content value="sc"><ProductScope><Solicitations /></ProductScope></Tabs.Content>
     </section>
   </Tabs.Root>
 }
@@ -153,19 +155,19 @@ export default function PurchasingPage() {
     if (!id) setOrigin(tab)
     setCreating(false)
     setCreated(initial)
-    setParams({ pedido: order })
+    setParams(keepScope(params, { pedido: order }))
   }
   function list() {
     setCreating(false)
     setCreated(undefined)
-    setParams(listParams(origin))
+    setParams(keepScope(params, listParams(origin)))
   }
   // Endereço da antiga aba Acompanhamento, que virou tela própria.
   if (!id && params.get('aba') === 'acompanhamento') return <Navigate replace to={deliveriesHref()} />
   return <div className="stk-page po-page">
-    {id ? <OrderReview key={id} id={id} initial={created?.id === id ? created : undefined} back={list}
-      tab={params.get('aba') ?? undefined} onTab={aba => setParams({ pedido: id, aba }, { replace: true })} />
+    {id ? <ProductScope note="Vale para as tabelas de produtos. O resumo, os totais e a aprovação continuam com o pedido inteiro."><OrderReview key={id} id={id} initial={created?.id === id ? created : undefined} back={list}
+      tab={params.get('aba') ?? undefined} onTab={aba => setParams(keepScope(params, { pedido: id, aba }), { replace: true })} /></ProductScope>
       : creating ? <CreateOrder back={() => setCreating(false)} created={order => open(order.id, order)} />
-      : <Orders tab={tab} setTab={next => setParams(listParams(next), { replace: true })} start={() => setCreating(true)} open={order => open(order)} />}
+      : <Orders tab={tab} setTab={next => setParams(keepScope(params, listParams(next)), { replace: true })} start={() => setCreating(true)} open={order => open(order)} />}
   </div>
 }

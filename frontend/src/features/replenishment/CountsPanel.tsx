@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { date, ItemName, Table } from '@/features/stock/presentation'
 import { count, percent } from '@/lib/format'
 import { unitLabel } from '@/lib/units'
+import { useProductScope, useScoped } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { can } from '@/modules'
 import { PanelError } from './DailyPanel'
@@ -58,6 +59,8 @@ function CountsSkeleton() {
     <div aria-hidden="true">{[0, 1, 2, 3].map(i => <div className="rp-sk-row" key={i}><Skeleton /><Skeleton /><Skeleton /></div>)}</div></div>
 }
 
+const nothing: CountRow[] = []
+
 /** Contagens físicas do 997, do 998 e do 1059: registro e acurácia por produto nos últimos 28 dias. */
 export function CountsPanel({ user, site, choose, focusTitle }: {
   user: Session; site: SupplySite; choose: (site: SupplySite) => void; focusTitle: RefObject<boolean>
@@ -74,8 +77,10 @@ export function CountsPanel({ user, site, choose, focusTitle }: {
   const [notice, setNotice] = useState('')
   const read = useCallback((signal: AbortSignal) => readCounts(site, signal), [site])
   const { data, loading, error, retry } = useServiceRead(read)
-  const counted = data?.items.filter(row => row.checks > 0) ?? []
-  const selected = data?.items.find(row => String(row.itemId) === itemId)
+  const { active } = useProductScope()
+  const items = useScoped(data?.items ?? nothing)
+  const counted = items.filter(row => row.checks > 0)
+  const selected = items.find(row => String(row.itemId) === itemId)
   function reset() { setEditing(false); setItemId(''); setNotice('') }
   return <div className="rp-tab" aria-busy={loading}>
     <div className="rp-header">
@@ -91,8 +96,9 @@ export function CountsPanel({ user, site, choose, focusTitle }: {
       {editing && data && <div id="rp-count" className="rp-count">
         <label>Produto<select value={itemId} onChange={event => setItemId(event.target.value)}>
           <option value="">Selecione o produto</option>
-          {data.items.map(row => <option key={row.itemId} value={row.itemId}>{row.name} · {row.code}</option>)}</select></label>
+          {items.map(row => <option key={row.itemId} value={row.itemId}>{row.name} · {row.code}</option>)}</select></label>
         {data.items.length === 0 && <p className="stk-caption">Nenhum produto vinculado ao {site}. Vincule em Configurações → Estoques.</p>}
+        {data.items.length > 0 && items.length === 0 && <p className="stk-caption">Nenhum produto desse tipo e espécie no {site}.</p>}
         {selected && <CountForm key={selected.itemId} site={site} row={selected}
           saved={() => { reset(); setNotice('Contagem registrada. Acurácia recalculada.'); retry() }} />}
       </div>}
@@ -102,7 +108,7 @@ export function CountsPanel({ user, site, choose, focusTitle }: {
             <td data-label="Contagens" className="numeric">{count(row.checks)}</td>
             <td data-label="Com erro" className="numeric">{count(row.checks - row.matches)}</td>
             <td data-label="Acurácia" className="numeric">{percent(100 * row.matches / row.checks)}</td></tr>)}</Table>
-        : <p className="stk-empty">Nenhuma contagem registrada no {site} desde {date(data.from)}.</p>}
+        : <p className="stk-empty">Nenhuma contagem {active && 'desse tipo e espécie '}registrada no {site} desde {date(data.from)}.</p>}
     </section>}
   </div>
 }

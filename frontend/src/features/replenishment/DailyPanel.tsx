@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Ban, PackageCheck, PackagePlus, RefreshCw, Siren } from 'lucide-react'
 import { AccessLink } from '@/components/shared/AccessLink'
 import { siteLabel, type ConsumptionWindow, type DailyPlan, type Destination } from '@/api/replenishmentPlan'
@@ -6,6 +6,7 @@ import { StatCard } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { count as formatCount } from '@/lib/format'
+import { useProductScope } from '@/lib/useProductScope'
 import { toClassifyHref } from '@/modules'
 import { PickList } from './PickList'
 import { RequestList } from './RequestList'
@@ -45,10 +46,13 @@ export function PlanNotes({ mirrorAt, consumption, review }: { mirrorAt: string 
 }
 
 /** Sugestão diária do 997 e do 998: separar no celular (`pick`) ou solicitar no computador (`request`). */
-export function DailyPanel({ mode, plan, site, setSite, refreshing, refresh, me, busy, actions, openRequests }: {
+export function DailyPanel({ mode, plan: all, site, setSite, refreshing, refresh, me, busy, actions, openRequests }: {
   mode: 'pick' | 'request'; plan: DailyPlan; site: Destination; setSite: (site: Destination) => void; refreshing: boolean
   refresh: () => void; me: string; busy: ReadonlySet<string>; actions: PickActions; openRequests: () => void
 }) {
+  // Os cartões, a separação, a cópia e a impressão valem só para o que o filtro geral mostra.
+  const { active, has } = useProductScope()
+  const plan = useMemo(() => active ? { ...all, sites: all.sites.map(s => ({ ...s, products: s.products.filter(p => has(p.code)) })) } : all, [all, active, has])
   const load = workload(plan, site)
   // O plano só traz os estoques liberados.
   const sites = plan.sites.map(s => s.code as Destination)
@@ -72,7 +76,7 @@ export function DailyPanel({ mode, plan, site, setSite, refreshing, refresh, me,
       <StatCard title="A repor" value={formatCount(load.open)} unit={load.open === 1 ? 'produto' : 'produtos'} icon={PackagePlus}
         tone={load.open ? 'warning' : 'regular'} description={`Para ${plural(plan.coverageDays, 'dia', 'dias')} no ${siteLabel(site)}`} />
       <StatCard title="Sem saldo nas origens" value={formatCount(load.shortage)} unit={load.shortage === 1 ? 'produto' : 'produtos'}
-        icon={Siren} tone={load.shortage ? 'critical' : 'regular'} description={load.shortage ? 'Nem o 1059 nem a CAF ou o Almoxarifado cobrem' : 'Todas as faltas têm origem'} />
+        icon={Siren} tone={load.shortage ? 'critical' : 'regular'} description={load.shortage ? 'Nem o 1059 nem a CAF ou o Almoxarifado cobrem' : active ? 'Nenhuma falta sem origem no filtro' : 'Todas as faltas têm origem'} />
       <StatCard title="Separados" value={formatCount(load.separated)} unit={load.separated === 1 ? 'produto' : 'produtos'}
         icon={PackageCheck} tone="regular" description="Saem da lista até o próximo espelho" />
       <StatCard title="Fora da lista" value={formatCount(excluded)} unit={excluded === 1 ? 'produto' : 'produtos'} icon={Ban}

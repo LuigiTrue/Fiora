@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Clock3, Download, FileText, OctagonAlert, Search, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Clock3, Download, FileText, OctagonAlert, PackageSearch, Search, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { Quantity, Rate } from '@/components/shared/Quantity'
 import type { CriticalProduct, DashboardRules, Xyz } from '@/api/dashboard'
 import { Button } from '@/components/ui/button'
@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { exportTable, type ExportTable } from '@/lib/exportTable'
 import { date } from '@/features/stock/presentation'
 import { days, plural, quantity } from '@/lib/format'
+import { useProductScope } from '@/lib/useProductScope'
 import { frequency } from './criticalReport'
 import './home.css'
 
@@ -27,8 +28,12 @@ export function matches(row: { code: string; name: string }, term: string) {
   return !t || row.code.includes(t) || normalize(row.name).includes(t)
 }
 
+/** Volta à página 1 quando o filtro geral por tipo e espécie muda. */
 export function usePaged<T>(rows: T[], size = PAGE_SIZE) {
-  const [page, setPage] = useState(1)
+  const { key } = useProductScope()
+  const [state, setState] = useState({ page: 1, key })
+  const setPage = (page: number) => setState({ page, key })
+  const page = state.key === key ? state.page : 1
   const pages = Math.max(1, Math.ceil(rows.length / size))
   const current = Math.min(page, pages)
   return { rows: rows.slice((current - 1) * size, current * size), page: current, pages, setPage, reset: () => setPage(1) }
@@ -124,6 +129,11 @@ export function OpenOrders({ incoming, late, unit }: { incoming: number; late: n
     {incoming > 0 && <span className="hd-cell"><Quantity value={incoming} unit={unit} /></span>}
     {late > 0 && <small className="hd-late"><Clock3 size={13} aria-hidden="true" /><Quantity value={late} unit={unit} /> com entrega vencida</small>}
   </>
+}
+
+/** Vazio por causa do filtro geral: não diz que está tudo bem, porque os outros produtos estão escondidos. */
+export function ScopedEmpty({ children = 'Troca o tipo ou a espécie no alto da tela, ou limpa o filtro.' }: { children?: ReactNode }) {
+  return <Empty icon={PackageSearch} title="Nenhum produto com esse tipo e espécie">{children}</Empty>
 }
 
 export function Empty({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children?: ReactNode }) {
