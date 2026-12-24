@@ -17,7 +17,7 @@ namespace Fiora.Services.Intelligence;
 
 /// <summary>Situações que podem ser combinadas no filtro. O produto entra quando atende a pelo menos uma das marcadas.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<StockSituation>))]
-public enum StockSituation { Critico, Urgente, SobDemanda, Ruptura, Regular, Excesso, Parado, SemConsumo, SemMovimento, UnidadeDivergente }
+public enum StockSituation { Critico, Urgente, SobDemanda, Ruptura, Regular, Excesso, Parado, SemConsumo, SemMovimento, UnidadeDivergente, SaldoParcial }
 
 [JsonConverter(typeof(JsonStringEnumConverter<StockItemOrder>))]
 public enum StockItemOrder { Cobertura, Nome, Saldo, Valor, Ruptura, Validade }
@@ -125,7 +125,7 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
     public async Task<StockItemsPage> ReadAsync(StockItemsFilter filter, CancellationToken token)
     {
         var today = ReportCalendar.Today(clock);
-        var source = await memory.GetOrCreateAsync(("stock-items", today), async entry =>
+        var source = await memory.GetOrCreateAsync(("stock-items", today, AccessContext.Current.Signature), async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = Reuse;
             await using var db = await factory.CreateDbContextAsync(token);
@@ -219,6 +219,7 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
         StockSituation.Parado => r.Idle,
         StockSituation.SemConsumo => r.Status == SheetStatus.SemConsumo,
         StockSituation.SemMovimento => r.Status == SheetStatus.SemMovimento,
+        StockSituation.SaldoParcial => r.Status == SheetStatus.SaldoParcial,
         _ => r.Status == SheetStatus.UnidadeDivergente,
     };
 

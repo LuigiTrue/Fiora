@@ -49,14 +49,14 @@ function Groups({ terms, visible, open, reload }: { terms: CatalogTerms; visible
   return <ol className="cat-order" aria-label="Grupos de espécies" aria-busy={busy || undefined}>{visible.map(g => {
     const index = terms.groups.indexOf(g)
     return <li key={g.id}><span className="cat-term-name">{g.name}<small>{plural(terms.species.filter(s => s.groupId === g.id).length, 'espécie', 'espécies')}</small></span>
-      {terms.editable && <><Button variant="ghost" size="icon" aria-label={`Subir ${g.name}`} disabled={!index} onClick={() => !busy && void move(index, -1)}><ArrowUp aria-hidden="true" /></Button>
+      {terms.termsEditable && <><Button variant="ghost" size="icon" aria-label={`Subir ${g.name}`} disabled={!index} onClick={() => !busy && void move(index, -1)}><ArrowUp aria-hidden="true" /></Button>
         <Button variant="ghost" size="icon" aria-label={`Descer ${g.name}`} disabled={index === terms.groups.length - 1} onClick={() => !busy && void move(index, 1)}><ArrowDown aria-hidden="true" /></Button></>}
-      <Button variant="ghost" size="sm" onClick={() => open(g.id)}>{terms.editable ? 'Editar' : 'Consultar'}<span className="sr-only"> {g.name}</span></Button></li>
+      <Button variant="ghost" size="sm" onClick={() => open(g.id)}>{terms.termsEditable ? 'Editar' : 'Consultar'}<span className="sr-only"> {g.name}</span></Button></li>
   })}</ol>
 }
 
-/** Classificação: tipos, espécies e grupos. A lista aberta fica em `?lista=`. */
-export default function TermsTab() {
+/** Classificação: tipos, espécies e grupos. A lista aberta fica em `?lista=`. Tipo novo define quem vê o produto: só o administrador cria. */
+export default function TermsTab({ admin }: { admin: boolean }) {
   const { value: terms, error, retry, reload } = useReload(loadTerms)
   const [params, setParams] = useSearchParams()
   const kind = lists.find(l => l.value === params.get('lista'))?.value ?? 'tipos'
@@ -70,15 +70,15 @@ export default function TermsTab() {
   const found = <T extends { name: string }>(rows: T[]) => rows.filter(r => matches(query, r.name))
   const total = kind === 'tipos' ? found(terms.types).length : kind === 'especies' ? found(terms.species).length : found(terms.groups).length
   return <><SectionPanel title="Classificação" description="Tipos dizem quem abastece. Espécies descrevem o produto."
-    action={terms.editable && <Button onClick={() => open(null)}><Plus aria-hidden="true" />Criar {one}</Button>}>
+    action={terms.termsEditable && (admin || kind !== 'tipos') && <Button onClick={() => open(null)}><Plus aria-hidden="true" />Criar {one}</Button>}>
     <div className="cat-toolbar"><SegmentedChoice legend="Lista" hideLegend value={kind} options={lists} onChange={next => {
       setQuery('')
       setParams(current => { const to = new URLSearchParams(current); if (next === 'tipos') to.delete('lista'); else to.set('lista', next); return to }, { replace: true })
     }} />
       <SearchField label={`Buscar ${one}`} value={query} change={setQuery} /></div>
     {total === 0 ? query ? <Empty icon={Tags} title="Nada com esse nome">Tente outra palavra ou limpe a busca.</Empty> : <Empty icon={Tags} title={`Nenhum${kind === 'especies' ? 'a' : ''} ${one} ainda`}>Sem novidade, por enquanto.</Empty>
-      : kind === 'tipos' ? <Types rows={found(terms.types)} editable={terms.editable} open={open} />
-      : kind === 'especies' ? <Species rows={found(terms.species)} groups={terms.groups} editable={terms.editable} open={open} />
+      : kind === 'tipos' ? <Types rows={found(terms.types)} editable={terms.termsEditable} open={open} />
+      : kind === 'especies' ? <Species rows={found(terms.species)} groups={terms.groups} editable={terms.termsEditable} open={open} />
       : <Groups terms={terms} visible={found(terms.groups)} open={open} reload={reload} />}
     <p className="cat-total">{kind === 'grupos' ? 'A ordem daqui vale nos filtros e no cadastro do produto.' : 'Renomear atualiza todos os produtos de uma vez.'}</p>
   </SectionPanel>

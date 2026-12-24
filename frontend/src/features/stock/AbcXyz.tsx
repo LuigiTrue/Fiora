@@ -154,7 +154,7 @@ export function CriticalityPanel({ analysis }: { analysis: Analysis }) {
       <section className="stk-panel">
         <div className="stk-panel-title"><h2 ref={queue} tabIndex={-1}>Fila de classificação</h2><span>Ordenada pela curva ABC</span></div>
         <p role="status" className="stk-caption">{notice}</p>
-        {!data.canEditCriticality && <p className="stk-caption">A criticidade é definida pela Farmácia ou pela Administração. Seu perfil pode consultar o histórico.</p>}
+        {!data.canEditCriticality && <p className="stk-caption">Seu usuário consulta a criticidade e o histórico, sem alterar.</p>}
         <Table title="Produtos para classificar" columns={['Produto', 'Classe ABC', 'Valor consumido', 'Regularidade e padrão', 'Criticidade', 'Ação']}>
           {pager.rows.map(item => <tr key={item.code}>
             <th scope="row"><ItemName name={item.name} code={item.code} /></th>

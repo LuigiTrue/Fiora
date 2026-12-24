@@ -3,11 +3,13 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Tabs } from 'radix-ui'
 import type { Session, SupplySite } from '@/api/client'
 import {
-  hubDays, loadAlerts, loadDailyPlan, loadHubPlan, loadIndicators, type Destination, type PickView, type ReplenishmentLot,
+  destinations, hubDays, loadAlerts, loadDailyPlan, loadHubPlan, loadIndicators, type Destination, type PickView, type ReplenishmentLot,
 } from '@/api/replenishmentPlan'
 import { PageTabList } from '@/components/ui/PageTabList'
+import { AccessNotice } from '@/features/access/AccessNotice'
+import { can } from '@/modules'
 import { AlertsPanel, AlertsSkeleton } from './AlertsPanel'
-import { CountsPanel, countSite } from './CountsPanel'
+import { CountsPanel, countSite, countSites } from './CountsPanel'
 import { DailyPanel, PanelError, PanelSkeleton } from './DailyPanel'
 import { HubPanel } from './HubPanel'
 import { IndicatorsPanel, IndicatorsSkeleton } from './IndicatorsPanel'
@@ -26,11 +28,22 @@ const readHub = (days: number, signal: AbortSignal) => loadHubPlan(days, signal)
 const readIndicators = (_: undefined, signal: AbortSignal) => loadIndicators(signal)
 const readAlerts = (_: undefined, signal: AbortSignal) => loadAlerts(signal)
 
-/** No celular abre na separação; no computador, na solicitação. `?aba=` escolhe a aba. */
-function initialTab(search: string) {
-  const asked = new URLSearchParams(search).get('aba')
-  if (tabs.some(t => t.id === asked)) return asked!
-  return window.matchMedia('(max-width: 640px)').matches ? 'separar' : 'solicitar'
+/** Cada aba depende da funcionalidade e do estoque de que ela trata: sem o 1059 não há o que separar nem fracionar. */
+function tabsFor(user: Session) {
+  const stock = (code: string) => !user.stocks || user.stocks.includes(code)
+  const plan = can(user, 'ReplenishmentView'), daily = plan && destinations.some(stock)
+  const shown: Record<string, boolean> = {
+    separar: daily && stock(hub), solicitar: daily, fracionamento: plan && stock(hub), indicadores: daily,
+    avisos: plan && (destinations.some(stock) || stock(hub)), contagens: can(user, 'CountsView') && countSites(user).length > 0,
+  }
+  return tabs.filter(t => shown[t.id])
+}
+
+/** No celular abre na separação; no computador, na solicitação. `?aba=` escolhe a aba, entre as liberadas. */
+function initialTab(user: Session, search: string) {
+  const asked = new URLSearchParams(search).get('aba'), open = tabsFor(user)
+  const first = window.matchMedia('(max-width: 640px)').matches ? 'separar' : 'solicitar'
+  return (open.find(t => t.id === asked) ?? open.find(t => t.id === first) ?? open[0])?.id ?? first
 }
 
 /** `?dias=` guarda a cobertura do 1059; sem ele, ou fora de 1 a 30, vale a semana. */
@@ -43,17 +56,20 @@ function initialDays(search: string) {
 export default function ReplenishmentPage({ user }: { user: Session }) {
   const { search } = useLocation()
   const navigate = useNavigate()
-  const [tab, setTab] = useState(() => initialTab(search))
+  const [tab, setTab] = useState(() => initialTab(user, search))
   // Cada aba carrega na primeira vez que abre e guarda os dados ao trocar de aba.
   const [visited, setVisited] = useState<ReadonlySet<string>>(() => new Set([tab]))
-  const [site, setSite] = useState<Destination>('997')
-  const [counting, setCounting] = useState(() => countSite(search))
+  const [site, setSite] = useState<Destination>(() => destinations.find(code => !user.stocks || user.stocks.includes(code)) ?? '997')
+  const [counting, setCounting] = useState(() => countSite(user, search))
   const [firstDays] = useState(() => initialDays(search))
-  const daily = usePlan(readDaily, undefined, visited.has('separar') || visited.has('solicitar'),
+  const available = tabsFor(user)
+  // Uma aba só consulta a API quando já abriu e está liberada.
+  const shows = (...ids: string[]) => ids.some(id => visited.has(id) && available.some(t => t.id === id))
+  const daily = usePlan(readDaily, undefined, shows('separar', 'solicitar'),
     'A lista não carregou. Confere a conexão e tenta de novo.')
-  const hubPlan = usePlan(readHub, firstDays, visited.has('fracionamento'), 'O pedido do 1059 não carregou. Confere a conexão e tenta de novo.')
-  const indicators = usePlan(readIndicators, undefined, visited.has('indicadores'), 'Os indicadores não carregaram. Confere a conexão e tenta de novo.')
-  const alerts = usePlan(readAlerts, undefined, visited.has('avisos'), 'Os avisos não carregaram. Confere a conexão e tenta de novo.')
+  const hubPlan = usePlan(readHub, firstDays, shows('fracionamento'), 'O pedido do 1059 não carregou. Confere a conexão e tenta de novo.')
+  const indicators = usePlan(readIndicators, undefined, shows('indicadores'), 'Os indicadores não carregaram. Confere a conexão e tenta de novo.')
+  const alerts = usePlan(readAlerts, undefined, shows('avisos'), 'Os avisos não carregaram. Confere a conexão e tenta de novo.')
   const shownDays = hubPlan.plan?.coverageDays
   const focusRequests = useRef(false)
   const focusCounts = useRef(false)
@@ -130,9 +146,11 @@ export default function ReplenishmentPage({ user }: { user: Session }) {
     if (days !== hubPlan.query) void hubPlan.refresh(days)
   }
 
+  if (!available.length) return <AccessNotice title="Nenhum estoque da reposição liberado para você">
+    A Reposição trata do 997, do 998 e do 1059. Procure quem administra o Fiora para liberar um deles.</AccessNotice>
   return <div className="stk-page rp-page">
     <Tabs.Root value={tab} onValueChange={value => choose(value)}>
-      <PageTabList label="Reposição" tabs={tabs} />
+      <PageTabList label="Reposição" tabs={available} />
       {(['separar', 'solicitar'] as const).map(id => <Tabs.Content key={id} value={id}>
         {daily.error ? <PanelError message={daily.error} retry={daily.retry} />
           : !daily.plan ? <PanelSkeleton label="Contando ampolas no 1059…" />
@@ -156,7 +174,7 @@ export default function ReplenishmentPage({ user }: { user: Session }) {
         {alerts.error ? <PanelError message={alerts.error} retry={alerts.retry} />
           : !alerts.plan ? <AlertsSkeleton />
           : <AlertsPanel data={alerts.plan} refreshing={alerts.refreshing} refresh={() => void alerts.refresh()}
-              openCounts={stock => { focusCounts.current = true; openCounts(stock) }} />}
+              openCounts={available.some(t => t.id === 'contagens') ? stock => { focusCounts.current = true; openCounts(stock) } : undefined} />}
       </Tabs.Content>
       <Tabs.Content value="contagens"><CountsPanel user={user} site={counting} choose={openCounts} focusTitle={focusCounts} /></Tabs.Content>
     </Tabs.Root>

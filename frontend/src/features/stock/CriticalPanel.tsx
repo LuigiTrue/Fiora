@@ -13,7 +13,7 @@ import { ItemName, Table } from './presentation'
 import { count, stamp } from '@/lib/format'
 import { useLatest } from '@/lib/useLatest'
 import { useServiceRead } from '@/lib/useServiceRead'
-import { canEditOperations } from '@/modules'
+import { can } from '@/modules'
 import { StockLoading } from './StockLoading'
 import './stock-alerts.css'
 
@@ -75,7 +75,7 @@ function DismissedBlock({ panel, canEdit, restore, busy }: { panel: HomePanel; c
 /** Críticos: a lista do Início, com a retirada por produto e o caminho para desfazer, e o que tem uso esporádico à parte. */
 export function CriticalPanel() {
   const { user } = useSession()
-  const canEdit = canEditOperations(user?.roles ?? [])
+  const canEdit = can(user, 'AnalysisEdit')
   const { data: current, error, retry } = useServiceRead(readPanel)
   const panel = useLatest(current)
   const [view, setView] = useState<'lista' | 'demanda' | 'retirados'>('lista')
@@ -97,7 +97,7 @@ export function CriticalPanel() {
     } catch (error) { setProblem(failure(error)) }
     finally { setBusy(null) }
   }
-  const awaiting = canEdit ? readAwaitingEntry : undefined
+  const awaiting = can(user, 'InvoicesView') ? readAwaitingEntry : undefined
   const undone = notice?.undo != null ? panel.dismissed.find(d => d.product.itemId === notice.undo)?.product : undefined
   return <div className="hd-page">
     <SegmentedChoice legend="Mostrar" hideLegend value={view} onChange={setView} options={[

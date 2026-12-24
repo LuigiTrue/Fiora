@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useAccess } from '@/auth/SessionProvider'
 import { Card } from '@/components/ui/card'
 
 /** Cabeçalho das telas, igual ao da referência: sobretítulo, título e uma linha de descrição; ações à direita, uma embaixo da outra. */
@@ -38,10 +39,11 @@ export function StatCard({
   icon: LucideIcon
   /** Ponto de estado na legenda; o texto continua dizendo o estado. */
   tone?: 'critical' | 'warning' | 'regular'
-  /** Com href, o cartão vira atalho para o bloco (`#âncora`) ou a tela que detalha o número. */
+  /** Com href, o cartão vira atalho para o bloco (`#âncora`) ou a tela que detalha o número; sem acesso à tela, fica só o número. */
   href?: string
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void
 }) {
+  const { opens } = useAccess()
   const card = (
     <Card className="stat-card">
       <div className="stat-top">
@@ -58,7 +60,7 @@ export function StatCard({
       </div>
     </Card>
   )
-  if (!href) return card
+  if (!href || !opens(href)) return card
   return href.startsWith('#') ? <a className="stat-link" href={href} onClick={onNavigate}>{card}</a>
     : <Link className="stat-link" to={href} onClick={onNavigate}>{card}</Link>
 }

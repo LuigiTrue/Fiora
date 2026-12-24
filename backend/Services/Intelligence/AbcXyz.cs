@@ -41,7 +41,8 @@ public sealed class AbcXyzService(IDbContextFactory<AppDbContext> factory)
     public async Task<AbcXyzReport> ReadAsync(DateOnly? from, DateOnly? to, bool canEdit, CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);
-        var months = await db.MonthlyConsumptions.AsNoTracking()
+        // As competências disponíveis são as importadas, com ou sem consumo dos produtos que a pessoa vê.
+        var months = await db.MonthlyConsumptions.IgnoreQueryFilters().AsNoTracking()
             .Where(m => m.Year > Floor.Year || m.Year == Floor.Year && m.Month >= Floor.Month)
             .GroupBy(m => new { m.Year, m.Month })
             .Select(g => new { g.Key.Year, g.Key.Month, Complete = g.All(m => m.IsComplete) })
@@ -99,6 +100,7 @@ public sealed class AbcXyzService(IDbContextFactory<AppDbContext> factory)
         var totals = (await db.Database.SqlQuery<WeekTotal>($"""
             SELECT "ItemId", ({end} - "Date") / 7 AS "Week", sum("Quantity") AS "Total"
             FROM daily_consumptions WHERE "Date" >= {start} AND "Date" <= {end}
+                AND (CAST({db.VisibleItems} AS integer[]) IS NULL OR "ItemId" = ANY(CAST({db.VisibleItems} AS integer[])))
             GROUP BY 1, 2
             """).ToListAsync(token)).ToLookup(t => families.MasterOf(t.ItemId));
         var cache = new Dictionary<int, DemandProfile>();
@@ -116,7 +118,7 @@ public sealed class AbcXyzService(IDbContextFactory<AppDbContext> factory)
         CancellationToken token)
     {
         var limit = new DateOnly(reference.Year, reference.Month, 1);
-        var months = (await db.MonthlyConsumptions.AsNoTracking()
+        var months = (await db.MonthlyConsumptions.IgnoreQueryFilters().AsNoTracking()
             .Where(m => (m.Year > Floor.Year || m.Year == Floor.Year && m.Month >= Floor.Month)
                 && (m.Year < limit.Year || m.Year == limit.Year && m.Month < limit.Month))
             .GroupBy(m => new { m.Year, m.Month })
@@ -163,9 +165,11 @@ public sealed class AbcXyzService(IDbContextFactory<AppDbContext> factory)
             : cv <= VariableLimit ? ConsumptionRegularity.Variavel : ConsumptionRegularity.Irregular);
     }
 
-    public async Task<CriticalityHistoryEntry[]> HistoryAsync(int itemId, CancellationToken token)
+    /// <summary>As últimas 20 mudanças, da mais recente para a mais antiga. Nulo quando o produto não existe.</summary>
+    public async Task<CriticalityHistoryEntry[]?> HistoryAsync(int itemId, CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);
+        if (!await db.Items.AnyAsync(i => i.Id == itemId, token)) return null;
         return await (from c in db.ItemCriticalityChanges.AsNoTracking()
                       where c.ItemId == itemId
                       join u in db.Users on c.ChangedByUserId equals u.Id into users

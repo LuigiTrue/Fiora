@@ -27,7 +27,14 @@ public sealed record DashboardRules(int CriticalDays, int UrgentDays, int Window
     int SlowWindowDays, decimal Concentration, int ExpiryDays, int CoverageDays, int RecurringWeeks);
 
 public sealed record DashboardKpis(int Critical, int Urgent, int Rupture, decimal? IdleValue, int IdleItems, int IdleUnpriced,
-    int Transfers, int TransferProducts);
+    int Transfers, int TransferProducts)
+{
+    /// <summary>
+    /// Produtos com consumo que também estão em estoque fora do acesso: sem o saldo inteiro, não entram em críticos, ruptura nem
+    /// em baixo giro.
+    /// </summary>
+    public int Shared { get; init; }
+}
 
 /// <summary>O que pôs o produto na lista de críticos.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CriticalReason>))]
@@ -129,6 +136,8 @@ public sealed record ProductState(int MasterId, IReadOnlyList<int> Members, deci
     public bool BelowMinimum { get; init; }
     /// <summary>Faz parte da composição de um carrinho, maleta ou kit.</summary>
     public bool Kit { get; init; }
+    /// <summary>Parte do saldo está em estoque fora do acesso: cobertura, ruptura e o mínimo do hospital ficam indisponíveis.</summary>
+    public bool Shared { get; init; }
     /// <summary>Não pode faltar mesmo com uso esporádico: criticidade Z, item de carrinho ou maleta, ou com mínimo no cadastro.</summary>
     public bool Essential { get; init; }
 }
@@ -149,6 +158,8 @@ public sealed record HomeData(DateOnly Today, DateTime? MirrorAt, DateOnly? Thro
     public IReadOnlyDictionary<int, DashboardDepletion> Depletions { get; init; } = new Dictionary<int, DashboardDepletion>();
     public IReadOnlyDictionary<int, DashboardMinimum> Minimums { get; init; } = new Dictionary<int, DashboardMinimum>();
     public IReadOnlySet<int> KitItems { get; init; } = new HashSet<int>();
+    /// <summary>Produtos com parte do saldo em estoque fora do acesso de quem consulta.</summary>
+    public IReadOnlySet<int> Shared { get; init; } = new HashSet<int>();
 }
 
 public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
@@ -170,6 +181,8 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
     /// <summary>
     /// Lê as entradas do cálculo. Com <paramref name="only"/>, restringe produtos, saldos, consumo, pedidos, setores e
     /// validade a esses itens (a ficha lê só a família); a curva ABC e os dias cobertos continuam globais.
+    /// As datas das fontes são do relatório inteiro e os estoques vêm todos, pelo nome: um destino de transferência pode estar
+    /// fora do acesso. Saldos, consumo e produtos seguem o acesso de quem consulta.
     /// </summary>
     internal static async Task<HomeData> LoadAsync(AppDbContext db, DateOnly today, CancellationToken token, int[]? only = null)
     {
@@ -178,13 +191,15 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             i.CatalogSettings != null ? i.CatalogSettings.MillilitersPerPackage : null,
             i.CriticalityChanges.OrderByDescending(h => h.Version).Select(h => h.Criticality).FirstOrDefault(),
             db.Set<StockExportRule>().Any(r => r.ItemId == i.Id && r.DirectTo997 == true))).ToListAsync(token);
-        var locations = await db.Locations.AsNoTracking().Select(l => new DashboardLocation(l.Code, l.Name, l.PurchaseRole)).ToListAsync(token);
+        var locations = await db.Locations.IgnoreQueryFilters().AsNoTracking().Select(l => new DashboardLocation(l.Code, l.Name, l.PurchaseRole)).ToListAsync(token);
         var balances = (await db.StockBalances.AsNoTracking().Where(b => b.Quantity > 0 && (only == null || only.Contains(b.ItemId)))
                 .Select(b => new { b.ItemId, Location = b.Location.Code, b.Quantity, b.Batch.Validity }).ToListAsync(token))
             .Select(b => new DashboardBalance(b.ItemId, b.Location, b.Quantity, DateOnly.FromDateTime(b.Validity))).ToList();
-        var mirrorAt = await db.StockBalances.MaxAsync(b => (DateTime?)b.UpdatedAt, token);
+        // SQL direto não passa pelo filtro do contexto.
+        var visible = only ?? db.VisibleItems;
+        var mirrorAt = await db.StockBalances.IgnoreQueryFilters().MaxAsync(b => (DateTime?)b.UpdatedAt, token);
 
-        var through = await db.DailyConsumptions.Where(d => d.Date <= today).MaxAsync(d => (DateOnly?)d.Date, token);
+        var through = await db.DailyConsumptions.IgnoreQueryFilters().Where(d => d.Date <= today).MaxAsync(d => (DateOnly?)d.Date, token);
         List<DashboardUsage> usage = [];
         Dictionary<int, DashboardDepletion> depletions = [];
         int covered90 = 0, covered30 = 0, covered180 = 0;
@@ -196,7 +211,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             var s30 = last.AddDays(-29);
             // Os dias antes dos 180 só servem ao produto sem saldo, que olha 90 dias a partir da última saída.
             var s270 = s180.AddDays(-(StockRules.AverageWindowDays - 1));
-            var dates = await db.DailyConsumptions.Where(d => d.Date >= s270 && d.Date <= last).Select(d => d.Date).Distinct().ToListAsync(token);
+            var dates = await db.DailyConsumptions.IgnoreQueryFilters().Where(d => d.Date >= s270 && d.Date <= last).Select(d => d.Date).Distinct().ToListAsync(token);
             int Covered(DateOnly from, DateOnly to) => dates.Count(d => d >= from && d <= to);
             covered180 = Covered(s180, last);
             covered90 = Covered(s90, last);
@@ -205,7 +220,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             var weeks = (await db.Database.SqlQuery<ItemWeeks>($"""
                 SELECT "ItemId", bit_or(1 << "Week") AS "Weeks" FROM (
                     SELECT "ItemId", ({last} - "Date") / 7 AS "Week" FROM daily_consumptions
-                    WHERE "Date" >= {s90} AND "Date" <= {last} AND (CAST({only} AS integer[]) IS NULL OR "ItemId" = ANY(CAST({only} AS integer[])))
+                    WHERE "Date" >= {s90} AND "Date" <= {last} AND (CAST({visible} AS integer[]) IS NULL OR "ItemId" = ANY(CAST({visible} AS integer[])))
                     GROUP BY 1, 2 HAVING sum("Quantity") > 0) AS w
                 GROUP BY 1
                 """).ToListAsync(token)).ToDictionary(w => w.ItemId, w => w.Weeks);
@@ -215,7 +230,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
                     g.Sum(d => d.Quantity), g.Max(d => d.Quantity > 0 ? (DateOnly?)d.Date : null), 0)).ToListAsync(token))
                 .Select(u => u with { Weeks = weeks.GetValueOrDefault(u.ItemId) }).ToList();
 
-            var stockedMasters = balances.Where(b => b.Expiry >= today).Select(b => families.MasterOf(b.ItemId)).ToHashSet();
+            var stockedMasters = balances.Where(b => b.Expiry >= today).Select(b => b.ItemId).Concat(db.Access.Shared).Select(families.MasterOf).ToHashSet();
             var stopped = usage.GroupBy(u => families.MasterOf(u.ItemId)).Select(g => (Master: g.Key, Through: g.Max(u => u.LastPositive)))
                 .Where(f => f.Through < last && !stockedMasters.Contains(f.Master))
                 .SelectMany(f => families.MembersOf(f.Master).Select(m => (Item: m, f.Master, Through: f.Through!.Value))).ToList();
@@ -252,7 +267,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             new DashboardOrder(g.Key, l.Number, l.Missing, l.Expected, l.Supplier, l.Requested, l.Received, l.Deadline))).ToList();
 
         // Seis competências de consumo por setor terminando na mais recente importada.
-        var sectorTo = await db.SectorConsumptions.MaxAsync(c => (DateOnly?)c.ReferenceMonth, token);
+        var sectorTo = await db.SectorConsumptions.IgnoreQueryFilters().MaxAsync(c => (DateOnly?)c.ReferenceMonth, token);
         DateOnly? sectorFrom = sectorTo?.AddMonths(-(StockRules.TransferWindowMonths - 1));
         var memberCodes = only == null ? null : families.Expand(items.Select(i => i.Code));
         var sectors = sectorTo is null ? [] : await db.SectorConsumptions.AsNoTracking()
@@ -267,14 +282,14 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var stocked = balances.Select(b => b.ItemId).ToHashSet();
         var codes = items.Where(i => stocked.Contains(i.Id)).Select(i => i.Code).Distinct().ToArray();
         var costs = await InventoryCosts.ReadAsync(db, codes, today, token);
-        var linked = (await StockLinks.ReadAsync(db, token, only)).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Count());
+        var linked = await StockLinks.CountAsync(db, token, only);
         var kits = (await db.Set<KitComponent>().AsNoTracking().Where(c => only == null || only.Contains(c.ItemId)).Select(c => c.ItemId).Distinct()
             .ToListAsync(token)).ToHashSet();
         return new(today, mirrorAt, through, covered90, covered30, items, families, locations, balances, usage,
             months.Select(m => new DashboardMonth(m.ItemId, new DateOnly(m.Year, m.Month, 1), m.TotalQuantity, m.RecordedDays, m.ReportUnit)).ToList(),
             orders, sectors, sectorFrom, sectorTo, expiry, abc, code => costs.UnitPrice(code, current), linked, covered180, coverageFrom)
             {
-                Solicitations = solicitations, Depletions = depletions, KitItems = kits,
+                Solicitations = solicitations, Depletions = depletions, KitItems = kits, Shared = db.Access.Shared,
                 Minimums = await MinimumsAsync(db, items, only, token),
             };
     }
@@ -290,7 +305,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         CancellationToken token)
     {
         var rules = await db.Set<StockExportRule>().AsNoTracking().Where(r => only == null || only.Contains(r.ItemId))
-            .Select(r => new { r.ItemId, r.Minimum, r.TargetUnit, Location = db.Locations.Where(l => l.Id == r.MinimumLocationId).Select(l => l.Code).FirstOrDefault() })
+            .Select(r => new { r.ItemId, r.Minimum, r.TargetUnit, r.MinimumLocationId, Location = db.Locations.Where(l => l.Id == r.MinimumLocationId).Select(l => l.Code).FirstOrDefault() })
             .ToDictionaryAsync(r => r.ItemId, token);
         var purchase = await db.Set<PurchaseProduct>().AsNoTracking().Where(p => p.Minimum > 0 && (only == null || only.Contains(p.ItemId)))
             .ToDictionaryAsync(p => p.ItemId, p => p.Minimum, token);
@@ -301,6 +316,8 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             {
                 if (purchase.TryGetValue(item.Id, out var asked)) result[item.Id] = new(asked, null);
             }
+            // Mínimo em estoque fora do acesso: não há saldo para comparar.
+            else if (rule.MinimumLocationId != null && rule.Location == null) continue;
             else if (rule.Minimum > 0 && (rule.TargetUnit == null || rule.TargetUnit == item.Unit)) result[item.Id] = new(rule.Minimum.Value, rule.Location);
         }
         return result;
@@ -432,14 +449,16 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         // O mínimo é o do mestre, como na Ficha; o saldo comparado é o da família, no local do mínimo quando ele foi escolhido.
         var minimum = d.Minimums.GetValueOrDefault(id);
         var kit = members.Any(d.KitItems.Contains);
+        // Com parte do saldo fora do acesso, o que aparece aqui não diz quanto o hospital tem: zero pode ser saldo em outro estoque.
+        var shared = members.Any(d.Shared.Contains);
         var essential = info.Criticality == XyzCriticality.Z || kit || minimum != null;
-        var rates = Rate(c, id, members, depleted: total <= 0, essential);
+        var rates = Rate(c, id, members, depleted: total <= 0 && !shared, essential);
         // Cobertura e projeção: a maior média entre 30 e 90 dias, para o consumo recente pesar mais (decisão de 23/12/2026). Produto
         // que ainda tem saldo e não saiu nos 90 dias fica com a média de 6 meses; sem saldo, conta como sem consumo.
-        var rate = Math.Max(rates.Average30, rates.Average90) is var recent && recent > 0 ? recent : total > 0 ? rates.Average180 : 0;
+        var rate = Math.Max(rates.Average30, rates.Average90) is var recent && recent > 0 ? recent : total > 0 || shared ? rates.Average180 : 0;
         decimal? coverage = null;
         DateOnly? ruptureOn = null;
-        if (rate > 0 && compatible)
+        if (rate > 0 && compatible && !shared)
         {
             // A média dividida por 30 ou 90 é dízima: sem arredondar, 15 dias exatos viram 14,999… e caem na faixa crítica.
             coverage = Round(total / rate, 9);
@@ -449,7 +468,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         }
 
         // Baixo giro: estoque válido em todos os locais, valorizado pelo preço de cada filho.
-        var idle = rates.Sum180 <= 0 || (rates.Average90 > 0 && total / rates.Average90 > StockRules.SlowCoverageDays);
+        var idle = rates.Sum180 <= 0 || (!shared && rates.Average90 > 0 && total / rates.Average90 > StockRules.SlowCoverageDays);
         decimal value = 0;
         var partial = false;
         foreach (var member in valid.GroupBy(b => b.ItemId))
@@ -466,18 +485,18 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             c.Expiry.GetValueOrDefault(info.Code) ?? [], target)
         {
             Recurring = rates.Recurring, ActivePeriods = rates.ActivePeriods, Periods = rates.Periods, AverageThrough = rates.Through,
-            Minimum = minimum, Kit = kit, Essential = essential,
-            BelowMinimum = minimum != null && valid.Where(b => minimum.Location == null || b.Location == minimum.Location).Sum(b => b.Quantity) < minimum.Quantity,
+            Minimum = minimum, Kit = kit, Essential = essential, Shared = shared,
+            BelowMinimum = minimum != null && !(shared && minimum.Location == null) && valid.Where(b => minimum.Location == null || b.Location == minimum.Location).Sum(b => b.Quantity) < minimum.Quantity,
         };
     }
 
     /// <summary>Linha de Críticos ou de Sob demanda. A data em que acaba conta só o estoque: a tela não analisa SC.</summary>
     private static CriticalProduct Row(HomeData d, DashboardItem info, ProductState s, SheetStatus status) =>
         new(info.Id, info.Code, info.Name, info.Unit, ItemTypeLabels.GetLabel(info.Type), s.Total, Round(s.Rate), s.Coverage is decimal c ? Round(c) : null,
-            s.Total <= 0 ? d.Today : !s.Recurring ? null
+            s.Shared ? null : s.Total <= 0 ? d.Today : !s.Recurring ? null
                 : Project(s.Valid.Select(b => (b.Quantity, b.Expiry)), [], s.Rate, d.Today, StockRules.RuptureHorizonDays),
             d.Abc.GetValueOrDefault(info.Code), info.Criticality, s.MonthlyBasis, status == SheetStatus.Urgente,
-            status == SheetStatus.SobDemanda ? null : s.Recurring ? CriticalReason.Cobertura : s.Total <= 0 ? CriticalReason.SemEstoque : CriticalReason.Minimo,
+            status == SheetStatus.SobDemanda ? null : s.Recurring ? CriticalReason.Cobertura : s.Total <= 0 && !s.Shared ? CriticalReason.SemEstoque : CriticalReason.Minimo,
             s.ActivePeriods, s.Periods, s.LastPositive, s.Minimum?.Quantity, s.Minimum?.Location, s.Kit);
 
     public static HomePanel Build(HomeData d, IReadOnlyDictionary<int, CriticalDismissal>? dismissals = null)
@@ -491,6 +510,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var slow = new List<SlowProduct>();
         var transfers = new List<TransferSuggestion>();
         var unitMismatch = 0;
+        var shared = 0;
         foreach (var id in c.Masters)
         {
             var s = Evaluate(c, id);
@@ -499,6 +519,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             var abc = d.Abc.GetValueOrDefault(info.Code);
             var status = ProductSheetService.Status(s);
             if (status == SheetStatus.UnidadeDivergente) unitMismatch++;
+            else if (status == SheetStatus.SaldoParcial) shared++;
             else if (status is SheetStatus.Urgente or SheetStatus.Critico)
             {
                 var row = Row(d, info, s, status);
@@ -539,7 +560,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             Rules(),
             new(critical.Count, critical.Count(x => x.Urgent), rupture.Count,
                 slow.Any(x => x.Value.HasValue) ? slow.Sum(x => x.Value ?? 0) : null, slow.Count, slow.Count(x => x.PartialValue),
-                transfers.Count, transfers.Select(t => t.ItemId).Distinct().Count()),
+                transfers.Count, transfers.Select(t => t.ItemId).Distinct().Count()) { Shared = shared },
             // Criticidade Z primeiro, depois o que acaba antes, a curva ABC e o nome. Sem data (saldo abaixo do mínimo) vem depois das datas.
             critical.OrderBy(x => x.Xyz != XyzCriticality.Z).ThenBy(x => x.RuptureOn ?? DateOnly.MaxValue).ThenBy(x => x.Abc ?? "D", StringComparer.Ordinal)
                 .ThenBy(x => x.Name, StringComparer.Ordinal).ToList(),

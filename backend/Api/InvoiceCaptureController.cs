@@ -1,12 +1,13 @@
 using Fiora.Services.Tracking;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Fiora.Domain.Entities;
 using Fiora.Models;
 using Fiora.Services.Interfaces;
 
 namespace Fiora.Api;
 
-[ApiController, Authorize(Policy = Access.EditOperations), Route("api/notas-fiscais/captura")]
+[ApiController, Requires(Feature.InvoicesEdit), Route("api/notas-fiscais/captura")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class InvoiceCaptureController(IPortalDanfeService portal, TrackingBridge tracking) : ControllerBase
 {

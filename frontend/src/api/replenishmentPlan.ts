@@ -117,12 +117,12 @@ export const siteNames: Record<string, string> = {
 export const siteLabel = (code: string) => siteNames[code] ? `${siteNames[code]} (${code})` : code
 export const statusLabels: Record<ReplenishmentStatus, string> = {
   Replenish: 'Repor', Partial: 'Parcial', NoStock: 'Sem saldo', Separated: 'Separado', Stocked: 'Abastecido',
-  NoConsumption: 'Sem consumo', UnitMismatch: 'Conferir unidade',
+  NoConsumption: 'Sem consumo', UnitMismatch: 'Conferir unidade', Unavailable: 'Saldo parcial',
 }
 /** Tom do estado: crítico quando falta saldo em todas as origens; atenção quando há algo a fazer. */
 export const statusTone: Record<ReplenishmentStatus, 'critical' | 'warning' | 'regular' | 'neutral'> = {
   NoStock: 'critical', Partial: 'critical', Replenish: 'warning', UnitMismatch: 'warning', Separated: 'regular', Stocked: 'regular',
-  NoConsumption: 'neutral',
+  NoConsumption: 'neutral', Unavailable: 'neutral',
 }
 /** Ordem das origens: o 1059 primeiro, depois a CAF, o Almoxarifado e o que aguarda tipo. */
 export const sourceOrder = ['1059', '999', '996', '']

@@ -7,7 +7,7 @@ using Fiora.Services.Replenishment;
 namespace Fiora.Api;
 
 /// <summary>Contagens físicas do 997, do 998 e do 1059 (Reposição → Contagens). Ver docs/reposicao.md.</summary>
-[ApiController, Authorize(Policy = Access.ReadModules), Route("api/reposicao/{estoque}/contagens")]
+[ApiController, Requires(Feature.CountsView), Route("api/reposicao/{estoque}/contagens")]
 public sealed class StockCheckController(StockCheckService checks) : ControllerBase
 {
     /// <summary>Produtos que podem ser contados no estoque, com o saldo no sistema e as contagens dos últimos 28 dias.</summary>
@@ -15,14 +15,14 @@ public sealed class StockCheckController(StockCheckService checks) : ControllerB
     public async Task<ActionResult<StockCheckSheet>> Read(string estoque, CancellationToken token)
     {
         if (!SupplyLocations.Includes(estoque)) return InvalidSite();
-        return await checks.SheetAsync(estoque, token);
+        return await checks.SheetAsync(estoque, token) is { } sheet ? sheet : NotFound();
     }
 
     /// <summary>
     /// Registra a contagem física. Recusa (409) quando o saldo no sistema ou a unidade mudaram desde a consulta. Repetir o envio
     /// com o mesmo Id não duplica.
     /// </summary>
-    [HttpPost, Authorize(Policy = Access.EditOperations)]
+    [HttpPost, Requires(Feature.CountsEdit)]
     public async Task<IActionResult> Count(string estoque, PhysicalCheck input, CancellationToken token)
     {
         if (!SupplyLocations.Includes(estoque)) return InvalidSite();

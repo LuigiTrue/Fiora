@@ -1,6 +1,7 @@
 // Com o Vite local ativo, execute este arquivo em browser_run_code_unsafe do Playwright MCP.
 async (page) => {
-  const session = { username: 'teste-compras', name: 'Teste de compras', roles: [], canReadModules: true }
+  const session = { username: 'teste-compras', name: 'Teste de compras', admin: false, mustChangePassword: false, complete: true,
+    features: ['PurchasingView', 'PurchasingEdit', 'PurchasingApprove'], seesProducts: true, stocks: ['997', '998'] }
   const browser = page.context().browser()
   for (const width of [1280, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' })

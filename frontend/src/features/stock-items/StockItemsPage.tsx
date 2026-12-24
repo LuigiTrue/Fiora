@@ -95,7 +95,7 @@ function Row({ row: r, data }: { row: StockItemRow; data: Data }) {
     <td className="numeric" data-label="Saldo"><span className="hd-cell"><Quantity value={r.placeStock ?? r.stock} unit={r.unit} />
       {r.placeStock != null ? <small>de <Quantity value={r.stock} unit={r.unit} /> no total</small>
         : main && <small title={r.stocks.map(s => `${s.code} · ${s.name}`).join('; ')}>Estoque {main.code}{others.length > 0 && ` +${others.length}`}</small>}</span></td>
-    <td className="numeric" data-label="Cobertura"><span className="hd-cell">{days(r.coverage)}{r.dailyAverage > 0 && <small><Rate value={r.dailyAverage} unit={r.unit} /> por dia</small>}</span></td>
+    <td className="numeric" data-label="Cobertura"><span className="hd-cell">{days(r.coverage, r.status === 'SaldoParcial' ? '—' : undefined)}{r.dailyAverage > 0 && <small><Rate value={r.dailyAverage} unit={r.unit} /> por dia</small>}</span></td>
     <td data-label="Ruptura prevista">{r.ruptureOn
       ? <span className="hd-cell">{day(r.ruptureOn)}<small>em {plural(Math.max(0, between(data.today, r.ruptureOn)), 'dia')}</small></span> : <span className="hd-muted">—</span>}</td>
     <td data-label="Validade">{r.nextExpiry || r.expired > 0

@@ -59,13 +59,14 @@ public class XyzCriticalityService(IDbContextFactory<AppDbContext> factory, IHtt
     public static async Task<ItemCriticalityDto> ApplyAsync(AppDbContext db, int itemId, UpdateItemCriticalityDto request, string? userId,
         TimeProvider clock, CancellationToken cancellationToken)
     {
-        var permitted = from u in db.Users
-                        join membership in db.UserRoles on u.Id equals membership.UserId
-                        join role in db.Roles on membership.RoleId equals role.Id
-                        where u.Id == userId && u.IsActive && (role.Name == AuthRoles.Farmacia || role.Name == AuthRoles.Admin)
-                        select u.Id;
-        if (userId is null || !await permitted.AnyAsync(cancellationToken))
-            throw new UnauthorizedAccessException("A edição requer o perfil Farmácia ou Administração.");
+        // A decisão é clínica e guarda autor: além da rota, confere no banco quem está gravando.
+        var admins = from membership in db.UserRoles
+                     join role in db.Roles on membership.RoleId equals role.Id
+                     where role.Name == AuthRoles.Admin
+                     select membership.UserId;
+        if (userId is null || !await db.Users.AnyAsync(u => u.Id == userId && u.IsActive && (admins.Contains(u.Id) ||
+                db.UserFeatures.Any(f => f.UserId == u.Id && f.Feature == Feature.CriticalityEdit)), cancellationToken))
+            throw new UnauthorizedAccessException("Você não tem permissão para definir a criticidade.");
 
         if (request.Criticality is { } level && !Enum.IsDefined(level))
             throw new ArgumentException("Escolha uma classe XYZ válida.");
@@ -73,12 +74,13 @@ public class XyzCriticalityService(IDbContextFactory<AppDbContext> factory, IHtt
         if (reason?.Length > 500) throw new ArgumentException("A justificativa pode ter até 500 caracteres.");
         var row = await Rows(db.Items.Where(i => i.Id == itemId && i.IsActive)).SingleOrDefaultAsync(cancellationToken)
             ?? throw new KeyNotFoundException("O produto não está disponível no catálogo ativo.");
-        var master = await db.ItemFamilyLinks.Where(l => l.ItemId == itemId && l.Status == FamilyLinkStatus.Confirmed)
+        var master = await db.ItemFamilyLinks.IgnoreQueryFilters().Where(l => l.ItemId == itemId && l.Status == FamilyLinkStatus.Confirmed)
             .Select(l => l.MasterItemId).FirstOrDefaultAsync(cancellationToken);
         if (master != 0)
         {
-            var name = await db.Items.Where(i => i.Id == master).Select(i => i.Code + " · " + i.Name).SingleAsync(cancellationToken);
-            throw new ArgumentException($"Esse produto faz parte da família de {name}. Defina a criticidade no mestre.");
+            var name = await db.Items.Where(i => i.Id == master).Select(i => i.Code + " · " + i.Name).SingleOrDefaultAsync(cancellationToken);
+            throw new ArgumentException(name == null ? "Esse produto faz parte de uma família cujo mestre está fora do seu acesso."
+                : $"Esse produto faz parte da família de {name}. Defina a criticidade no mestre.");
         }
         if (row.Criticality == request.Criticality) return row;
         if (request.ExpectedVersion is int expected && expected != row.Version) throw new DbUpdateConcurrencyException();

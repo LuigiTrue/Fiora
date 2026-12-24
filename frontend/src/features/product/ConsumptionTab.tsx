@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, ChartColumn } from 'lucide-react'
+import { Building2, CalendarDays, ChartColumn, EyeOff } from 'lucide-react'
 import type { ProductSheet } from '@/api/products'
 import { SectionPanel } from '@/components/fiora/shared'
 import { BarList } from '@/components/shared/BarList'
@@ -30,6 +30,8 @@ export function ConsumptionTab({ sheet }: { sheet: ProductSheet }) {
   const recorded = c.days.filter(d => d.quantity != null).length
   const sectors = c.sectorFrom && c.sectorTo ? `${period(c.sectorFrom)} a ${period(c.sectorTo)}` : null
   return <div className="pd-stack">
+    {sheet.kpis.shared && <p className="hd-notice" role="note"><EyeOff size={16} aria-hidden="true" />
+      Este produto também está em estoque que você não vê. O consumo abaixo é do hospital inteiro.</p>}
     <SectionPanel className="hd-block" title="Consumo mensal em 12 meses"
       description="Mês em andamento em cor clara; mês sem relatório não é zero."
       action={<span className="hd-summary">{c.monthlyAverage == null ? 'Sem média' : amount(c.monthlyAverage)}<small>média dos meses fechados</small></span>}>

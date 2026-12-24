@@ -1,6 +1,6 @@
 import { PackageCheck, PackageMinus, Siren, Warehouse } from 'lucide-react'
 import {
-  destinations, siteLabel, type CoverageBands, type Destination, type ReplenishmentIndicators, type StockCoverage, type SupplyDay,
+  destinations as allDestinations, siteLabel, type CoverageBands, type Destination, type ReplenishmentIndicators, type StockCoverage, type SupplyDay,
 } from '@/api/replenishmentPlan'
 import { Quantity } from '@/components/shared/Quantity'
 import { StatCard } from '@/components/fiora/shared'
@@ -89,8 +89,11 @@ export function IndicatorsPanel({ data, refreshing, refresh, open }: {
   const sum = (sites: string[], pick: (row: CoverageBands) => number) =>
     data.stocks.filter(s => sites.includes(s.site)).flatMap(s => s.kinds).reduce((n, row) => n + pick(row), 0)
   const critical = (row: CoverageBands) => row.empty + row.critical
-  const below = sum([...destinations], critical)
-  const attention = sum([...destinations], row => row.attention)
+  // Só vêm os estoques liberados.
+  const has = (site: string) => data.stocks.some(s => s.site === site)
+  const destinations = allDestinations.filter(has)
+  const below = sum(destinations, critical)
+  const attention = sum(destinations, row => row.attention)
   const hubCritical = sum(['1059'], critical)
   const hubBelow = hubCritical + sum(['1059'], row => row.attention)
   const today = data.history.filter(d => d.day === data.today)
@@ -106,9 +109,9 @@ export function IndicatorsPanel({ data, refreshing, refresh, open }: {
         tone={below ? 'critical' : 'regular'} description={destinations.map(site => `${site}: ${sum([site], critical)}`).join(' · ')} />
       <StatCard title="Abaixo da meta" value={formatCount(attention)} unit={attention === 1 ? 'produto' : 'produtos'} icon={PackageMinus}
         tone={attention ? 'warning' : 'regular'} description={destinations.map(site => `${site}: ${sum([site], row => row.attention)}`).join(' · ')} />
-      <StatCard title="1059 abaixo da semana" value={formatCount(hubBelow)} unit={hubBelow === 1 ? 'produto' : 'produtos'} icon={Warehouse}
+      {has('1059') && <StatCard title="1059 abaixo da semana" value={formatCount(hubBelow)} unit={hubBelow === 1 ? 'produto' : 'produtos'} icon={Warehouse}
         tone={hubCritical ? 'critical' : hubBelow ? 'warning' : 'regular'}
-        description={`De ${plural(sum(['1059'], withGoal), 'produto', 'produtos')} com consumo nos destinos`} />
+        description={`De ${plural(sum(['1059'], withGoal), 'produto', 'produtos')} com consumo nos destinos`} />}
       <StatCard title="Marcados hoje" value={formatCount(fromHub + fromSuppliers)} unit={fromHub + fromSuppliers === 1 ? 'produto' : 'produtos'}
         icon={PackageCheck} tone="regular" description={`${fromHub} do 1059 · ${fromSuppliers} da CAF ou do Almoxarifado`} />
     </div>
@@ -137,7 +140,7 @@ export function IndicatorsPanel({ data, refreshing, refresh, open }: {
         <p>Menor cobertura primeiro. Os lotes ficam em Solicitar.</p>
       </div></div>
       {data.priorities.length === 0
-        ? <p className="rp-empty">Sem novidade: nada abaixo da meta no 997 nem no 998.</p>
+        ? <p className="rp-empty">Sem novidade: nada abaixo da meta {destinations.map(site => 'no ' + site).join(' nem ')}.</p>
         : <Card className="rp-group">
             <table className="stk-table data-table rp-table rp-priorities">
               <caption className="sr-only">Produtos a repor primeiro</caption>

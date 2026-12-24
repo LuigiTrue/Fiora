@@ -13,5 +13,7 @@ public sealed record MonthlyImportPreviewDto
     public IReadOnlyList<MonthlyImportProductDto> Products { get; init; } = [];
     public IReadOnlyList<ConsumptionImportIssueDto> Issues { get; init; } = [];
     public int? EntryCount { get; init; }
+    /// <summary>Produtos do arquivo fora do acesso de quem importa. Entram na gravação e não aparecem na lista.</summary>
+    public int HiddenProducts { get; init; }
     public bool CanConfirm { get; init; }
 }

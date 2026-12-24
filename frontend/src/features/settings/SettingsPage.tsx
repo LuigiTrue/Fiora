@@ -5,7 +5,7 @@ import { ArrowLeft } from 'lucide-react'
 import type { Session } from '@/api/client'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { Button } from '@/components/ui/button'
-import { canCapture, returnTarget, toClassifyHref, withReturn } from '@/modules'
+import { can, connections, returnTarget, toClassifyHref, withReturn } from '@/modules'
 import { AccountSettings } from './AccountSettings'
 import CatalogTab from './CatalogTab'
 import { SettingsLoading } from './SettingsLoading'
@@ -16,12 +16,9 @@ import './catalog.css'
 const TermsTab = lazy(() => import('./TermsTab'))
 const AlertSettings = lazy(() => import('./AlertSettings'))
 const IntegrationSettings = lazy(() => import('./IntegrationSettings'))
-
-/** Endereços antigos: cada conexão tinha a própria aba. */
-const connections = ['documents', 'trello', 'drive']
+const UsersTab = lazy(() => import('@/features/access/UsersTab'))
 
 export default function SettingsPage({ user }: { user: Session }) {
-  const admin = user.roles.includes('Admin')
   const [params, setParams] = useSearchParams()
   const back = returnTarget(params.toString())
   const asked = params.get('aba') ?? ''
@@ -29,13 +26,14 @@ export default function SettingsPage({ user }: { user: Session }) {
   if (asked === 'types') return <Navigate replace to={back ? withReturn(toClassifyHref, back.to) : toClassifyHref} />
   const connection = connections.includes(asked) ? asked : undefined
   const sections = [
-    ...(user.canReadModules ? [
+    ...(can(user, 'CatalogView') ? [
       { id: 'products', label: 'Produtos', content: <CatalogTab /> },
-      { id: 'terms', label: 'Classificação', content: <TermsTab /> },
+      { id: 'terms', label: 'Classificação', content: <TermsTab admin={user.admin} /> },
       { id: 'stores', label: 'Estoques', content: <StockSettings /> },
       { id: 'alerts', label: 'Alertas', content: <AlertSettings /> },
     ] : []),
-    ...(admin || canCapture(user.roles) ? [{ id: 'integrations', label: 'Integrações', content: <IntegrationSettings user={user} focus={connection} /> }] : []),
+    ...(user.admin ? [{ id: 'users', label: 'Usuários', content: <UsersTab me={user.username} /> }] : []),
+    ...(user.admin || can(user, 'InvoicesEdit') ? [{ id: 'integrations', label: 'Integrações', content: <IntegrationSettings user={user} focus={connection} /> }] : []),
     { id: 'account', label: 'Conta', content: <AccountSettings user={user} /> },
   ]
   // A aba fica em ?aba=, e a primeira sai sem parâmetro. Trocar de aba mantém só a volta para a tela de origem.

@@ -44,7 +44,7 @@ services:
         value: /var/data/keys
       - key: Autentique__StoragePath
         value: /var/data/autentique
-      # Administrador inicial (criado só se ainda não existir).
+      # Administrador inicial (criado só se não houver administrador ativo; troca a senha na primeira entrada).
       - key: IdentitySeed__AdminUserName
         value: admin
       - key: IdentitySeed__AdminEmail

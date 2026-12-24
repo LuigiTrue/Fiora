@@ -1,6 +1,7 @@
 import { lazy, Suspense, useLayoutEffect } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { useSession } from '@/auth/SessionProvider'
+import { can } from '@/modules'
 import { SheetSkeleton } from '@/features/product/SheetSkeleton'
 
 const ProductSheetPage = lazy(() => import('@/features/product/ProductSheetPage'))
@@ -11,6 +12,6 @@ export function ProductPage() {
   const { codigo = '' } = useParams()
   // Trocar de produto pela busca ou pela família abre a nova ficha do topo, não na altura em que a anterior estava.
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [codigo])
-  if (!user?.canReadModules) return <Navigate replace to="/acesso-negado" />
+  if (!can(user, 'StockView')) return <Navigate replace to="/acesso-negado" />
   return <Suspense fallback={<SheetSkeleton />}><ProductSheetPage key={codigo} code={codigo.trim()} /></Suspense>
 }

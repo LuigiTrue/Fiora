@@ -17,7 +17,10 @@ namespace Fiora.Services.Intelligence;
 // para os números baterem entre as telas. Os textos ficam no cliente; aqui vão códigos, quantidades e datas.
 
 [JsonConverter(typeof(JsonStringEnumConverter<SheetStatus>))]
-public enum SheetStatus { Urgente, Critico, SobDemanda, Regular, Excesso, SemConsumo, SemMovimento, UnidadeDivergente }
+public enum SheetStatus { Urgente, Critico, SobDemanda, Regular, Excesso, SemConsumo, SemMovimento, UnidadeDivergente,
+    /// <summary>Parte do saldo está em estoque fora do acesso: não há cobertura a calcular.</summary>
+    SaldoParcial,
+}
 
 [JsonConverter(typeof(JsonStringEnumConverter<AlertLevel>))]
 public enum AlertLevel { Critico, Atencao, Informativo }
@@ -26,7 +29,7 @@ public enum AlertLevel { Critico, Atencao, Informativo }
 public enum AlertKind
 {
     Cobertura, Essencial, SobDemanda, Ruptura, EntregaVencida, UnidadeConsumo, Transferencia, BaixoGiro, Validade, LoteVencido, SaldoNegativo,
-    ValidadeImplausivel, UnidadeEntrada, PrecoAusente, ValorParcial, CategoriaPendente, MediaMensal, Sugestoes,
+    ValidadeImplausivel, UnidadeEntrada, PrecoAusente, ValorParcial, CategoriaPendente, MediaMensal, Sugestoes, SaldoParcial,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<LotState>))]
@@ -52,6 +55,8 @@ public sealed record SheetRules(string? DefaultStock, string? DefaultStockName, 
 {
     /// <summary>Estoques vinculados ao mestre, o padrão primeiro. Só o padrão recebe o consumo diário.</summary>
     public SheetStock[] Stocks { get; init; } = [];
+    /// <summary>O estoque padrão existe e está fora do acesso de quem consulta.</summary>
+    public bool DefaultElsewhere { get; init; }
 }
 public sealed record SheetStock(string Code, string? Name);
 
@@ -64,7 +69,11 @@ public sealed record SheetPrice(decimal UnitPrice, DateOnly On, string Code, str
 /// </summary>
 public sealed record SheetKpis(decimal Total, decimal Usable, decimal Average90, decimal Average30, decimal Rate, bool MonthlyBasis,
     decimal? Coverage, DateOnly? RuptureOn, decimal? Value, bool PartialValue, SheetPrice? LastPurchase, bool Recurring, int ActivePeriods,
-    int Periods, DateOnly? AverageThrough);
+    int Periods, DateOnly? AverageThrough)
+{
+    /// <summary>Parte do saldo está em estoque fora do acesso: o total é só o dos estoques liberados, e o consumo, do hospital inteiro.</summary>
+    public bool Shared { get; init; }
+}
 
 public sealed record SheetMember(int ItemId, string Code, string Name, string Unit, bool Active, bool IsMaster, decimal Stock, decimal Usable,
     decimal Consumption, decimal? Share, SheetPrice? LastPurchase);
@@ -118,7 +127,7 @@ public sealed record ProductSheet(DateOnly Today, SheetProduct Product, string? 
 
 // Entradas do cálculo, já lidas do banco, para testar as regras sem PostgreSQL.
 public sealed record SheetSettings(string? DefaultStock, decimal? Maximum, decimal? Minimum, string? MinimumStock, string? SourceUnit,
-    string? TargetUnit, decimal Factor, decimal? Pack, int? Section, string[]? Stocks = null, SectorStock[]? SectorOrders = null);
+    string? TargetUnit, decimal Factor, decimal? Pack, int? Section, string[]? Stocks = null, SectorStock[]? SectorOrders = null, bool DefaultElsewhere = false);
 public sealed record SheetLotRow(int ItemId, string Batch, string Location, decimal Quantity, DateOnly Expiry, bool Untracked);
 public sealed record SheetMonthRow(int ItemId, DateOnly Month, decimal Quantity, bool Complete, string? ReportUnit);
 public sealed record SheetDailyRow(int ItemId, DateOnly Date, decimal Quantity);
@@ -224,7 +233,8 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         var places = new[] { catalog?.DefaultLocationId, rule?.MinimumLocationId }.OfType<int>().ToArray();
         var placeCodes = await db.Locations.AsNoTracking().Where(l => places.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Code, token);
         // Sem regra gravada, vale o mínimo antigo do pedido de compras, como nas configurações.
-        var minimum = rule is null ? (product is { Minimum: > 0 } ? product.Minimum : (decimal?)null) : rule.Minimum;
+        // Mínimo em estoque fora do acesso não tem saldo para comparar.
+        var minimum = rule?.MinimumLocationId is int spot && !placeCodes.ContainsKey(spot) ? null : rule is null ? (product is { Minimum: > 0 } ? product.Minimum : (decimal?)null) : rule.Minimum;
 
         var lots = (await db.StockBalances.AsNoTracking().Where(b => members.Contains(b.ItemId) && b.Quantity != 0)
                 .Select(b => new { b.ItemId, b.Batch.BatchNumber, Location = b.Location.Code, b.Quantity, b.Batch.Validity }).ToListAsync(token))
@@ -240,7 +250,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
                 .Where(m => members.Contains(m.ItemId) && m.Year * 12 + m.Month >= firstKey && m.Year * 12 + m.Month < currentKey)
                 .Select(m => new { m.ItemId, m.Year, m.Month, m.TotalQuantity, m.IsComplete, m.ReportUnit }).ToListAsync(token))
             .Select(m => new SheetMonthRow(m.ItemId, new DateOnly(m.Year, m.Month, 1), m.TotalQuantity, m.IsComplete, m.ReportUnit)).ToList();
-        var imported = (await db.MonthlyConsumptions.AsNoTracking()
+        var imported = (await db.MonthlyConsumptions.IgnoreQueryFilters().AsNoTracking()
                 .Where(m => m.Year * 12 + m.Month >= firstKey && m.Year * 12 + m.Month < currentKey)
                 .Select(m => new { m.Year, m.Month }).Distinct().ToListAsync(token))
             .Select(m => new DateOnly(m.Year, m.Month, 1)).ToHashSet();
@@ -252,15 +262,17 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
             var since = through.AddDays(-(DaysShown - 1));
             daily = await db.DailyConsumptions.AsNoTracking().Where(d => members.Contains(d.ItemId) && d.Date >= since && d.Date <= through)
                 .Select(d => new SheetDailyRow(d.ItemId, d.Date, d.Quantity)).ToListAsync(token);
-            covered = (await db.DailyConsumptions.AsNoTracking().Where(d => d.Date >= since && d.Date <= through)
+            covered = (await db.DailyConsumptions.IgnoreQueryFilters().AsNoTracking().Where(d => d.Date >= since && d.Date <= through)
                 .Select(d => d.Date).Distinct().ToListAsync(token)).ToHashSet();
         }
 
         // Aprovado nos últimos 60 dias e ainda sem SC do produto emitida desde a referência do pedido.
+        // Pedido de compras só aparece para quem abre essa área.
         var recent = today.AddDays(-ApprovedWindowDays);
+        var purchasing = db.Access.Allows(Feature.PurchasingView);
         var approved = await (from l in db.Set<PurchaseLine>()
                               join r in db.Set<PurchaseRequest>() on l.RequestId equals r.Id
-                              where r.Complete && r.Reference >= recent && l.Approved > 0 && members.Contains(l.ItemId)
+                              where purchasing && r.Complete && r.Reference >= recent && l.Approved > 0 && members.Contains(l.ItemId)
                               select new { Request = r.Description, r.Reference, l.ItemId, l.Approved }).ToListAsync(token);
         var familyCodes = home.Items.Select(i => SolicitationProgress.CodeKey(i.Code)).ToHashSet();
         var asked = approved.Count == 0 ? [] : (await (from l in db.Set<PurchaseSolicitationLine>()
@@ -270,7 +282,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
             .Where(l => familyCodes.Contains(SolicitationProgress.CodeKey(l.Code))).Select(l => l.IssuedOn!.Value).ToList();
         var drafts = await (from l in db.Set<PurchaseLine>()
                             join r in db.Set<PurchaseRequest>() on l.RequestId equals r.Id
-                            where !r.Complete && members.Contains(l.ItemId)
+                            where purchasing && !r.Complete && members.Contains(l.ItemId)
                             select new { r.Description, r.Reference, l.ItemId, Quantity = l.Approved ?? l.Suggested }).ToListAsync(token);
         var requests = approved.Where(a => !asked.Any(on => on >= a.Reference))
             .Select(a => new SheetRequestRow(a.Request, a.Reference, a.ItemId, a.Approved, RequestState.AprovadoSemSc))
@@ -286,7 +298,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         // Sugestões do vinculador que envolvem o produto: filhos sugeridos ao mestre ou o próprio produto sugerido como filho.
         var all = await db.Items.AsNoTracking().Select(i => new FamilyMember(i.Id, i.Code, i.Name, i.Unit, i.IsActive)).ToListAsync(token);
         var decisions = await db.ItemFamilyLinks.AsNoTracking().Select(l => new { l.ItemId, l.MasterItemId, l.Status }).ToListAsync(token);
-        var children = decisions.Where(l => l.Status == FamilyLinkStatus.Confirmed).Select(l => l.ItemId).ToHashSet();
+        var children = await ProductFamilies.ChildrenAsync(db, token);
         var decided = decisions.Select(l => (l.ItemId, l.MasterItemId)).ToHashSet();
         var directory = all.ToDictionary(i => i.ItemId);
         var suggestions = FamilyMatching.Suggest(all.Where(i => i.Active).Select(i => new FamilyCandidate(i.ItemId, i.Code, i.Name, i.Unit)).ToList(),
@@ -297,7 +309,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
             .OrderByDescending(s => s.High).ThenBy(s => s.Name, StringComparer.Ordinal).ToList();
 
         // Preço ausente: mesma verificação da saúde dos dados, no último mês com consumo completo.
-        var last = await db.MonthlyConsumptions.AsNoTracking().Where(m => m.IsComplete)
+        var last = await db.MonthlyConsumptions.IgnoreQueryFilters().AsNoTracking().Where(m => m.IsComplete)
             .OrderByDescending(m => m.Year).ThenByDescending(m => m.Month).Select(m => new { m.Year, m.Month }).FirstOrDefaultAsync(token);
         DateOnly? lastClosed = last is null ? null : new DateOnly(last.Year, last.Month, 1);
         var codes = home.Items.Select(i => i.Code).ToArray();
@@ -310,7 +322,8 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
             new(catalog?.DefaultLocationId is int place ? placeCodes.GetValueOrDefault(place) : null, catalog?.MaximumStock, minimum,
                 rule?.MinimumLocationId is int least ? placeCodes.GetValueOrDefault(least) : null, rule?.SourceUnit, rule?.TargetUnit,
                 rule?.Factor ?? 1m, product?.Pack, product?.Section, StockLinks.Order(await StockLinks.ReadAsync(db, token, [master])),
-                (await StockLinks.SectorOrdersAsync(db, token, members)).Values.SelectMany(v => v).DistinctBy(v => v.Code).ToArray()),
+                (await StockLinks.SectorOrdersAsync(db, token, members)).Values.SelectMany(v => v).DistinctBy(v => v.Code).ToArray(),
+                catalog?.DefaultLocationId is int main && !placeCodes.ContainsKey(main)),
             lots, history, imported, daily, covered, requests, entries, suggestions, lastClosed, priced);
     }
 
@@ -341,6 +354,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         {
             Stocks = (d.Settings.Stocks ?? (d.Settings.DefaultStock is string only ? [only] : []))
                 .Select(code => new SheetStock(code, names.GetValueOrDefault(code))).ToArray(),
+            DefaultElsewhere = d.Settings.DefaultElsewhere,
         };
 
         // Entradas na unidade do cadastro: a média de preço não mistura caixa com unidade.
@@ -354,7 +368,8 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         SheetPrice? Purchase(SheetEntryRow? e) => e is null ? null : new(e.UnitPrice, e.Date, codeOf[e.ItemId], e.Supplier, e.Unit);
         var kpis = new SheetKpis(Round(state.Total), Round(state.Stock), Round(state.Average90), Round(state.Average30), Round(state.Rate),
             state.MonthlyBasis, state.Coverage is decimal c ? Round(c) : null, state.RuptureOn, state.Value, state.PartialValue,
-            Purchase(comparable.FirstOrDefault()), state.Recurring, state.ActivePeriods, state.Periods, state.AverageThrough);
+            Purchase(comparable.FirstOrDefault()), state.Recurring, state.ActivePeriods, state.Periods, state.AverageThrough)
+        { Shared = state.Shared };
 
         var family = Family(d, state, comparable, Purchase);
         var locations = d.Lots.GroupBy(l => l.Location).Select(g => new SheetLocation(g.Key, names.GetValueOrDefault(g.Key, g.Key),
@@ -401,13 +416,15 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
     /// <summary>
     /// Situação do produto, a mesma em todas as telas. Uso recorrente: crítico com cobertura abaixo de 15 dias (urgente abaixo de 7).
     /// Uso esporádico: só é crítico o que não pode faltar, quando fica abaixo do mínimo (urgente sem saldo); o resto, com a cobertura
-    /// abaixo de 15 dias, fica Sob demanda. Acima de 90 dias é excesso.
+    /// abaixo de 15 dias, fica Sob demanda. Acima de 90 dias é excesso. Com parte do saldo fora do acesso, só o mínimo de um
+    /// estoque liberado ainda acusa falta.
     /// </summary>
     public static SheetStatus Status(ProductState s)
     {
         if (s.Rate > 0 && !s.CompatibleUnit) return SheetStatus.UnidadeDivergente;
-        if (!s.Recurring && s.Essential && s.Total <= 0) return SheetStatus.Urgente;
+        if (!s.Shared && !s.Recurring && s.Essential && s.Total <= 0) return SheetStatus.Urgente;
         if (!s.Recurring && s.BelowMinimum) return SheetStatus.Critico;
+        if (s.Shared && s.Rate > 0) return SheetStatus.SaldoParcial;
         if (s.Coverage is not decimal coverage) return s.Total > 0 ? SheetStatus.SemConsumo : SheetStatus.SemMovimento;
         if (coverage < StockRules.CriticalCoverageDays)
             return !s.Recurring ? SheetStatus.SobDemanda : coverage < StockRules.UrgentCoverageDays ? SheetStatus.Urgente : SheetStatus.Critico;
@@ -490,7 +507,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
     private static SheetProjection Projection(SheetData d, ProductState state)
     {
         var level = Round(state.Rate * StockRules.CriticalCoverageDays);
-        if (!state.Recurring || !state.CompatibleUnit) return new(false, Round(state.Rate), level, null, [], []);
+        if (!state.Recurring || !state.CompatibleUnit || state.Shared) return new(false, Round(state.Rate), level, null, [], []);
         var today = d.Home.Today;
         var (rupture, days) = HomeDashboardService.Simulate(state.Valid.Select(b => (b.Quantity, b.Expiry)),
             state.Incoming.Select(o => (o.Remaining, o.Expected!.Value)), state.Rate, today, StockRules.RuptureHorizonDays);
@@ -570,6 +587,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         var negative = lots.Where(l => l.Quantity < 0).ToList();
         if (negative.Count > 0)
             alerts.Add(new(AlertKind.SaldoNegativo, AlertLevel.Atencao, Quantity: negative.Sum(l => l.Quantity), Count: negative.Count));
+        if (s.Shared) alerts.Add(new(AlertKind.SaldoParcial, AlertLevel.Informativo));
         if (status == SheetStatus.SobDemanda) alerts.Add(new(AlertKind.SobDemanda, AlertLevel.Informativo, Count: s.ActivePeriods));
         var limit = today.AddYears(DataHealthService.PlausibleValidityYears);
         var implausible = lots.Count(l => l.Expiry is DateOnly e && (e.Year < 2000 || e > limit));

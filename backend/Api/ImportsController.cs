@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
+using Fiora.Data;
+using Fiora.Domain.Entities;
 using Fiora.Models.Analytics;
 using Fiora.Services.Import;
 
@@ -13,15 +15,18 @@ public sealed record ReportPreview(string? Ticket, MonthlyImportPreviewDto Repor
 public sealed record PreviewTicket([Required] string Ticket);
 public sealed record StockImportResult(string FileName, int Items, IReadOnlyList<StockMirrorDifference> Differences);
 
-[ApiController, Authorize(Policy = Access.ReadModules), Route("api/importacoes")]
+[ApiController, Route("api/importacoes")]
 public sealed class ImportsController(MonthlyReports reports, TimeProvider clock, IDataProtectionProvider protection) : ControllerBase
 {
     private const long RequestLimit = StockMirrorImport.MaximumBytes + 64 * 1024;
 
+    /// <summary>Acesso de quem importa, para filtrar a resposta: a leitura e a gravação do arquivo valem para o hospital inteiro.</summary>
+    private AccessScope Viewer => HttpContext.Session()!.Scope;
+
     private IDataProtector Protector(ReportKind kind) => protection.CreateProtector("MonthlyReport.v1", kind.ToString(),
         User.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new InvalidOperationException("Sessão sem usuário."));
 
-    [HttpGet("historico")]
+    [HttpGet("historico"), Requires(Feature.ImportsView, Feature.PurchasingView)]
     public async Task<PagedResultDto<ReportRegistration>> History(CancellationToken token,
         [FromQuery, Range(1, int.MaxValue)] int pagina = 1)
     {
@@ -32,7 +37,7 @@ public sealed class ImportsController(MonthlyReports reports, TimeProvider clock
             Items = history.Skip((page - 1) * size).Take(size).ToArray() };
     }
 
-    [Authorize(Policy = Access.EditOperations)]
+    [Requires(Feature.ImportsEdit)]
     [HttpPost("{kind}/previa"), Consumes("multipart/form-data"), RequestSizeLimit(RequestLimit)]
     public async Task<ActionResult<ReportPreview>> Preview([EnumDataType(typeof(ReportKind))] ReportKind kind,
         [FromForm, Required] DateOnly? competencia, IFormFile arquivo, CancellationToken token)
@@ -44,22 +49,24 @@ public sealed class ImportsController(MonthlyReports reports, TimeProvider clock
         if (month.Day != 1 || month > today || month.Year < ReportCalendar.FirstYear(today, await reports.HistoryAsync(token)))
             return Problem(statusCode: 400, title: "Selecione o primeiro dia de uma competência disponível.");
         await using var stream = arquivo.OpenReadStream();
+        using var _ = AccessContext.Unfiltered();
         var preview = await reports.For(kind).PrepareImportAsync(stream, arquivo.FileName, month, token);
         var ticket = preview.CanConfirm ? Protector(kind).Protect(preview.ValidationId.ToString()) : null;
-        return new ReportPreview(ticket, preview);
+        return new ReportPreview(ticket, preview.For(Viewer));
     }
 
-    [Authorize(Policy = Access.EditOperations)]
+    [Requires(Feature.ImportsEdit)]
     [HttpPost("{kind}/confirmacao"), ProducesResponseType<ConsumptionImportResultDto>(200), ProducesResponseType<ConsumptionImportResultDto>(422)]
     public async Task<ActionResult<ConsumptionImportResultDto>> Confirm([EnumDataType(typeof(ReportKind))] ReportKind kind,
         PreviewTicket input, CancellationToken token)
     {
         if (!TryReadTicket(kind, input.Ticket, out var id)) return Problem(statusCode: 400, title: "Prévia inválida.");
-        var result = await reports.For(kind).ConfirmImportAsync(id, token);
+        using var _ = AccessContext.Unfiltered();
+        var result = (await reports.For(kind).ConfirmImportAsync(id, token)).For(Viewer);
         return result.Status == ConsumptionOperationStatus.Completed ? Ok(result) : UnprocessableEntity(result);
     }
 
-    [Authorize(Policy = Access.EditOperations)]
+    [Requires(Feature.ImportsEdit)]
     [HttpPost("{kind}/descarte"), ProducesResponseType(204)]
     public IActionResult Discard([EnumDataType(typeof(ReportKind))] ReportKind kind, PreviewTicket input)
     {
@@ -68,25 +75,26 @@ public sealed class ImportsController(MonthlyReports reports, TimeProvider clock
         return NoContent();
     }
 
-    [HttpPost("estoque/pdf"), Consumes("multipart/form-data"), RequestSizeLimit(RequestLimit)]
+    [HttpPost("estoque/pdf"), Requires(Feature.ImportsEdit), Consumes("multipart/form-data"), RequestSizeLimit(RequestLimit)]
     public async Task<ActionResult<StockImportResult>> Stock(IFormFile arquivo, [FromServices] StockMirrorImport importer, CancellationToken token)
     {
         if (!SingleFile(arquivo)) return Problem(statusCode: 400, title: "Selecione um arquivo CSV ou PDF não vazio de até 10 MB.");
         await using var stream = arquivo.OpenReadStream();
         try
         {
+            using var _ = AccessContext.Unfiltered();
             var outcome = await importer.ImportAsync(stream, arquivo.FileName, token);
-            return new StockImportResult(Path.GetFileName(arquivo.FileName), outcome.Items, outcome.Differences);
+            return new StockImportResult(Path.GetFileName(arquivo.FileName), outcome.Items, outcome.Differences.For(Viewer));
         }
         catch (InvalidDataException ex) { return Problem(statusCode: 422, title: ex.Message); }
     }
 
-    [HttpGet("posicao")]
-    public async Task<PositionOverview> Position([FromServices] StockPositionService positions, [FromServices] IAuthorizationService authorization,
-        CancellationToken token) => await positions.ReadAsync((await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded, token);
+    [HttpGet("posicao"), Requires(Feature.ImportsView)]
+    public async Task<PositionOverview> Position([FromServices] StockPositionService positions,
+        CancellationToken token) => await positions.ReadAsync(this.Can(Feature.ImportsEdit), token);
 
     /// <summary>Posição mensal (R_POS_EST) em CSV. O relatório não traz a data: ela vem do formulário.</summary>
-    [HttpPost("posicao"), Authorize(Policy = Access.EditOperations), Consumes("multipart/form-data"), RequestSizeLimit(RequestLimit)]
+    [HttpPost("posicao"), Requires(Feature.ImportsEdit), Consumes("multipart/form-data"), RequestSizeLimit(RequestLimit)]
     public async Task<ActionResult<PositionSummary>> Position(IFormFile arquivo, [FromForm] DateOnly data, [FromServices] StockPositionService positions,
         CancellationToken token)
     {

@@ -13,7 +13,25 @@ public static class StockLinks
 {
     public sealed record Link(int ItemId, int LocationId, string Code, bool IsDefault, bool? SectorOrder = null);
 
-    public static async Task<List<Link>> ReadAsync(AppDbContext db, CancellationToken token, IReadOnlyCollection<int>? items = null)
+    /// <summary>
+    /// Em quantos estoques cada produto visível está vinculado, contando os fora do acesso: a regra de transferência depende do
+    /// total. Só devolve a contagem.
+    /// </summary>
+    public static async Task<Dictionary<int, int>> CountAsync(AppDbContext db, CancellationToken token, IReadOnlyCollection<int>? items = null)
+    {
+        var links = db.ItemStockLinks.IgnoreQueryFilters().Select(l => new { l.ItemId, l.LocationId })
+            .Union(db.Set<ItemCatalogSettings>().IgnoreQueryFilters().Where(s => s.DefaultLocationId != null).Select(s => new { s.ItemId, LocationId = s.DefaultLocationId!.Value }));
+        var wanted = items ?? db.VisibleItems;
+        if (wanted != null) links = links.Where(l => wanted.Contains(l.ItemId));
+        return (await links.GroupBy(l => l.ItemId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(token)).ToDictionary(g => g.Key, g => g.Count);
+    }
+
+    /// <param name="everywhere">
+    /// Inclui os vínculos com estoques fora do acesso, para regras que dependem de todos eles. O que for para a tela precisa passar
+    /// por <see cref="AccessScope.AllowsLocation"/>. Os produtos seguem o acesso.
+    /// </param>
+    public static async Task<List<Link>> ReadAsync(AppDbContext db, CancellationToken token, IReadOnlyCollection<int>? items = null,
+        bool everywhere = false)
     {
         var linked = from l in db.ItemStockLinks
                      join site in db.Locations on l.LocationId equals site.Id
@@ -21,6 +39,11 @@ public static class StockLinks
         var defaults = from s in db.Set<ItemCatalogSettings>()
                        join site in db.Locations on s.DefaultLocationId equals (int?)site.Id
                        select new { s.ItemId, LocationId = site.Id, site.Code, SectorOrder = (bool?)null };
+        if (everywhere && db.VisibleItems is int[] visible)
+        {
+            linked = linked.IgnoreQueryFilters().Where(l => visible.Contains(l.ItemId));
+            defaults = defaults.IgnoreQueryFilters().Where(d => visible.Contains(d.ItemId));
+        }
         if (items != null)
         {
             linked = linked.Where(l => items.Contains(l.ItemId));

@@ -27,10 +27,11 @@ public static class ReplenishmentSites
 /// <summary>
 /// <c>Replenish</c>: repor, com origem para tudo; <c>Partial</c>: parte sem saldo em nenhuma origem; <c>NoStock</c>: nenhuma
 /// origem tem saldo; <c>Separated</c>: tudo separado; <c>Stocked</c>: abastecido para a cobertura; <c>NoConsumption</c>: sem
-/// consumo atribuído nem mínimo; <c>UnitMismatch</c>: o consumo veio em outra unidade e não há mínimo.
+/// consumo atribuído nem mínimo; <c>UnitMismatch</c>: o consumo veio em outra unidade e não há mínimo; <c>Unavailable</c>: a
+/// origem (ou, no pedido do 1059, um dos destinos) está fora do acesso de quem consulta, e não há como sugerir quantidade.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ReplenishmentStatus>))]
-public enum ReplenishmentStatus { Replenish, Partial, NoStock, Separated, Stocked, NoConsumption, UnitMismatch }
+public enum ReplenishmentStatus { Replenish, Partial, NoStock, Separated, Stocked, NoConsumption, UnitMismatch, Unavailable }
 
 /// <summary>Lote e quantidade. A validade fica vazia no lote informado na separação que não está no espelho.</summary>
 public sealed record ReplenishmentLot(string Batch, DateOnly? Expiry, decimal Quantity);
@@ -41,7 +42,7 @@ public sealed record ReplenishmentPickView(Guid Id, DateTimeOffset At, string Ac
 /// <summary>
 /// Parte da reposição que vem de um estoque: a sugestão pelos lotes FEFO ou, depois de marcada, o que foi separado (com
 /// <c>Pick</c>). <c>Source</c> vazio: produto sem tipo, que precisa de classificação para saber se vai à CAF ou ao
-/// Almoxarifado.
+/// Almoxarifado. Origem fora do acesso aparece só pelo código, com o que falta e sem lotes.
 /// </summary>
 public sealed record ReplenishmentLine(string? Source, decimal Quantity, ReplenishmentLot[] Lots, ReplenishmentPickView? Pick);
 
@@ -73,7 +74,13 @@ public static class DailyPlanner
     public const int CoverageDays = 2;
 
     public sealed record Product(int ItemId, string Code, string Name, string Unit, ProductKind? Kind, bool Review, decimal Step,
-        IReadOnlyDictionary<string, SiteRate> Rates, IReadOnlyDictionary<string, decimal> Minimums, string[] Destinations);
+        IReadOnlyDictionary<string, SiteRate> Rates, IReadOnlyDictionary<string, decimal> Minimums, string[] Destinations)
+    {
+        /// <summary>Estoques da reposição fora do acesso de quem consulta.</summary>
+        public IReadOnlySet<string> Hidden { get; init; } = new HashSet<string>();
+        /// <summary>O produto também vai para um destino fora do acesso: o consumo que o 1059 atende não está todo aqui.</summary>
+        public bool Elsewhere { get; init; }
+    }
 
     public sealed record Balance(string Site, string Batch, DateOnly Expiry, decimal Quantity);
 
@@ -114,6 +121,7 @@ public static class DailyPlanner
             var mine = active.Where(p => p.Destination == state.Site).ToList();
             var lines = new List<ReplenishmentLine>();
             var remaining = state.Need - mine.Sum(p => p.Quantity);
+            var hidden = false;
             // O 1059 primeiro; depois a CAF ou o Almoxarifado; sem tipo, o que faltar aguarda a classificação.
             foreach (var source in new[] { ReplenishmentSites.Hub, supplier })
             {
@@ -124,6 +132,13 @@ public static class DailyPlanner
                 }
                 if (remaining <= 0) continue;
                 var quantity = RoundUp(remaining, product.Step);
+                if (source != null && product.Hidden.Contains(source))
+                {
+                    // Sem ver o saldo da origem, só dá para dizer a quem pedir.
+                    lines.Add(new(source, quantity, [], null));
+                    (remaining, hidden) = (0, true);
+                    continue;
+                }
                 if (source == null)
                 {
                     lines.Add(new(null, quantity, [], null));
@@ -139,7 +154,7 @@ public static class DailyPlanner
             // Separação de outra origem (o tipo mudou depois dela, por exemplo) continua valendo.
             lines.AddRange(mine.Where(p => p.Source != ReplenishmentSites.Hub && p.Source != supplier).Select(Done));
             var shortfall = Math.Max(0, remaining);
-            result[state.Site] = state.Result(lines.ToArray(), shortfall, mine.Sum(p => p.Quantity));
+            result[state.Site] = state.Result(lines.ToArray(), shortfall, mine.Sum(p => p.Quantity), hidden);
         }
         return result;
     }
@@ -154,10 +169,11 @@ public static class DailyPlanner
         ReplenishmentStatus.NoStock => 0,
         ReplenishmentStatus.Partial => 1,
         ReplenishmentStatus.Replenish => 2,
-        ReplenishmentStatus.Separated => 3,
-        ReplenishmentStatus.UnitMismatch => 4,
-        ReplenishmentStatus.Stocked => 5,
-        _ => 6,
+        ReplenishmentStatus.Unavailable => 3,
+        ReplenishmentStatus.Separated => 4,
+        ReplenishmentStatus.UnitMismatch => 5,
+        ReplenishmentStatus.Stocked => 6,
+        _ => 7,
     };
 
     /// <summary>Urgentes primeiro (sem saldo, parcial, repor), depois a menor cobertura e o nome.</summary>
@@ -191,11 +207,12 @@ public static class DailyPlanner
             Need = Target > Usable ? RoundUp(Target - Usable, product.Step) : 0;
         }
 
-        public DailyProduct Result(ReplenishmentLine[] lines, decimal shortfall, decimal picked)
+        public DailyProduct Result(ReplenishmentLine[] lines, decimal shortfall, decimal picked, bool hidden)
         {
             var pending = lines.Where(l => l.Pick == null).Sum(l => l.Quantity);
             var status = Need == 0
                 ? Target > 0 ? ReplenishmentStatus.Stocked : rate.UnitMismatch ? ReplenishmentStatus.UnitMismatch : ReplenishmentStatus.NoConsumption
+                : hidden ? ReplenishmentStatus.Unavailable
                 : shortfall == 0 ? pending == 0 ? ReplenishmentStatus.Separated : ReplenishmentStatus.Replenish
                 : pending + picked > 0 ? ReplenishmentStatus.Partial : ReplenishmentStatus.NoStock;
             var daily = rate.Daily;

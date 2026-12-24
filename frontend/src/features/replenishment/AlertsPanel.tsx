@@ -1,5 +1,7 @@
 import { Fragment, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useAccess } from '@/auth/SessionProvider'
+import { AccessLink } from '@/components/shared/AccessLink'
 import type { SupplySite } from '@/api/client'
 import { ArrowDownUp, CalendarClock, CalendarX2, ClipboardList, type LucideIcon } from 'lucide-react'
 import { Quantity } from '@/components/shared/Quantity'
@@ -14,7 +16,8 @@ import { date, ItemName } from '@/features/stock/presentation'
 import { Context, PanelSkeleton, RefreshButton } from './DailyPanel'
 import { Note, plural } from './parts'
 
-type OpenCounts = (site: SupplySite) => void
+/** Sem as contagens liberadas não há para onde levar. */
+type OpenCounts = ((site: SupplySite) => void) | undefined
 type Filter = 'all' | '997' | '998' | '1059'
 const sites = ['997', '998', '1059'] as const
 const shortDay = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
@@ -86,7 +89,7 @@ function LotRows({ lots, children }: { lots: AlertLot[]; children: (lot: AlertLo
 
 const alertsPath = '/Reposicao?aba=avisos'
 function Settings({ to, children }: { to: string; children: string }) {
-  return <Link className="rp-text-button rp-alert-link" to={to}>{children}</Link>
+  return useAccess().opens(to) && <Link className="rp-text-button rp-alert-link" to={to}>{children}</Link>
 }
 
 /** O que aconteceu, com lote, quantidade e data, e o que fazer: avisos de lote afetam o paciente e ficam sem rodeio. */
@@ -116,7 +119,7 @@ function Detail({ alert: a, data, openCounts }: { alert: ReplenishmentAlert; dat
     case 'LowAccuracy': {
       const checks = a.checks ?? 0
       return <p>{plural(a.matches ?? 0, 'contagem certa', 'contagens certas')} de {checks} ({percent(checks ? 100 * (a.matches ?? 0) / checks : null)}).
-        Meta: {data.accuracyTarget}%. <button type="button" className="rp-text-button rp-alert-link" onClick={() => openCounts(a.site as SupplySite)}>Ver em Contagens</button></p>
+        Meta: {data.accuracyTarget}%.{openCounts && <>{' '}<button type="button" className="rp-text-button rp-alert-link" onClick={() => openCounts(a.site as SupplySite)}>Ver em Contagens</button></>}</p>
     }
     case 'ControlledInHub':
       return <p>Controlado com {amount} no 1059. O Fracionamento não guarda controlados: confira o tipo ou transfira o saldo.{' '}
@@ -163,6 +166,8 @@ function SectionCard({ section, index, alerts, data, openCounts }: {
 export function AlertsPanel({ data, refreshing, refresh, openCounts }: {
   data: ReplenishmentAlerts; refreshing: boolean; refresh: () => void; openCounts: OpenCounts
 }) {
+  const { stock } = useAccess()
+  const shownSites = sites.filter(stock)
   const [filter, setFilter] = useState<Filter>('all')
   const count = (site: string) => data.alerts.filter(a => a.site === site).length
   const shown = filter === 'all' ? data.alerts : data.alerts.filter(a => a.site === filter)
@@ -177,20 +182,20 @@ export function AlertsPanel({ data, refreshing, refresh, openCounts }: {
     { ...sections[3], alerts: of([...sections[3].kinds, ...sections[4].kinds]), tone: 'warning' as const,
       description: 'Saldo negativo, contagem, vínculo ou unidade' },
   ]
-  const where = filter === 'all' ? 'no 997, no 998 nem no 1059' : `no ${filter}`
+  const where = filter === 'all' ? new Intl.ListFormat('pt-BR', { type: 'disjunction' }).format(shownSites.map(site => 'no ' + site)).replace(' ou ', ' nem ') : `no ${filter}`
   return <div className="rp-tab" aria-busy={refreshing}>
     <div className="rp-header">
       <SegmentedChoice legend="Estoque" hideLegend size="sm" value={filter} onChange={setFilter}
-        options={[{ value: 'all', label: `Todos (${data.alerts.length})` }, ...sites.map(site => ({ value: site, label: `${site} (${count(site)})` }))]} />
+        options={[{ value: 'all', label: `Todos (${data.alerts.length})` }, ...shownSites.map(site => ({ value: site, label: `${site} (${count(site)})` }))]} />
       <RefreshButton refreshing={refreshing} onClick={refresh} />
     </div>
     <Context mirrorAt={data.mirrorAt} />
     {!data.mirrorAt && <Note tone="warning">Sem espelho de estoque importado, não há lote nem saldo para conferir.{' '}
-      <Link to="/DataUpdates">Importe o espelho em Atualização de dados</Link>.</Note>}
+      <AccessLink to="/DataUpdates">Importe o espelho em Atualização de dados</AccessLink>.</Note>}
     {data.mirrorAt && !fefoReady && <Note>A ordem FEFO compara espelhos seguidos e há {plural(data.mirrorDays, 'espelho', 'espelhos')} nos
       últimos {data.usageDays} dias. Com o espelho importado todo dia, a conferência começa no dia seguinte.</Note>}
     {data.review > 0 && <Note>{plural(data.review, 'produto da reposição está', 'produtos da reposição estão')} com o tipo sugerido pelo nome.{' '}
-      <Link to={toClassifyHref}>Confirme em Configurações</Link>.</Note>}
+      <AccessLink to={toClassifyHref}>Confirme em Configurações</AccessLink>.</Note>}
     <div className="stats-grid rp-stats">{cards.map(card => {
       const n = card.alerts.length
       const waiting = card.id === 'fefo' && !fefoReady

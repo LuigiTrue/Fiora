@@ -50,10 +50,13 @@ public sealed record ClassifyInput(int Version, int Section);
 public sealed record VerifyInput(int Version, decimal? Pack, decimal Minimum, bool OrdersChecked, bool StockChecked,
     List<ConfirmedReceipt> Receipts);
 
-/// <summary>Pedido de compras: sugestão, conferência, ajuste e aprovação interna. Regras em docs/intelligence/phase-04-pedido-de-compras.md.</summary>
-[ApiController, Authorize(Policy = Access.ReadModules), Route("api/compras/pedidos")]
+/// <summary>
+/// Pedido de compras: sugestão, conferência, ajuste e aprovação interna. Só para quem tem todos os estoques e tipos liberados.
+/// Regras em docs/intelligence/phase-04-pedido-de-compras.md.
+/// </summary>
+[ApiController, Requires(Feature.PurchasingView), CompleteAccess(Unfiltered = true), Route("api/compras/pedidos")]
 public sealed class PurchasingController(IPurchaseRequestService requests, PurchaseWorkflow workflow,
-    IAuthorizationService authorization, IDbContextFactory<AppDbContext> factory) : ControllerBase
+    IDbContextFactory<AppDbContext> factory) : ControllerBase
 {
     [HttpGet]
     public async Task<OrderSummaryDto[]> List([FromQuery] bool concluidos = false) =>
@@ -63,7 +66,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<OrderDto>> Open(Guid id) => await Run(id, () => Task.CompletedTask);
 
-    [HttpPost, Authorize(Policy = Access.EditOperations)]
+    [HttpPost, Requires(Feature.PurchasingEdit)]
     public async Task<ActionResult<OrderDto>> Create(CreateOrderInput input, [FromServices] UserManager<ApplicationUser> users)
     {
         var user = await users.GetUserAsync(User);
@@ -77,7 +80,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
         return await View(input.Id);
     }
 
-    [HttpPost("{id:guid}/recalcular"), Authorize(Policy = Access.EditOperations)]
+    [HttpPost("{id:guid}/recalcular"), Requires(Feature.PurchasingEdit)]
     public Task<ActionResult<OrderDto>> Recalculate(Guid id, VersionInput input) => Run(id, async () =>
     {
         var view = await requests.OpenAsync(id);
@@ -85,7 +88,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
         await workflow.GenerateAllAsync(view);
     });
 
-    [HttpPost("{id:guid}/etapas/{section:int}"), Authorize(Policy = Access.EditOperations)]
+    [HttpPost("{id:guid}/etapas/{section:int}"), Requires(Feature.PurchasingEdit)]
     public Task<ActionResult<OrderDto>> Stage(Guid id, int section, StageInput input) => Run(id, async () =>
     {
         var view = await requests.OpenAsync(id);
@@ -100,13 +103,14 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
         await requests.GenerateAsync(id, input.Version, section, policy);
     });
 
-    [HttpPost("{id:guid}/etapas/{section:int}/conclusao"), Authorize(Policy = Access.EditOperations)]
+    [HttpPost("{id:guid}/etapas/{section:int}/conclusao"), Requires(Feature.PurchasingApprove)]
     public Task<ActionResult<OrderDto>> Finish(Guid id, int section, VersionInput input) =>
         Run(id, () => requests.FinishAsync(id, input.Version, section));
 
-    [HttpPost("{id:guid}/revisao"), Authorize(Policy = Access.EditOperations)]
-    public Task<ActionResult<OrderDto>> Review(Guid id, ReviewInput input) =>
-        Run(id, () => requests.SaveReviewAsync(id, input.Version, input.Quantities ?? [], input.Approve));
+    [HttpPost("{id:guid}/revisao"), Requires(Feature.PurchasingEdit)]
+    public async Task<ActionResult<OrderDto>> Review(Guid id, ReviewInput input) =>
+        input.Approve && !this.Can(Feature.PurchasingApprove) ? Forbid()
+            : await Run(id, () => requests.SaveReviewAsync(id, input.Version, input.Quantities ?? [], input.Approve));
 
     [HttpGet("{id:guid}/itens/{itemId:int}")]
     public async Task<ActionResult<PurchaseCalculation>> Detail(Guid id, int itemId, [FromQuery] int versao)
@@ -115,7 +119,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
         catch (InvalidOperationException ex) { return Problem(statusCode: 409, title: ex.Message); }
     }
 
-    [HttpPost("{id:guid}/itens/{itemId:int}/ajuste"), Authorize(Policy = Access.EditOperations)]
+    [HttpPost("{id:guid}/itens/{itemId:int}/ajuste"), Requires(Feature.PurchasingEdit)]
     public Task<ActionResult<OrderDto>> Adjust(Guid id, int itemId, AdjustInput input) =>
         Run(id, () => requests.AdjustAsync(id, input.Version, itemId, input.Approved, input.Reason ?? ""));
 
@@ -123,7 +127,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
     /// Leva o produto a uma etapa do pedido (0 a 3). Quem pede pelo setor se marca em Configurações → Estoques;
     /// setores recusam com 409.
     /// </summary>
-    [HttpPost("{id:guid}/itens/{itemId:int}/etapa"), Authorize(Policy = Access.EditOperations)]
+    [HttpPost("{id:guid}/itens/{itemId:int}/etapa"), Requires(Feature.PurchasingEdit)]
     public Task<ActionResult<OrderDto>> Classify(Guid id, int itemId, ClassifyInput input) => Run(id, async () =>
     {
         if (input.Section < 0) throw new InvalidOperationException("Escolha uma etapa. Quem pede pelo setor se marca em Configurações → Estoques.");
@@ -131,12 +135,12 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
     });
 
     /// <summary>Aplica ao pedido em revisão as mudanças feitas em Configurações → Estoques depois da criação (<c>configChanges</c>).</summary>
-    [HttpPost("{id:guid}/configuracao"), Authorize(Policy = Access.EditOperations)]
+    [HttpPost("{id:guid}/configuracao"), Requires(Feature.PurchasingEdit)]
     public Task<ActionResult<OrderDto>> ApplyConfiguration(Guid id, VersionInput input) =>
         Run(id, () => requests.ApplyConfigurationAsync(id, input.Version));
 
     /// <summary>Conferência do comprador. Mantém a contagem por lote e o intervalo de ruptura já registrados.</summary>
-    [HttpPost("{id:guid}/itens/{itemId:int}/conferencia"), Authorize(Policy = Access.EditOperations)]
+    [HttpPost("{id:guid}/itens/{itemId:int}/conferencia"), Requires(Feature.PurchasingEdit)]
     public Task<ActionResult<OrderDto>> Verify(Guid id, int itemId, VerifyInput input) => Run(id, async () =>
     {
         var evidence = (await requests.DetailAsync(id, itemId, input.Version)).Evidence;
@@ -166,7 +170,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
     {
         var view = await requests.OpenAsync(id);
         var header = view.Header;
-        var canEdit = !header.Complete && (await authorization.AuthorizeAsync(User, Access.EditOperations)).Succeeded;
+        var canEdit = !header.Complete && this.Can(Feature.PurchasingEdit);
         var shown = view.Lines.Where(l => header.Complete ? l.Approved > 0 || l.Reason != null : PurchaseRequestService.Reviewable(l)).ToArray();
         var stages = header.Stages.OrderBy(s => s.Section).Select(s =>
         {

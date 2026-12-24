@@ -10,8 +10,10 @@ namespace Fiora.Services.Implementatios;
 
 public sealed record AccuracyPoint(DateOnly Month, int CheckedItems, int Scope, int Checks, decimal? Percent);
 public sealed record CategoryTurn(string Category, decimal? Turns, string? Reason);
+/// <param name="SharedLots">Lotes fora do risco: o produto também está em estoque fora do acesso, e o consumo é do hospital inteiro.</param>
 public sealed record StockIndicators(DateOnly Today, DateTime? Updated, DateOnly Month, AccuracyPoint[] Accuracy,
-    decimal? Turnover, string? TurnoverReason, CategoryTurn[] Categories, decimal? Risk, int UnpricedLots, int RiskLots);
+    decimal? Turnover, string? TurnoverReason, CategoryTurn[] Categories, decimal? Risk, int UnpricedLots, int RiskLots,
+    int SharedLots = 0);
 
 public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
 {
@@ -30,7 +32,7 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
             ? null : risk.Lots.Sum(l => l.Value ?? 0);
         await tx.CommitAsync(token);
         return new(today, risk.Updated, month, accuracy, turns.Total, turns.Reason, turns.Categories, riskValue,
-            unpriced, risk.Lots.Count);
+            unpriced, risk.Lots.Count, risk.SharedLots);
     }
 
     private static async Task<AccuracyPoint[]> Accuracy(AppDbContext db, DateOnly start, DateOnly after, CancellationToken token)
@@ -63,6 +65,8 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
         var curveCodes = products.Select(p => p.Code).Distinct().ToArray();
         var types = (await db.Items.AsNoTracking().Where(i => curveCodes.Contains(i.Code)).Select(i => new { i.Code, i.ItemType }).ToListAsync(token))
             .GroupBy(x => x.Code).ToDictionary(g => g.Key, g => g.First().ItemType);
+        // O consumo é do hospital inteiro: com saldo em estoque fora do acesso, o giro sairia errado.
+        var shared = (await ProductFamilies.LoadAsync(db, token)).Expand(db.Access.SharedCodes).ToHashSet();
         var costs = await InventoryCosts.ReadAsync(db, positions.Select(p => p.Code).Distinct().ToArray(), month.AddMonths(1).AddDays(-1), token);
         var categories = positions.Select(p => p.Category).Union(types.Values).Distinct().Order().ToArray();
         (decimal? Value, string? Reason) Calculate(ItemType? category)
@@ -79,6 +83,8 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
                     return (null, $"Fechamento de {reference:MM/yyyy} indisponível.");
             }
             if (usage.Length == 0) return (null, "Sem consumo registrado na competência.");
+            if (usage.Any(p => shared.Contains(p.Code)) || stock.Any(p => shared.Contains(p.Code)))
+                return (null, "Há produtos que também estão em estoques fora do seu acesso.");
             if (usage.Any(p => p.HasIssues)) return (null, "Consumo parcial ou sem preço na competência.");
             var values = stock.Select(p => p.Quantity == 0 ? 0m : p.Quantity * costs.UnitPrice(p.Code, p.Month)).ToArray();
             if (values.Any(v => v == null)) return (null, "Há saldo sem preço nos fechamentos.");

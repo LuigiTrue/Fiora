@@ -141,10 +141,11 @@ public sealed class DeliveryTracking(IDbContextFactory<AppDbContext> factory, Ti
     private static TrackingException Conflict() => new("Outra pessoa acabou de alterar este item. A lista foi atualizada: confira e salve de novo.", 409);
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    /// <summary>Histórico do item, da alteração mais recente para a mais antiga.</summary>
-    public async Task<DeliveryChange[]> HistoryAsync(int solicitationId, string code, string unit, CancellationToken ct)
+    /// <summary>Histórico do item, da alteração mais recente para a mais antiga. Nulo quando o item está fora do acesso.</summary>
+    public async Task<DeliveryChange[]?> HistoryAsync(int solicitationId, string code, string unit, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
+        if (!db.Access.All && !db.Access.ItemKeys.Contains(SolicitationProgress.CodeKey(code))) return null;
         return await db.Set<SolicitationItemUpdate>().AsNoTracking().Where(u => u.SolicitationId == solicitationId && u.Code == code && u.Unit == unit)
             .OrderByDescending(u => u.Version).Select(u => new DeliveryChange(u.Version, u.CreatedBy, u.CreatedAt, u.Expected, u.Status, u.Supplier, u.Note))
             .ToArrayAsync(ct);

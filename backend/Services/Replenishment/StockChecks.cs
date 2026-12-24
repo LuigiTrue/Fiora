@@ -25,16 +25,18 @@ public sealed class StockCheckService(IDbContextFactory<AppDbContext> factory, T
     /// <summary>Janela da acurácia, a mesma dos avisos.</summary>
     public const int Days = ReplenishmentAlertRules.AccuracyDays;
 
-    public async Task<StockCheckSheet> SheetAsync(string site, CancellationToken token)
+    /// <summary>Nulo quando o estoque está fora do acesso.</summary>
+    public async Task<StockCheckSheet?> SheetAsync(string site, CancellationToken token)
     {
         if (!SupplyLocations.Includes(site)) throw new ArgumentOutOfRangeException(nameof(site));
         var today = ReportCalendar.Today(clock);
         var from = today.AddDays(1 - Days);
         await using var db = await factory.CreateDbContextAsync(token);
+        if (!db.Access.AllowsStock(site)) return null;
         // Vínculos, saldos e contagens precisam descrever o mesmo momento do banco.
         await using var tx = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token) : null;
-        var ids = (await StockLinks.ReadAsync(db, token)).GroupBy(l => l.ItemId).Where(g => Countable(site, g))
+        var ids = (await StockLinks.ReadAsync(db, token, everywhere: true)).GroupBy(l => l.ItemId).Where(g => Countable(site, g))
             .Select(g => g.Key).ToArray();
         var items = await db.Items.AsNoTracking().Where(i => ids.Contains(i.Id)).OrderBy(i => i.Name).ThenBy(i => i.Code)
             .Select(i => new { i.Id, i.Code, i.Name, i.Unit }).ToListAsync(token);
@@ -58,14 +60,15 @@ public sealed class StockCheckService(IDbContextFactory<AppDbContext> factory, T
     {
         if (!SupplyLocations.Includes(site)) throw new ArgumentOutOfRangeException(nameof(site));
         await using var db = await factory.CreateDbContextAsync(token);
+        if (!db.Access.AllowsStock(site) || !db.Access.AllowsItem(input.ItemId)) return 404;
         await using var tx = await db.Database.BeginTransactionAsync(token);
         // A mesma trava do espelho e do cadastro. Reenviar preserva a contagem original.
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)", token);
-        var previous = await db.Set<LocationStockCheck>().FindAsync([input.Id], token);
+        var previous = await db.Set<LocationStockCheck>().IgnoreQueryFilters().SingleOrDefaultAsync(c => c.Id == input.Id, token);
         if (previous != null)
             return previous.Actor == actor && previous.ItemId == input.ItemId && previous.StockCode == site &&
                 previous.Book == input.Expected && previous.Unit == input.Unit && previous.Counted == input.Counted ? 204 : 409;
-        if (!Countable(site, await StockLinks.ReadAsync(db, token, [input.ItemId]))) return 404;
+        if (!Countable(site, await StockLinks.ReadAsync(db, token, [input.ItemId], everywhere: true))) return 404;
         var unit = await db.Items.Where(i => i.Id == input.ItemId).Select(i => i.Unit).SingleOrDefaultAsync(token);
         if (unit == null) return 404;
         var book = await db.StockBalances.Where(b => b.ItemId == input.ItemId && b.Location.Code == site)

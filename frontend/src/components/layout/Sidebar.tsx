@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { modules, canCapture, capturePath, deliveriesPath, trackingPath } from '@/modules'
+import { capturePath, deliveriesPath, modulesFor, trackingPath } from '@/modules'
 import type { Session } from '@/api/client'
 import { Brand } from '@/brand/Brand'
 import { moduleIcons } from './module-icons'
@@ -23,20 +23,14 @@ import {
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
-export function navigation(user: Pick<Session, 'canReadModules' | 'roles'>) {
+/** Só as telas que o usuário abre. `to` identifica a tela; `href` leva a aba ou os filtros. */
+export function navigation(user: Pick<Session, 'features'>) {
   return [
-    { to: '/Home', name: 'Visão geral', icon: LayoutDashboard, detail: 'Estoque, consumo e o que está acabando' },
-    ...modules
-      .filter(
-        (m) =>
-          !m.restricted ||
-          (user.canReadModules && ((m.path !== capturePath && m.path !== trackingPath) || canCapture(user.roles))),
-      )
-      .map((m) => ({ to: m.path, name: m.name, detail: m.path, icon: moduleIcons[m.path] })),
+    { to: '/Home', href: '/Home', name: 'Visão geral', icon: LayoutDashboard, detail: 'Estoque, consumo e o que está acabando' },
+    ...modulesFor(user).map((m) => ({ to: m.path, href: m.href, name: m.name, detail: m.path, icon: moduleIcons[m.path] })),
   ]
 }
-/** `href` leva os filtros que a tela já tem; sem ele, o link é o caminho puro. */
-type Items = (ReturnType<typeof navigation>[number] & { href?: string })[]
+type Items = ReturnType<typeof navigation>
 
 export function Sidebar({
   items,
@@ -110,7 +104,7 @@ export function Sidebar({
           {roots.map(({ name, paths, icon }: { name: string; paths: string[]; icon?: LucideIcon }) => {
             const entries = paths.flatMap((path) => items.filter((item) => item.to === path))
             if (!entries.length) return null
-            const { to } = entries[0]
+            const { to, href } = entries[0]
             const Icon = icon ?? entries[0].icon
             const active = paths.includes(pathname)
             const visible = (expanded === undefined ? active : expanded === name) && (!collapsed || mobileOpen)
@@ -140,7 +134,7 @@ export function Sidebar({
                   </button>
                 ) : (
                   <Link
-                    to={to}
+                    to={href}
                     onClick={close}
                     aria-current={active ? 'page' : undefined}
                     aria-label={name}
@@ -155,7 +149,7 @@ export function Sidebar({
                   entries.map((item) => (
                     <Link
                       key={item.to}
-                      to={item.href ?? item.to}
+                      to={item.href}
                       className="nav-child block"
                       aria-current={pathname === item.to ? 'page' : undefined}
                       onClick={() => {
@@ -263,8 +257,8 @@ export function ModuleSearch({
           onChange={(event) => setQuery(event.target.value)}
         />
         <div className="module-results">
-          {matches.map(({ to, name, detail, icon: Icon }) => (
-            <Link key={to} to={to} onClick={() => setSearchOpen(false)}>
+          {matches.map(({ to, href, name, detail, icon: Icon }) => (
+            <Link key={to} to={href} onClick={() => setSearchOpen(false)}>
               <Icon size={20} />
               <div>
                 <strong>{name}</strong>

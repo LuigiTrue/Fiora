@@ -28,9 +28,9 @@ export default function App() {
     <Route element={<Shell />}>
       <Route path="/Home" element={<HomePage />} />
       {modules.flatMap(m => [m.path, ...m.aliases].map(path =>
-        <Route key={path} path={path} element={<ModulePage name={m.name} restricted={m.restricted} />} />))}
+        <Route key={path} path={path} element={<ModulePage name={m.name} path={m.path} />} />))}
       <Route path={productPath + '/:codigo?'} element={<ProductPage />} />
-      <Route path="/acesso-negado" element={<><p>Fala com quem administra o Fiora pra liberar.</p><Link to="/Home">Voltar ao início</Link></>} />
+      <Route path="/acesso-negado" element={<><p>Procure quem administra o Fiora para pedir a liberação.</p><Link to="/Home">Voltar ao início</Link></>} />
     </Route>
     <Route path="*" element={<main><h1>Essa página sumiu igual caneta do almoxarifado.</h1><p>O endereço pode ter mudado. Volta pro início e segue pelo menu.</p><Link to="/Home">Voltar pro início</Link></main>} />
   </Routes></SessionProvider></BrowserRouter>

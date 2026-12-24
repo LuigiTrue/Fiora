@@ -18,7 +18,7 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
     public async Task<AbcMonthOption[]> GetMonthsAsync(CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);
-        var months = await db.MonthlyConsumptions.GroupBy(m => new { m.Year, m.Month })
+        var months = await db.MonthlyConsumptions.IgnoreQueryFilters().GroupBy(m => new { m.Year, m.Month })
             .Select(g => new { g.Key.Year, g.Key.Month, Complete = g.All(m => m.IsComplete) })
             .OrderByDescending(m => m.Year).ThenByDescending(m => m.Month).ToListAsync(token);
         var financialMonths = from m in db.MonthlyConsumptions
@@ -74,7 +74,10 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
             rows = await ToMastersAsync(db, rows, families, token);
             if (category.HasValue) rows = rows.Where(r => r.Category == category).ToArray();
         }
-        return Calculate(rows, from, to);
+        // Mês importado sem consumo dos produtos visíveis é consumo zero, não mês ausente.
+        var imported = db.Access.All ? null : (await db.MonthlyConsumptions.IgnoreQueryFilters().AsNoTracking()
+            .Select(m => new { m.Year, m.Month }).Distinct().ToListAsync(token)).Select(m => new DateOnly(m.Year, m.Month, 1)).ToHashSet();
+        return Calculate(rows, from, to, imported);
     }
 
     /// <summary>
@@ -94,11 +97,12 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
             ? r with { Code = m.Code, Name = m.Name, Category = m.ItemType, Criticality = m.Criticality } : r).ToArray();
     }
 
-    public static AbcDashboardResult Calculate(IReadOnlyList<AbcMonthSource> source, DateOnly from, DateOnly to)
+    public static AbcDashboardResult Calculate(IReadOnlyList<AbcMonthSource> source, DateOnly from, DateOnly to,
+        IReadOnlySet<DateOnly>? imported = null)
     {
         var months = new List<DateOnly>();
         for (var m = from; m <= to; m = m.AddMonths(1)) months.Add(m);
-        var observed = source.Select(r => r.Month).ToHashSet();
+        var observed = imported ?? source.Select(r => r.Month).ToHashSet();
         // Uma família tem várias linhas no mesmo mês (uma por filho): cada uma é valorizada e depois somada.
         var products = source.GroupBy(r => r.Code).Select(group =>
         {

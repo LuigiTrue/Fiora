@@ -29,12 +29,12 @@ public sealed class StockExpiryRiskService(IDbContextFactory<AppDbContext> facto
 
     internal static async Task<ExpiryHorizon> GetHorizonAsync(AppDbContext db, DateOnly today, ItemType? category, CancellationToken token)
     {
-        var updated = await db.StockBalances.MaxAsync(b => (DateTime?)b.UpdatedAt, token);
+        var updated = await db.StockBalances.IgnoreQueryFilters().MaxAsync(b => (DateTime?)b.UpdatedAt, token);
         var risk = await ReadAsync(db, today, today.AddDays(90), category, token);
         var codes = risk.Lots.Select(l => l.Code).Distinct().ToArray();
         var costs = await InventoryCosts.ReadAsync(db, codes, today, token);
         var lots = risk.Lots.Select(lot => new ValuedRiskLot(lot, costs.UnitPrice(lot.Code, today))).ToArray();
-        return new(today, updated, lots);
+        return new(today, updated, lots, risk.SharedLots);
     }
 
     private static async Task<StockExpiryRisk> ReadAsync(AppDbContext db, DateOnly today, DateOnly? through,
@@ -79,9 +79,12 @@ public sealed class StockExpiryRiskService(IDbContextFactory<AppDbContext> facto
             g => (Days: familyDays.TryGetValue(g.Key, out var days) ? days : g.Sum(h => h.Days), Net: g.Sum(h => h.Net)));
 
         var risk = new List<StockExpiryRiskLot>();
+        var shared = 0;
         foreach (var family in lots.GroupBy(lot => families.MasterOf(lot.ItemId)))
         {
             var (recordedDays, net) = basis.TryGetValue(family.Key, out var found) ? (found.Days, (decimal?)found.Net) : (0, null);
+            // Com saldo também fora do acesso, não há como saber quanto do consumo sai destes lotes.
+            if (families.Partial(db.Access, family.Key)) { shared += family.Count(); continue; }
             decimal allocated = 0;
             foreach (var lot in family)
             {
@@ -102,6 +105,6 @@ public sealed class StockExpiryRiskService(IDbContextFactory<AppDbContext> facto
             }
         }
         return new(start, today, risk.OrderBy(lot => lot.Expiry).ThenBy(lot => lot.Code, StringComparer.Ordinal)
-            .ThenBy(lot => lot.BatchNumber, StringComparer.Ordinal).ToArray());
+            .ThenBy(lot => lot.BatchNumber, StringComparer.Ordinal).ToArray(), shared);
     }
 }

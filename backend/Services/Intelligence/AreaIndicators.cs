@@ -20,21 +20,19 @@ public sealed record InvoiceArea([property: Required] int Listed, [property: Req
 /// <summary>Produtos críticos ou sem saldo num destino da reposição.</summary>
 public sealed record SiteShortage([property: Required] string Site, [property: Required] int Products);
 
-/// <summary><c>Invoices</c> fica vazio para o perfil que não abre o acompanhamento de notas.</summary>
-public sealed record AreaIndicators([property: Required] DateOnly Today, [property: Required] PurchaseArea Purchases, InvoiceArea? Invoices,
-    [property: Required] SiteShortage[] Replenishment);
+/// <summary>Cada área fica vazia para quem não pode consultá-la.</summary>
+public sealed record AreaIndicators([property: Required] DateOnly Today, PurchaseArea? Purchases, InvoiceArea? Invoices, SiteShortage[]? Replenishment);
 
 public sealed class AreaIndicatorsService(IDbContextFactory<AppDbContext> factory, TimeProvider clock, TrackingDashboard tracking,
     ReplenishmentPlanService replenishment)
 {
-    public async Task<AreaIndicators> ReadAsync(bool withInvoices, CancellationToken token)
+    public async Task<AreaIndicators> ReadAsync(bool withPurchases, bool withInvoices, bool withReplenishment, CancellationToken token)
     {
         var today = ReportCalendar.Today(clock);
         await using var db = await factory.CreateDbContextAsync(token);
-        var open = await OpenSolicitations.ReadAsync(db, today, token);
-        var levels = await replenishment.LevelsAsync(token);
-        return new(today, Purchases(open, today), withInvoices ? await InvoicesAsync(token) : null,
-            levels.Select(s => new SiteShortage(s.Site, s.Kinds.Sum(k => k.Empty + k.Critical))).ToArray());
+        return new(today, withPurchases ? Purchases(await OpenSolicitations.ReadAsync(db, today, token), today) : null,
+            withInvoices ? await InvoicesAsync(token) : null,
+            withReplenishment ? (await replenishment.LevelsAsync(token)).Select(s => new SiteShortage(s.Site, s.Kinds.Sum(k => k.Empty + k.Critical))).ToArray() : null);
     }
 
     public static PurchaseArea Purchases(IReadOnlyList<OpenSolicitationLine> open, DateOnly today) =>

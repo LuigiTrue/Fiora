@@ -1,10 +1,11 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import type { Session } from '@/api/client'
 import { useSession } from '@/auth/SessionProvider'
 import { ImportSkeleton } from '@/features/imports/History'
 import { StockItemsSkeleton } from '@/features/stock-items/StockItemsSkeleton'
-import { canCapture, captureTitle, deliveriesTitle, trackingTitle } from '@/modules'
+import { AccessNotice } from '@/features/access/AccessNotice'
+import { can, captureTitle, deliveriesTitle, opens, purchasingPath, trackingTitle } from '@/modules'
 import { DeliveriesSkeleton } from '@/features/purchasing/DeliveriesSkeleton'
 import { CaptureSkeleton } from '@/features/capture/CaptureSkeleton'
 
@@ -22,6 +23,12 @@ function Notice({ children }: { children: ReactNode }) {
   return <section className="stk-panel"><p className="stk-caption">{children}</p></section>
 }
 
+/** Pedido de compras junta todos os setores: não abre com acesso parcial, mesmo com a funcionalidade marcada. */
+function PurchasingClosed() {
+  return <AccessNotice title="Pedidos de compras não está liberado para você">
+    Esta tela abre só para quem tem a funcionalidade e todos os estoques e tipos de produto liberados. Procure quem administra o Fiora.</AccessNotice>
+}
+
 function ModuleContent({ name, user }: { name: string; user: Session }) {
   switch (name) {
     case 'Análise de estoque': return <StockAnalysis />
@@ -35,14 +42,13 @@ function ModuleContent({ name, user }: { name: string; user: Session }) {
   }
 }
 
-export function ModulePage({ name, restricted }: { name: string; restricted: boolean }) {
+export function ModulePage({ name, path }: { name: string; path: string }) {
   const { user } = useSession()
-  if (!user || (restricted && !user.canReadModules)) return <Navigate replace to="/acesso-negado" />
-  if (name === trackingTitle) return canCapture(user.roles)
-    ? <Suspense fallback={<ImportSkeleton />}><TrackingPage key={user.username} username={user.username} admin={user.roles.includes('Admin')} /></Suspense>
-    : <Navigate replace to="/acesso-negado" />
-  if (name === captureTitle) return canCapture(user.roles)
-    ? <Suspense fallback={<CaptureSkeleton />}><CapturePage key={user.username} username={user.username} /></Suspense>
-    : <Navigate replace to="/acesso-negado" />
+  const { search } = useLocation()
+  if (!user || !opens(user, path)) return name === 'Pedidos de compras' ? <PurchasingClosed /> : <Navigate replace to="/acesso-negado" />
+  // Atalho para um pedido, aberto por quem só tem as SCs.
+  if (path === purchasingPath && new URLSearchParams(search).has('pedido') && !can(user, 'PurchasingView')) return <PurchasingClosed />
+  if (name === trackingTitle) return <Suspense fallback={<ImportSkeleton />}><TrackingPage key={user.username} username={user.username} admin={user.admin} edit={can(user, 'InvoicesEdit')} /></Suspense>
+  if (name === captureTitle) return <Suspense fallback={<CaptureSkeleton />}><CapturePage key={user.username} username={user.username} /></Suspense>
   return <Suspense fallback={name === 'Itens em estoque' ? <StockItemsSkeleton /> : name === deliveriesTitle ? <DeliveriesSkeleton /> : <ImportSkeleton />}><ModuleContent key={name} name={name} user={user} /></Suspense>
 }

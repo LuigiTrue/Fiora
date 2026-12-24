@@ -213,7 +213,9 @@ public sealed class StockAlertTests(ConsumptionDatabase database) : IClassFixtur
         Assert.False(await Out(Today.AddDays(15)));
         Assert.True(await service.RestoreAsync(id, "outra pessoa", default));
         Assert.False(await Out(Today));
-        Assert.False(await service.RestoreAsync(id, "outra pessoa", default));
+        // Repetir não muda nada; falso é só para produto que não existe.
+        Assert.True(await service.RestoreAsync(id, "outra pessoa", default));
+        Assert.False(await service.RestoreAsync(-1, "outra pessoa", default));
         Assert.True(await service.DismissAsync(id, "Voltou a faltar", "teste", default));
         Assert.True(await Out(Today));
     }

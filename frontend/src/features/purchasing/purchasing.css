@@ -161,6 +161,7 @@
 .po-facts > div { border-top: 0; }
 /* Solicitações de Compras (SC). Reaproveita tabela e diálogo do estoque; só tokens semânticos. */
 .poc-block { margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid var(--border); }
+.stk-panel > .poc-block:only-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .poc-block > header { margin-bottom: .6rem; align-items: flex-start; }
 .poc-block > header > div { flex: 1 1 22rem; }
 .poc-status { display: inline-block; padding: .05rem .45rem; border: 1px solid var(--border); border-radius: var(--radius); font-size: .78rem; font-weight: 500; }

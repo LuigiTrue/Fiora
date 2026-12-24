@@ -81,7 +81,7 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
         var locations = await db.Locations.AsNoTracking().Where(l => ReplenishmentSites.Destinations.Contains(l.Code))
             .ToDictionaryAsync(l => l.Id, l => l.Code, token);
         var locationIds = locations.Keys.ToArray();
-        var mirrorDays = (await db.StockSnapshots.AsNoTracking().Where(s => s.Day >= since && s.Day <= today)
+        var mirrorDays = (await db.StockSnapshots.IgnoreQueryFilters().AsNoTracking().Where(s => s.Day >= since && s.Day <= today)
             .Select(s => s.Day).Distinct().ToListAsync(token)).ToHashSet();
         var stock = (await db.StockSnapshots.AsNoTracking()
                 .Where(s => s.Day >= since && s.Day <= today && locationIds.Contains(s.LocationId) && ids.Contains(s.ItemId) &&
@@ -102,7 +102,8 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
         var hub = Hub(input, today, HubPlanner.DefaultDays, token);
         return new(today, input.MirrorAt, ReplenishmentIndicatorRules.HistoryDays,
             [.. sites.Select(s => ReplenishmentIndicatorRules.Coverage(s.Code, s.Products)),
-                ReplenishmentIndicatorRules.Coverage(ReplenishmentSites.Hub, hub)],
+                .. input.Hidden.Contains(ReplenishmentSites.Hub) ? Array.Empty<StockCoverage>()
+                    : [ReplenishmentIndicatorRules.Coverage(ReplenishmentSites.Hub, hub)]],
             ReplenishmentIndicatorRules.History(today, mirrorDays, sites, stock, picks), ReplenishmentIndicatorRules.Priorities(sites));
     }
 
@@ -124,7 +125,7 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
         var ids = items.Keys.ToArray();
         var codes = await db.Locations.AsNoTracking().Where(l => sites.Contains(l.Code)).ToDictionaryAsync(l => l.Id, l => l.Code, token);
         var siteIds = codes.Keys.ToArray();
-        var days = await db.StockSnapshots.AsNoTracking().Where(s => s.Day >= since && s.Day <= today)
+        var days = await db.StockSnapshots.IgnoreQueryFilters().AsNoTracking().Where(s => s.Day >= since && s.Day <= today)
             .Select(s => s.Day).Distinct().OrderBy(d => d).ToListAsync(token);
         var snapshots = (await db.StockSnapshots.AsNoTracking()
                 .Where(s => s.Day >= since && s.Day <= today && siteIds.Contains(s.LocationId) && ids.Contains(s.ItemId))
@@ -141,7 +142,7 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
                 b.Batch.Validity, b.Quantity })
             .ToListAsync(token);
         var present = stocked.Select(b => b.ItemId).Distinct().ToArray();
-        var links = (await StockLinks.ReadAsync(db, token, present)).ToLookup(l => l.ItemId, l => l.Code);
+        var links = (await StockLinks.ReadAsync(db, token, present, everywhere: true)).ToLookup(l => l.ItemId, l => l.Code);
         var types = await ProductTypeService.ResolveAsync(db, present, token);
         if (tx != null) await tx.CommitAsync(token);
 
@@ -183,13 +184,13 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
                 foreach (var (site, row) in DailyPlanner.Plan(product, input.Balances[product.ItemId], input.Picks[product.ItemId], today))
                     sites[site].Add(row);
             }
-        return ReplenishmentSites.Destinations.Select(site => new DailySite(site, DailyPlanner.Order(sites[site]).ToArray())).ToArray();
+        return ReplenishmentSites.Destinations.Where(site => !input.Hidden.Contains(site)).Select(site => new DailySite(site, DailyPlanner.Order(sites[site]).ToArray())).ToArray();
     }
 
     private static List<DailyProduct> Hub(PlanInput input, DateOnly today, int days, CancellationToken token)
     {
         var rows = new List<DailyProduct>();
-        if (input.MirrorAt == null) return rows;
+        if (input.MirrorAt == null || input.Hidden.Contains(ReplenishmentSites.Hub)) return rows;
         foreach (var product in input.Products)
         {
             token.ThrowIfCancellationRequested();
@@ -201,11 +202,13 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
     public async Task<PickOutcome> PickAsync(PickInput input, string actor, CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);
+        // Quem não vê o saldo da origem ou do destino não registra movimento entre eles.
+        if (!db.Access.AllowsStock(input.Destination!) || !db.Access.AllowsStock(input.Source!)) return PickOutcome.Missing;
         await using var tx = await db.Database.BeginTransactionAsync(token);
         // A mesma trava do espelho: a separação fica toda antes ou toda depois de uma importação.
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)", token);
         var lots = input.Lots!.Select(l => (Batch: l.Batch!.Trim(), l.Quantity)).ToList();
-        var previous = await db.ReplenishmentPicks.Include(p => p.Lots).SingleOrDefaultAsync(p => p.Id == input.Id, token);
+        var previous = await db.ReplenishmentPicks.IgnoreQueryFilters().Include(p => p.Lots).SingleOrDefaultAsync(p => p.Id == input.Id, token);
         if (previous != null)
             return previous.Actor == actor && previous.Destination == input.Destination && previous.Source == input.Source &&
                 previous.ItemId == input.ItemId && previous.Unit == input.Unit && previous.Lots.Count == lots.Count &&
@@ -214,7 +217,7 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
         var item = await db.Items.AsNoTracking().Where(i => i.Id == input.ItemId).Select(i => new { i.Id, i.Unit }).SingleOrDefaultAsync(token);
         if (item == null) return PickOutcome.Missing;
         if (item.Unit != input.Unit) return PickOutcome.Conflict("A unidade do produto mudou. Atualize a lista e separe de novo.");
-        var linked = (await StockLinks.ReadAsync(db, token, [input.ItemId])).Select(l => l.Code).ToHashSet();
+        var linked = (await StockLinks.ReadAsync(db, token, [input.ItemId], everywhere: true)).Select(l => l.Code).ToHashSet();
         var receives = input.Destination == ReplenishmentSites.Hub
             ? linked.Overlaps([ReplenishmentSites.Pharmacy, ReplenishmentSites.Surgical, ReplenishmentSites.Hub])
             : linked.Contains(input.Destination!);
@@ -242,14 +245,18 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
         return PickOutcome.Saved;
     }
 
-    /// <summary>Desfaz uma separação que ainda não entrou no espelho. Sem a separação, não há o que desfazer (204).</summary>
+    /// <summary>
+    /// Desfaz uma separação que ainda não entrou no espelho. Sem a separação, não há o que desfazer (204); fora do acesso, 404.
+    /// </summary>
     public async Task<PickOutcome> UndoAsync(Guid id, CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);
         await using var tx = await db.Database.BeginTransactionAsync(token);
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(1380997444)", token);
-        var pick = await db.ReplenishmentPicks.SingleOrDefaultAsync(p => p.Id == id, token);
+        var pick = await db.ReplenishmentPicks.IgnoreQueryFilters().SingleOrDefaultAsync(p => p.Id == id, token);
         if (pick == null) return PickOutcome.Saved;
+        if (!db.Access.AllowsItem(pick.ItemId) || !db.Access.AllowsStock(pick.Destination) || !db.Access.AllowsStock(pick.Source))
+            return PickOutcome.Missing;
         if (await MirrorAtAsync(db, token) is DateTime mirrorAt && pick.At <= Utc(mirrorAt))
             return PickOutcome.Conflict("O espelho foi importado depois dessa separação; ela já não pode ser desfeita.");
         db.ReplenishmentPicks.Remove(pick);
@@ -259,7 +266,7 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
     }
 
     private static Task<DateTime?> MirrorAtAsync(AppDbContext db, CancellationToken token) =>
-        db.StockBalances.MaxAsync(b => (DateTime?)b.UpdatedAt, token);
+        db.StockBalances.IgnoreQueryFilters().MaxAsync(b => (DateTime?)b.UpdatedAt, token);
 
     /// <summary>Separações valem depois da última importação do espelho; sem espelho, todas valem.</summary>
     private static IQueryable<ReplenishmentPick> Active(IQueryable<ReplenishmentPick> picks, DateTime? mirrorAt)
@@ -294,19 +301,22 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
     }
 
     internal sealed record PlanInput(DateTime? MirrorAt, ConsumptionWindow Window, List<DailyPlanner.Product> Products,
-        ILookup<int, DailyPlanner.Balance> Balances, ILookup<int, DailyPlanner.Pick> Picks, int Controlled, int Direct);
+        ILookup<int, DailyPlanner.Balance> Balances, ILookup<int, DailyPlanner.Pick> Picks, int Controlled, int Direct,
+        IReadOnlySet<string> Hidden);
 
     /// <summary>
     /// Produtos vinculados ao 997 ou ao 998 (e, com <paramref name="hub"/>, ao 1059) com consumo atribuído, lotes dos cinco
-    /// estoques e separações em vigor.
+    /// estoques e separações em vigor. Os vínculos vêm com todos os estoques, porque decidem de qual deles sai o consumo de cada
+    /// setor; saldo, mínimo e destino só dos liberados.
     /// </summary>
     internal static async Task<PlanInput> LoadAsync(AppDbContext db, DateOnly today, bool hub, CancellationToken token)
     {
         var mirrorAt = await MirrorAtAsync(db, token);
-        var names = await db.Locations.AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.Name, token);
-        var links = (await StockLinks.ReadAsync(db, token)).ToLookup(l => l.ItemId);
+        var hidden = ReplenishmentSites.All.Where(code => !db.Access.AllowsStock(code)).ToHashSet();
+        var names = await db.Locations.IgnoreQueryFilters().AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.Name, token);
+        var links = (await StockLinks.ReadAsync(db, token, everywhere: true)).ToLookup(l => l.ItemId);
         string[] scope = hub ? [.. ReplenishmentSites.Destinations, ReplenishmentSites.Hub] : ReplenishmentSites.Destinations;
-        var linked = links.Where(g => g.Any(l => scope.Contains(l.Code))).Select(g => g.Key).ToArray();
+        var linked = links.Where(g => g.Any(l => scope.Contains(l.Code) && !hidden.Contains(l.Code))).Select(g => g.Key).ToArray();
         var types = await ProductTypeService.ResolveAsync(db, linked, token);
         var excluded = types.Values.Where(t => t.Excluded).ToList();
         var ids = linked.Where(id => types.TryGetValue(id, out var t) && !t.Excluded).ToArray();
@@ -331,7 +341,7 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
 
         var current = new DateOnly(today.Year, today.Month, 1);
         var from = current.AddMonths(-ConsumptionRates.AnnualMonths);
-        var imported = await db.SectorConsumptions.AsNoTracking().Where(c => c.ReferenceMonth >= from && c.ReferenceMonth < current)
+        var imported = await db.SectorConsumptions.IgnoreQueryFilters().AsNoTracking().Where(c => c.ReferenceMonth >= from && c.ReferenceMonth < current)
             .Select(c => c.ReferenceMonth).Distinct().ToListAsync(token);
         var importedOn = (await db.FinancialImports.AsNoTracking().Where(f => f.ReferenceMonth >= from && f.ReferenceMonth < current)
                 .GroupBy(f => f.ReferenceMonth).Select(g => new { Month = g.Key, At = g.Max(f => f.ImportedAt) }).ToListAsync(token))
@@ -366,15 +376,17 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
             var rule = item.SourceUnit == null ? null : new UnitRule(item.SourceUnit, item.Factor ?? 1m);
             var reportUnits = units[item.Code].ToDictionary(u => u.ReferenceMonth, u => u.ReportUnit);
             var rates = ConsumptionRates.Rates(today, months, uses[item.Code], Destination, reportUnits, item.Unit, rule, destinations);
+            var visible = destinations.Where(site => !hidden.Contains(site)).ToArray();
             // O mínimo manual vale no estoque escolhido e na unidade do cadastro.
             var minimums = new Dictionary<string, decimal>();
-            string[] stocks = hub && mine.Any(l => l.Code == ReplenishmentSites.Hub) ? [.. destinations, ReplenishmentSites.Hub] : destinations;
+            string[] stocks = hub && mine.Any(l => l.Code == ReplenishmentSites.Hub) ? [.. visible, ReplenishmentSites.Hub] : visible;
             if (item is { MinimumSite: { } site, Minimum: decimal minimum } && stocks.Contains(site) &&
                 (item.TargetUnit == null || string.Equals(item.TargetUnit, item.Unit, StringComparison.OrdinalIgnoreCase)))
                 minimums[site] = minimum;
             var type = types[item.Id];
             products.Add(new(item.Id, item.Code, item.Name, item.Unit, type.Kind, type.Basis is TypeBasis.Name or TypeBasis.None,
-                DailyPlanner.Step(item.Unit, item.Name, item.Package), rates, minimums, destinations));
+                DailyPlanner.Step(item.Unit, item.Name, item.Package), rates, minimums, visible)
+                { Hidden = hidden, Elsewhere = visible.Length < destinations.Length });
         }
 
         var picks = (await Active(db.ReplenishmentPicks.AsNoTracking().Include(p => p.Lots), mirrorAt)
@@ -383,6 +395,6 @@ public sealed class ReplenishmentPlanService(IDbContextFactory<AppDbContext> fac
                 p.Lots.OrderBy(l => l.Validity ?? DateOnly.MaxValue).ThenBy(l => l.BatchNumber, StringComparer.Ordinal)
                     .Select(l => new ReplenishmentLot(l.BatchNumber, l.Validity, l.Quantity)).ToArray(), p.At, p.Actor));
         return new(mirrorAt, ConsumptionRates.Window(today, months), products, balances, picks,
-            excluded.Count(t => t.OutBySpecies), excluded.Count(t => !t.OutBySpecies));
+            excluded.Count(t => t.OutBySpecies), excluded.Count(t => !t.OutBySpecies), hidden);
     }
 }

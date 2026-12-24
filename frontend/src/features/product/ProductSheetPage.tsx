@@ -5,6 +5,7 @@ import {
   Activity, CalendarClock, CalendarDays, CircleHelp, Coins, Database, Gauge, Clock3, PackageSearch, Receipt, SearchX, Settings2, TriangleAlert, Users,
   Warehouse,
 } from 'lucide-react'
+import { useAccess } from '@/auth/SessionProvider'
 import { Quantity, Unit } from '@/components/shared/Quantity'
 import { readSheet, type ProductSheet } from '@/api/products'
 import { PageHeader, SectionPanel, StatCard } from '@/components/fiora/shared'
@@ -75,18 +76,18 @@ function Kpis({ sheet }: { sheet: ProductSheet }) {
   const soon = k.ruptureOn != null && between(today, k.ruptureOn) <= 30
   return <div className="stats-grid pd-kpis" role="list" aria-label="Números do produto">
     <div role="listitem"><StatCard icon={Warehouse} title="Estoque total" value={countCompact(k.total, unit)} exact={exact(k.total, unit)} unit={<Unit unit={unit} />}
-      description={`${quantity(k.usable, unit)} utilizável nos estoques do pedido`} /></div>
+      description={k.shared ? 'Parcial: só os estoques liberados para você' : `${quantity(k.usable, unit)} utilizável nos estoques do pedido`} /></div>
     <div role="listitem"><StatCard icon={Activity} title="Consumo médio por dia" value={k.rate > 0 ? rate(k.rate) : 'Sem consumo'} unit={k.rate > 0 ? <Unit unit={unit} /> : undefined}
-      description={k.rate <= 0 ? k.total > 0 ? 'Nenhuma saída em 6 meses' : 'Sem estoque e sem saída em 3 meses' : k.monthlyBasis ? 'Pelos 3 últimos meses fechados: pouco consumo diário registrado'
+      description={k.shared && k.rate > 0 ? 'Do hospital inteiro, não só dos seus estoques' : k.rate <= 0 ? k.total > 0 ? 'Nenhuma saída em 6 meses' : 'Sem estoque e sem saída em 3 meses' : k.monthlyBasis ? 'Pelos 3 últimos meses fechados: pouco consumo diário registrado'
         : k.averageThrough ? `Nos ${t.windowDays} dias até a última saída, em ${day(k.averageThrough)}`
           : k.average90 <= 0 ? `Média de 6 meses: sem saída nos últimos ${t.windowDays} dias`
             : `A maior entre ${t.windowDays} dias (${rate(k.average90)}) e 30 dias (${rate(k.average30)})`} /></div>
-    <div role="listitem"><StatCard icon={Gauge} title="Cobertura" value={days(k.coverage)} tone={coverageTone}
-      description={k.coverage == null ? 'Sem média de consumo para calcular' : k.recurring ? `Crítico abaixo de ${t.criticalDays} dias, urgente abaixo de ${t.urgentDays}`
+    <div role="listitem"><StatCard icon={Gauge} title="Cobertura" value={days(k.coverage, k.shared ? '—' : undefined)} tone={coverageTone}
+      description={k.shared ? 'Indisponível: parte do saldo está em outro estoque' : k.coverage == null ? 'Sem média de consumo para calcular' : k.recurring ? `Crítico abaixo de ${t.criticalDays} dias, urgente abaixo de ${t.urgentDays}`
         : `Uso esporádico: ${frequency(k.activePeriods, k.periods, k.monthlyBasis)}`} /></div>
     <div role="listitem"><StatCard icon={CalendarClock} title="Ruptura prevista" tone={soon ? 'warning' : undefined}
       value={!projection.available ? sporadic ? 'Sem previsão' : 'Sem projeção' : k.ruptureOn ? day(k.ruptureOn) : 'Não acaba'}
-      description={!projection.available ? sporadic ? 'Uso esporádico: não dá para prever a data' : 'Sem consumo compatível para projetar'
+      description={k.shared ? 'Indisponível: parte do saldo está em outro estoque' : !projection.available ? sporadic ? 'Uso esporádico: não dá para prever a data' : 'Sem consumo compatível para projetar'
         : k.ruptureOn ? `Em ${plural(between(today, k.ruptureOn), 'dia')}, com os pedidos no prazo` : `Nos próximos ${t.horizonDays} dias, com os pedidos no prazo`} /></div>
     <div role="listitem"><StatCard icon={Coins} title="Valor em estoque" value={moneyCompact(k.value, 'Sem preço')} exact={money(k.value)}
       description={k.partialValue ? 'Parcial: há lote sem preço' : 'Lotes válidos pelo último preço'} /></div>
@@ -99,7 +100,7 @@ function Kpis({ sheet }: { sheet: ProductSheet }) {
 function Rules({ sheet: { rules: r, product } }: { sheet: ProductSheet }) {
   const none = <span className="hd-muted">não definido</span>
   return <dl className="pd-rules" aria-label="Regras do cadastro">
-    <div><dt>Estoque padrão</dt><dd>{r.defaultStock ? `${r.defaultStock}${r.defaultStockName ? ' · ' + r.defaultStockName : ''}` : none}</dd></div>
+    <div><dt>Estoque padrão</dt><dd>{r.defaultStock ? `${r.defaultStock}${r.defaultStockName ? ' · ' + r.defaultStockName : ''}` : r.defaultElsewhere ? 'em estoque que você não vê' : none}</dd></div>
     {r.stocks.length > 1 && <div><dt>Também em</dt><dd>{r.stocks.filter(s => s.code !== r.defaultStock).map(s => s.name ? `${s.code} · ${s.name}` : s.code).join('; ')}</dd></div>}
     <div><dt>Etapa do pedido</dt><dd>{r.section}</dd></div>
     <div><dt>Mínimo</dt><dd>{r.minimum != null ? <><Quantity value={r.minimum} unit={product.unit} />{r.minimumStock && ' no ' + r.minimumStock}</> : none}</dd></div>
@@ -122,6 +123,7 @@ function Freshness({ sheet: { freshness: f, today } }: { sheet: ProductSheet }) 
 function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; reload: () => void; refreshing: boolean; failure?: string }) {
   const [tab, setTab] = useState<Tab>('resumo')
   const { product, family, highlight } = sheet
+  const { can } = useAccess()
   const { pathname, search } = useLocation()
   const opened = highlight ? family.members.find(m => m.code === highlight) : undefined
   const children = family.members.length - 1
@@ -137,7 +139,7 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
     <div className="pd-top"><ProductSearch /></div>
     <PageHeader eyebrow="FICHA DO PRODUTO" title={product.name} description={`Código ${product.code} · ${unitInfo(product.unit)?.name ?? product.unit} · ${product.category}`}>
       <About sheet={sheet} />
-      {sheet.editable && <Button variant="outline" asChild><Link to={productSettingsHref(product.code, pathname + search)}><Settings2 size={16} aria-hidden="true" />Configurar</Link></Button>}
+      {can('CatalogView') && <Button variant="outline" asChild><Link to={productSettingsHref(product.code, pathname + search)}><Settings2 size={16} aria-hidden="true" />Configurar</Link></Button>}
     </PageHeader>
     <div className="pd-identity">
       <StatusBadge sheet={sheet} />
@@ -167,7 +169,7 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
           <div className="hd-chart">{sheet.projection.available && sheet.projection.points.length
             ? <ProjectionChart projection={sheet.projection} unit={product.unit} criticalDays={sheet.thresholds.criticalDays} />
             : <Empty icon={CalendarClock} title="Sem projeção para este produto">
-              {sheet.status === 'UnidadeDivergente' ? 'A unidade do relatório de consumo difere do cadastro. A projeção volta quando a unidade bater.'
+              {sheet.kpis.shared ? 'Parte do saldo está em estoque que você não vê. Sem o total, não há como projetar.' : sheet.status === 'UnidadeDivergente' ? 'A unidade do relatório de consumo difere do cadastro. A projeção volta quando a unidade bater.'
                 : sheet.kpis.coverage != null ? 'Uso esporádico: a saída não segue um ritmo que dê para projetar.' : 'Sem consumo recente: não há o que projetar.'}</Empty>}</div>
         </SectionPanel>
       </Tabs.Content>

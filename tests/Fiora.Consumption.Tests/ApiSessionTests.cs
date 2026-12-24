@@ -17,48 +17,15 @@ namespace Fiora.Consumption.Tests;
 
 public sealed class ApiSessionTests
 {
-    private sealed class MockStore : IDbContextFactory<AppDbContext>
-    {
-        private readonly DbContextOptions<AppDbContext> _options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
-        public AppDbContext CreateDbContext() => new(_options);
-    }
-
-    private sealed class TestApp : WebApplicationFactory<Program>
-    {
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            builder.UseContentRoot(Path.GetFullPath("../../../../../backend", AppContext.BaseDirectory));
-            builder.ConfigureServices(services =>
-            {
-                services.RemoveAll<IDbContextFactory<AppDbContext>>();
-                services.RemoveAll<AppDbContext>();
-                services.AddSingleton<IDbContextFactory<AppDbContext>, MockStore>();
-                services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext());
-            });
-        }
-    }
-
-    private static async Task CsrfAsync(HttpClient client)
-    {
-        client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
-        var csrf = await client.GetFromJsonAsync<CsrfResponse>("/api/auth/csrf");
-        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf!.Token);
-    }
+    private static Task CsrfAsync(HttpClient client) => ApiTestApp.CsrfAsync(client);
 
     [Fact]
-    public async Task TrelloInvoiceOperationsRequireIdentityWriteRoleAndCsrf()
+    public async Task TrelloInvoiceOperationsRequireIdentityWritePermissionAndCsrf()
     {
-        using var app = new TestApp();
+        using var app = new ApiTestApp();
         using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
-        using var scope = app.Services.CreateScope();
-        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        var user = new ApplicationUser { UserName = "operator", Email = "operator@example.invalid" };
-        Assert.True((await users.CreateAsync(user, "Synthetic123!")).Succeeded);
-        foreach (var role in new[] { AuthRoles.Consulta, AuthRoles.Almoxarifado })
-            Assert.True((await roles.CreateAsync(new(role))).Succeeded);
-        Assert.True((await users.AddToRoleAsync(user, AuthRoles.Consulta)).Succeeded);
+        var user = await ApiTestApp.UserAsync(app, "operator");
+        await ApiTestApp.FeaturesAsync(app, user.Id, Feature.InvoicesView);
         const string path = "/api/trello/notas/";
         var lookup = new SigningLookup { Key = "invalida", Sandbox = true };
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync(path + "preparar", lookup)).StatusCode);
@@ -67,7 +34,7 @@ public sealed class ApiSessionTests
         await CsrfAsync(client);
         foreach (var endpoint in new[] { "preparar", "cartao", "checklist" })
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(path + endpoint, lookup)).StatusCode);
-        Assert.True((await users.AddToRoleAsync(user, AuthRoles.Almoxarifado)).Succeeded);
+        await ApiTestApp.FeaturesAsync(app, user.Id, Feature.InvoicesView, Feature.InvoicesEdit);
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path + "preparar", lookup)).StatusCode);
         await CsrfAsync(client);
@@ -80,28 +47,23 @@ public sealed class ApiSessionTests
     [Fact]
     public async Task TrelloDiscoveryRequiresAdminAndExposesOnlyConfigurationFlags()
     {
-        using var app = new TestApp().WithWebHostBuilder(b =>
+        using var app = new ApiTestApp().WithWebHostBuilder(b =>
         {
             b.UseSetting("Trello:ApiKey", "synthetic-key");
             b.UseSetting("Trello:ApiToken", "synthetic-token");
             b.UseSetting("Trello:BoardId", "FioraAb1");
         });
         using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
-        using var scope = app.Services.CreateScope();
-        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        var user = new ApplicationUser { UserName = "operator", Email = "operator@example.invalid" };
-        Assert.True((await users.CreateAsync(user, "Synthetic123!")).Succeeded);
-        foreach (var role in new[] { AuthRoles.Admin, AuthRoles.Farmacia })
-            Assert.True((await roles.CreateAsync(new(role))).Succeeded);
-        Assert.True((await users.AddToRoleAsync(user, AuthRoles.Farmacia)).Succeeded);
+        // Todas as funcionalidades liberadas não fazem de ninguém um administrador.
+        var user = await ApiTestApp.UserAsync(app, "operator");
+        await ApiTestApp.FeaturesAsync(app, user.Id, Enum.GetValues<Feature>());
         const string path = "/api/trello/status";
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(path)).StatusCode);
         await CsrfAsync(client);
         (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("operator", "Synthetic123!", false))).EnsureSuccessStatusCode();
         foreach (var endpoint in new[] { "status", "conta", "conexao", "quadro", "quadros", "cartoes", "cartoes/id/comentarios" })
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/trello/" + endpoint)).StatusCode);
-        Assert.True((await users.AddToRoleAsync(user, AuthRoles.Admin)).Succeeded);
+        await ApiTestApp.PromoteAsync(app, "operator");
         var response = await client.GetAsync(path);
         response.EnsureSuccessStatusCode();
         Assert.True(response.Headers.CacheControl?.NoStore);
@@ -116,20 +78,14 @@ public sealed class ApiSessionTests
         var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         try
         {
-            using var app = new TestApp().WithWebHostBuilder(b =>
+            using var app = new ApiTestApp().WithWebHostBuilder(b =>
             {
                 b.UseSetting("Autentique:StoragePath", dir);
                 b.UseSetting("Autentique:Enabled", "false");
             });
             using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
-            using var scope = app.Services.CreateScope();
-            var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var user = new ApplicationUser { UserName = "admin", Email = "admin@example.invalid" };
-            Assert.True((await users.CreateAsync(user, "Synthetic123!")).Succeeded);
-            foreach (var role in new[] { AuthRoles.Admin, AuthRoles.Farmacia })
-                Assert.True((await roles.CreateAsync(new(role))).Succeeded);
-            Assert.True((await users.AddToRoleAsync(user, AuthRoles.Farmacia)).Succeeded);
+            var user = await ApiTestApp.UserAsync(app, "admin");
+            await ApiTestApp.FeaturesAsync(app, user.Id, Enum.GetValues<Feature>());
             const string path = "/api/autentique/configuracao";
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(path)).StatusCode);
             await CsrfAsync(client);
@@ -140,7 +96,7 @@ public sealed class ApiSessionTests
                 new() { Field = "ATESTO_1", Name = "B", Email = "b@example.invalid", Role = "Gestora" },
                 new() { Field = "ATESTO_2", Name = "C", Email = "c@example.invalid", Role = "Diretor" }] };
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(path, config)).StatusCode);
-            Assert.True((await users.AddToRoleAsync(user, AuthRoles.Admin)).Succeeded);
+            await ApiTestApp.PromoteAsync(app, "admin");
             client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, config)).StatusCode);
             await CsrfAsync(client);
@@ -156,12 +112,11 @@ public sealed class ApiSessionTests
     }
 
     [Fact]
-    public async Task ExistingHashRoleChecksCsrfAndLogoutUseIdentityCookies()
+    public async Task ExistingHashPermissionChecksCsrfAndLogoutUseIdentityCookies()
     {
-        using var app = new TestApp();
+        using var app = new ApiTestApp();
         using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
         using var scope = app.Services.CreateScope();
-        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         Assert.Empty(await users.Users.ToArrayAsync());
         var user = new ApplicationUser { UserName = "fixture", Name = "Conta de teste", Email = "fixture@example.invalid" };
@@ -169,8 +124,7 @@ public sealed class ApiSessionTests
         user.PasswordHash = users.PasswordHasher.HashPassword(user, password);
         var hash = user.PasswordHash;
         Assert.True((await users.CreateAsync(user)).Succeeded);
-        Assert.True((await roles.CreateAsync(new(AuthRoles.Consulta))).Succeeded);
-        Assert.True((await users.AddToRoleAsync(user, AuthRoles.Consulta)).Succeeded);
+        await ApiTestApp.FeaturesAsync(app, user.Id, Feature.ImportsView, Feature.AnalysisView, Feature.StockView);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
         const string capture = "/api/notas-fiscais/captura";
@@ -186,14 +140,15 @@ public sealed class ApiSessionTests
         Assert.Contains("expires=", cookie.ToLowerInvariant());
         var me = await client.GetFromJsonAsync<SessionResponse>("/api/auth/me");
         Assert.Equal(user.Name, me!.Name);
-        Assert.Contains(AuthRoles.Consulta, me.Roles);
-        Assert.True(me.CanReadModules);
+        Assert.Equal((false, false, false), (me.Admin, me.MustChangePassword, me.Complete));
+        Assert.Equal([Feature.StockView, Feature.AnalysisView, Feature.ImportsView], me.Features.Order());
         await CsrfAsync(client);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/importacoes/Financeiro/confirmacao", new PreviewTicket("invalid"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(capture, new { chave = "teste" })).StatusCode);
-        // As notas são do acompanhamento: a Consulta exporta os críticos sem elas.
+        // As notas são do acompanhamento: quem só consulta a análise exporta os críticos sem elas.
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/estoque/criticos/sem-entrada")).StatusCode);
-        Assert.True((await users.RemoveFromRoleAsync(user, AuthRoles.Consulta)).Succeeded);
+        (await client.GetAsync("/api/estoque/itens")).EnsureSuccessStatusCode();
+        await ApiTestApp.FeaturesAsync(app, user.Id);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/estoque/itens")).StatusCode);
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/auth/logout", null)).StatusCode);
@@ -210,22 +165,11 @@ public sealed class ApiSessionTests
     [Fact]
     public async Task FinancialPreviewSurvivesRequestsAndOnlyItsOwnerCanDiscardOrConfirm()
     {
-        using var app = new TestApp();
-        using var scope = app.Services.CreateScope();
-        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        Assert.True((await roles.CreateAsync(new(AuthRoles.Farmacia))).Succeeded);
-
+        using var app = new ApiTestApp();
         async Task<HttpClient> SignedIn(string name)
         {
-            var user = new ApplicationUser { UserName = name, Email = name + "@example.invalid" };
-            Assert.True((await users.CreateAsync(user, "Synthetic123!")).Succeeded);
-            Assert.True((await users.AddToRoleAsync(user, AuthRoles.Farmacia)).Succeeded);
-            var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
-            await CsrfAsync(client);
-            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(name, "Synthetic123!", false))).StatusCode);
-            await CsrfAsync(client);
-            return client;
+            await ApiTestApp.UserAsync(app, name, admin: true);
+            return await ApiTestApp.SignInAsync(app, name);
         }
 
         using var owner = await SignedIn("owner");
@@ -262,20 +206,20 @@ public sealed class ApiSessionTests
     [Fact]
     public async Task ReplenishmentHubAcceptsOneToThirtyDaysAndReadersCannotPickOrCount()
     {
-        using var app = new TestApp();
+        using var app = new ApiTestApp();
         using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
         const string hub = "/api/reposicao/fracionamento";
         foreach (var path in new[] { hub, "/api/reposicao/avisos", "/api/reposicao/997/contagens" })
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(path)).StatusCode);
-        using (var scope = app.Services.CreateScope())
+        var user = await ApiTestApp.UserAsync(app, "leitura");
+        await ApiTestApp.FeaturesAsync(app, user.Id, Feature.ReplenishmentView, Feature.CountsView);
+        await using (var db = ApiTestApp.Db(app))
         {
-            var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var user = new ApplicationUser { UserName = "leitura", Name = "Conta de leitura", Email = "leitura@example.invalid" };
-            Assert.True((await users.CreateAsync(user, "Synthetic123!")).Succeeded);
-            Assert.True((await roles.CreateAsync(new(AuthRoles.Consulta))).Succeeded);
-            Assert.True((await users.AddToRoleAsync(user, AuthRoles.Consulta)).Succeeded);
+            db.AddRange(new Location { Id = 1, Code = "997", Name = "Farmácia" }, new Location { Id = 2, Code = "998", Name = "Bloco" },
+                new Location { Id = 3, Code = "1059", Name = "Fracionamento" }, new CatalogType { Id = 91, Name = "Sintético" });
+            await db.SaveChangesAsync();
         }
+        await ApiTestApp.ScopeAsync(app, user.Id, [1, 2, 3], [91]);
         await CsrfAsync(client);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("leitura", "Synthetic123!", false))).StatusCode);
 
@@ -310,7 +254,7 @@ public sealed class ApiSessionTests
     [Fact]
     public async Task FiveWrongPasswordsLockAccountAndApiMissesReturn404()
     {
-        using var app = new TestApp();
+        using var app = new ApiTestApp();
         using var client = app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
         using (var scope = app.Services.CreateScope())
         {

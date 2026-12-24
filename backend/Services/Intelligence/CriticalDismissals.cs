@@ -37,14 +37,15 @@ public sealed class CriticalDismissals(IDbContextFactory<AppDbContext> factory, 
         return true;
     }
 
-    /// <summary>Devolve o produto à lista. Devolve falso quando ele não estava retirado.</summary>
+    /// <summary>Devolve o produto à lista. Repetir não faz nada. Devolve falso quando o produto não existe.</summary>
     public async Task<bool> RestoreAsync(int itemId, string actor, CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);
+        if (!await db.Items.AnyAsync(i => i.Id == itemId, token)) return false;
         var today = ReportCalendar.Today(clock);
         var active = await db.Set<CriticalDismissal>().Where(d => d.ItemId == itemId && d.RestoredAt == null && d.ReturnsOn > today).ToListAsync(token);
         foreach (var row in active) (row.RestoredBy, row.RestoredAt) = (actor, clock.GetUtcNow());
         await db.SaveChangesAsync(token);
-        return active.Count > 0;
+        return true;
     }
 }

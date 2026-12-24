@@ -6,6 +6,7 @@ Aplicação hospitalar de gestão de estoque, consumo, compras e notas fiscais. 
 | --- | --- |
 | Instalar, executar, testar, gerar tipos e publicar | [Guia para desenvolvimento e hospedagem](docs/guia.md) |
 | Localizar serviços e entender permissões | [Arquitetura e módulos](docs/arquitetura.md) |
+| Entender ou mudar usuários e permissões | [Usuários e acesso](docs/acesso.md) |
 | Integrar um cliente | [Contratos HTTP](docs/api.md) |
 | Alterar leitura de relatórios | [Importações e regras](docs/importacoes.md) |
 | Ver evidências, limitações e pendências | [Relatório da migração](docs/migracao.md) |

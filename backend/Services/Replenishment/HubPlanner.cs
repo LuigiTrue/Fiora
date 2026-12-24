@@ -27,6 +27,7 @@ public static class HubPlanner
         var lots = balances.ToLookup(b => b.Site);
         var active = picks.ToList();
         var supplier = ReplenishmentSites.SupplierOf(product.Kind);
+        if (product.Elsewhere || supplier != null && product.Hidden.Contains(supplier)) return Unavailable(product, lots[ReplenishmentSites.Hub], active, today, days);
         var supply = supplier == null ? null : new DailyPlanner.LotStock(lots[supplier], today);
         var hub = new Shelf(lots[ReplenishmentSites.Hub], today);
         var shelves = product.Destinations.ToDictionary(site => site, site => new Shelf(lots[site], today));
@@ -106,6 +107,18 @@ public static class HubPlanner
             Round(daily), Round(Sum(rates.Values.Select(r => r.Annual))), Round(Sum(rates.Values.Select(r => r.Recent))), minimum,
             decimal.Round(target, 3), need, daily is > 0 ? decimal.Round(usable / daily.Value, 1) : null, status, lines.ToArray(),
             shortfall, mismatch, expiresBy);
+    }
+
+    /// <summary>Sem ver todos os destinos ou a origem, fica só o saldo do 1059 e o consumo conhecido.</summary>
+    private static DailyProduct Unavailable(DailyPlanner.Product product, IEnumerable<DailyPlanner.Balance> balances,
+        IReadOnlyList<DailyPlanner.Pick> picks, DateOnly today, int days)
+    {
+        var hub = new Shelf(balances, today);
+        foreach (var pick in picks.Where(p => p.Source == ReplenishmentSites.Hub)) hub.Remove(pick.Lots, pick.Quantity);
+        return new DailyProduct(product.ItemId, product.Code, product.Name, product.Unit, product.Kind, product.Review, hub.Usable, null, null,
+            null, product.Minimums.TryGetValue(ReplenishmentSites.Hub, out var minimum) ? minimum : null, 0, 0, null,
+            ReplenishmentStatus.Unavailable, picks.Where(p => p.Destination == ReplenishmentSites.Hub).Select(DailyPlanner.Done).ToArray(), 0, false,
+            hub.FirstExpiry is DateOnly first && first <= today.AddDays(days) ? first : null);
     }
 
     private static decimal Fill(decimal usable, decimal target) => target > 0 ? usable / target : decimal.MaxValue;

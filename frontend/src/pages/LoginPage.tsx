@@ -1,11 +1,10 @@
 import { Brand } from '@/brand/Brand'
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, Eye, EyeOff } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-
-
+import { PasswordField } from '@/components/shared/PasswordField'
 import { identity } from '@/brand/appearance'
 import { ApiError, login } from '../api/client'
 import { useSession } from '../auth/SessionProvider'
@@ -26,8 +25,6 @@ type Feedback = keyof typeof messages
 export function LoginPage() {
   const { user, refresh } = useSession()
   const location = useLocation()
-  const [passwordVisible, setPasswordVisible] = useState(false)
-  const visibilityAction = passwordVisible ? 'Ocultar senha' : 'Mostrar senha'
   const [feedback, setFeedback] = useState<{ current: Feedback; previous: Feedback }>({ current: 'idle', previous: 'idle' })
   const { current, previous } = feedback
   const busy = current === 'pending'
@@ -90,20 +87,7 @@ export function LoginPage() {
               <label>Usuário ou e-mail
                 <Input className="h-12 text-base" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required {...fieldFeedback('username')} />
               </label>
-              <div className="grid gap-[.45rem]">
-                <label htmlFor="login-password">Senha</label>
-                <div className="relative">
-                  <Input id="login-password" name="password" type={passwordVisible ? 'text' : 'password'}
-                    className="h-12 pe-14 text-base [&::-ms-reveal]:hidden" autoComplete="current-password"
-                    autoCapitalize="none" autoCorrect="off" spellCheck={false} required {...fieldFeedback('password')} />
-                  <Button type="button" variant="ghost" size="icon" aria-controls="login-password"
-                    aria-label={visibilityAction} title={visibilityAction}
-                    className="absolute inset-e-0.5 top-0.5 size-11 p-0 text-muted-foreground focus-visible:-outline-offset-2"
-                    onClick={() => setPasswordVisible(visible => !visible)}>
-                    {passwordVisible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                  </Button>
-                </div>
-              </div>
+              <PasswordField large id="login-password" label="Senha" name="password" autoComplete="current-password" required {...fieldFeedback('password')} />
             </div>
             <label className="check"><input name="remember" type="checkbox" /> Manter sessão</label>
             <Button type="submit" className="h-12 w-full justify-between px-4" disabled={busy}>

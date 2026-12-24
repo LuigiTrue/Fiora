@@ -5,7 +5,7 @@ import { SectionPanel } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useServiceRead } from '@/lib/useServiceRead'
-import { canEditOperations } from '@/modules'
+import { can } from '@/modules'
 import { SettingsLoading } from './SettingsLoading'
 
 function LimitsForm({ limits, canEdit }: { limits: AlertLimits; canEdit: boolean }) {
@@ -31,7 +31,7 @@ function LimitsForm({ limits, canEdit }: { limits: AlertLimits; canEdit: boolean
         <p className="cat-hint">Última compra contra a média de 12 meses, já descontada a inflação (IPCA).</p></div></div></fieldset>
     {state.error && <p role="alert" className="cat-error cat-inset">{state.error}</p>}
     <div className="cat-actions"><span role="status" className="cat-hint">{state.message || (canEdit ? 'Valem para todo o Fiora.' : '')}</span>
-      {canEdit ? <Button type="submit" disabled={state.busy}>{state.busy ? 'Salvando…' : 'Salvar limites'}</Button> : <span className="cat-hint">Só quem edita o estoque muda os limites.</span>}</div>
+      {canEdit ? <Button type="submit" disabled={state.busy}>{state.busy ? 'Salvando…' : 'Salvar limites'}</Button> : <span className="cat-hint">Só muda os limites quem altera cadastros e tem todos os estoques e tipos liberados.</span>}</div>
   </form>
 }
 
@@ -40,6 +40,6 @@ export default function AlertSettings() {
   const { user } = useSession()
   const { data, error, retry } = useServiceRead(readLimits)
   if (!data && !error) return <SettingsLoading kind="account" />
-  return <SectionPanel title="Alertas" description="Limites da aba Atenção, iguais para todos os produtos.">{data ? <LimitsForm limits={data} canEdit={canEditOperations(user?.roles ?? [])} />
+  return <SectionPanel title="Alertas" description="Limites da aba Atenção, iguais para todos os produtos.">{data ? <LimitsForm limits={data} canEdit={can(user, 'CatalogEdit') && user!.complete} />
     : <div className="cat-empty" role="alert"><p>Os limites não carregaram. {error}</p><Button variant="outline" onClick={retry}>Tentar de novo</Button></div>}</SectionPanel>
 }

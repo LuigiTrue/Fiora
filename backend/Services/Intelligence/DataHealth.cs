@@ -67,10 +67,11 @@ public sealed class DataHealthService(IDbContextFactory<AppDbContext> factory, T
     {
         var diary = await db.ConsumptionImports.AsNoTracking().OrderByDescending(r => r.RecordedThrough)
             .ThenByDescending(r => r.ImportedAt).Select(r => new { r.RecordedThrough, r.ImportedAt }).FirstOrDefaultAsync(token);
-        var snapshot = await db.StockSnapshots.AsNoTracking().GroupBy(_ => 1)
+        // A atualidade é do relatório inteiro, mesmo sem produto visível nele.
+        var snapshot = await db.StockSnapshots.IgnoreQueryFilters().AsNoTracking().GroupBy(_ => 1)
             .Select(g => new { Day = g.Max(s => s.Day), At = g.Max(s => s.CapturedAt) }).FirstOrDefaultAsync(token);
         var legacyMirror = snapshot == null
-            ? await db.StockBalances.AsNoTracking().MaxAsync(b => (DateTime?)b.UpdatedAt, token) : null;
+            ? await db.StockBalances.IgnoreQueryFilters().AsNoTracking().MaxAsync(b => (DateTime?)b.UpdatedAt, token) : null;
         var entries = await db.StockEntryImports.AsNoTracking().OrderByDescending(r => r.ImportedAt)
             .Select(r => new { r.ReferenceMonth, r.ImportedAt }).FirstOrDefaultAsync(token);
         var prices = await db.FinancialImports.AsNoTracking().OrderByDescending(r => r.ReferenceMonth)
@@ -152,7 +153,7 @@ public sealed class DataHealthService(IDbContextFactory<AppDbContext> factory, T
     {
         const string key = "preco-ausente", title = "Consumo sem preço no último mês fechado";
         const string impact = "O valor desses itens fica fora da curva ABC e da estimativa de pedidos.";
-        var last = await db.MonthlyConsumptions.AsNoTracking().Where(m => m.IsComplete)
+        var last = await db.MonthlyConsumptions.IgnoreQueryFilters().AsNoTracking().Where(m => m.IsComplete)
             .OrderByDescending(m => m.Year).ThenByDescending(m => m.Month).Select(m => new { m.Year, m.Month }).FirstOrDefaultAsync(token);
         if (last == null) return new(key, title, CheckSeverity.Media, 0, impact, []);
         var month = new DateOnly(last.Year, last.Month, 1);

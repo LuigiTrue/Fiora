@@ -84,7 +84,7 @@ dotnet build Fiora.sln
 env -u FIORA_RUN_POSTGRES_TESTS -u CONSUMPTION_TEST_CONNECTION dotnet test Fiora.sln --no-build
 ```
 
-Os testes de sessão exercitam o Identity com um provedor em memória. Os testes relacionais legados são informados como ignorados. A fixture relacional cria e remove bancos descartáveis e inclui um teste que aplica migrations. Ela deve permanecer desligada sob as restrições desta migração.
+Os testes de sessão exercitam o Identity com um provedor em memória. `AccessDataTests` e `AccessMigrationTests` conferem o [acesso por usuário](acesso.md) e, com a fixture ligada, também o SQL do PostgreSQL. Os testes relacionais legados são informados como ignorados. A fixture relacional cria e remove bancos descartáveis e inclui um teste que aplica migrations. Ela deve permanecer desligada sob as restrições desta migração.
 
 ## Gerar uma publicação de produção
 
@@ -129,7 +129,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Abra `http://localhost:8080`. O serviço `migrate` roda `docker-entrypoint.sh migrate`, que executa `dotnet Fiora.dll --migrate`: aplica as migrations do EF Core compiladas na aplicação e cria roles e o administrador inicial se ainda não existirem. Os dados ficam nos volumes `pgdata` e `appdata`.
+Abra `http://localhost:8080`. O serviço `migrate` roda `docker-entrypoint.sh migrate`, que executa `dotnet Fiora.dll --migrate`: aplica as migrations do EF Core compiladas na aplicação e cria o administrador inicial se não houver um ativo. Ele troca a senha na primeira entrada e cadastra os demais em **Configurações → Usuários** ([acesso](acesso.md)). Os dados ficam nos volumes `pgdata` e `appdata`.
 
 ## Publicar no Render
 
@@ -144,7 +144,7 @@ Discos persistentes exigem instâncias pagas (Starter ou superior). Serviços co
 
 O Render termina o TLS no domínio `https://<serviço>.onrender.com` ou no domínio próprio, com certificado automático, e redireciona HTTP para HTTPS. O Kestrel escuta HTTP na porta interna e respeita `X-Forwarded-Proto`. Cookies saem com `Secure` e a resposta inclui HSTS. A captura de NF usa `showDirectoryPicker`, que exige contexto seguro, atendido pelo HTTPS do Render.
 
-O entrypoint monta `DATABASE_URL` a partir de `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD`. Em Production, `DATABASE_URL` tem prioridade sobre `AIVEN_DATABASE_URL`. O comando de pré-deploy `/app/docker-entrypoint.sh migrate` aplica as migrations antes de cada versão. Se dois serviços publicarem juntos no mesmo banco, uma trava faz o segundo esperar e encontrar as migrations já aplicadas. Se `IdentitySeed__AdminPassword` estiver definido, também cria o administrador inicial, sem alterar senha de conta existente. Para redefinir a senha de um administrador existente, defina `IdentitySeed__ResetPassword=true` com a nova senha em `IdentitySeed__AdminPassword`, faça um deploy e remova a variável em seguida. A redefinição também zera o bloqueio por tentativas. O contêiner inicia como root só para ajustar a posse do disco e depois roda como o usuário `app`. O health check é `GET /healthz`.
+O entrypoint monta `DATABASE_URL` a partir de `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD`. Em Production, `DATABASE_URL` tem prioridade sobre `AIVEN_DATABASE_URL`. O comando de pré-deploy `/app/docker-entrypoint.sh migrate` aplica as migrations antes de cada versão. Se dois serviços publicarem juntos no mesmo banco, uma trava faz o segundo esperar e encontrar as migrations já aplicadas. Se `IdentitySeed__AdminPassword` estiver definido e não houver administrador ativo, também cria o administrador inicial, que troca a senha na primeira entrada. Para recuperar o acesso, defina `IdentitySeed__ResetPassword=true` com a nova senha em `IdentitySeed__AdminPassword`, faça um deploy e remova a variável em seguida ([detalhes](acesso.md#primeiro-administrador)). O contêiner inicia como root só para ajustar a posse do disco e depois roda como o usuário `app`. O health check é `GET /healthz`.
 
 As chaves de Data Protection ficam em `DataProtection__KeysPath` (`/var/data/keys`). Elas assinam cookies e criptografam os dados fiscais (`ProtectedFacts`) gravados no banco. Perder o disco deixa esses campos ilegíveis. Os snapshots diários do disco no Render servem de cópia.
 
@@ -254,7 +254,7 @@ Se o navegador rejeitar o certificado, verifique com `dotnet dev-certs https --c
 
 #### Uso da captura
 
-1. Entre com perfil Admin, Farmacia ou Almoxarifado e abra **Operações → Captura de Notas Fiscais**.
+1. Entre com um usuário que tenha **Notas fiscais: Alterar** e abra **Operações → Captura de Notas Fiscais**.
 2. No Firefox, prossiga diretamente à leitura da chave. No Chrome ou Edge, selecione a pasta do ano em **Configurações → Integrações documentais → Pasta padrão das notas fiscais** ou na captura. Conceda acesso de leitura e gravação. A escolha vale para sua conta neste navegador.
 3. Ative **Revisar nome antes de salvar** quando quiser editar o nome usado na pasta. A gravação ocorre ao confirmar os atestos. Notas irregulares sempre aguardam revisão.
 4. Leia o código de barras com um leitor USB que emita Enter, ou cole a chave e pressione Enter ou **Buscar NF**. Confira o contador de 44 dígitos.
@@ -310,6 +310,6 @@ Configuração do Drive e detalhes em [Google Drive](google-drive.md).
 
 ## Consultar a integração do Trello
 
-Entre com perfil Admin e abra **Configurações → Trello**. Clique em **Testar conexão** para conferir a conta e o quadro. Confira os nomes das listas, copie os IDs pelos botões ao lado de cada uma e revise as etiquetas e os campos personalizados. O horário indica quando os dados foram verificados. A tela não altera o Trello.
+Entre como administrador e abra **Configurações → Trello**. Clique em **Testar conexão** para conferir a conta e o quadro. Confira os nomes das listas, copie os IDs pelos botões ao lado de cada uma e revise as etiquetas e os campos personalizados. O horário indica quando os dados foram verificados. A tela não altera o Trello.
 
 Consulte a [configuração do Trello](trello.md) para preparar as credenciais no backend.

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowRight, Info, PackageCheck } from 'lucide-react'
+import { AccessLink } from '@/components/shared/AccessLink'
 import { Quantity } from '@/components/shared/Quantity'
 import type { HomePanel } from '@/api/dashboard'
 import { SectionPanel } from '@/components/fiora/shared'
@@ -23,7 +23,7 @@ export function TransferBlock({ panel }: { panel: HomePanel }) {
   return <SectionPanel id="transferencias" className="hd-block" title={title}
     action={transfers.length > 0 && <span className="hd-summary">{plural(transfers.length, 'sugestão', 'sugestões')}<small>{plural(products, 'produto')}</small></span>}>
     {!freshness.sectorTo && <p className="hd-notice"><Info size={16} aria-hidden="true" />
-      <span>A regra de consumo concentrado precisa do consumo por setor. Importe o relatório financeiro em <Link to="/DataUpdates">Atualização de dados</Link> para ela entrar na conta.</span></p>}
+      <span>A regra de consumo concentrado precisa do consumo por setor. Importe o relatório financeiro em <AccessLink to="/DataUpdates">Atualização de dados</AccessLink> para ela entrar na conta.</span></p>}
     {transfers.length ? <>
       <div className="hd-tools">
         <SearchField label="Buscar código ou produto" value={search} onChange={v => { setSearch(v); paged.reset() }} />

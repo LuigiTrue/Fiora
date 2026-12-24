@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Activity, Boxes, CalendarClock, CalendarDays, CalendarOff, OctagonAlert, ShieldCheck, SlidersHorizontal, TrendingUp, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { useAccess } from '@/auth/SessionProvider'
 import { readAttention, type AttentionKind, type AttentionReport, type AttentionRow } from '@/api/stockAlerts'
 import { SectionPanel } from '@/components/fiora/shared'
 import { Quantity } from '@/components/shared/Quantity'
@@ -37,11 +38,12 @@ function reason(kind: AttentionKind, { delivery: d, price, coverage }: Attention
 }
 
 function Occurrences({ row, today }: { row: AttentionRow; today: string }) {
+  const { can } = useAccess()
   const { pathname, search } = useLocation()
   return <ul className="sa-occurrences">{row.kinds.map(kind => {
     const { label, icon: Icon, band } = kinds[kind]
     return <li key={kind}><span className="hd-band" data-band={band}><Icon size={14} aria-hidden="true" />{label}</span><small>{reason(kind, row, today)}</small>
-      {kind === 'SemPrazo' && <Link className="sa-term" to={withReturn(deliveriesHref({ sc: row.delivery!.number }), pathname + search)}>Informar prazo</Link>}</li>
+      {kind === 'SemPrazo' && can('SolicitationsEdit') && <Link className="sa-term" to={withReturn(deliveriesHref({ sc: row.delivery!.number }), pathname + search)}>Informar prazo</Link>}</li>
   })}</ul>
 }
 
@@ -75,6 +77,7 @@ function PriceTable({ rows }: { rows: AttentionRow[] }) {
 
 /** Atenção: um produto por linha, com todas as ocorrências dele. O tipo escolhido fica no endereço (`?tipo=`). */
 export function AttentionPanel() {
+  const { can } = useAccess()
   const { data, error, retry } = useServiceRead(readAttention)
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState('')
@@ -104,7 +107,7 @@ export function AttentionPanel() {
     </ul>
     <SectionPanel className="hd-block" title="Produtos que pedem atenção" action={<div className="sa-limits">
       <span>Estoque alto: mais de {plural(limits.coverageDays, 'dia')}<br />Preço: mais de {percent(limits.priceIncrease)} acima do IPCA</span>
-      <Button asChild variant="outline" size="sm"><Link to={withReturn('/Configuracoes?aba=alerts', '/StockAnalysis?' + params)}><SlidersHorizontal aria-hidden="true" />Ajustar limites</Link></Button></div>}>
+      {can('CatalogView') && <Button asChild variant="outline" size="sm"><Link to={withReturn('/Configuracoes?aba=alerts', '/StockAnalysis?' + params)}><SlidersHorizontal aria-hidden="true" />Ajustar limites</Link></Button>}</div>}>
       <div className="hd-tools" role="group" aria-label="Tipo de ocorrência">
         <Button size="sm" variant={kind ? 'outline' : 'secondary'} aria-pressed={!kind} onClick={() => choose(null)}>Todas<span className="sa-count">{count(data.rows.length)}</span></Button>
         {data.counts.map(({ kind: k, products }) => <Button key={k} size="sm" variant={kind === k ? 'secondary' : 'outline'} aria-pressed={kind === k}

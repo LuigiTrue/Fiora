@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Fiora.Domain.Entities;
 using Fiora.Infrastructure.Identity;
 using Fiora.Models;
 using Fiora.Services.Interfaces;
@@ -15,7 +16,7 @@ public sealed class SigningUpload
     public required string Metadata { get; init; }
 }
 
-[ApiController, Authorize(Policy = Access.EditOperations), Route("api/autentique")]
+[ApiController, Requires(Feature.InvoicesEdit), Route("api/autentique")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(409), ProducesResponseType<ProblemDetails>(503)]
 public sealed class AutentiqueController(IAutentiqueService service, TrackingBridge tracking) : ControllerBase
@@ -25,7 +26,7 @@ public sealed class AutentiqueController(IAutentiqueService service, TrackingBri
     [HttpGet("configuracao"), ProducesResponseType<SigningSettings>(200)]
     public Task<IActionResult> Settings() => Handle(() => Task.FromResult<IActionResult>(Ok(service.Settings())));
 
-    [HttpPost("configuracao"), Authorize(Roles = AuthRoles.Admin), ProducesResponseType(204)]
+    [HttpPost("configuracao"), AdminOnly, ProducesResponseType(204)]
     public Task<IActionResult> Configure(SigningDefaults defaults) => Handle(() =>
     {
         service.Configure(defaults);

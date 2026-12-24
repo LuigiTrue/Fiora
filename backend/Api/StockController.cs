@@ -1,14 +1,15 @@
 using Fiora.Services.Implementatios;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Fiora.Domain.Entities;
 using Fiora.Services.Import;
 
 namespace Fiora.Api;
 
-[ApiController, Authorize(Policy = Access.ReadModules), Route("api/estoque")]
+[ApiController, Route("api/estoque")]
 public sealed class StockController : ControllerBase
 {
-    [HttpGet("indicadores")]
+    [HttpGet("indicadores"), Requires(Feature.AnalysisView, Feature.PurchasingView)]
     public async Task<ActionResult<StockIndicators>> Indicators([FromServices] StockDashboard dashboard,
         [FromServices] TimeProvider clock, CancellationToken token, [FromQuery] DateOnly? mes = null)
     {
@@ -23,7 +24,7 @@ public sealed class StockController : ControllerBase
     /// <summary>
     /// Itens em estoque: um produto por família, com busca e filtros combináveis (docs/itens-em-estoque.md). Só leitura.
     /// </summary>
-    [HttpGet("itens")]
+    [HttpGet("itens"), Requires(Feature.StockView)]
     public Task<Fiora.Services.Intelligence.StockItemsPage> Items([FromServices] Fiora.Services.Intelligence.StockItemsService service,
         [FromQuery] Fiora.Services.Intelligence.StockItemsFilter filter, CancellationToken token) => service.ReadAsync(filter, token);
 }

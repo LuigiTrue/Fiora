@@ -38,6 +38,9 @@ import { PageTabList } from '@/components/ui/PageTabList'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Marker } from '@/components/ui/marker'
 import { BarList } from '@/components/shared/BarList'
+import { AccessLink } from '@/components/shared/AccessLink'
+import { PasswordField } from '@/components/shared/PasswordField'
+import { AccessNotice } from '@/features/access/AccessNotice'
 import { ColumnChart } from '@/components/shared/ColumnChart'
 import { PeriodFilter } from '@/components/shared/PeriodFilter'
 import { CatalogChip } from '@/features/settings/CatalogParts'
@@ -47,7 +50,7 @@ import { StockSelect } from '@/features/stock/StockSelect'
 import { Select } from '@/features/tracking/shared'
 import { StockStatus, statuses } from '@/features/product/status'
 
-const items = navigation({ canReadModules: true, roles: ['Admin'] })
+const items = navigation({ features: ['StockView', 'AnalysisView', 'ImportsView', 'PurchasingView', 'SolicitationsView', 'InvoicesView', 'InvoicesEdit', 'ReplenishmentView'] })
 const variants = ['default', 'secondary', 'outline', 'destructive', 'ghost', 'link'] as const
 const sizes = ['xs', 'sm', 'default', 'lg', 'icon-xs', 'icon-sm', 'icon', 'icon-lg'] as const
 const options = ['Todos', 'Regular', 'Crítico']
@@ -232,6 +235,7 @@ function Library() {
             <CatalogChoice />
             <CatalogChips />
             <CatalogPeriod />
+            <CatalogAccess />
             <SectionPanel title="Navegação e feedback">
               <div className="grid min-w-0 gap-4 p-5 pt-0">
                 <Tabs.Root defaultValue="inventory">
@@ -332,6 +336,18 @@ function CatalogPeriod() {
   return <SectionPanel id="periodo" title="Filtro de período"
     description="PeriodFilter: duas datas nativas e limite de 3 meses. Período incompleto ou longo demais mostra o aviso e não muda a lista.">
     <div className="px-5 pb-5" data-testid="period"><PeriodFilter legend="Emissão" value={period} max="2026-12-31" onChange={setPeriod} /></div>
+  </SectionPanel>
+}
+
+// Peças do controle de acesso: aviso, link que respeita a permissão e campo de senha.
+function CatalogAccess() {
+  return <SectionPanel id="acesso" title="Acesso"
+    description="AccessNotice: o que falta e quem resolve. AccessLink: vira texto quando o destino não está liberado. PasswordField: senha com o botão de mostrar.">
+    <div className="grid gap-4 px-5 pb-5" data-testid="access">
+      <AccessNotice title="Nenhum produto liberado para você">Falta liberar pelo menos um estoque e um tipo de produto. Procure quem administra o Fiora.</AccessNotice>
+      <p><AccessLink to="/Estoque/Itens">Itens em estoque</AccessLink></p>
+      <div className="max-w-sm"><PasswordField label="Senha nova" autoComplete="off" /></div>
+    </div>
   </SectionPanel>
 }
 

@@ -1,0 +1,50 @@
+/* Troca de senha: entrada com senha provisória e Configurações → Conta. */
+.pw-form { display: grid; gap: 1rem; font-size: .9rem; }
+.pw-form label { font-weight: 500; }
+.pw-rules { display: grid; gap: 3px; margin: -.35rem 0 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
+.pw-rules li { display: flex; gap: 8px; }
+.pw-rules li > span:first-child { flex: none; width: 1em; text-align: center; }
+.pw-rules li[data-ok] { color: var(--foreground); }
+.pw-error { margin: 0; padding-left: 10px; border-left: 2px solid var(--destructive); color: var(--destructive); font-size: 13px; line-height: 1.5; }
+.pw-intro { margin: -1rem 0 1.5rem; font-size: .9rem; line-height: 1.55; color: var(--muted-foreground); }
+.pw-leave { justify-self: center; margin-top: .75rem; }
+
+.acc-notice { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 24px; padding: 14px 16px; background: var(--muted); border: 1px solid var(--border); border-left: 3px solid var(--primary); }
+.acc-notice > svg { flex: none; margin-top: 1px; color: var(--primary); }
+.acc-notice strong { font-size: 14px; font-weight: 600; }
+.acc-notice p { margin: 4px 0 0; font-size: 13px; line-height: 1.55; color: var(--muted-foreground); }
+
+/* Configurações → Usuários. Lista, painel e tabela vêm de catalog.css. */
+.acc-unseen { margin-bottom: 22px; }
+.acc-block-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 14px; }
+.cat-block .acc-block-head h3 { margin: 0; }
+.acc-mark { display: flex; gap: 4px; }
+.acc-form { gap: 0; }
+.acc-form .cat-block:first-child { padding-top: 4px; }
+.cat-hint.acc-lead { margin-bottom: 12px; }
+.acc-sheet-error { margin-bottom: 14px; }
+.acc-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; }
+.acc-areas fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.acc-areas legend { width: 100%; padding: 0 0 5px; margin-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; }
+.acc-areas legend small { margin-left: 8px; font-size: 11px; font-weight: 400; color: var(--muted-foreground); }
+.acc-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; margin: 0; min-width: 0; }
+.acc-checks > .cat-hint { grid-column: 1 / -1; }
+.acc-account { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.acc-account .cat-hint { flex-basis: 100%; }
+.acc-password { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: var(--muted); border: 1px solid var(--border); }
+.acc-password code { font-family: var(--font-mono); font-size: 18px; letter-spacing: 1px; user-select: all; overflow-wrap: anywhere; }
+.acc-audit :is(th, td) { vertical-align: top; }
+.acc-audit td > strong { font-weight: 600; font-size: 14px; }
+.acc-audit .acc-when { white-space: nowrap; font-weight: 400; font-variant-numeric: tabular-nums; }
+.acc-changes { display: grid; gap: 3px; margin: 4px 0 6px; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.acc-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 12px 14px; background: var(--muted); border: 1px solid var(--border); }
+.acc-values h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.acc-values dl { display: grid; gap: 8px; margin: 0; font-size: 12px; line-height: 1.5; }
+.acc-values dt { color: var(--muted-foreground); text-align: left; }
+.acc-values dd { margin: 0; text-align: left; overflow-wrap: anywhere; }
+.acc-pages { padding-top: 16px; }
+
+@media (max-width: 640px) {
+  .acc-areas, .acc-checks, .acc-values { grid-template-columns: minmax(0, 1fr); }
+  .acc-audit td:last-child { margin-top: 4px; }
+}

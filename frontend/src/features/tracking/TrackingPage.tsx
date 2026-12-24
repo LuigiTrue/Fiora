@@ -82,7 +82,7 @@ function Queue({data,filter,change,open,clear}:{data:Panel;filter:Filter;change:
   </Card>
 }
 
-export default function TrackingPage({admin,username}:{admin:boolean;username:string}) {
+export default function TrackingPage({admin,edit,username}:{admin:boolean;edit:boolean;username:string}) {
   const [data,setData]=useState<Panel>()
   const [fields,setFields]=useState(initial)
   // A pendência escolhida fica no endereço: o cartão da Visão geral abre a lista já filtrada, e recarregar não perde o filtro.
@@ -108,14 +108,15 @@ export default function TrackingPage({admin,username}:{admin:boolean;username:st
     const previous=batch.current
     batch.current=data.success ?? null
     if(manual.current){ manual.current=false; return }
-    if(previous===undefined || !data.success || previous===data.success || automatic.current) return
+    // Só quem altera notas manda anexos da pasta para o cartão.
+    if(!edit || previous===undefined || !data.success || previous===data.success || automatic.current) return
     const controller=new AbortController()
     automatic.current=controller
     afterBatch(username,controller.signal).then(message=>{
       if(!controller.signal.aborted && message) setMessage(message)
     }).catch(()=>{if(!controller.signal.aborted) setMessage('Confira a pasta e sincronize os anexos novamente.')})
       .finally(()=>{automatic.current=null})
-  },[data,username])
+  },[data,edit,username])
   const refresh=()=>setVersion(v=>v+1)
   const close=()=>setModal(undefined)
   const change=({metric:next,...patch}:Filter)=>{
@@ -172,8 +173,8 @@ export default function TrackingPage({admin,username}:{admin:boolean;username:st
       <PageTabList label="Acompanhamento de notas" tabs={tabs}/>
       <div className="flex flex-wrap gap-2">
         {admin && <Button variant="outline" size="icon" aria-label="Configurar acompanhamento" disabled={!data} onClick={()=>setModal('options')}><Settings2/></Button>}
-        <Button variant="outline" disabled={!!busy} onClick={()=>void run('sync')}><RefreshCw className={busy==='sync'?'motion-safe:animate-spin':''}/>{busy==='sync'?'Lendo o Trello…':'Sincronizar'}</Button>
-        <Button onClick={()=>setModal('register')}><Plus/>Registrar nota</Button>
+        {edit && <><Button variant="outline" disabled={!!busy} onClick={()=>void run('sync')}><RefreshCw className={busy==='sync'?'motion-safe:animate-spin':''}/>{busy==='sync'?'Lendo o Trello…':'Sincronizar'}</Button>
+        <Button onClick={()=>setModal('register')}><Plus/>Registrar nota</Button></>}
       </div>
     </div>
     {error && <div role="alert">{error} <Button variant="outline" onClick={refresh}>Tentar de novo</Button></div>}
@@ -221,8 +222,8 @@ export default function TrackingPage({admin,username}:{admin:boolean;username:st
       <Tabs.Content className="min-w-0" value="analysis"><Analysis data={data} filter={filter} change={change} drill={drill} totals={pick(['sent','sentValue','openValue','review'])}/></Tabs.Content>
       {modal==='options' && admin && <Settings options={data.options} close={close} refresh={refresh}/>}
     </>}
-    {typeof modal==='number' && <InvoiceDialog username={username} id={modal} close={close} refresh={()=>{manual.current=true;refresh()}}/>}
-    {modal==='register' && <ImportForm open={setModal} refresh={refresh} close={close}/>}
+    {typeof modal==='number' && <InvoiceDialog username={username} edit={edit} id={modal} close={close} refresh={()=>{manual.current=true;refresh()}}/>}
+    {modal==='register' && edit && <ImportForm open={setModal} refresh={refresh} close={close}/>}
     {modal==='share' && <Share text={text} close={close}/>}
   </Tabs.Root>
 }

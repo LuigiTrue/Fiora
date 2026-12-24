@@ -58,6 +58,10 @@ O teste HTTP inicial revelou que o filtro antiforgery do MVC escolhido exigia se
 - A primeira integração das interfaces operacionais deve seguir os contratos já expostos. Pedidos, XYZ, catálogo, DANFE e demais consultas internas precisam de DTOs e autorização específicos quando ganharem endpoints. Sete serviços já continham métodos ainda não implementados antes da migração.
 - Validar a regra de permissão para PDF, os requisitos de pagamentos/emergências e, antes de uma publicação futura, a configuração de chaves de Data Protection do Web Service. A identidade visual e o Design System ficam para uma etapa própria.
 
+## Depois da migração
+
+Em dezembro de 2026, com aprovação do responsável, o acesso deixou de seguir os perfis e passou a ser definido por usuário, e as senhas passaram a bcrypt, convertidas na próxima entrada de cada pessoa. As contas, os hashes e os perfis gravados foram preservados. Regras e forma de voltar atrás em [usuários e acesso](acesso.md).
+
 ## Como consultar o contexto
 
 Leia o AGENTS.md da raiz para as restrições comuns. O AGENTS.md de backend ou frontend detalha o fluxo da camada. O guia mantém os comandos reais, inclusive para iniciar Codex em um subdiretório. Os documentos em historico/ são fontes sobre versões anteriores. Para uma alteração de regra ou contrato, atualize o documento técnico correspondente na mesma mudança. [Guia de utilização](guia.md)

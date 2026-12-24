@@ -6,7 +6,7 @@ using Fiora.Services.Interfaces;
 
 namespace Fiora.Api;
 
-[ApiController, Authorize(Roles = AuthRoles.Admin), Route("api/trello")]
+[ApiController, AdminOnly, Route("api/trello")]
 [Produces("application/json")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(404)]

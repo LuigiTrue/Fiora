@@ -33,7 +33,7 @@ O produto da lista que já chegou em NF, mas ainda sem entrada no sistema, leva 
 - o checklist do cartão no Trello tem desmarcado um item que cita a **entrada** (`InvoiceRules.AwaitsEntry`), na última sincronização;
 - o produto, ou outro da mesma família, está no **Registro de Produtos** da nota.
 
-É só informação: o estoque impresso é o do espelho, e nenhum cálculo soma o que chegou. Nenhuma outra tela de estoque usa esses registros assim. O perfil Consulta não abre as notas; o PDF dele sai sem essa parte e diz isso. Se a leitura das notas falhar, o PDF não é gerado, para não esconder o que já chegou.
+É só informação: o estoque impresso é o do espelho, e nenhum cálculo soma o que chegou. Nenhuma outra tela de estoque usa esses registros assim. Quem não consulta Notas fiscais recebe o PDF sem essa parte, com o aviso. Se a leitura das notas falhar, o PDF não é gerado, para não esconder o que já chegou.
 
 ## Atenção
 
