@@ -494,14 +494,14 @@ export const dataHealth = {
 // Itens em estoque: 40 produtos inventados. A filtragem imita só o necessário para os testes; as regras são do servidor.
 const stockItems = Array.from({ length: 40 }, (_, i) => {
   const seed = [
-    { code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', group: 3, status: 'Urgente', coverage: 5.6, stock: 70, abc: 'A', xyz: 0, request: null },
-    { code: '000456', name: 'Solução de teste 0,9% bolsa 500 mL', unit: 'FR', group: 6, status: 'Critico', coverage: 10.6, stock: 900, abc: 'A', xyz: 1,
+    { code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', status: 'Urgente', coverage: 5.6, stock: 70, abc: 'A', xyz: 0, request: null },
+    { code: '000456', name: 'Solução de teste 0,9% bolsa 500 mL', unit: 'FR', status: 'Critico', coverage: 10.6, stock: 900, abc: 'A', xyz: 1,
       request: { count: 1, number: '7001', missing: 600, expected: '2026-01-20', late: true } },
-    { code: '001010', name: 'Equipo de teste para bomba', unit: 'UN', group: 21, status: 'Regular', coverage: 25, stock: 12300, abc: 'B', xyz: null,
+    { code: '001010', name: 'Equipo de teste para bomba', unit: 'UN', status: 'Regular', coverage: 25, stock: 12300, abc: 'B', xyz: null,
       request: { count: 2, number: '7010', missing: 1500, expected: '2026-02-12', late: false } },
-    { code: '002020', name: 'Avental de teste descartável', unit: 'UN', group: 9, status: 'SemConsumo', coverage: null, stock: 950, abc: null, xyz: null, request: null },
-    { code: '000654', name: 'Lâmina de teste especial n.º 60', unit: 'UN', group: 7, status: 'SobDemanda', coverage: 10, stock: 1, abc: 'C', xyz: null, request: null },
-  ][i] ?? { code: String(5000 + i).padStart(6, '0'), name: `Material de teste ${String(i).padStart(2, '0')}`, unit: 'CX', group: 7, status: 'Excesso', coverage: 100 + i * 9, stock: 200 + i, abc: 'C', xyz: 2, request: null }
+    { code: '002020', name: 'Avental de teste descartável', unit: 'UN', status: 'SemConsumo', coverage: null, stock: 950, abc: null, xyz: null, request: null },
+    { code: '000654', name: 'Lâmina de teste especial n.º 60', unit: 'UN', status: 'SobDemanda', coverage: 10, stock: 1, abc: 'C', xyz: null, request: null },
+  ][i] ?? { code: String(5000 + i).padStart(6, '0'), name: `Material de teste ${String(i).padStart(2, '0')}`, unit: 'CX', status: 'Excesso', coverage: 100 + i * 9, stock: 200 + i, abc: 'C', xyz: 2, request: null }
   const place = i % 2 ? { code: '998', name: 'Estoque de teste 998' } : { code: '997', name: 'Farmácia de teste 997' }
   return {
     itemId: 100 + i, active: i !== 7, rupture: seed.status === 'Regular', idle: seed.status === 'SemConsumo' || (seed.coverage ?? 0) > 180, placeStock: null,
@@ -532,16 +532,21 @@ function inScope(code, query) {
   return (!type || (type === 'sem' ? product.typeId == null : product.typeId === Number(type))) && (!query.get('semEspecie') || !product.species.length)
     && groups.every((g) => g.some((s) => product.species.includes(s.id)))
 }
+/** Nomes do tipo e das espécies, como o servidor manda em cada linha. */
+function termsOf(code) {
+  const product = productClasses.products.find((p) => p.code === code)
+  return { type: classTypes.find((t) => t.id === product?.typeId)?.name ?? null, species: classSpecies.filter((s) => product?.species.includes(s.id)).map((s) => s.name) }
+}
 function stockItemsPage(query) {
   const get = (key) => query.get(key)
   const term = (get('busca') ?? '').toLowerCase()
   const scope = stockItems.filter((r) => inScope(r.code, query) && (!term || r.code.includes(term) || r.name.toLowerCase().includes(term))
-    && (!get('estoque') || r.stocks.some((s) => s.code === get('estoque'))) && (!get('grupo') || r.group === Number(get('grupo')))
+    && (!get('estoque') || r.stocks.some((s) => s.code === get('estoque')))
     && (!get('abc') || (r.abc ?? 'sem') === get('abc'))
     && (!get('sc') || (get('sc') === 'sem' ? !r.request : get('sc') === 'com' ? r.request : r.request?.late))
     && (!get('fornecedor') || r.supplier.toLowerCase().includes(get('fornecedor').toLowerCase())))
   const chosen = query.getAll('situacao')
-  const rows = chosen.length ? scope.filter((r) => chosen.some((s) => situationRules[s](r))) : scope
+  const rows = (chosen.length ? scope.filter((r) => chosen.some((s) => situationRules[s](r))) : scope).map((r) => ({ ...r, ...termsOf(r.code) }))
   const size = Number(get('tamanho') ?? 30)
   const pages = Math.max(1, Math.ceil(rows.length / size))
   const current = Math.min(Number(get('pagina') ?? 1), pages)
@@ -555,13 +560,13 @@ function stockItemsPage(query) {
     options: {
       stocks: [{ code: '997', name: 'Farmácia de teste 997' }, { code: '998', name: 'Estoque de teste 998' }, { code: '999', name: 'Estoque de teste 999' }],
       places: [{ code: '997', name: 'Farmácia de teste 997' }, { code: '998', name: 'Estoque de teste 998' }],
-      groups: [3, 6, 7, 9, 21], suppliers: ['Fornecedor de teste A', 'Fornecedor de teste B'],
+      suppliers: ['Fornecedor de teste A', 'Fornecedor de teste B'],
     },
   }
 }
 
 // Atenção (Análise de estoque): produtos inventados, um com duas ocorrências.
-const alertRow = (itemId, code, name, kinds, more = {}) => ({ itemId, code, name, unit: 'UN', group: 7, stock: 300, dailyAverage: 10, coverage: 30, ruptureOn: '2026-03-02',
+const alertRow = (itemId, code, name, kinds, more = {}) => ({ itemId, code, name, unit: 'UN', stock: 300, dailyAverage: 10, coverage: 30, ruptureOn: '2026-03-02',
   lastConsumption: '2026-01-30', value: 900, abc: 'B', xyz: 1, kinds, delivery: null, price: null, ...more })
 const attention = {
   today: '2026-01-31', limits: { coverageDays: 180, priceIncrease: 10 }, ipcaThrough: '2025-12-01', rules: panel.rules, freshness: panel.freshness,
@@ -570,8 +575,8 @@ const attention = {
       price: { current: 1.38, currentOn: '2026-01-12', supplier: 'Fornecedor de teste A', average: 1.15, purchases: 4, increase: 0.2, previous: 1.1, previousOn: '2025-11-03', previousCorrected: 1.12 } }),
     alertRow(902, '000902', 'Soro de teste 500 mL', ['AcabaAntes'], { delivery: { solicitationId: 2, lineId: 20, number: '7002', missing: 600, expected: '2026-03-15' } }),
     alertRow(903, '000903', 'Luva de teste M', ['SemPrazo'], { delivery: { solicitationId: 3, lineId: 30, number: '7003', missing: 80, expected: null } }),
-    alertRow(904, '000904', 'Gorro de teste', ['Excesso'], { group: 9, stock: 9000, coverage: 900, ruptureOn: null, abc: 'C' }),
-    alertRow(905, '000905', 'Touca de teste', ['Excesso'], { group: 9, stock: 40, coverage: null, dailyAverage: 0, ruptureOn: null, lastConsumption: null, abc: null, xyz: null }),
+    alertRow(904, '000904', 'Gorro de teste', ['Excesso'], { stock: 9000, coverage: 900, ruptureOn: null, abc: 'C' }),
+    alertRow(905, '000905', 'Touca de teste', ['Excesso'], { stock: 40, coverage: null, dailyAverage: 0, ruptureOn: null, lastConsumption: null, abc: null, xyz: null }),
   ],
 }
 attention.counts = ['CriticoSemSc', 'AcabaAntes', 'SemPrazo', 'Preco', 'Excesso'].map((kind) => ({ kind, products: attention.rows.filter((r) => r.kinds.includes(kind)).length }))

@@ -1,5 +1,4 @@
 import type { components } from '@/api/schema'
-import { categoryNames } from './categories'
 import { isScoped, none, readScope, writeScope } from './productScope'
 
 // Filtros de Itens em estoque. O endereço da página é o estado: a lista, o caminho de navegação e a volta da Ficha leem daqui.
@@ -43,7 +42,6 @@ const filters: Record<string, { valid: (value: string) => boolean; label: (value
   estoque: { valid: text(50), label: v => 'Estoque ' + v },
   local: { valid: text(50), label: v => 'Saldo no ' + v },
   saldo: { valid: known(balances), label: v => balances[v as keyof typeof balances] },
-  grupo: { valid: known(categoryNames), label: v => categoryNames[Number(v)] },
   abc: { valid: known(abcClasses), label: v => abcClasses[v as keyof typeof abcClasses] },
   xyz: { valid: known(xyzClasses), label: v => xyzClasses[v as keyof typeof xyzClasses] },
   coberturaMin: { valid: days, label: v => `Cobertura a partir de ${Number(v)} dias` },

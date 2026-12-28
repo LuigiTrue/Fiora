@@ -40,7 +40,6 @@ public sealed class StockItemsFilter
     [FromQuery(Name = "coberturaMax"), Range(0, 100000)] public int? CoverageTo { get; set; }
     /// <summary>Saldo que vence em até 30, 60 ou 90 dias, ou <c>vencido</c>.</summary>
     [FromQuery(Name = "validade"), RegularExpression("30|60|90|vencido")] public string? Expiry { get; set; }
-    [FromQuery(Name = "grupo")] public ItemType? Group { get; set; }
     /// <summary>A, B, C ou <c>sem</c>.</summary>
     [FromQuery(Name = "abc"), RegularExpression("A|B|C|sem")] public string? Abc { get; set; }
     /// <summary>X, Y, Z ou <c>sem</c>.</summary>
@@ -71,7 +70,10 @@ public sealed record StockItemRow(
     [property: Required] string Name,
     [property: Required] string Unit,
     [property: Required] bool Active,
-    [property: Required] ItemType Group,
+    /// <summary>Nome do tipo em vigor em Configurações; vazio para produto sem tipo.</summary>
+    string? Type,
+    /// <summary>Nomes das espécies em vigor, de A a Z.</summary>
+    [property: Required] string[] Species,
     [property: Required] SheetStatus Status,
     /// <summary>Zera em até 180 dias, fora da faixa crítica.</summary>
     [property: Required] bool Rupture,
@@ -109,7 +111,7 @@ public sealed record StockItemsSummary([property: Required] int Products, [prope
 
 /// <summary>Valores que existem na base, para montar os filtros sem oferecer opção vazia.</summary>
 public sealed record StockItemsOptions([property: Required] StockPlace[] Stocks, [property: Required] StockPlace[] Places,
-    [property: Required] ItemType[] Groups, [property: Required] string[] Suppliers);
+    [property: Required] string[] Suppliers);
 
 public sealed record StockItemsPage([property: Required] DateOnly Today, [property: Required] StockItemRow[] Rows, [property: Required] int Page,
     [property: Required] int Pages, [property: Required] int PageSize, [property: Required] StockItemsSummary Summary,
@@ -125,6 +127,25 @@ public sealed record StockItemsBase(DateOnly Today, IReadOnlyList<StockItemEntry
     public IReadOnlyDictionary<string, ProductClass> Classes { get; init; } = new Dictionary<string, ProductClass>();
     /// <summary>Grupo de cada espécie em uso.</summary>
     public IReadOnlyDictionary<int, int?> SpeciesGroups { get; init; } = new Dictionary<int, int?>();
+
+    /// <summary>A mesma lista com o tipo e as espécies do cadastro, para filtrar e para mostrar em cada linha.</summary>
+    public StockItemsBase Classified(ProductClasses classes)
+    {
+        var byCode = classes.Products.ToDictionary(p => p.Code, StringComparer.Ordinal);
+        var types = classes.Types.ToDictionary(t => t.Id, t => t.Name);
+        return this with
+        {
+            Classes = byCode, SpeciesGroups = classes.Species.ToDictionary(s => s.Id, s => s.GroupId),
+            Entries = Entries.Select(e => byCode.GetValueOrDefault(e.Row.Code) is not { } c ? e : e with
+            {
+                Row = e.Row with
+                {
+                    Type = c.TypeId is int type ? types.GetValueOrDefault(type) : null,
+                    Species = classes.Species.Where(s => c.Species.Contains(s.Id)).Select(s => s.Name).ToArray(),
+                },
+            }).ToList(),
+        };
+    }
 }
 
 public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, TimeProvider clock, IMemoryCache memory)
@@ -160,11 +181,7 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
                 .Select(g => g.OrderByDescending(e => e.EntryDate).ThenByDescending(e => e.Id)
                     .Select(e => new { e.ItemId, e.EntryDate, e.Supplier }).First()).ToListAsync(token))
             .Select(e => (e.ItemId, e.EntryDate, Supplier: e.Supplier.Trim())).ToList();
-        var classes = await ProductClasses.LoadAsync(db, token);
-        return Prepare(home, links, home.Solicitations, suppliers) with
-        {
-            Classes = classes.Products.ToDictionary(p => p.Code, StringComparer.Ordinal), SpeciesGroups = classes.Species.ToDictionary(s => s.Id, s => s.GroupId),
-        };
+        return Prepare(home, links, home.Solicitations, suppliers).Classified(await ProductClasses.LoadAsync(db, token));
     }
 
     public static StockItemsBase Prepare(HomeData home, IReadOnlyCollection<StockLinks.Link> links, IReadOnlyCollection<OpenSolicitationLine> requests,
@@ -188,7 +205,7 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
             var lines = members.SelectMany(m => open[SolicitationProgress.CodeKey(m.Code)]).DistinctBy(l => l.LineId).OrderBy(l => l.IssuedOn).ToList();
             var expiries = state.Valid.Where(b => b.Expiry < DateOnly.FromDateTime(Batch.NoExpiry)).Select(b => b.Expiry).Distinct().Order().ToList();
             var supplier = state.Members.SelectMany(m => bought[m]).OrderByDescending(s => s.On).Select(s => s.Supplier).FirstOrDefault();
-            var row = new StockItemRow(info.Id, info.Code, info.Name, info.Unit, info.Active, info.Type, status, !critical && state.RuptureOn != null,
+            var row = new StockItemRow(info.Id, info.Code, info.Name, info.Unit, info.Active, null, [], status, !critical && state.RuptureOn != null,
                 state.Total > 0 && state.Idle, Round(state.Total), null, Round(state.Rate), state.Coverage is decimal c ? Round(c) : null,
                 state.RuptureOn, state.Total > 0 ? state.Value : null, state.PartialValue,
                 StockLinks.Order(linked[info.Id]).Select(Place).ToArray(), home.Abc.GetValueOrDefault(info.Code), info.Criticality,
@@ -202,7 +219,6 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
         }).ToList();
         StockPlace[] Known(IEnumerable<string> codes) => codes.Distinct().OrderBy(c => c.Length).ThenBy(c => c, StringComparer.Ordinal).Select(Place).ToArray();
         var options = new StockItemsOptions(Known(entries.SelectMany(e => e.Row.Stocks.Select(s => s.Code))), Known(entries.SelectMany(e => e.Places.Keys)),
-            entries.Select(e => e.Row.Group).Distinct().Order().ToArray(),
             entries.Select(e => e.Row.Supplier).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray());
         var mismatch = entries.Count(e => e.Row.Status == SheetStatus.UnidadeDivergente);
         return new(today, entries, options, HomeDashboardService.Freshness(home, mismatch));
@@ -261,7 +277,6 @@ public sealed class StockItemsService(IDbContextFactory<AppDbContext> factory, T
             if (r.Coverage < f.CoverageFrom || r.Coverage > f.CoverageTo) continue;
             if (f.Expiry == "vencido" && r.Expired <= 0) continue;
             if (int.TryParse(f.Expiry, out var days) && !entry.Expiries.Any(e => e <= source.Today.AddDays(days))) continue;
-            if (f.Group is ItemType group && r.Group != group) continue;
             if (!string.IsNullOrEmpty(f.Abc) && (r.Abc ?? StockItemsFilter.None) != f.Abc) continue;
             if (!string.IsNullOrEmpty(f.Xyz) && (r.Xyz?.ToString() ?? StockItemsFilter.None) != f.Xyz) continue;
             if (f.Request == "com" && r.Request is null || f.Request == StockItemsFilter.None && r.Request != null

@@ -37,7 +37,7 @@ public sealed record AttentionPrice([property: Required] decimal Current, [prope
     [property: Required] DateOnly PreviousOn, [property: Required] decimal PreviousCorrected);
 
 public sealed record AttentionRow([property: Required] int ItemId, [property: Required] string Code, [property: Required] string Name,
-    [property: Required] string Unit, [property: Required] ItemType Group, [property: Required] decimal Stock, [property: Required] decimal DailyAverage,
+    [property: Required] string Unit, [property: Required] decimal Stock, [property: Required] decimal DailyAverage,
     decimal? Coverage,
     /// <summary>Dia em que o estoque de hoje acaba, sem contar o que ainda vai chegar. Vazia no uso esporádico.</summary>
     DateOnly? RuptureOn,
@@ -150,7 +150,7 @@ public sealed class StockAttentionService(IDbContextFactory<AppDbContext> factor
             else price = null;
             if (state.Total > 0 && (state.Sum180 <= 0 || state.Coverage > limits.CoverageDays)) kinds.Add(AttentionKind.Excesso);
             if (kinds.Count == 0) continue;
-            rows.Add(new(info.Id, info.Code, info.Name, info.Unit, info.Type, Round(state.Total), Round(state.Rate),
+            rows.Add(new(info.Id, info.Code, info.Name, info.Unit, Round(state.Total), Round(state.Rate),
                 state.Coverage is decimal c ? Round(c) : null, rupture, state.LastPositive, state.Total > 0 ? state.Value : null,
                 home.Abc.GetValueOrDefault(info.Code), info.Criticality, [.. kinds],
                 delivery is null ? null : new(delivery.SolicitationId, delivery.LineId, delivery.Number, Round(delivery.Missing), delivery.Expected), price));

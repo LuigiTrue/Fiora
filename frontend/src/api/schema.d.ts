@@ -11788,7 +11788,8 @@ export interface components {
             name: string;
             unit: string;
             active: boolean;
-            group: components["schemas"]["ItemType"];
+            type: string | null;
+            species: string[];
             status: components["schemas"]["SheetStatus"];
             rupture: boolean;
             idle: boolean;
@@ -11844,7 +11845,6 @@ export interface components {
         StockItemsOptions: {
             stocks: components["schemas"]["StockPlace"][];
             places: components["schemas"]["StockPlace"][];
-            groups: components["schemas"]["ItemType"][];
             suppliers: string[];
         };
         StockPlace: {
@@ -11896,7 +11896,6 @@ export interface components {
             code: string;
             name: string;
             unit: string;
-            group: components["schemas"]["ItemType"];
             /** Format: double */
             stock: number;
             /** Format: double */

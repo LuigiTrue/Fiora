@@ -435,6 +435,11 @@ test('Tipo e espécie: Itens em estoque filtra no servidor junto com os outros f
   // Limpar os filtros da lista não desliga o filtro geral, e o contrário também vale.
   await page.getByRole('button', { name: 'Limpar filtros' }).click()
   await expect(page).toHaveURL(/\?tipoProduto=3$/)
+  // Só o filtro do cadastro: o de grupo, com a categoria antiga do produto, saiu, e um endereço guardado com ele é ignorado.
+  await page.goto('/Estoque/Itens?grupo=3')
+  await expect(rows).toHaveCount(30)
+  await expect(page.getByRole('combobox', { name: 'Grupo do produto' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Tirar o filtro/ })).toHaveCount(0)
   await page.goto('/Estoque/Itens?especie=sem')
   await expect(page.getByRole('button', { name: 'Espécies: Sem espécie' })).toBeVisible()
   await expect(rows.first()).toBeVisible()
@@ -449,6 +454,7 @@ test('Tipo e espécie: Análise de estoque em todas as abas com produtos', async
   await expect(page).toHaveURL(/aba=atencao&tipoProduto=1$/)
   await expect(page.getByRole('region', { name: 'Produtos que pedem atenção' }).locator('tbody tr')).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Todas 1' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Grupo do produto' })).toHaveCount(0)
   await page.getByRole('button', { name: /^Estoque alto/ }).click()
   await expect(page).toHaveURL(/tipo=Excesso&tipoProduto=1$/)
   await page.getByRole('tab', { name: 'Vencimentos' }).click()

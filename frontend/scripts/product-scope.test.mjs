@@ -59,6 +59,8 @@ test('Itens em estoque manda o filtro geral para o servidor junto com os outros'
   assert.equal(apiQuery('situacao=Critico&tipoProduto=1&especie=2&especie=3'), 'situacao=Critico&tipoProduto=1&especie=2&especie=3')
   assert.equal(apiQuery('tipoProduto=sem&especie=sem'), 'tipoProduto=sem&semEspecie=true')
   assert.equal(readFilters('tipoProduto=x&especie=abc').toString(), '')
+  // O filtro antigo de grupo saiu: um endereço guardado com ele abre a lista sem esse filtro.
+  assert.equal(apiQuery('grupo=3&situacao=Critico'), 'situacao=Critico')
   // A lista não repete a barra do alto; o caminho de navegação mostra um item só.
   assert.deepEqual(activeFilters('situacao=Critico&tipoProduto=1&especie=2').map((f) => f.key), ['situacao'])
   assert.deepEqual(filterTrail('situacao=Critico&tipoProduto=1&especie=2&especie=3'), ['Tipo e espécie', 'Críticos'])

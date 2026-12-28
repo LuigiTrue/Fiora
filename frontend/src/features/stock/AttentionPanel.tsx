@@ -7,7 +7,6 @@ import { SectionPanel } from '@/components/fiora/shared'
 import { Quantity } from '@/components/shared/Quantity'
 import { Button } from '@/components/ui/button'
 import { between, Classes, day, Empty, ExportButtons, matches, ScopedEmpty, SearchField, TableFooter, usePaged } from '@/features/home-dashboard/parts'
-import { categoryNames } from '@/lib/categories'
 import { count, days, percent, plural, rate, stamp, unitPrice } from '@/lib/format'
 import { unitLabel } from '@/lib/units'
 import { keepScope } from '@/lib/productScope'
@@ -16,7 +15,6 @@ import { useServiceRead } from '@/lib/useServiceRead'
 import { deliveriesHref, withReturn } from '@/modules'
 import { ItemName, period, Table } from './presentation'
 import { StockLoading } from './StockLoading'
-import { StockSelect } from './StockSelect'
 import './stock-alerts.css'
 
 const kinds: Record<AttentionKind, { label: string; icon: LucideIcon; band: 'urgent' | 'attention' | 'neutral' }> = {
@@ -87,17 +85,13 @@ export function AttentionPanel() {
   const all = useScoped(data?.rows ?? nothing)
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState('')
-  const [askedGroup, setGroup] = useState('')
   const asked = params.get('tipo')
   const kind = asked && Object.hasOwn(kinds, asked) ? asked as AttentionKind : null
-  const groups = useMemo(() => [...new Set(all.map(r => r.group))].sort((a, b) => a - b), [all])
-  // O grupo escolhido pode sair da lista com o filtro geral: aí valem todos.
-  const group = groups.some(g => String(g) === askedGroup) ? askedGroup : ''
   const rows = useMemo(() => {
-    const found = all.filter(r => (!kind || r.kinds.includes(kind)) && (!group || r.group === Number(group)) && matches(r, search))
+    const found = all.filter(r => (!kind || r.kinds.includes(kind)) && matches(r, search))
     // No filtro de preço, o maior aumento primeiro; nos outros vale a ordem do servidor.
     return kind === 'Preco' ? found.sort((a, b) => b.price!.increase - a.price!.increase) : found
-  }, [all, kind, group, search])
+  }, [all, kind, search])
   const paged = usePaged(rows)
   if (!data) return error
     ? <section className="stk-panel"><p role="alert">A lista de atenção não carregou. {error}</p><Button onClick={retry}>Tentar de novo</Button></section>
@@ -123,8 +117,6 @@ export function AttentionPanel() {
       </div>
       <div className="hd-tools">
         <SearchField label="Buscar código ou produto" value={search} onChange={v => { setSearch(v); paged.reset() }} />
-        <StockSelect label="Grupo do produto" value={group} onChange={v => { setGroup(v); paged.reset() }}
-          options={[{ value: '', label: 'Todos os grupos' }, ...groups.map(g => ({ value: String(g), label: categoryNames[g] ?? 'Grupo ' + g }))]} />
       </div>
       {!ipcaThrough && <p className="hd-notice" role="note"><TriangleAlert size={16} aria-hidden="true" />
         O índice do IPCA ainda não foi carregado. A comparação de preços começa assim que ele chegar.</p>}

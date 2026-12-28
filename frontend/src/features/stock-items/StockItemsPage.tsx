@@ -12,7 +12,6 @@ import { between, Classes, day, Empty, ExportButtons, ScopedEmpty, SearchField, 
 import { StockStatus, statuses } from '@/features/product/status'
 import { expiry, ItemName, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
-import { categoryNames } from '@/lib/categories'
 import { count, countCompact, days, money, moneyCompact, plural, rate, stamp } from '@/lib/format'
 import { abcClasses, activeFilters, apiQuery, balances, expiries, orders, readFilters, requests, situations, xyzClasses, type Situation } from '@/lib/stockFilters'
 import { useLatest } from '@/lib/useLatest'
@@ -179,8 +178,6 @@ function StockItems() {
         <SearchField label="Buscar código ou produto" value={search} onChange={setSearch} />
         <StockSelect label="Estoque vinculado" value={filters.get('estoque') ?? ''} onChange={v => change('estoque', v)}
           options={[{ value: '', label: 'Todos os estoques' }, ...options.stocks.map(place)]} />
-        <StockSelect label="Grupo do produto" value={filters.get('grupo') ?? ''} onChange={v => change('grupo', v)}
-          options={[{ value: '', label: 'Todos os grupos' }, ...options.groups.map(g => ({ value: String(g), label: categoryNames[g] ?? 'Grupo ' + g }))]} />
         <StockSelect label="Solicitação de Compras" value={filters.get('sc') ?? ''} onChange={v => change('sc', v)} options={choices(requests, 'Com e sem SC')} />
         <Button variant="outline" size="sm" aria-expanded={more} aria-controls={more ? 'mais-filtros' : undefined} onClick={() => setMore(!more)}>
           <SlidersHorizontal aria-hidden="true" />{more ? 'Menos filtros' : hidden ? `Mais filtros (${hidden})` : 'Mais filtros'}</Button>
@@ -209,14 +206,14 @@ function StockItems() {
           return {
             filename: 'itens-em-estoque-' + all.today, title: 'Itens em estoque', sheet: 'Itens', reference: reference(all, [isScoped(readScope(filters)) ? scope.label || 'Tipo e espécie filtrados' : '', ...active.map(a => a.label)].filter(Boolean)),
             columns: [
-              { header: 'Código', width: 12 }, { header: 'Produto', width: 48 }, { header: 'Grupo', width: 30 }, { header: 'Unidade', width: 10 },
+              { header: 'Código', width: 12 }, { header: 'Produto', width: 48 }, { header: 'Tipo', width: 18 }, { header: 'Espécies', width: 30 }, { header: 'Unidade', width: 10 },
               { header: 'Situação', width: 18 }, { header: 'Saldo', width: 14 }, { header: 'Média/dia', width: 12, format: v => rate(v) },
               { header: 'Cobertura (dias)', width: 16, format: v => days(v) }, { header: 'Ruptura prevista', width: 16 }, { header: 'Validade', width: 14 },
               { header: 'Valor', width: 16, format: v => money(v) }, { header: 'Estoques', width: 16 }, { header: 'SC', width: 12 },
               { header: 'A receber', width: 14 }, { header: 'Entrega prevista', width: 16 }, { header: 'Último fornecedor', width: 34 },
               { header: 'ABC', width: 6 }, { header: 'XYZ', width: 6 },
             ],
-            rows: all.rows.map(r => [r.code, r.name, categoryNames[r.group] ?? '', unitLabel(r.unit), statuses[r.status].label, r.placeStock ?? r.stock, r.dailyAverage,
+            rows: all.rows.map(r => [r.code, r.name, r.type ?? '', r.species.join(', '), unitLabel(r.unit), statuses[r.status].label, r.placeStock ?? r.stock, r.dailyAverage,
               r.coverage, day(r.ruptureOn, ''), r.nextExpiry ? expiry(r.nextExpiry) : '', r.value, r.stocks.map(p => p.code).join(', '), r.request?.number ?? '',
               r.request?.missing ?? null, day(r.request?.expected, ''), r.supplier ?? '', r.abc ?? '', r.xyz == null ? '' : 'XYZ'[r.xyz]]),
           }
