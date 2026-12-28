@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
 using Fiora.Domain.Entities;
+using Fiora.Services.Replenishment;
 using Fiora.Services.Import;
 using Fiora.Services.Intelligence;
 using Xunit;
@@ -43,13 +44,14 @@ public class DataHealthRuleTests
         Assert.Equal(same, DataHealthService.SameUnit(a, b));
 
     [Fact]
-    public void LegacyAndUnconfirmedTypesNeedCategory()
+    public void TypeSuggestedByNameOrMissingNeedsConfirmation()
     {
-        Assert.True(DataHealthService.NeedsCategory(ItemType.CommonMedication));
-        Assert.True(DataHealthService.NeedsCategory(ItemType.Material));
-        Assert.True(DataHealthService.NeedsCategory(ItemType.UnconfirmedUse));
-        Assert.False(DataHealthService.NeedsCategory(ItemType.MedicalSupplies));
-        Assert.False(DataHealthService.NeedsCategory(ItemType.MedicationsAndPharmaceuticalSolutions));
+        static ResolvedType Type(TypeBasis basis) => new(ProductKind.Material, 3, [], basis, false, false);
+        Assert.True(DataHealthService.NeedsType(null));
+        Assert.True(DataHealthService.NeedsType(Type(TypeBasis.None)));
+        Assert.True(DataHealthService.NeedsType(Type(TypeBasis.Name)));
+        Assert.False(DataHealthService.NeedsType(Type(TypeBasis.Species)));
+        Assert.False(DataHealthService.NeedsType(Type(TypeBasis.Saved)));
     }
 }
 
@@ -131,14 +133,25 @@ public class DataHealthTests(ConsumptionDatabase database) : IClassFixture<Consu
         await database.ClearAsync();
         await using var db = database.CreateDbContext();
         var place = new Location { Code = "998", Name = "Farmacia Centro Cirurgico" };
-        var healthy = Product("OK", "UNIDADE", ItemType.MedicalSupplies);
-        var spaced = Product("SPACE", "COMPRIMIDO", ItemType.MedicalSupplies);
-        var unit = Product("UNIT", "UNIDADE", ItemType.MedicalSupplies);
-        var legacy = Product("LEGACY", "UN", ItemType.CommonMedication);
-        var unconfirmed = Product("UNCONF", "UN", ItemType.UnconfirmedUse);
-        var inactiveLegacy = Product("OLD", "UN", ItemType.Material);
+        var healthy = Product("OK", "UNIDADE");
+        var spaced = Product("SPACE", "COMPRIMIDO");
+        var unit = Product("UNIT", "UNIDADE");
+        var legacy = Product("LEGACY", "UN");
+        var unconfirmed = Product("UNCONF", "UN");
+        unconfirmed.Name = "DIETA DE TESTE";
+        var inactiveLegacy = Product("OLD", "UN");
         inactiveLegacy.IsActive = false;
         db.Items.AddRange(unconfirmed, inactiveLegacy);
+        // Tipo gravado não aparece na lista a confirmar; o produto inativo também não.
+        foreach (var item in new[] { healthy, spaced, unit })
+        {
+            var saved = new ItemClassification { UpdatedBy = "teste" };
+            saved.Classify(CatalogType.IdOf(ProductKind.Material), ProductKind.Material, []);
+            db.Add(item);
+            await db.SaveChangesAsync();
+            saved.ItemId = item.Id;
+            db.Add(saved);
+        }
 
         db.StockBalances.AddRange(
             new() { Item = healthy, Batch = Lot(healthy, "BOM", Today.AddDays(30)), Location = place, Quantity = 5, UpdatedAt = Utc(0) },
@@ -176,12 +189,14 @@ public class DataHealthTests(ConsumptionDatabase database) : IClassFixture<Consu
         Assert.Equal(1, checks["validade-implausivel"].Count);
         Assert.Equal(["OK"], checks["lote-vencido"].Examples.Select(e => e.Code));
         Assert.Equal(1, checks["saldo-negativo"].Count);
-        Assert.Equal(["LEGACY", "UNCONF"], checks["categoria-pendente"].Examples.Select(e => e.Code));
+        var pending = checks["tipo-pendente"];
+        Assert.Equal(["LEGACY", "UNCONF"], pending.Examples.Select(e => e.Code));
+        Assert.Equal(["Sugestão pelo nome: Medicamento.", "Sem sugestão de tipo."], pending.Examples.Select(e => e.Detail));
     }
 
     private static DateTime Utc(int days) => Clock.GetUtcNow().UtcDateTime.AddDays(days);
-    private static Item Product(string code, string unit, ItemType type = ItemType.MedicalSupplies) =>
-        new() { Code = code, Name = code, Unit = unit, ItemType = type, CreatedAt = Utc(0) };
+    private static Item Product(string code, string unit) =>
+        new() { Code = code, Name = code, Unit = unit, CreatedAt = Utc(0) };
     private static Batch Lot(Item item, string number, DateOnly date) => new() { Item = item, BatchNumber = number,
         Validity = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), CreatedAt = Utc(0) };
     private static void Monthly(AppDbContext db, Item item, int month, decimal total, string unit, bool complete) =>

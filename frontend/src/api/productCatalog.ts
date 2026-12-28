@@ -67,6 +67,6 @@ export const restockModes: { value: RestockMode; label: string; hint: string }[]
 ]
 export const restockLabel = (mode: RestockMode) => restockModes.find(m => m.value === mode)?.label ?? mode
 const basisLabels: Record<TypeBasis, string> = {
-  Saved: 'gravado', Species: 'pela espécie do MV', Catalog: 'pela categoria do catálogo', Name: 'pelo nome', None: 'sem sugestão',
+  Saved: 'gravado', Species: 'pela espécie do MV', Name: 'pelo nome', None: 'sem sugestão',
 }
 export const basisLabel = (basis: TypeBasis) => basisLabels[basis]

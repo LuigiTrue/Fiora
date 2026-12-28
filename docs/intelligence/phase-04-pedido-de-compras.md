@@ -2,6 +2,8 @@
 
 Data: 13/12/2026. Escopo definido pelo usuário: expor e corrigir o fluxo existente até a aprovação interna, com cinco etapas (Medicamentos, Materiais, Higienização, Escritório e CME). Em 15/12/2026 a etapa CME saiu: ver [Quem pede cada produto](#quem-pede-cada-produto-15122026). O acompanhamento depois da aprovação (OC do MV, fornecedor, previsão, entregas parciais e emergenciais) fica para a próxima entrega.
 
+> **Desde 28/12/2026 o pedido é separado pelo Tipo do cadastro**, e não pelas etapas fixas descritas abaixo: ver [Separação por tipo](#separação-por-tipo-28122026).
+
 Atualização de 21/12/2026: o registro de OCs saiu do sistema. Onde este documento fala em OC em trânsito, valem as SCs abertas com data prevista ([acompanhamento de entregas](../acompanhamento-entregas.md)).
 
 ## Ponto de partida
@@ -93,6 +95,21 @@ Primeira entrega do plano da [Fase 5](phase-05-planejamento-compras.md) (P0 e o 
 - **Lotes.** A aba Lotes do diálogo Conferir mostra o uso de cada lote no pedido: no saldo, vencido ou fora dos estoques do pedido.
 
 Testes: `PurchaseSectorScopeTests` (códigos, tipos, escolha antiga de CME, setores fora da sugestão, mover etapa → setor → etapa, escolha nos pedidos seguintes, sugestão pelo estoque com confirmação), `PurchaseStockScopeTests` (estoque fora dos oito não entra no saldo; conferência de transferências e aviso), `PurchaseCalculatorTests` (lote sem controle não vence) e `StockMirrorCsvTests` (espelho em CSV).
+
+## Separação por tipo (28/12/2026)
+
+Decisão do usuário: a maneira antiga de definir os grupos saiu do projeto, e o pedido segue o **Tipo** do cadastro (Configurações → Classificação).
+
+- **Uma etapa por tipo em uso.** `purchase_stages.Section` é o id de `product_types`, e `Name` guarda o nome do tipo quando a etapa foi calculada: renomear o tipo depois não reescreve um pedido aprovado. Vale o tipo em vigor, gravado ou sugerido ([regra](../reposicao.md#tipos-de-produto)); na família, o do produto com a melhor fonte.
+- **Higienização e Escritório** só voltam a ser separações se a equipe criar esses tipos e gravar os produtos neles. Sem isso, esses produtos são Material.
+- **Sem tipo (−1).** Produto sem tipo gravado nem sugerido fica fora do cálculo até alguém escolher. A escolha, na aba **Sem tipo** ou em **Conferir → Tipo**, grava no cadastro do produto e por isso exige também a permissão de alterar produtos.
+- **Pedido pelo setor (−5).** Não mudou: vem da marcação em Configurações → Estoques e prevalece sobre o tipo.
+- **Mudanças depois da criação.** Trocar o tipo no cadastro aparece no aviso do pedido, junto das mudanças de estoque. Ao aplicar, o produto leva a quantidade ajustada, que pede conferência; a etapa nova herda os parâmetros da etapa de onde vem a maior parte dos produtos; a etapa vazia sai.
+- **Pedidos anteriores.** As etapas da época ficam como estavam, com o nome gravado e `Section` somada de 1.000.000 (`Sections.FormerStage`), longe dos ids de tipo. Num pedido em revisão, o aviso oferece passar para os tipos. As escolhas manuais de etapa de 0 a 3 (`purchase_products.Section`) foram limpas. As de setor continuam, porque ainda dizem quem pede.
+- **Migration `SeparatePurchasesByProductType`.** Remove `items."ItemType"` sem gravar nenhum tipo: um tipo gravado conta como confirmado e libera o produto para quem vê aquele tipo ([acesso](../acesso.md)). A volta (`Down`) recria a coluna com "uso não confirmado", porque a categoria de cada produto se perde.
+- **Transferências.** A sugestão de levar material de esterilização para a CME só pela categoria antiga saiu. Continuam o consumo concentrado e, pela espécie do Soul MV, hemodiálise e dieta enteral.
+
+Testes: `PurchaseSectorScopeTests`, `PurchaseRequestFlowTests`, `ProductTypeMigrationTests` e, na tela, "Pedido de compras separado por tipo" em `visual.spec.mjs`.
 
 ## Próximos passos
 

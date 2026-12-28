@@ -5,14 +5,16 @@ using Fiora.Domain.Entities;
 using Fiora.Models;
 using Fiora.Services.Import;
 using Fiora.Services.Intelligence;
+using Fiora.Services.Replenishment;
 
 namespace Fiora.Services.Implementatios;
 
 public sealed record AccuracyPoint(DateOnly Month, int CheckedItems, int Scope, int Checks, decimal? Percent);
-public sealed record CategoryTurn(string Category, decimal? Turns, string? Reason);
+/// <param name="Type">Nome do tipo do cadastro; nulo para os produtos sem tipo.</param>
+public sealed record TypeTurn(string? Type, decimal? Turns, string? Reason);
 /// <param name="SharedLots">Lotes fora do risco: o produto também está em estoque fora do acesso, e o consumo é do hospital inteiro.</param>
 public sealed record StockIndicators(DateOnly Today, DateTime? Updated, DateOnly Month, AccuracyPoint[] Accuracy,
-    decimal? Turnover, string? TurnoverReason, CategoryTurn[] Categories, decimal? Risk, int UnpricedLots, int RiskLots,
+    decimal? Turnover, string? TurnoverReason, TypeTurn[] Types, decimal? Risk, int UnpricedLots, int RiskLots,
     int SharedLots = 0);
 
 public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
@@ -23,15 +25,15 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
         var start = month.AddMonths(-5);
         await using var db = await factory.CreateDbContextAsync(token);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var abc = await AbcConsumptionDashboard.AnalyzeAsync(db, month, month, null, token);
-        var risk = await StockExpiryRiskService.GetHorizonAsync(db, today, null, token);
+        var abc = await AbcConsumptionDashboard.AnalyzeAsync(db, month, month, token);
+        var risk = await StockExpiryRiskService.GetHorizonAsync(db, today, token);
         var accuracy = await Accuracy(db, start, month.AddMonths(1), token);
         var turns = await Turnover(db, month, today, abc.Products, token);
         var unpriced = risk.Lots.Count(l => l.Value == null);
         decimal? riskValue = risk.Updated == null || (unpriced > 0 && unpriced == risk.Lots.Count)
             ? null : risk.Lots.Sum(l => l.Value ?? 0);
         await tx.CommitAsync(token);
-        return new(today, risk.Updated, month, accuracy, turns.Total, turns.Reason, turns.Categories, riskValue,
+        return new(today, risk.Updated, month, accuracy, turns.Total, turns.Reason, turns.Types, riskValue,
             unpriced, risk.Lots.Count, risk.SharedLots);
     }
 
@@ -52,27 +54,31 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
         }).ToArray();
     }
 
-    private sealed record Position(DateOnly Month, string Code, ItemType Category, decimal Quantity, decimal? Volume, DateTime Capture);
-    private static async Task<(decimal? Total, string? Reason, CategoryTurn[] Categories)> Turnover(AppDbContext db, DateOnly month,
+    private sealed record Position(DateOnly Month, int ItemId, string Code, decimal Quantity, decimal? Volume, DateTime Capture);
+    private static async Task<(decimal? Total, string? Reason, TypeTurn[] Types)> Turnover(AppDbContext db, DateOnly month,
         DateOnly today, IReadOnlyList<Models.Analytics.AbcProduct> products, CancellationToken token)
     {
         var previous = month.AddMonths(-1);
         var positions = await db.Set<InventoryPosition>().Where(p => p.Month == previous || p.Month == month)
-            .GroupBy(p => new { p.Month, p.Item.Code, p.Item.ItemType, p.Item.CatalogSettings!.MillilitersPerPackage })
-            .Select(g => new Position(g.Key.Month, g.Key.Code, g.Key.ItemType, g.Sum(p => p.Quantity),
+            .GroupBy(p => new { p.Month, p.ItemId, p.Item.Code, p.Item.CatalogSettings!.MillilitersPerPackage })
+            .Select(g => new Position(g.Key.Month, g.Key.ItemId, g.Key.Code, g.Sum(p => p.Quantity),
                 g.Key.MillilitersPerPackage, g.Max(p => p.CapturedAt))).ToArrayAsync(token);
-        // Produtos da curva já estão no mestre; o tipo vem do cadastro do próprio código, mesmo sem consumo direto.
+        // Produtos da curva já estão no mestre, e o saldo do filho conta no tipo da família.
         var curveCodes = products.Select(p => p.Code).Distinct().ToArray();
-        var types = (await db.Items.AsNoTracking().Where(i => curveCodes.Contains(i.Code)).Select(i => new { i.Code, i.ItemType }).ToListAsync(token))
-            .GroupBy(x => x.Code).ToDictionary(g => g.Key, g => g.First().ItemType);
+        var curve = await db.Items.AsNoTracking().Where(i => curveCodes.Contains(i.Code)).ToDictionaryAsync(i => i.Code, i => i.Id, token);
+        var families = await ProductFamilies.LoadAsync(db, token);
+        var resolved = await ProductTypeService.FamilyTypesAsync(db, families,
+            curve.Values.Concat(positions.Select(p => p.ItemId)).Select(families.MasterOf).Distinct().ToArray(), token);
+        int? TypeOf(int item) => resolved[families.MasterOf(item)]?.TypeId;
         // O consumo é do hospital inteiro: com saldo em estoque fora do acesso, o giro sairia errado.
-        var shared = (await ProductFamilies.LoadAsync(db, token)).Expand(db.Access.SharedCodes).ToHashSet();
+        var shared = families.Expand(db.Access.SharedCodes).ToHashSet();
         var costs = await InventoryCosts.ReadAsync(db, positions.Select(p => p.Code).Distinct().ToArray(), month.AddMonths(1).AddDays(-1), token);
-        var categories = positions.Select(p => p.Category).Union(types.Values).Distinct().Order().ToArray();
-        (decimal? Value, string? Reason) Calculate(ItemType? category)
+        var types = positions.Select(p => TypeOf(p.ItemId)).Union(curve.Values.Select(TypeOf)).Distinct().OrderBy(t => t ?? int.MaxValue).ToArray();
+        var names = await ProductTypeService.NamesAsync(db, token);
+        (decimal? Value, string? Reason) Calculate(bool all, int? type)
         {
-            var stock = positions.Where(p => category == null || p.Category == category).ToArray();
-            var usage = products.Where(p => category == null || types[p.Code] == category).ToArray();
+            var stock = positions.Where(p => all || TypeOf(p.ItemId) == type).ToArray();
+            var usage = products.Where(p => all || TypeOf(curve[p.Code]) == type).ToArray();
             if (month.AddMonths(1) > today) return (null, "Competência em andamento.");
             foreach (var reference in new[] { previous, month })
             {
@@ -92,11 +98,11 @@ public sealed class StockDashboard(IDbContextFactory<AppDbContext> factory, Time
             if (average is not > 0) return (null, "Estoque médio sem valor positivo.");
             return (usage.Sum(p => p.Value) / average, null);
         }
-        var total = Calculate(null);
-        var groups = categories.Select(c =>
+        var total = Calculate(true, null);
+        var groups = types.Select(t =>
         {
-            var result = Calculate(c);
-            return new CategoryTurn(ItemTypeLabels.GetLabel(c), result.Value, result.Reason);
+            var result = Calculate(false, t);
+            return new TypeTurn(t is int id ? names.GetValueOrDefault(id) : null, result.Value, result.Reason);
         }).ToArray();
         return (total.Value, total.Reason, groups);
     }

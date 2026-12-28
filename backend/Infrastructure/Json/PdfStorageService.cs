@@ -56,7 +56,6 @@ public class PdfStorageService(
                     Code = code,
                     Name = produto.Name.Trim(),
                     Unit = produto.Unit.Trim(),
-                    ItemType = ItemTypeClassifier.Classify(produto.Name),
                     IsActive = true,
                     CreatedAt = now
                 };
@@ -71,7 +70,6 @@ public class PdfStorageService(
                 {
                     item.Name = produto.Name.Trim();
                     item.Unit = produto.Unit.Trim();
-                    item.ItemType = ItemTypeClassifier.ClassifyForStockUpdate(produto.Name, item.ItemType);
                 }
                 item.IsActive = true;
                 item.UpdatedAt = now;

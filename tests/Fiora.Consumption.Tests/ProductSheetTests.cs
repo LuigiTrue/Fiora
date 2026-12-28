@@ -17,8 +17,8 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 17, 15, 0, 0, TimeSpan.Zero);
     }
 
-    private static DashboardItem Item(int id, string name, string unit = "AMP", ItemType type = ItemType.Controlled) =>
-        new(id, (10000 + id).ToString(), name, unit, type, true, null, null, false);
+    private static DashboardItem Item(int id, string name, string unit = "AMP") =>
+        new(id, (10000 + id).ToString(), name, unit, true, null, null, false);
 
     private static readonly DashboardLocation[] Locations =
         [
@@ -58,7 +58,8 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         var home = new HomeData(Today, new DateTime(2026, 12, 17, 11, 0, 0, DateTimeKind.Utc), Today.AddDays(-1), 90, 30, items, families,
             Locations, balances, usage, [], orders, [new DashboardSector("10002", "12", "UTI ADULTO", 300), new DashboardSector("10003", "13", "CENTRO CIRURGICO", 100)],
             new(2026, 6, 1), new(2026, 11, 1), expiry, new Dictionary<string, string> { ["10001"] = "A" }, code => prices.TryGetValue(code, out var p) ? p : null,
-            Covered180: 180, CoverageFrom: Today.AddDays(-180));
+            Covered180: 180, CoverageFrom: Today.AddDays(-180))
+        { Types = new Dictionary<int, DashboardType> { [1] = new("Medicamento", ProductKind.Medication, false, Controlled: true) } };
 
         var lots = new[]
         {
@@ -103,10 +104,10 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
         // 75 AMP válidos em todos os locais (70 nos estoques do pedido e 5 no carrinho). A cobertura usa todos: 75 ÷ 7 = 10,7 dias.
         Assert.Equal((75m, 70m, 7m, 10.714m), (sheet.Kpis.Total, sheet.Kpis.Usable, sheet.Kpis.Average90, sheet.Kpis.Coverage));
         Assert.Equal(SheetStatus.Critico, sheet.Status);
-        Assert.Equal(("A", "Controlados"), (sheet.Product.Abc, sheet.Product.Category));
+        Assert.Equal(("A", "Medicamento"), (sheet.Product.Abc, sheet.Product.Type));
         Assert.Equal(40 * 2m + 20 * 2.5m, sheet.Kpis.Value);
         Assert.True(sheet.Kpis.PartialValue);
-        Assert.Equal(("FARMACIA", "Medicamentos"), (sheet.Rules.DefaultStockName, sheet.Rules.Section));
+        Assert.Equal(("FARMACIA", "Medicamento"), (sheet.Rules.DefaultStockName, sheet.Rules.Section));
 
         // O mesmo cálculo do painel do Início para a mesma família. Só a data muda: a lista de críticos conta apenas o estoque de
         // hoje (75 ÷ 7), e a ficha soma a SC de 30 AMP que chega em 5 dias (105 ÷ 7).
@@ -291,7 +292,7 @@ public sealed class ProductSheetTests(ConsumptionDatabase database) : IClassFixt
                 await db.Locations.SingleOrDefaultAsync(l => l.Code == code) ?? db.Locations.Add(new Location { Code = code, Name = name, PurchaseRole = PurchaseStockRole.Purchase }).Entity;
             var pharmacy = await Place("997", "FARMACIA");
             var caf = await Place("999", "CAF");
-            Item New(string code, string name) => new() { Code = code, Name = name, Unit = "AMP", ItemType = ItemType.MedicationsAndPharmaceuticalSolutions, CreatedAt = DateTime.UtcNow };
+            Item New(string code, string name) => new() { Code = code, Name = name, Unit = "AMP", CreatedAt = DateTime.UtcNow };
             var head = New("030001", "ONDANSETRONA 4MG/2ML INJ (M)");
             var a = New("030002", "ONDANSETRONA 4MG/2ML INJ FABRICANTE A");
             var b = New("030003", "ONDANSETRONA 4MG/2ML INJ FABRICANTE B");

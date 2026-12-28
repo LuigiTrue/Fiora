@@ -83,9 +83,9 @@ export function alertText(alert: SheetAlert, sheet: ProductSheet): Text {
       detail: 'O valor do consumo desse mês fica incompleto. Importe o relatório financeiro do mês.',
     }
     case 'ValorParcial': return { title: 'Há lote sem preço: o valor em estoque está incompleto.' }
-    case 'CategoriaPendente': return {
-      title: 'Natureza de uso a confirmar no cadastro.',
-      detail: 'Defina a categoria para o produto entrar nas regras certas de transferência e compra.',
+    case 'TipoPendente': return {
+      title: 'Tipo a confirmar no cadastro.',
+      detail: 'O tipo separa os pedidos de compras e define quem vê o produto. Confirme em Configurações → Produtos.',
     }
     case 'MediaMensal': return {
       title: `Menos de 30 dias de consumo diário nos últimos ${sheet.thresholds.windowDays}.`,

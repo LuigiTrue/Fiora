@@ -22,7 +22,7 @@ A coluna **Quando acaba** conta só o estoque de hoje. SC não aparece nem entra
 
 ### PDF
 
-O PDF de **Na lista** e o de **Sob demanda** (`criticalReport.ts`) têm duas partes, sem a coluna Categoria:
+O PDF de **Na lista** e o de **Sob demanda** (`criticalReport.ts`) têm duas partes, sem a coluna Tipo, que só vai no Excel:
 
 - **MEDICAMENTOS**: produtos com tipo medicamento ou soro;
 - **MATERIAIS**: todos os outros, inclusive os sem tipo.

@@ -10,7 +10,7 @@ Um projeto web em .NET 8 mantém a identidade do assembly, o contexto EF e os se
 | backend/Domain | Entidades e classificação de tipos de item |
 | backend/Models | Projeções, filtros, resultados de análise e memória de cálculo |
 | backend/Services/Import | Leitores e validação por formato, consolidação, prévias e confirmação transacional |
-| backend/Services/Purchasing | Cálculo, simulação, geração por categoria, revisão, evidências e aprovação de pedidos |
+| backend/Services/Purchasing | Cálculo, simulação, geração por tipo de produto, revisão, evidências e aprovação de pedidos |
 | backend/Services/Implementations e Interfaces | Consultas, cadastros e contratos. O namespace histórico `Implementatios` foi mantido |
 | backend/Data e Migrations | Modelo relacional, fábrica, resolução da conexão, migrations e snapshot históricos |
 | backend/Infrastructure | Identity e persistência do espelho de estoque. O seeder histórico está sem chamada no host |

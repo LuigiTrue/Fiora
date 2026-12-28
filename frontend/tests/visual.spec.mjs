@@ -505,9 +505,9 @@ test('Tipo e espécie: curva ABC, criticidade, carrinhos, posição mensal e ped
   const line = (i) => ({ section: 1, demand: 30, stock: 10, incoming: 0, suggested: 20, approved: 20, price: 2, shortage: null, critical: false, limited: false, recheck: false, reason: null,
     beforeAdjustment: null, status: 'Calculado', history: [null, null, { total: 10 + i, partial: false, days: 30 }] })
   const order = { id: 'p1', description: 'Pedido de teste', owner: 'teste', notes: '', reference: '2026-01-31', created: '2026-01-31', complete: false, version: 1, currentProjection: true, canEdit: true,
-    historyMonths: ['2025-11-01', '2025-12-01', '2026-01-01'], stages: [{ section: 1, name: 'Medicamentos', generated: null, complete: false, lead: 10, safety: 5, percent: false, lag: 0, pending: 0, serviceLevel: false }],
-    lines: each(line), unclassified: each(() => ({ suggestedSection: null, suggestion: null })), withoutNeed: 0, sectors: [{ code: '997', name: 'Farmácia de teste' }],
-    sectorItems: each(() => ({ section: -5, sector: 'Farmácia de teste', stocks: ['997'] })), transfersCheckedAt: null, transfersCheckedBy: null, mirrorImportedAt: null, mirrorBeforeTransfers: false, pendingStocks: [], configChanges: [] }
+    historyMonths: ['2025-11-01', '2025-12-01', '2026-01-01'], stages: [{ section: 1, name: 'Medicamento', generated: null, complete: false, lead: 10, safety: 5, percent: false, lag: 0, pending: 0, serviceLevel: false }],
+    lines: each(line), unclassified: each(() => ({})), withoutNeed: 0, sectors: [{ code: '997', name: 'Farmácia de teste' }],
+    sectorItems: each(() => ({ section: -5, sector: 'Farmácia de teste', stocks: ['997'] })), transfersCheckedAt: null, transfersCheckedBy: null, mirrorImportedAt: null, mirrorBeforeTransfers: false, pendingStocks: [], configChanges: [], types: [{ id: 1, name: 'Medicamento', active: true }], canClassify: false }
   const answers = {
     '/api/inteligencia/abc-xyz': { from: '2026-01-01', to: '2026-01-01', months: [{ month: '2026-01-01', complete: true }], emptyMonths: [], total: 300, canEditCriticality: false,
       classes: [{ class: 'A', count: 3, value: 300, share: 100 }], items: each((i) => ({ active: true, class: 'A', rank: i + 1, value: 100, share: 33.3, cumulative: 33.3 * (i + 1), quantity: 10,
@@ -515,7 +515,7 @@ test('Tipo e espécie: curva ABC, criticidade, carrinhos, posição mensal e ped
     '/api/estoque/configuracoes/carrinhos': { today: '2026-01-31', window: 90, types: [], suggestions: [], editable: false,
       expiring: each((i) => ({ stockCode: '3001', stockName: 'Carrinho de teste', batch: 'T-' + i, expiry: '2026-02-20', quantity: 2, days: 20 })) },
     '/api/importacoes/posicao': { dates: ['2026-01-31'], editable: false, latest: { positionDate: '2026-01-31', fileName: 'posicao-de-teste.csv', importedAt: '2026-01-31', importedBy: 'teste', total: 100, lines: 3,
-      products: 3, unknown: 0, withSection: 3, mirrorDay: '2026-01-31', compared: 3, stocks: [], differences: each(() => ({ stockCode: '997', position: 5, mirror: 4, difference: 1 })),
+      products: 3, unknown: 0, withType: 3, mirrorDay: '2026-01-31', compared: 3, stocks: [], differences: each(() => ({ stockCode: '997', position: 5, mirror: 4, difference: 1 })),
       references: each(() => ({ minimum: 1, maximum: 9, reorderPoint: 3, quantity: 5 })) } },
     '/api/compras/pedidos/p1': order,
   }
@@ -533,20 +533,64 @@ test('Tipo e espécie: curva ABC, criticidade, carrinhos, posição mensal e ped
   await expect(rows('Diferenças entre a posição e o espelho')).toHaveCount(2)
   await expect(rows('Mínimos e máximos do CAF')).toHaveCount(2)
   await page.goto('/PedidoCompras?pedido=p1&tipoProduto=1')
-  await expect(rows('Produtos da etapa Medicamentos')).toHaveCount(2)
-  // O filtro só esconde a linha: o valor da etapa e a quantidade digitada ficam.
+  await expect(rows('Produtos do tipo Medicamento')).toHaveCount(2)
+  // O filtro só esconde a linha: o valor do tipo e a quantidade digitada ficam.
   const foot = page.locator('.po-review-foot').first()
-  await expect(foot).toContainText('Valor previsto da etapa inteira')
+  await expect(foot).toContainText('Valor previsto do tipo inteiro')
   await expect(foot).toContainText('120,00')
   await page.getByRole('spinbutton', { name: 'Quantidade aprovada de Ampola de teste 10 mg/2 mL (M)' }).fill('30')
   await chooseType(page, 'Material')
-  await expect(rows('Produtos da etapa Medicamentos')).toHaveCount(1)
+  await expect(rows('Produtos do tipo Medicamento')).toHaveCount(1)
   await expect(foot).toContainText('140,00')
-  await page.getByRole('tab', { name: 'Sem etapa (3)' }).click()
-  await expect(page).toHaveURL(/pedido=p1&aba=sem-etapa&tipoProduto=3$/)
-  await expect(rows('Produtos sem etapa')).toHaveCount(1)
+  await page.getByRole('tab', { name: 'Sem tipo (3)' }).click()
+  await expect(page).toHaveURL(/pedido=p1&aba=sem-tipo&tipoProduto=3$/)
+  await expect(rows('Produtos sem tipo')).toHaveCount(1)
   await page.getByRole('tab', { name: 'Pedido dos setores (3)' }).click()
   await expect(rows('Produtos pedidos pelos setores')).toHaveCount(1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await noOverflow(page, 390)
+})
+
+test('Pedido de compras separado por tipo: mudar o tipo do produto e aplicar o cadastro novo', async ({ page }) => {
+  const item = (itemId, name) => ({ itemId, code: '00000' + itemId, name, unit: 'UN' })
+  const line = (itemId, section, name) => ({ ...item(itemId, name), section, demand: 30, stock: 10, incoming: 0, suggested: 20, approved: 20, price: 2, shortage: null, critical: false, limited: false,
+    recheck: false, reason: null, beforeAdjustment: null, status: 'Calculado', history: [null, null, null] })
+  const stage = (section, name) => ({ section, name, generated: null, complete: false, lead: 10, safety: 5, percent: false, lag: 0, pending: 0, serviceLevel: false })
+  const types = [{ id: 1, name: 'Medicamento', active: true }, { id: 3, name: 'Material', active: true }, { id: 5, name: 'Higienização', active: true }, { id: 6, name: 'Tipo antigo', active: false }]
+  let order = { id: 'p2', description: 'Pedido por tipo', owner: 'teste', notes: '', reference: '2026-01-31', created: '2026-01-31', complete: false, version: 1, currentProjection: true, canEdit: true,
+    historyMonths: ['2025-11-01', '2025-12-01', '2026-01-01'], stages: [stage(1, 'Medicamento'), stage(3, 'Material')], lines: [line(1, 1, 'Ampola de teste'), line(2, 3, 'Luva de teste')],
+    unclassified: [item(3, 'Dieta de teste')], withoutNeed: 0, sectors: [], sectorItems: [], transfersCheckedAt: null, transfersCheckedBy: null, mirrorImportedAt: null, mirrorBeforeTransfers: false,
+    pendingStocks: [], configChanges: [{ ...item(1, 'Ampola de teste'), from: 1, to: 5, stocks: [] }], types, canClassify: true }
+  const sent = []
+  await page.route((url) => url.pathname.startsWith('/api/compras/pedidos/p2'), (route) => {
+    const request = route.request(), path = new URL(request.url()).pathname
+    if (request.method() === 'POST') {
+      sent.push([path.slice('/api/compras/pedidos/p2'.length), request.postDataJSON()])
+      if (path.endsWith('/configuracao')) order = { ...order, version: 2, stages: [stage(3, 'Material'), stage(5, 'Higienização')], lines: [line(1, 5, 'Ampola de teste'), line(2, 3, 'Luva de teste')], configChanges: [] }
+      else order = { ...order, version: 3, lines: [...order.lines, line(3, 3, 'Dieta de teste')], unclassified: [] }
+    }
+    return route.fulfill({ json: order })
+  })
+  await page.goto('/PedidoCompras?pedido=p2')
+  await expect(page.getByRole('tab', { name: 'Medicamento', exact: true })).toBeVisible()
+  await expect(page.getByText('1 produto muda de tipo.')).toBeVisible()
+  await page.getByText('Ver produtos').click()
+  await expect(page.getByText('Medicamento → Higienização')).toBeVisible()
+  await page.getByRole('button', { name: 'Aplicar ao pedido' }).click()
+  await expect(page.getByRole('tab', { name: 'Higienização' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Medicamento', exact: true })).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Sem tipo (1)' }).click()
+  await page.getByRole('combobox', { name: 'Tipo de Dieta de teste' }).click()
+  // Tipo desativado não recebe produto.
+  await expect(page.getByRole('option')).toHaveText(['Escolher tipo', 'Medicamento', 'Material', 'Higienização'])
+  await page.getByRole('option', { name: 'Material' }).click()
+  await expect(page.getByRole('tab', { name: /Sem tipo/ })).toHaveCount(0)
+  expect(sent).toEqual([['/configuracao', { version: 1 }], ['/itens/3/tipo', { version: 2, typeId: 3 }]])
+  // Sem a permissão de cadastro, o tipo é só leitura.
+  order = { ...order, unclassified: [item(4, 'Fórmula de teste')], canClassify: false }
+  await page.reload()
+  await page.getByRole('tab', { name: 'Sem tipo (1)' }).click()
+  await expect(page.getByRole('region', { name: 'Produtos sem tipo' }).locator('td')).toHaveText('Sem tipo')
   await page.setViewportSize({ width: 390, height: 844 })
   await noOverflow(page, 390)
 })

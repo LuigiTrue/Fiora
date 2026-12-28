@@ -32,9 +32,9 @@ Os contadores das situações, **Críticos sem SC** e **SC atrasada** consideram
 
 É o mesmo filtro em toda tela com tabela de produtos: Visão geral, Itens em estoque, Análise de estoque, Reposição, Pedidos de compras (pedido aberto e SCs), Entregas e Posição mensal. Na tela, a barra fica acima das abas (`components/shared/ProductScope`), e os parâmetros `tipoProduto` e `especie` ficam no endereço. O nome não é `tipo` porque esse já é a ocorrência em Atenção.
 
-- O filtro de grupo saiu de Itens em estoque e de Atenção em 28/12/2026. Ele lia a categoria antiga do produto (`Item.ItemType`), que a importação deduz pelo nome e que o cadastro de Configurações não altera. Um endereço guardado com `grupo=` abre a lista sem esse filtro.
+- O filtro de grupo saiu de Itens em estoque e de Atenção em 28/12/2026. Ele lia a categoria antiga do produto, que a importação deduzia pelo nome e que o cadastro de Configurações não alterava. Um endereço guardado com `grupo=` abre a lista sem esse filtro.
 - Cada linha de `GET /api/estoque/itens` traz o tipo (`type`) e as espécies (`species`) pelo nome do cadastro. A exportação usa esses dois campos no lugar da coluna Grupo.
-- A categoria antiga continua no banco: ela ainda ajuda a sugerir o tipo, define a etapa do pedido de compras sem etapa gravada e aparece na Visão geral, em Críticos, na Ficha, na Curva ABC e nos indicadores.
+- A categoria antiga saiu do projeto no mesmo dia, do banco às telas. Pedido de compras, Visão geral, Críticos, Ficha, Acurácia e indicadores usam o tipo do cadastro ([regra](reposicao.md#tipos-de-produto)).
 - O filtro vale para a tela inteira e continua ao trocar de aba, recarregar ou voltar da Ficha. Os links **Ver tudo** da Visão geral o levam junto. Pelo menu, a outra tela abre sem filtro, para ninguém deixar de ver um produto crítico por uma escolha feita em outro lugar.
 - Em Itens em estoque quem filtra é o servidor. Nas outras telas, a lista já vem inteira e `useScoped` filtra pelo código, com `GET /api/estoque/classificacao`. Enquanto essa leitura não chega, ou se ela falhar, a lista não aparece como se estivesse filtrada.
 - O mestre de uma família usa a classificação dele ou a melhor dos filhos, como no PDF de críticos. Produto fora do cadastro conta como sem tipo e sem espécie. O PDF da SC pode trazer o código sem os zeros à esquerda; a comparação aceita os dois.

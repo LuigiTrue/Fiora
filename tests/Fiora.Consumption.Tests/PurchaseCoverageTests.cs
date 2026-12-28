@@ -45,7 +45,7 @@ public class PurchaseCoverageTests(ConsumptionDatabase database) : IClassFixture
         var reference = new DateOnly(2026, 6, 30);
         await using (var db = database.CreateDbContext())
         {
-            Item New(string code) => new() { Code = code, Name = "Produto " + code, Unit = "UN", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+            Item New(string code) => new() { Code = code, Name = "Produto " + code, Unit = "UN", CreatedAt = DateTime.UtcNow };
             var withStock = New("INT");
             var noStock = New("OUT");
             db.Items.AddRange(withStock, noStock);

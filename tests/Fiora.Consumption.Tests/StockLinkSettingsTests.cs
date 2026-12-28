@@ -30,7 +30,7 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         await using var db = database.CreateDbContext();
         var ward = new Location { Code = "1102", Name = "Hemodiálise" };
         var closed = new Location { Code = "2210", Name = "Carrinho antigo", IsActive = false };
-        var item = new Item { Code = "0042", Name = "Equipo", Unit = "UN", ItemType = ItemType.Material };
+        var item = new Item { Code = "0042", Name = "Equipo", Unit = "UN" };
         db.AddRange(ward, closed, item);
         await db.SaveChangesAsync();
         var settings = new StockProductSettings(database, TimeProvider.System);
@@ -94,7 +94,7 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         await database.ClearAsync();
         await using var db = database.CreateDbContext();
         var ward = new Location { Code = "2310", Name = "Higienização de teste", PurchaseRole = PurchaseStockRole.Purchase };
-        Item New(string code, string name) => new() { Code = code, Name = name, Unit = "UN", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+        Item New(string code, string name) => new() { Code = code, Name = name, Unit = "UN", CreatedAt = DateTime.UtcNow };
         var items = new[] { New("0301", "Avental"), New("0302", "Balde"), New("0303", "Esponja"), New("0304", "Luva de borracha"), New("0305", "Sabonete líquido") };
         db.Add(ward);
         db.AddRange(items);
@@ -141,7 +141,7 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         var ward = await db.Locations.SingleOrDefaultAsync(l => l.Code == "1765") ?? new Location { Code = "1765", Name = "Higienização" };
         ward.PurchaseRole = PurchaseStockRole.Purchase;
         var closed = new Location { Code = "2212", Name = "Carrinho desativado", IsActive = false };
-        Item New(string code, string name) => new() { Code = code, Name = name, Unit = "UN", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+        Item New(string code, string name) => new() { Code = code, Name = name, Unit = "UN", CreatedAt = DateTime.UtcNow };
         var (soap, glove, mop, bucket) = (New("0201", "Sabonete líquido"), New("0202", "Luva de borracha"), New("0203", "Mop"), New("0204", "Balde"));
         db.AddRange(ward, closed, soap, glove, mop, bucket);
         await db.SaveChangesAsync();
@@ -187,7 +187,7 @@ public class StockLinkSettingsTests(ConsumptionDatabase database) : IClassFixtur
         var cme = await db.Locations.SingleOrDefaultAsync(l => l.Code == "1055") ?? new Location { Code = "1055", Name = "1055" };
         cme.PurchaseRole = null;
         var closed = await db.Locations.SingleOrDefaultAsync(l => l.Code == "2211") ?? new Location { Code = "2211", Name = "Maleta antiga", IsActive = false };
-        Item New(string code, string name) => new() { Code = code, Name = name, Unit = "UN", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+        Item New(string code, string name) => new() { Code = code, Name = name, Unit = "UN", CreatedAt = DateTime.UtcNow };
         var (enzyme, wrap, tape, box) = (New("0101", "Detergente enzimático"), New("0102", "Papel grau cirúrgico"), New("0103", "Fita zebrada"), New("0104", "Caixa de instrumental"));
         db.AddRange(cme, closed, enzyme, wrap, tape, box);
         await db.SaveChangesAsync();

@@ -80,15 +80,8 @@ public class MigrationRegressionTests
     }
 
     [Fact]
-    public void ExecutiveCategorySharesUsePositiveKnownValuesAndGroupTheTail()
+    public void ExecutiveChangeNeedsAPositiveBase()
     {
-        var lines = Enum.GetValues<ItemType>().Take(6).Select((t, i) =>
-            new InventoryLine(i.ToString(), "Item", t, "UN", 1, null, null, i + 1)).ToArray();
-        var shares = InventorySummaries.Categories(new(lines, [], null, null, false));
-        Assert.Equal(5, shares.Length);
-        Assert.Equal("Demais categorias", shares[^1].Name);
-        Assert.Equal(3m, shares[^1].Value);
-        Assert.Equal(3m / 21m * 100m, shares[^1].Share);
         Assert.Null(InventorySummaries.Change([0, 10], true));
         Assert.Equal(50m, InventorySummaries.Change([10, 15], true));
     }

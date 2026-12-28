@@ -69,8 +69,8 @@ public class AccuracyServiceTests(ConsumptionDatabase database) : IClassFixture<
         var today = new DateOnly(2026, 12, 15);
         var caf = db.Locations.FirstOrDefault(l => l.Code == "999") ?? new Location { Code = "999", Name = "CAF", PurchaseRole = PurchaseStockRole.Purchase };
         var outside = db.Locations.FirstOrDefault(l => l.Code == "7777") ?? new Location { Code = "7777", Name = "Carrinho" };
-        var drug = new Item { Code = "0042", Name = "Dipirona", Unit = "AMP", ItemType = ItemType.Antibiotic, CreatedAt = DateTime.UtcNow };
-        var glove = new Item { Code = "0077", Name = "Luva", Unit = "CX", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+        var drug = new Item { Code = "0042", Name = "Dipirona", Unit = "AMP", CreatedAt = DateTime.UtcNow };
+        var glove = new Item { Code = "0077", Name = "Luva", Unit = "CX", CreatedAt = DateTime.UtcNow };
         db.AddRange(caf, outside, drug, glove);
         await db.SaveChangesAsync();
         for (var m = 1; m <= 11; m++)
@@ -106,11 +106,11 @@ public class AccuracyServiceTests(ConsumptionDatabase database) : IClassFixture<
         Assert.Equal((1, 12), (overall.Items, overall.Trials));
         Assert.True(overall.FioraWape < overall.SheetWape);
         Assert.True(overall.SheetBias > 0);
-        Assert.Equal(["Medicamentos"], report.ByStage.Select(r => r.Group));
+        Assert.Equal(["Medicamento"], report.ByType.Select(r => r.Group));
         Assert.Equal(["Suave"], report.ByPattern.Select(r => r.Group));
 
-        var stage = Assert.Single(report.Stocks);
-        Assert.Equal(("Medicamentos", 240m, 8m, 30m), (stage.Stage, stage.StockValue, stage.DailyValue, stage.CoverageDays!.Value));
+        var type = Assert.Single(report.Stocks);
+        Assert.Equal(("Medicamento", 240m, 8m, 30m), (type.Type, type.StockValue, type.DailyValue, type.CoverageDays!.Value));
         var november = report.Losses.Single(l => l.Month == new DateOnly(2026, 11, 1));
         Assert.Equal((1, 12m), (november.Lots, november.Value));
         Assert.Equal(6, report.Losses.Length);

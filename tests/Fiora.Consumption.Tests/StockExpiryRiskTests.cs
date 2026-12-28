@@ -116,7 +116,7 @@ public class StockExpiryRiskTests(ConsumptionDatabase database) : IClassFixture<
         await db.SaveChangesAsync();
 
         var service = new StockExpiryRiskService(database, Clock);
-        var scope = await service.GetHorizonAsync(item.ItemType);
+        var scope = await service.GetHorizonAsync();
         var bands = scope.Bands();
         Assert.Equal(new[] { 3, 2, 2 }, bands.Select(b => b.Lots.Length));
         // Two reais per mL. FEFO consumes 30 mL by day 30 and another 30 per window.
@@ -127,8 +127,6 @@ public class StockExpiryRiskTests(ConsumptionDatabase database) : IClassFixture<
         Assert.Equal(40m, unpriced.Lot.QuantityAtRisk);
         Assert.Null(new Fiora.Models.Analytics.ExpiryBand("0–30", [unpriced]).Value);
         Assert.NotNull(scope.Updated);
-        var other = Enum.GetValues<ItemType>().First(t => t != item.ItemType);
-        Assert.Empty((await service.GetHorizonAsync(other)).Lots);
     }
 
     [PostgresFact]

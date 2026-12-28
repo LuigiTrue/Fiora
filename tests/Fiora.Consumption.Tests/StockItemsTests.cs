@@ -21,19 +21,19 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 17, 15, 0, 0, TimeSpan.Zero);
     }
 
-    private static DashboardItem Item(int id, string name, ItemType type, XyzCriticality? xyz = null) =>
-        new(id, "00" + id, name, "UN", type, true, null, xyz, false);
+    private static DashboardItem Item(int id, string name, XyzCriticality? xyz = null) =>
+        new(id, "00" + id, name, "UN", true, null, xyz, false);
 
     private static StockItemsBase Source(int syringeWeeks = EveryWeek)
     {
         DashboardItem[] items =
         [
-            Item(101, "SERINGA DE TESTE 10ML (M)", ItemType.MedicalSupplies, XyzCriticality.X),
-            Item(102, "SERINGA DE TESTE 10ML FABRICANTE A", ItemType.MedicalSupplies),
-            Item(103, "LUVA DE TESTE", ItemType.ProtectiveEquipmentAndClothing, XyzCriticality.Z),
-            Item(104, "AVENTAL DE TESTE", ItemType.ProtectiveEquipmentAndClothing),
-            Item(105, "EQUIPO DE TESTE", ItemType.MedicalSupplies),
-            Item(106, "GORRO DE TESTE", ItemType.ProtectiveEquipmentAndClothing),
+            Item(101, "SERINGA DE TESTE 10ML (M)", XyzCriticality.X),
+            Item(102, "SERINGA DE TESTE 10ML FABRICANTE A"),
+            Item(103, "LUVA DE TESTE", XyzCriticality.Z),
+            Item(104, "AVENTAL DE TESTE"),
+            Item(105, "EQUIPO DE TESTE"),
+            Item(106, "GORRO DE TESTE"),
         ];
         DashboardLocation[] locations = [new("996", "ALMOXARIFADO", PurchaseStockRole.Purchase), new("997", "FARMACIA", PurchaseStockRole.Purchase)];
         DashboardBalance[] balances =
@@ -195,7 +195,7 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
         await using (var db = database.CreateDbContext())
         {
             var warehouse = new Location { Code = "I996", Name = "ALMOXARIFADO DE TESTE", PurchaseRole = PurchaseStockRole.Purchase };
-            var item = new Item { Code = "30001", Name = "CATETER DE TESTE", Unit = "UN", ItemType = ItemType.MedicalSupplies, CreatedAt = DateTime.UtcNow };
+            var item = new Item { Code = "30001", Name = "CATETER DE TESTE", Unit = "UN", CreatedAt = DateTime.UtcNow };
             db.AddRange(warehouse, item);
             await db.SaveChangesAsync();
             db.Add(new StockBalance { Item = item, Location = warehouse, Quantity = 40, UpdatedAt = DateTime.UtcNow,
@@ -210,16 +210,16 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
         Assert.Null(row.Request);
     }
 
-    /// <summary>Vale o cadastro de Configurações: a categoria antiga do produto (<see cref="ItemType"/>) não aparece nem filtra.</summary>
+    /// <summary>Vale o cadastro de Configurações: sem tipo gravado, aparece o sugerido.</summary>
     [PostgresFact]
-    public async Task TypeAndSpeciesComeFromTheSettingsAndNotFromTheOldCategory()
+    public async Task TypeAndSpeciesComeFromTheSettingsOrFromTheSuggestion()
     {
         await database.ClearAsync();
         await using (var db = database.CreateDbContext())
         {
-            // Os dois têm a mesma categoria antiga. Só o primeiro foi classificado em Configurações.
-            var saved = new Item { Code = "30002", Name = "PRODUTO DE TESTE A", Unit = "UN", ItemType = ItemType.CommonMedication, CreatedAt = DateTime.UtcNow };
-            var suggested = new Item { Code = "30003", Name = "PRODUTO DE TESTE B", Unit = "UN", ItemType = ItemType.CommonMedication, CreatedAt = DateTime.UtcNow };
+            // Só o primeiro foi classificado em Configurações.
+            var saved = new Item { Code = "30002", Name = "PRODUTO DE TESTE A", Unit = "UN", CreatedAt = DateTime.UtcNow };
+            var suggested = new Item { Code = "30003", Name = "PRODUTO DE TESTE B", Unit = "UN", CreatedAt = DateTime.UtcNow };
             db.AddRange(saved, suggested);
             await db.SaveChangesAsync();
             var row = new ItemClassification { ItemId = saved.Id, UpdatedBy = "teste" };

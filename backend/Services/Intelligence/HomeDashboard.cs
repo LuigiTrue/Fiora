@@ -53,23 +53,23 @@ public enum CriticalReason
 /// hoje acaba, sem contar SC: fica vazia quando o uso é esporádico e ainda há saldo. <c>ActivePeriods</c> de <c>Periods</c>
 /// são as semanas com saída (na base mensal, as competências).
 /// </summary>
-public sealed record CriticalProduct(int ItemId, string Code, string Name, string Unit, string Category, decimal Stock,
+public sealed record CriticalProduct(int ItemId, string Code, string Name, string Unit, string? Type, decimal Stock,
     decimal DailyAverage, decimal? Coverage, DateOnly? RuptureOn, string? Abc, XyzCriticality? Xyz, bool MonthlyBasis, bool Urgent,
     CriticalReason? Reason, int ActivePeriods, int Periods, DateOnly? LastConsumption, decimal? Minimum, string? MinimumStock, bool Kit)
 {
-    /// <summary>Tipo em vigor (Configurações → Tipos de produto), que separa o PDF em medicamentos e materiais. Vazio sem tipo.</summary>
+    /// <summary>Base do tipo em vigor, que separa o PDF em medicamentos e materiais. Vazio sem tipo.</summary>
     public ProductKind? Kind { get; init; }
 }
 
 /// <summary>Produto que zera em até 180 dias mesmo contando as SCs com entrega prevista, fora da lista de críticos.</summary>
-public sealed record RuptureProduct(int ItemId, string Code, string Name, string Unit, string Category, decimal Stock,
+public sealed record RuptureProduct(int ItemId, string Code, string Name, string Unit, string? Type, decimal Stock,
     decimal DailyRate, DateOnly RuptureOn, int Days, int Month, decimal Incoming, decimal LateQuantity, string? Abc, XyzCriticality? Xyz);
 
 /// <summary>Janela de 30 dias da projeção (Mês 1 a Mês 6) e quantos produtos zeram nela.</summary>
 public sealed record RuptureWindow(int Month, DateOnly From, DateOnly To, int Products);
 
 /// <summary>Produto de baixo giro com estoque: cobertura acima de 180 dias ou sem consumo em 6 meses.</summary>
-public sealed record SlowProduct(int ItemId, string Code, string Name, string Unit, string Category, decimal Stock, decimal? Value,
+public sealed record SlowProduct(int ItemId, string Code, string Name, string Unit, string? Type, decimal Stock, decimal? Value,
     bool PartialValue, decimal DailyAverage, decimal? Coverage, DateOnly? LastConsumption, decimal ExpiringQuantity,
     decimal? ExpiringValue, DateOnly? NextExpiry, string? Abc);
 
@@ -86,8 +86,16 @@ public sealed record HomePanel(DateOnly Today, DashboardFreshness Freshness, Das
     IReadOnlyList<SlowProduct> Slow, IReadOnlyList<TransferSuggestion> Transfers);
 
 // Entradas do cálculo, já lidas do banco. Permitem testar as regras com dados sintéticos sem PostgreSQL.
-public sealed record DashboardItem(int Id, string Code, string Name, string Unit, ItemType Type, bool Active, decimal? Milliliters,
+public sealed record DashboardItem(int Id, string Code, string Name, string Unit, bool Active, decimal? Milliliters,
     XyzCriticality? Criticality, bool DirectTo997);
+/// <summary>
+/// Classificação em vigor da família. <c>Pending</c>: sugerida pelo nome ou inexistente, a confirmar no cadastro. <c>Sector</c>
+/// é o setor que a espécie do Soul MV indica (hemodiálise ou nutrição).
+/// </summary>
+public sealed record DashboardType(string? Name, ProductKind? Kind, bool Pending, bool Controlled = false, PurchaseStockRole? Sector = null)
+{
+    public static readonly DashboardType Missing = new(null, null, true);
+}
 public sealed record DashboardLocation(string Code, string Name, PurchaseStockRole? Role);
 public sealed record DashboardBalance(int ItemId, string Location, decimal Quantity, DateOnly Expiry);
 /// <summary><c>Weeks</c> marca as semanas dos 90 dias em que o produto saiu: o bit 0 é a mais recente. A família une as dos filhos.</summary>
@@ -157,6 +165,9 @@ public sealed record HomeData(DateOnly Today, DateTime? MirrorAt, DateOnly? Thro
     /// <summary>Famílias sem saldo que pararam de sair antes do último dia importado, pelo mestre.</summary>
     public IReadOnlyDictionary<int, DashboardDepletion> Depletions { get; init; } = new Dictionary<int, DashboardDepletion>();
     public IReadOnlyDictionary<int, DashboardMinimum> Minimums { get; init; } = new Dictionary<int, DashboardMinimum>();
+    /// <summary>Tipo de cada família, pelo mestre.</summary>
+    public IReadOnlyDictionary<int, DashboardType> Types { get; init; } = new Dictionary<int, DashboardType>();
+    public DashboardType TypeOf(int master) => Types.GetValueOrDefault(master, DashboardType.Missing);
     public IReadOnlySet<int> KitItems { get; init; } = new HashSet<int>();
     /// <summary>Produtos com parte do saldo em estoque fora do acesso de quem consulta.</summary>
     public IReadOnlySet<int> Shared { get; init; } = new HashSet<int>();
@@ -172,10 +183,8 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var data = await LoadAsync(db, today, token);
         var dismissals = await CriticalDismissals.ActiveAsync(db, today, token);
         var panel = Build(data, dismissals);
-        var kinds = await ProductTypeService.FamilyKindsAsync(db, data.Families, [.. panel.Critical.Concat(panel.OnDemand).Select(p => p.ItemId)], token);
         await tx.CommitAsync(token);
-        CriticalProduct[] Typed(IEnumerable<CriticalProduct> rows) => [.. rows.Select(p => p with { Kind = kinds.GetValueOrDefault(p.ItemId) })];
-        return panel with { Critical = Typed(panel.Critical), OnDemand = Typed(panel.OnDemand) };
+        return panel;
     }
 
     /// <summary>
@@ -187,7 +196,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
     internal static async Task<HomeData> LoadAsync(AppDbContext db, DateOnly today, CancellationToken token, int[]? only = null)
     {
         var families = await ProductFamilies.LoadAsync(db, token);
-        var items = await db.Items.AsNoTracking().Where(i => only == null || only.Contains(i.Id)).Select(i => new DashboardItem(i.Id, i.Code, i.Name, i.Unit, i.ItemType, i.IsActive,
+        var items = await db.Items.AsNoTracking().Where(i => only == null || only.Contains(i.Id)).Select(i => new DashboardItem(i.Id, i.Code, i.Name, i.Unit, i.IsActive,
             i.CatalogSettings != null ? i.CatalogSettings.MillilitersPerPackage : null,
             i.CriticalityChanges.OrderByDescending(h => h.Version).Select(h => h.Criticality).FirstOrDefault(),
             db.Set<StockExportRule>().Any(r => r.ItemId == i.Id && r.DirectTo997 == true))).ToListAsync(token);
@@ -274,7 +283,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             .Where(c => c.ReferenceMonth >= sectorFrom && c.ReferenceMonth <= sectorTo && (memberCodes == null || memberCodes.Contains(c.ProductCode)))
             .Select(c => new DashboardSector(c.ProductCode, c.SectorCode, c.SectorName, c.Quantity)).ToListAsync(token);
 
-        var horizon = await StockExpiryRiskService.GetHorizonAsync(db, today, null, token);
+        var horizon = await StockExpiryRiskService.GetHorizonAsync(db, today, token);
         var expiry = horizon.Lots.Where(l => memberCodes == null || memberCodes.Contains(l.Lot.Code))
             .Select(l => new DashboardExpiry(l.Lot.Code, l.Lot.QuantityAtRisk, l.Value, l.Lot.Expiry, l.Lot.BatchNumber)).ToList();
         var abc = (await AbcXyzService.ClassesAsync(db, today, token))?.Classes ?? new Dictionary<string, string>();
@@ -291,7 +300,21 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             {
                 Solicitations = solicitations, Depletions = depletions, KitItems = kits, Shared = db.Access.Shared,
                 Minimums = await MinimumsAsync(db, items, only, token),
+                Types = await TypesAsync(db, families, items, token),
             };
+    }
+
+    private static async Task<Dictionary<int, DashboardType>> TypesAsync(AppDbContext db, ProductFamilies families,
+        IReadOnlyList<DashboardItem> items, CancellationToken token)
+    {
+        var masters = items.Select(i => families.MasterOf(i.Id)).Distinct().ToArray();
+        var types = await ProductTypeService.FamilyTypesAsync(db, families, masters, token);
+        var species = await ProductTypeService.FamiliesAsync(db, families.Expand(masters), token);
+        var names = await ProductTypeService.NamesAsync(db, token);
+        return masters.ToDictionary(m => m, m => new DashboardType(types[m]?.TypeId is int type ? names.GetValueOrDefault(type) : null, types[m]?.Kind,
+            DataHealthService.NeedsType(types[m]), types[m]?.Species.Contains(CatalogSpecies.IdOf(ProductSpecies.Controlled)) == true,
+            families.MembersOf(m).Select(species.GetValueOrDefault).OfType<ItemFamily>()
+                .Select(f => ProductTypeRules.SectorOf(f.Species, f.Subclass)).FirstOrDefault(s => s != null)));
     }
 
     private sealed record ItemWeeks(int ItemId, int Weeks);
@@ -479,7 +502,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         }
         // Produto vinculado a dois ou mais estoques mora em todos eles: não há transferência a sugerir (decisão de 17/12/2026).
         var spread = members.Any(m => d.Linked?.GetValueOrDefault(m) >= 2);
-        var target = spread ? null : Target(info, members.Select(m => c.ById[m]), c.Concentration.GetValueOrDefault(info.Code), d.Locations);
+        var target = spread ? null : Target(info, d.TypeOf(info.Id), members.Select(m => c.ById[m]), c.Concentration.GetValueOrDefault(info.Code), d.Locations);
         return new(id, members, rates.Average90, rates.Average30, rate, rates.Monthly, rates.Sum180, rates.LastPositive, compatible, valid,
             usable, stock, total, coverage, ruptureOn, open, incoming, late, idle, partial && value == 0 ? null : Round(value, 2), partial,
             c.Expiry.GetValueOrDefault(info.Code) ?? [], target)
@@ -492,12 +515,12 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
 
     /// <summary>Linha de Críticos ou de Sob demanda. A data em que acaba conta só o estoque: a tela não analisa SC.</summary>
     private static CriticalProduct Row(HomeData d, DashboardItem info, ProductState s, SheetStatus status) =>
-        new(info.Id, info.Code, info.Name, info.Unit, ItemTypeLabels.GetLabel(info.Type), s.Total, Round(s.Rate), s.Coverage is decimal c ? Round(c) : null,
+        new(info.Id, info.Code, info.Name, info.Unit, d.TypeOf(info.Id).Name, s.Total, Round(s.Rate), s.Coverage is decimal c ? Round(c) : null,
             s.Shared ? null : s.Total <= 0 ? d.Today : !s.Recurring ? null
                 : Project(s.Valid.Select(b => (b.Quantity, b.Expiry)), [], s.Rate, d.Today, StockRules.RuptureHorizonDays),
             d.Abc.GetValueOrDefault(info.Code), info.Criticality, s.MonthlyBasis, status == SheetStatus.Urgente,
             status == SheetStatus.SobDemanda ? null : s.Recurring ? CriticalReason.Cobertura : s.Total <= 0 && !s.Shared ? CriticalReason.SemEstoque : CriticalReason.Minimo,
-            s.ActivePeriods, s.Periods, s.LastPositive, s.Minimum?.Quantity, s.Minimum?.Location, s.Kit);
+            s.ActivePeriods, s.Periods, s.LastPositive, s.Minimum?.Quantity, s.Minimum?.Location, s.Kit) { Kind = d.TypeOf(info.Id).Kind };
 
     public static HomePanel Build(HomeData d, IReadOnlyDictionary<int, CriticalDismissal>? dismissals = null)
     {
@@ -515,7 +538,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         {
             var s = Evaluate(c, id);
             var info = c.ById[id];
-            var category = ItemTypeLabels.GetLabel(info.Type);
+            var type = d.TypeOf(id).Name;
             var abc = d.Abc.GetValueOrDefault(info.Code);
             var status = ProductSheetService.Status(s);
             if (status == SheetStatus.UnidadeDivergente) unitMismatch++;
@@ -530,7 +553,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             else if (s.RuptureOn is DateOnly on)
             {
                 var days = on.DayNumber - d.Today.DayNumber;
-                rupture.Add(new(id, info.Code, info.Name, info.Unit, category, s.Total, Round(s.Rate), on, days,
+                rupture.Add(new(id, info.Code, info.Name, info.Unit, type, s.Total, Round(s.Rate), on, days,
                     Math.Min(StockRules.RuptureWindows, days / StockRules.RuptureWindowDays + 1), s.Incoming.Sum(o => o.Remaining), s.Late.Sum(o => o.Remaining),
                     abc, info.Criticality));
             }
@@ -538,7 +561,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
             if (s.Total > 0 && s.Idle)
             {
                 var risk = s.Expiry;
-                slow.Add(new(id, info.Code, info.Name, info.Unit, category, s.Total, s.Value, s.PartialValue,
+                slow.Add(new(id, info.Code, info.Name, info.Unit, type, s.Total, s.Value, s.PartialValue,
                     Round(s.Average90), s.Average90 > 0 ? Round(s.Total / s.Average90) : null, s.LastPositive,
                     risk.Sum(r => r.Quantity), risk.Any(r => r.Value.HasValue) ? Round(risk.Sum(r => r.Value ?? 0), 2) : null,
                     risk.Count > 0 ? risk.Min(r => r.Expiry) : null, abc));
@@ -554,7 +577,7 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         var windows = Enumerable.Range(1, StockRules.RuptureWindows).Select(m => new RuptureWindow(m,
             d.Today.AddDays((m - 1) * StockRules.RuptureWindowDays), d.Today.AddDays(m * StockRules.RuptureWindowDays - 1),
             rupture.Count(r => r.Month == m))).ToList();
-        var rulesOrder = new[] { "Controlado", "Abastecimento direto no 997", "Consumo concentrado", "Tipo do produto" };
+        var rulesOrder = new[] { "Controlado", "Abastecimento direto no 997", "Consumo concentrado", "Espécie do Soul MV" };
         return new(d.Today,
             Freshness(d, unitMismatch),
             Rules(),
@@ -681,28 +704,25 @@ public sealed partial class HomeDashboardService(IDbContextFactory<AppDbContext>
         return locations.Any(l => l.Code == legacy) ? legacy : null;
     }
 
-    /// <summary>Destino sugerido: controlado ou "direto no 997" vai ao 997; depois consumo concentrado; por fim o tipo.</summary>
-    private static TransferTarget? Target(DashboardItem master, IEnumerable<DashboardItem> members, Dominant? dominant,
+    /// <summary>Destino sugerido: controlado ou "direto no 997" vai ao 997; depois consumo concentrado; por fim a espécie do Soul MV.</summary>
+    private static TransferTarget? Target(DashboardItem master, DashboardType type, IEnumerable<DashboardItem> members, Dominant? dominant,
         IReadOnlyList<DashboardLocation> locations)
     {
         var pharmacy = locations.Any(l => l.Code == StockRules.PharmacyStockCode) ? StockRules.PharmacyStockCode : null;
-        if (pharmacy != null && master.Type == ItemType.Controlled)
+        if (pharmacy != null && type.Controlled)
             return new(pharmacy, "Controlado", "Medicamento controlado: a guarda fica no 997.");
         if (pharmacy != null && members.Any(m => m.DirectTo997))
             return new(pharmacy, "Abastecimento direto no 997", "O cadastro marca abastecimento direto no 997.");
         if (dominant != null)
             return new(dominant.Location, "Consumo concentrado",
                 $"{decimal.Round(dominant.Share * 100, 0, MidpointRounding.AwayFromZero)}% do consumo de 6 meses é do setor {dominant.SectorName}.");
-        (PurchaseStockRole Role, string Reason)? byType = master.Type switch
+        var reason = type.Sector switch
         {
-            ItemType.HemodialysisDevicesAndSupplies or ItemType.HemodialysisBaseConcentrate or ItemType.HemodialysisAcidSolution =>
-                (PurchaseStockRole.Hemodialysis, "Insumo de hemodiálise: fica no estoque da Hemodiálise."),
-            ItemType.SterilizationAndProcessControl => (PurchaseStockRole.Sterilization, "Controle de esterilização: fica no estoque da CME."),
-            ItemType.ClinicalNutritionAndFormulas when Nutrition().IsMatch(master.Name) && Enteral().IsMatch(master.Name) =>
-                (PurchaseStockRole.Nutrition, "Dieta enteral: fica no estoque da Nutrição."),
+            PurchaseStockRole.Hemodialysis => "Insumo de hemodiálise: fica no estoque da Hemodiálise.",
+            PurchaseStockRole.Nutrition when Nutrition().IsMatch(master.Name) && Enteral().IsMatch(master.Name) => "Dieta enteral: fica no estoque da Nutrição.",
             _ => null
         };
-        if (byType is { } type && RoleStock(type.Role, locations) is string stock) return new(stock, "Tipo do produto", type.Reason);
+        if (reason != null && RoleStock(type.Sector!.Value, locations) is string stock) return new(stock, "Espécie do Soul MV", reason);
         return null;
     }
 }

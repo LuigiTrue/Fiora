@@ -54,7 +54,7 @@ A aba fica em `?aba=` (`ruptura`, `parados`, `transferencias`); Críticos abre s
 
 | Aba | Lista | Ao lado | Ver tudo |
 | --- | --- | --- | --- |
-| Críticos | Criticidade Z primeiro, depois o que acaba antes | Produtos por categoria (filtra) | Análise de estoque, aba Críticos |
+| Críticos | Criticidade Z primeiro, depois o que acaba antes | Produtos por tipo (filtra) | Análise de estoque, aba Críticos |
 | Podem faltar | Ruptura mais próxima primeiro | Produtos por mês da ruptura (filtra) | Itens em estoque, com risco de ruptura |
 | Parados | Até 10 barras com o maior valor parado | Parados que vencem em 90 dias | Itens em estoque, parados, por valor |
 | Lugar errado | Sugestões de transferência | Sugestões por motivo (filtra) | Análise de estoque, aba Transferências |
@@ -85,7 +85,7 @@ Produto retirado da lista em Análise de estoque fica fora daqui e das contagens
 | Sob demanda | Os demais esporádicos com cobertura abaixo de 15 dias. Vêm em `onDemand`, fora da contagem |
 | Quando acaba | Projeção diária só com o estoque de hoje: a tela não analisa SC (decisão de 23/12/2026). Por isso a data pode ser antes da mostrada na Ficha e em Itens em estoque, que contam as SCs no prazo |
 | Colunas da prévia | Produto (com o motivo, quando é esporádico), estoque (todos os locais), consumo (média por dia e semanas com saída) e quando acaba |
-| Corte da prévia | Categoria |
+| Corte da prévia | Tipo do cadastro |
 | Ordem | Criticidade Z primeiro, depois a data em que acaba, a curva ABC e o nome (servidor) |
 | Ação esperada | Pedir reposição urgente, remanejar estoque ou retirar da lista o que já foi resolvido. A Análise de estoque exporta Excel e PDF |
 
@@ -119,7 +119,7 @@ Produto retirado da lista em Análise de estoque fica fora daqui e das contagens
 | | |
 | --- | --- |
 | Pergunta | Que saldo deveria estar em outro estoque? |
-| Regra | Uma regra por produto, nesta prioridade: 1) controlado → 997; 2) cadastro com abastecimento direto no 997 → 997; 3) um setor responde por 90% ou mais do consumo de 6 meses → estoque desse setor (pelo papel do estoque: hemodiálise, CME, nutrição; ou pelo nome igual ao do setor); 4) tipo do produto: hemodiálise → estoque da Hemodiálise, esterilização → CME, dieta enteral → Nutrição. A sugestão sai para cada estoque do pedido que guarda saldo e não é o destino |
+| Regra | Uma regra por produto, nesta prioridade: 1) controlado → 997; 2) cadastro com abastecimento direto no 997 → 997; 3) um setor responde por 90% ou mais do consumo de 6 meses → estoque desse setor (pelo papel do estoque: hemodiálise, CME, nutrição; ou pelo nome igual ao do setor); 4) espécie do Soul MV: subclasse de hemodiálise → estoque da Hemodiálise, dieta enteral → Nutrição. A sugestão sai para cada estoque do pedido que guarda saldo e não é o destino |
 | Colunas da prévia | Produto, quantidade, onde está e destino sugerido |
 | Corte da prévia | Motivo |
 | Ordem | Pela prioridade da regra, depois nome e estoque de origem |

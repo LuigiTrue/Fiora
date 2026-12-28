@@ -53,7 +53,7 @@ internal sealed class AccessHospital
 
         async Task<int> Product(string code, string name, CatalogType? type, Location[] links, (Location Stock, decimal Quantity)[] balances)
         {
-            var item = new Item { Code = code, Name = name, Unit = "UN", ItemType = ItemType.ClinicalNutritionAndFormulas, CreatedAt = now };
+            var item = new Item { Code = code, Name = name, Unit = "UN", CreatedAt = now };
             db.Add(item);
             await db.SaveChangesAsync();
             db.Add(new ItemClassification { ItemId = item.Id, TypeId = type?.Id, Kind = type?.Kind ?? ProductKind.Material, UpdatedAt = now, UpdatedBy = "teste" });

@@ -1,21 +1,9 @@
-using Fiora.Models;
 using Fiora.Models.Analytics;
 
 namespace Fiora.Services.Implementatios;
 
 public static class InventorySummaries
 {
-    public sealed record CategoryShare(string Name, decimal Value, decimal Share);
-    public static CategoryShare[] Categories(InventoryPanel panel)
-    {
-        var groups = panel.Lines.GroupBy(l => l.Category)
-            .Select(g => (Name: ItemTypeLabels.GetLabel(g.Key), Value: g.Sum(l => l.Value ?? 0)))
-            .Where(g => g.Value > 0).OrderByDescending(g => g.Value).ThenBy(g => g.Name).ToList();
-        var total = groups.Sum(g => g.Value);
-        if (groups.Count > 5) groups = [.. groups.Take(4), ("Demais categorias", groups.Skip(4).Sum(g => g.Value))];
-        return groups.Select(g => new CategoryShare(g.Name, g.Value, g.Value / total * 100)).ToArray();
-    }
-
     public static decimal? Change(decimal?[] series, bool comparable) =>
         comparable && series.Length >= 2 && series[^2] > 0 ? 100 * (series[^1] - series[^2]) / series[^2] : null;
 

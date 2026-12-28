@@ -45,7 +45,7 @@ public sealed class StockAlertTests(ConsumptionDatabase database) : IClassFixtur
 
     /// <summary>Consumo igual em todas as semanas de 6 meses para cada produto: <paramref name="stock"/> unidades duram <c>stock / 10</c> dias.</summary>
     private static HomeData Home(params (int Id, decimal Stock, decimal Daily)[] products) => new(Today, null, Today.AddDays(-1), 90, 30,
-        products.Select(p => new DashboardItem(p.Id, "00" + p.Id, "PRODUTO DE TESTE " + p.Id, "UN", ItemType.MedicalSupplies, true, null, null, false)).ToList(),
+        products.Select(p => new DashboardItem(p.Id, "00" + p.Id, "PRODUTO DE TESTE " + p.Id, "UN", true, null, null, false)).ToList(),
         ProductFamilies.From([]), [new("996", "ALMOXARIFADO", PurchaseStockRole.Purchase)],
         products.Where(p => p.Stock > 0).Select(p => new DashboardBalance(p.Id, "996", p.Stock, Far)).ToList(),
         products.Where(p => p.Daily > 0).Select(p => new DashboardUsage(p.Id, p.Daily * 90, p.Daily * 30, p.Daily * 180, Today.AddDays(-1), (1 << StockRules.DemandWeeks) - 1)).ToList(),
@@ -193,7 +193,7 @@ public sealed class StockAlertTests(ConsumptionDatabase database) : IClassFixtur
         int id;
         await using (var db = database.CreateDbContext())
         {
-            var item = new Item { Code = "40001", Name = "SONDA DE TESTE", Unit = "UN", ItemType = ItemType.MedicalSupplies, CreatedAt = DateTime.UtcNow };
+            var item = new Item { Code = "40001", Name = "SONDA DE TESTE", Unit = "UN", CreatedAt = DateTime.UtcNow };
             db.Add(item);
             await db.SaveChangesAsync();
             id = item.Id;

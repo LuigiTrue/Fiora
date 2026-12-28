@@ -5,7 +5,7 @@ namespace Fiora.Models.Analytics;
 public sealed record AbcMonthOption(DateOnly Month, bool Complete, bool HasAvailablePrice);
 public enum AbcPriceSource { Unavailable, Financial, StockEntries }
 public sealed record AbcPriceReceipt(DateOnly Date, string Invoice, string Supplier, string Unit, decimal Quantity, decimal UnitPrice);
-public sealed record AbcMonthSource(string Code, string Name, ItemType Category, DateOnly Month,
+public sealed record AbcMonthSource(string Code, string Name, DateOnly Month,
     decimal Quantity, bool Complete, string ItemUnit, decimal? Price, DateOnly? PriceMonth)
 {
     public XyzCriticality? Criticality { get; init; }

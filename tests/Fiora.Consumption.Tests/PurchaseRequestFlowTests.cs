@@ -22,12 +22,12 @@ public class PurchaseRequestFlowTests(ConsumptionDatabase database) : IClassFixt
         db.Add(day);
         await db.SaveChangesAsync();
         var request = new PurchaseRequest { Id = Guid.NewGuid(), Description = "Teste", Owner = "Compras", Reference = reference };
-        var policies = Enumerable.Range(0,Sections.Current.Length).Select(i => new Coverage { Days = i == 0 ? 45 : 15 + i, Lead = 2 }).ToArray();
-        await Task.WhenAll(service.CreateAsync(request,policies), service.CreateAsync(request,policies));
+        var policy = new Coverage { Days = 45, Lead = 2 };
+        int medication = CatalogType.IdOf(ProductKind.Medication), material = CatalogType.IdOf(ProductKind.Material);
+        await Task.WhenAll(service.CreateAsync(request,policy), service.CreateAsync(request,policy));
         Assert.Single(await service.ListAsync(false));
         var version = 0;
-        await service.GenerateAsync(request.Id,version++,0,policies[0]);
-        await service.ClassifyAsync(request.Id,version++,item.Id,0);
+        await service.GenerateAsync(request.Id,version++,medication,policy);
         var first = await service.DetailAsync(request.Id,item.Id,version);
         Assert.Equal(60,first.Demand);
         var evidence = first.Evidence;
@@ -43,31 +43,23 @@ public class PurchaseRequestFlowTests(ConsumptionDatabase database) : IClassFixt
         Assert.Equal(78,saved.Projection[1].Simulated);
         Assert.Equal(0,saved.Projection[1].Balance);
         Assert.Equal(60,saved.Suggested);
-        await service.GenerateAsync(request.Id,version++,0,new Coverage { Days = 20, Lead = 2 });
+        await service.GenerateAsync(request.Id,version++,medication,new Coverage { Days = 20, Lead = 2 });
         var view = await service.OpenAsync(request.Id);
         Assert.Equal(80,view.Lines.Single().Approved);
         Assert.Equal(60,view.Lines.Single().BeforeAdjustment);
         Assert.True(view.Lines.Single().Recheck);
         Assert.Equal(120,view.Lines.Single().Suggested);
-        Assert.All(view.Header.Stages.Where(s => s.Section != 0),s => {
-            Assert.Null(s.Generated);
-            Assert.Equal(policies[s.Section], JsonSerializer.Deserialize<Coverage>(s.Policy));
-        });
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.FinishAsync(request.Id,version,0));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.GenerateAsync(request.Id,0,0,new()));
+        // Só há etapa para o tipo que tem produto.
+        Assert.Equal((medication, "Medicamento"), (view.Header.Stages.Single().Section, view.Header.Stages.Single().Name));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.FinishAsync(request.Id,version,medication));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.GenerateAsync(request.Id,0,medication,new()));
         await service.AdjustAsync(request.Id,version++,item.Id,0,"Excluído após conferência");
-        await service.FinishAsync(request.Id,version++,0);
-        for (var i = 1; i < policies.Length; i++)
-        {
-            await service.GenerateAsync(request.Id,version++,i,policies[i]);
-            await service.FinishAsync(request.Id,version++,i);
-        }
+        await service.FinishAsync(request.Id,version++,medication);
         Assert.Single(await service.ListAsync(true));
         Assert.Empty(await service.ListAsync(false));
 
         // A second request reuses the mapping and pack, while confirmations are specific to its reference.
-        var second = new Item { Code = "UNPRICED", Name = "Sem preço", Unit = "UN",
-            ItemType = ItemType.MedicationsAndPharmaceuticalSolutions, CreatedAt = DateTime.UtcNow };
+        var second = new Item { Code = "UNPRICED", Name = "Luva sem preço", Unit = "UN", CreatedAt = DateTime.UtcNow };
         db.Add(second);
         db.Add(new MonthlyItemPrice { ProductCode = item.Code, ReferenceMonth = reference.AddMonths(-1), UnitPurchasePrice = 1.25m });
         db.Add(new MonthlyItemPrice { ProductCode = item.Code, ReferenceMonth = reference, UnitPurchasePrice = 99m });
@@ -75,9 +67,12 @@ public class PurchaseRequestFlowTests(ConsumptionDatabase database) : IClassFixt
         db.Add(new DailyConsumption { ItemId = second.Id, Date = day.Date, Quantity = 1 });
         await db.SaveChangesAsync();
         request.Id = Guid.NewGuid();
-        await service.CreateAsync(request,policies);
+        await service.CreateAsync(request,policy);
         version = 0;
-        await service.GenerateAsync(request.Id,version++,0,policies[0]);
+        await service.GenerateAsync(request.Id,version++,medication,policy);
+        // Com um tipo ainda sem cálculo, o pedido não conclui.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveReviewAsync(request.Id, version, new Dictionary<int, decimal>(), true));
+        await service.GenerateAsync(request.Id,version++,material,policy);
         foreach (var id in new[] { item.Id, second.Id })
         {
             var inputs = (await service.DetailAsync(request.Id,id,version)).Evidence;
@@ -94,12 +89,9 @@ public class PurchaseRequestFlowTests(ConsumptionDatabase database) : IClassFixt
         db.Add(new MonthlyItemPrice { ProductCode = second.Code, ReferenceMonth = reference, UnitPurchasePrice = null });
         db.Add(new MonthlyItemPrice { ProductCode = second.Code, ReferenceMonth = reference.AddMonths(-1), UnitPurchasePrice = 2.5m });
         await db.SaveChangesAsync();
-        await service.GenerateAsync(request.Id, version++, 0, policies[0]);
+        await service.GenerateAsync(request.Id, version++, medication, policy);
+        await service.GenerateAsync(request.Id, version++, material, policy);
         Assert.Equal(reference.AddMonths(-1), (await service.DetailAsync(request.Id, second.Id, version)).PriceMonth);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveReviewAsync(request.Id, version, new Dictionary<int, decimal>(), true));
-        for (var section = 1; section < policies.Length; section++)
-            await service.GenerateAsync(request.Id, version++, section, policies[section]);
-
         var ready = await service.OpenAsync(request.Id);
         Assert.True(ready.CurrentProjection);
         Assert.All(ready.Lines, l => Assert.Equal(l.Suggested, l.Approved));

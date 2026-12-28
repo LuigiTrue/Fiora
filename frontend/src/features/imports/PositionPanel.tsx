@@ -80,7 +80,7 @@ function Summary({ summary }: { summary: PositionSummary }) {
         detail={summary.unknown ? `${summary.unknown} fora do cadastro do Fiora` : 'Todos no cadastro'} />
       <Metric icon={Scale} label="Diferenças com o espelho" value={summary.mirrorDay ? qty(summary.differences.length) : 'Sem espelho'}
         detail={summary.mirrorDay ? `${qty(summary.compared)} comparações em ${date(summary.mirrorDay)}` : 'Nenhum espelho do mesmo dia'} />
-      <Metric icon={Tags} label="Com etapa pela espécie" value={qty(summary.withSection)} detail="Sugestão na aba Sem etapa do pedido" />
+      <Metric icon={Tags} label="Com tipo pela espécie" value={qty(summary.withType)} detail="Sugestão usada enquanto o tipo não é gravado" />
     </div>
     <section className="stk-panel">
       <div className="stk-panel-title"><div><h2>Conferência com o espelho</h2>
@@ -128,7 +128,7 @@ export function PositionPanel() {
     <section className="stk-panel pos-head">
       <div><h2>Posição mensal (R_POS_EST)</h2>
         <p className="stk-caption">{latest ? `Posição de ${date(latest.positionDate)} · ${latest.fileName} · importada por ${latest.importedBy || 'usuário'} em ${date(latest.importedAt)}.`
-          : 'Nenhuma posição importada. Importe a posição que a gestora gera no início do mês para conferir o espelho e sugerir a etapa dos produtos.'}</p></div>
+          : 'Nenhuma posição importada. Importe a posição que a gestora gera no início do mês para conferir o espelho e sugerir o tipo dos produtos.'}</p></div>
       {data.editable && <ImportPosition done={summary => setFresh({ ...data, latest: summary, dates: [...new Set([summary.positionDate, ...data.dates])].sort().reverse() })} />}
     </section>
     {latest && <Summary summary={latest} />}

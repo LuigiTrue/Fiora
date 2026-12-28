@@ -442,9 +442,9 @@ public class DailyReplenishmentTests(ConsumptionDatabase database) : IClassFixtu
             (Caf, "CAF"), (Warehouse, "ALMOXARIFADO"), ("2001", "HEMODIALISE") }
             .Select(s => new Location { Code = s.Item1, Name = s.Item2 }).ToDictionary(l => l.Code);
         db.Locations.AddRange(sites.Values);
-        Item Add(string code, string name, string unit, ItemType type = ItemType.CommonMedication)
+        Item Add(string code, string name, string unit)
         {
-            var item = new Item { Code = code, Name = name, Unit = unit, ItemType = type };
+            var item = new Item { Code = code, Name = name, Unit = unit };
             db.Items.Add(item);
             return item;
         }

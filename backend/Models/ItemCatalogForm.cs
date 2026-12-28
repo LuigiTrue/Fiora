@@ -9,7 +9,6 @@ public sealed class ItemCatalogForm
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
     public string Unit { get; set; } = "";
-    public ItemType ItemType { get; set; }
     public int? DefaultLocationId { get; set; }
     public decimal? MaximumStock { get; set; }
     public decimal? MillilitersPerPackage { get; set; }

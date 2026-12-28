@@ -3,17 +3,18 @@ using Fiora.Data;
 using Fiora.Domain.Entities;
 using Fiora.Models.Purchasing;
 using Fiora.Services.Intelligence;
+using Fiora.Services.Replenishment;
 
 namespace Fiora.Services.Purchasing;
 
-/// <summary>Estoque de uma etapa nos estoques do pedido: cobertura em dias e giro anualizado pelo consumo dos últimos 90 dias.</summary>
-public sealed record StageStock(string Stage, int Items, decimal StockValue, decimal DailyValue, decimal? CoverageDays, decimal? Turnover);
+/// <summary>Estoque de um tipo de produto nos estoques do pedido: cobertura em dias e giro anualizado pelo consumo dos últimos 90 dias.</summary>
+public sealed record TypeStock(string Type, int Items, decimal StockValue, decimal DailyValue, decimal? CoverageDays, decimal? Turnover);
 /// <summary>Lotes que ainda tinham saldo no dia da validade, pelo histórico diário do espelho.</summary>
 public sealed record ExpiryLoss(DateOnly Month, int Lots, decimal Value, int Unpriced);
 public sealed record AvailabilityRow(string Group, int Items, int ItemDays, decimal? Share);
 public sealed record Availability(int Days, DateOnly? From, DateOnly? To, AvailabilityRow[] Rows);
 public sealed record AccuracyReport(DateOnly? From, DateOnly? To, int Origins, int Horizon, int Unpriced, AccuracyRow? Overall,
-    AccuracyRow[] ByPattern, AccuracyRow[] ByAbc, AccuracyRow[] ByStage, StageStock[] Stocks, ExpiryLoss[] Losses, Availability Availability);
+    AccuracyRow[] ByPattern, AccuracyRow[] ByAbc, AccuracyRow[] ByType, TypeStock[] Stocks, ExpiryLoss[] Losses, Availability Availability);
 
 /// <summary>Fase 5, P8: acurácia da previsão contra a planilha, cobertura, giro, perda por validade e disponibilidade.</summary>
 public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
@@ -29,14 +30,13 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
         var prices = (await db.MonthlyItemPrices.AsNoTracking().Where(p => p.UnitPurchasePrice > 0)
                 .Select(p => new { p.ProductCode, p.ReferenceMonth, p.UnitPurchasePrice }).ToListAsync(token))
             .GroupBy(p => p.ProductCode).ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.ReferenceMonth).First().UnitPurchasePrice!.Value);
-        var items = await (from i in db.Items.AsNoTracking()
-                           join c in db.Set<PurchaseProduct>() on i.Id equals c.ItemId into configs
-                           from c in configs.DefaultIfEmpty()
-                           select new { i.Id, i.Code, i.ItemType, Saved = (int?)c.Section }).ToDictionaryAsync(i => i.Id, token);
+        var codes = await db.Items.AsNoTracking().ToDictionaryAsync(i => i.Id, i => i.Code, token);
         // Séries, estoque e disponibilidade são do mestre: os filhos somam nele (ponto único em ProductFamilies).
         var families = await ProductFamilies.LoadAsync(db, token);
-        string Stage(int id) => items.TryGetValue(id, out var i) ? StageName(Sections.Resolve(i.Saved, i.ItemType)) : "Sem etapa";
-        decimal? Own(int id) => items.TryGetValue(id, out var i) && prices.TryGetValue(i.Code, out var p) ? p : null;
+        var types = await ProductTypeService.FamilyTypesAsync(db, families, codes.Keys.Select(families.MasterOf).Distinct().ToArray(), token);
+        var names = await ProductTypeService.NamesAsync(db, token);
+        string Type(int id) => types.GetValueOrDefault(id)?.TypeId is int type && names.TryGetValue(type, out var name) ? name : Sections.UnclassifiedName;
+        decimal? Own(int id) => codes.TryGetValue(id, out var code) && prices.TryGetValue(code, out var p) ? p : null;
         // Mestre sem preço próprio usa o primeiro filho com preço: a unidade da família é a mesma.
         decimal? Price(int id) => Own(id) ?? (families.HasChildren(id) ? families.ChildrenOf(id).Select(Own).FirstOrDefault(p => p.HasValue) : null);
 
@@ -75,7 +75,7 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
         var unpriced = trials.Where(t => !Price(t.ItemId).HasValue).Select(t => t.ItemId).Distinct().Count();
         var patterns = await AbcXyzService.PatternsAsync(db, to ?? today, token);
         var classes = await AbcXyzService.ClassesAsync(db, today, token);
-        string Abc(int id) => items.TryGetValue(id, out var i) && classes?.Classes.TryGetValue(i.Code, out var c) == true ? c! : "Sem classe";
+        string Abc(int id) => codes.TryGetValue(id, out var code) && classes?.Classes.TryGetValue(code, out var c) == true ? c! : "Sem classe";
         AccuracyRow[] By(Func<int, string> key, IEnumerable<string>? order = null)
         {
             var groups = priced.GroupBy(r => key(r.Trial.ItemId)).ToDictionary(g => g.Key, g => Accuracy.Summarize(g.Key, g));
@@ -86,12 +86,11 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
         return new(from, to, origins.Count, Accuracy.Horizon, unpriced, priced.Count == 0 ? null : Accuracy.Summarize("Todos", priced),
             By(id => PatternName(patterns(id).Kind), [.. Enum.GetValues<DemandKind>().Select(k => PatternName(k)), PatternName(null)]),
             By(Abc, ["A", "B", "C", "Sem classe"]),
-            By(Stage, [.. Sections.Current.Select(s => Sections.Names[s]), .. Sections.Sectors, Sections.ByStockName, "Sem etapa"]),
-            await StocksAsync(db, whole, Stage, Price, families, token), await LossesAsync(db, today, id => Own(id) ?? Price(families.MasterOf(id)), token),
+            By(Type, [.. names.OrderBy(n => n.Key).Select(n => n.Value), Sections.UnclassifiedName]),
+            await StocksAsync(db, whole, Type, Price, families, token), await LossesAsync(db, today, id => Own(id) ?? Price(families.MasterOf(id)), token),
             await AvailabilityAsync(db, today, whole, Abc, families, token));
     }
 
-    private static string StageName(int section) => Sections.StageName(section);
     private static string PatternName(DemandKind? kind) => kind switch
     {
         DemandKind.Suave => "Suave", DemandKind.Erratico => "Errático", DemandKind.Intermitente => "Intermitente",
@@ -104,18 +103,18 @@ public sealed class AccuracyService(IDbContextFactory<AppDbContext> factory, Tim
         return (await db.Locations.AsNoTracking().Select(l => new { l.Id, l.Code }).ToListAsync()).Where(l => scope.Counts(l.Code)).Select(l => l.Id).ToArray();
     }
 
-    private static async Task<StageStock[]> StocksAsync(AppDbContext db, Dictionary<int, decimal> daily, Func<int, string> stage, Func<int, decimal?> price,
+    private static async Task<TypeStock[]> StocksAsync(AppDbContext db, Dictionary<int, decimal> daily, Func<int, string> type, Func<int, decimal?> price,
         ProductFamilies families, CancellationToken token)
     {
         var locations = await PurchaseLocations(db);
         var stock = (await db.StockBalances.AsNoTracking().Where(b => b.Quantity > 0 && locations.Contains(b.LocationId))
             .GroupBy(b => b.ItemId).Select(g => new { ItemId = g.Key, Quantity = g.Sum(b => b.Quantity) }).ToListAsync(token))
             .GroupBy(s => families.MasterOf(s.ItemId)).Where(g => !families.Partial(db.Access, g.Key)).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity));
-        return stock.Keys.Union(daily.Keys).Where(id => price(id).HasValue).GroupBy(stage).Select(g =>
+        return stock.Keys.Union(daily.Keys).Where(id => price(id).HasValue).GroupBy(type).Select(g =>
         {
             var value = g.Sum(id => stock.GetValueOrDefault(id) * price(id)!.Value);
             var use = g.Sum(id => daily.GetValueOrDefault(id) * price(id)!.Value);
-            return new StageStock(g.Key, g.Count(id => stock.ContainsKey(id)), value, use, use > 0 ? value / use : null, value > 0 ? use * 365 / value : null);
+            return new TypeStock(g.Key, g.Count(id => stock.ContainsKey(id)), value, use, use > 0 ? value / use : null, value > 0 ? use * 365 / value : null);
         }).OrderByDescending(s => s.StockValue).ToArray();
     }
 

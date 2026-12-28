@@ -24,7 +24,7 @@ public class ConsumptionPersistenceTests : IClassFixture<ConsumptionDatabase>
     private async Task<int> Seed(string code = "138", string unit = "RESMA")
     {
         await using var context = _database.CreateDbContext();
-        var item = new Item { Code = code, Name = "Produto de teste", Unit = unit, ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+        var item = new Item { Code = code, Name = "Produto de teste", Unit = unit, CreatedAt = DateTime.UtcNow };
         context.Items.Add(item);
         await context.SaveChangesAsync();
         return item.Id;

@@ -10,7 +10,7 @@ import { ItemName, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { stamp } from '@/lib/format'
 import { useProductScope } from '@/lib/useProductScope'
-import { criticalColumns, criticalPdf, criticalRow } from './criticalReport'
+import { criticalColumns, criticalPdf, criticalRow, typeName } from './criticalReport'
 import { BandLegend, Classes, day, Empty, Ends, EssentialNote, ExportButtons, matches, plural, ScopedEmpty, SearchField, TableFooter, Usage, usePaged } from './parts'
 
 type Band = '' | 'urgent' | 'attention'
@@ -31,13 +31,13 @@ export function CriticalBlock({ panel, onDemand = false, action, awaiting }: {
   const scope = useProductScope()
   const list = onDemand ? panel.onDemand : panel.critical
   const [search, setSearch] = useState('')
-  const [asked, setCategory] = useState('')
+  const [asked, setType] = useState('')
   const [band, setBand] = useState<Band>('')
-  const categories = useMemo(() => [...new Set(list.map(r => r.category))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [list])
-  // A categoria escolhida pode sair da lista com o filtro geral: aí valem todas.
-  const category = categories.includes(asked) ? asked : ''
-  const rows = useMemo(() => list.filter(r => matches(r, search) && (!category || r.category === category) &&
-    (!band || r.urgent === (band === 'urgent'))), [list, search, category, band])
+  const types = useMemo(() => [...new Set(list.map(typeName))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [list])
+  // O tipo escolhido pode sair da lista com o filtro geral: aí valem todos.
+  const type = types.includes(asked) ? asked : ''
+  const rows = useMemo(() => list.filter(r => matches(r, search) && (!type || typeName(r) === type) &&
+    (!band || r.urgent === (band === 'urgent'))), [list, search, type, band])
   const paged = usePaged(rows)
   const urgent = list.filter(r => r.urgent).length
   const title = onDemand ? 'Produtos sob demanda' : 'Produtos com estoque crítico'
@@ -50,8 +50,8 @@ export function CriticalBlock({ panel, onDemand = false, action, awaiting }: {
     {list.length ? <>
       <div className="hd-tools">
         <SearchField label="Buscar código ou produto" value={search} onChange={v => { setSearch(v); paged.reset() }} />
-        <StockSelect label="Filtrar categoria" value={category} onChange={v => { setCategory(v); paged.reset() }}
-          options={[{ value: '', label: 'Todas as categorias' }, ...categories.map(value => ({ value, label: value }))]} />
+        <StockSelect label="Filtrar tipo" value={type} onChange={v => { setType(v); paged.reset() }}
+          options={[{ value: '', label: 'Todos os tipos' }, ...types.map(value => ({ value, label: value }))]} />
         {!onDemand && <StockSelect label="Filtrar faixa" value={band} onChange={v => { setBand(v as Band); paged.reset() }}
           options={[{ value: '', label: 'Todas as faixas' }, { value: 'urgent', label: 'Só urgentes' }, { value: 'attention', label: 'Só críticos' }]} />}
       </div>

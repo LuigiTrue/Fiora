@@ -62,7 +62,7 @@ public static class PurchaseCalculator
         if (policy.ServiceLevel)
         {
             if (m.Protection.Reserve is decimal statistical) reserveNumerator = statistical * scale;
-            else m.Alerts.Add("Proteção estatística sem base (" + m.Protection.Reason + ") Aplicada a segurança manual da etapa.");
+            else m.Alerts.Add("Proteção estatística sem base (" + m.Protection.Reason + ") Aplicada a segurança manual.");
         }
         // A troca dos lotes que vencem nos carrinhos sai do estoque central no horizonte e soma à demanda. A recomposição
         // é uma proteção: o mínimo do estoque central cobre ao menos uma (P3b).

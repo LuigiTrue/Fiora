@@ -45,7 +45,7 @@ A situação "Sem dados" indica que a fonte nunca foi importada. Os limites est�
 | `validade-implausivel` | Lote com validade implausível | Alta | Ano anterior a 2000 ou validade a mais de 20 anos de hoje |
 | `lote-vencido` | Lote vencido com saldo | Alta | Saldo positivo e validade anterior a hoje (exclui as validades implausíveis) |
 | `saldo-negativo` | Lote com saldo negativo | Alta | Quantidade menor que zero |
-| `categoria-pendente` | Item ativo sem categoria definitiva | Média | Item ativo com tipo legado (anterior a 6) ou "uso não confirmado" |
+| `tipo-pendente` | Produto ativo com tipo a confirmar | Média | Item ativo sem tipo gravado, com sugestão só pelo nome ou sem sugestão (desde 28/12/2026; antes, `categoria-pendente`, pela categoria antiga) |
 
 Cada verificação devolve a contagem total, o impacto e até 10 exemplos (código, nome, ocorrência). A leitura usa uma transação `RepeatableRead` para que todas as contagens descrevam o mesmo estado do banco.
 

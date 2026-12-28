@@ -57,6 +57,7 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options) : Iden
             e.ToTable("purchase_stages");
             e.HasKey(s => new { s.RequestId, s.Section });
             e.Property(s => s.Policy).HasColumnType("jsonb");
+            e.Property(s => s.Name).HasMaxLength(60);
         });
         modelBuilder.Entity<PurchaseLine>(e =>
         {
@@ -334,8 +335,6 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options) : Iden
             entity.Property(item => item.Unit)
                 .HasMaxLength(100)
                 .IsRequired();
-            entity.Property(item => item.ItemType)
-                .HasConversion<int>();
 
             entity.HasIndex(item => item.Code)
                 .IsUnique();

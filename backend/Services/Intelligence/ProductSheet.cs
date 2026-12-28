@@ -29,7 +29,7 @@ public enum AlertLevel { Critico, Atencao, Informativo }
 public enum AlertKind
 {
     Cobertura, Essencial, SobDemanda, Ruptura, EntregaVencida, UnidadeConsumo, Transferencia, BaixoGiro, Validade, LoteVencido, SaldoNegativo,
-    ValidadeImplausivel, UnidadeEntrada, PrecoAusente, ValorParcial, CategoriaPendente, MediaMensal, Sugestoes, SaldoParcial,
+    ValidadeImplausivel, UnidadeEntrada, PrecoAusente, ValorParcial, TipoPendente, MediaMensal, Sugestoes, SaldoParcial,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<LotState>))]
@@ -46,10 +46,10 @@ public enum RequestState { AprovadoSemSc, EmElaboracao }
 
 public sealed record ProductHit(int ItemId, string Code, string Name, string Unit, bool Active, string? MasterCode, string? MasterName);
 
-public sealed record SheetProduct(int ItemId, string Code, string Name, string Unit, string Category, bool Active, string? Abc,
+public sealed record SheetProduct(int ItemId, string Code, string Name, string Unit, string? Type, bool Active, string? Abc,
     XyzCriticality? Xyz, bool HasChildren);
 
-/// <summary>Regras do cadastro do mestre: estoque padrão, mínimo, máximo, embalagem, conversão do espelho e etapa do pedido.</summary>
+/// <summary>Regras do cadastro do mestre: estoque padrão, mínimo, máximo, embalagem, conversão do espelho e a parte do pedido de compras em que ele entra.</summary>
 public sealed record SheetRules(string? DefaultStock, string? DefaultStockName, bool DirectTo997, decimal? Minimum, string? MinimumStock,
     decimal? Maximum, decimal? Pack, string Section, string? SourceUnit, string? TargetUnit, decimal Factor, decimal? Milliliters)
 {
@@ -127,7 +127,7 @@ public sealed record ProductSheet(DateOnly Today, SheetProduct Product, string? 
 
 // Entradas do cálculo, já lidas do banco, para testar as regras sem PostgreSQL.
 public sealed record SheetSettings(string? DefaultStock, decimal? Maximum, decimal? Minimum, string? MinimumStock, string? SourceUnit,
-    string? TargetUnit, decimal Factor, decimal? Pack, int? Section, string[]? Stocks = null, SectorStock[]? SectorOrders = null, bool DefaultElsewhere = false);
+    string? TargetUnit, decimal Factor, decimal? Pack, string[]? Stocks = null, SectorStock[]? SectorOrders = null, bool DefaultElsewhere = false);
 public sealed record SheetLotRow(int ItemId, string Batch, string Location, decimal Quantity, DateOnly Expiry, bool Untracked);
 public sealed record SheetMonthRow(int ItemId, DateOnly Month, decimal Quantity, bool Complete, string? ReportUnit);
 public sealed record SheetDailyRow(int ItemId, DateOnly Date, decimal Quantity);
@@ -229,7 +229,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         var rule = await db.Set<StockExportRule>().AsNoTracking().Where(r => r.ItemId == master)
             .Select(r => new { r.Minimum, r.MinimumLocationId, r.SourceUnit, r.TargetUnit, r.Factor }).FirstOrDefaultAsync(token);
         var product = await db.Set<PurchaseProduct>().AsNoTracking().Where(p => p.ItemId == master)
-            .Select(p => new { p.Section, p.Pack, p.Minimum }).FirstOrDefaultAsync(token);
+            .Select(p => new { p.Pack, p.Minimum }).FirstOrDefaultAsync(token);
         var places = new[] { catalog?.DefaultLocationId, rule?.MinimumLocationId }.OfType<int>().ToArray();
         var placeCodes = await db.Locations.AsNoTracking().Where(l => places.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Code, token);
         // Sem regra gravada, vale o mínimo antigo do pedido de compras, como nas configurações.
@@ -321,7 +321,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         return new(home, master, requestedId,
             new(catalog?.DefaultLocationId is int place ? placeCodes.GetValueOrDefault(place) : null, catalog?.MaximumStock, minimum,
                 rule?.MinimumLocationId is int least ? placeCodes.GetValueOrDefault(least) : null, rule?.SourceUnit, rule?.TargetUnit,
-                rule?.Factor ?? 1m, product?.Pack, product?.Section, StockLinks.Order(await StockLinks.ReadAsync(db, token, [master])),
+                rule?.Factor ?? 1m, product?.Pack, StockLinks.Order(await StockLinks.ReadAsync(db, token, [master])),
                 (await StockLinks.SectorOrdersAsync(db, token, members)).Values.SelectMany(v => v).DistinctBy(v => v.Code).ToArray(),
                 catalog?.DefaultLocationId is int main && !placeCodes.ContainsKey(main)),
             lots, history, imported, daily, covered, requests, entries, suggestions, lastClosed, priced);
@@ -339,15 +339,15 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
         var unitOf = byId.ToDictionary(p => p.Key, p => p.Value.Unit);
         var codeOf = byId.ToDictionary(p => p.Key, p => p.Value.Code);
 
-        var product = new SheetProduct(info.Id, info.Code, info.Name, info.Unit, ItemTypeLabels.GetLabel(info.Type), info.Active,
+        var product = new SheetProduct(info.Id, info.Code, info.Name, info.Unit, home.TypeOf(d.MasterId).Name, info.Active,
             home.Abc.GetValueOrDefault(info.Code), info.Criticality, home.Families.HasChildren(d.MasterId));
         var highlight = d.RequestedId != d.MasterId ? codeOf[d.RequestedId] : null;
 
-        // Quem pede: o setor, quando um estoque incluído no pedido marca o produto; senão, a etapa do pedido de compras.
+        // Quem pede: o setor, quando um estoque incluído no pedido marca o produto; senão, o tipo, que separa o pedido de compras.
         var sectorOrders = d.Settings.SectorOrders ?? [];
         var section = sectorOrders.Length > 0
             ? Sections.ByStockName + ": " + string.Join(", ", sectorOrders.Select(o => o.Name == o.Code ? o.Code : $"{o.Name} ({o.Code})"))
-            : SectionName(Sections.Resolve(d.Settings.Section, info.Type));
+            : home.TypeOf(d.MasterId).Name ?? Sections.UnclassifiedName;
         var rules = new SheetRules(d.Settings.DefaultStock, d.Settings.DefaultStock is string stock ? names.GetValueOrDefault(stock) : null,
             info.DirectTo997, d.Settings.Minimum, d.Settings.MinimumStock, d.Settings.Maximum, d.Settings.Pack, section,
             d.Settings.SourceUnit, d.Settings.TargetUnit, d.Settings.Factor, info.Milliliters)
@@ -398,9 +398,6 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
     }
 
     private static decimal Round(decimal value, int digits = 3) => decimal.Round(value, digits, MidpointRounding.AwayFromZero);
-
-    private static string SectionName(int section) =>
-        section >= 0 && section < Sections.Names.Length ? Sections.Names[section] : Sections.SectorName(section) ?? "Sem etapa definida";
 
     private static string? RoleName(PurchaseStockRole? role) => role switch
     {
@@ -608,7 +605,7 @@ public sealed class ProductSheetService(IDbContextFactory<AppDbContext> factory,
                 alerts.Add(new(AlertKind.PrecoAusente, AlertLevel.Informativo, Date: closed, Count: missing.Count, Reference: string.Join(", ", missing)));
         }
         if (s.PartialValue && s.Total > 0) alerts.Add(new(AlertKind.ValorParcial, AlertLevel.Informativo));
-        if (DataHealthService.NeedsCategory(info.Type)) alerts.Add(new(AlertKind.CategoriaPendente, AlertLevel.Informativo));
+        if (d.Home.TypeOf(d.MasterId).Pending) alerts.Add(new(AlertKind.TipoPendente, AlertLevel.Informativo));
         if (s.MonthlyBasis && s.Average90 > 0) alerts.Add(new(AlertKind.MediaMensal, AlertLevel.Informativo));
         if (family.Suggestions.Count > 0) alerts.Add(new(AlertKind.Sugestoes, AlertLevel.Informativo, Count: family.Suggestions.Count));
         return alerts;

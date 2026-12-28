@@ -3,11 +3,11 @@ using Fiora.Domain.Entities;
 namespace Fiora.Models.Analytics;
 
 public sealed record InventoryLocation(int Id, string Name);
-public sealed record InventoryOptions(InventoryLocation[] Locations, ItemType[] Categories, DateOnly[] EndMonths)
+public sealed record InventoryOptions(InventoryLocation[] Locations, DateOnly[] EndMonths)
 {
     public DateOnly Latest => EndMonths[0];
 }
-public sealed record InventoryLine(string Code, string Name, ItemType Category, string Unit, decimal Quantity,
+public sealed record InventoryLine(string Code, string Name, string Unit, decimal Quantity,
     decimal? Minimum, decimal? Maximum, decimal? UnitPrice)
 {
     public XyzCriticality? Criticality { get; init; }

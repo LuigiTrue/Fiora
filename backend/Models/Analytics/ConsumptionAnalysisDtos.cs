@@ -121,14 +121,3 @@ public class ConsumptionRankingDto
     public decimal TotalQuantity { get; set; }
     public decimal? ConsumptionValue { get; set; }
 }
-
-/// <summary>
-/// Consolidação de consumo por classificação atual do produto.
-/// </summary>
-public class ConsumptionGroupDto
-{
-    public ItemType ItemType { get; set; }
-    public int ItemCount { get; set; }
-    public decimal TotalQuantity { get; set; }
-    public decimal? ConsumptionValue { get; set; }
-}

@@ -115,7 +115,7 @@ public sealed class ProductCatalogService(IDbContextFactory<AppDbContext> factor
         var product = (await ProductsAsync(db, [configured], token)).Single();
         var item = await db.Items.AsNoTracking().SingleAsync(i => i.Id == configured.Id, token);
         var families = await ProductTypeService.FamiliesAsync(db, [item.Id], token);
-        var suggestion = ProductTypeRules.Resolve(null, item.Name, item.ItemType, families.GetValueOrDefault(item.Id), false, new HashSet<int>());
+        var suggestion = ProductTypeRules.Resolve(null, item.Name, families.GetValueOrDefault(item.Id), false, new HashSet<int>());
         var saved = await db.ItemClassifications.AsNoTracking().SingleOrDefaultAsync(c => c.ItemId == item.Id, token);
         var master = await (from l in db.ItemFamilyLinks
                             where l.ItemId == item.Id && l.Status == FamilyLinkStatus.Confirmed

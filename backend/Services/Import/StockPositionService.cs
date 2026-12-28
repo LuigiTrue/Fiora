@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
 using Fiora.Domain.Entities;
-using Fiora.Models.Purchasing;
+using Fiora.Services.Replenishment;
 
 namespace Fiora.Services.Import;
 
@@ -10,14 +10,14 @@ public sealed record PositionDifference(string Code, string Name, string StockCo
 /// <param name="Name">Nome do estoque definido em Configurações → Estoques; vazio quando o estoque não existe no Fiora.</param>
 public sealed record PositionStock(string Code, int Products, decimal Value, int Differences, string? Name = null);
 public sealed record PositionSummary(DateOnly PositionDate, string FileName, DateTimeOffset ImportedAt, string ImportedBy, decimal Total, int Lines,
-    int Products, int Unknown, int WithSection, DateOnly? MirrorDay, int Compared, PositionStock[] Stocks, PositionDifference[] Differences,
+    int Products, int Unknown, int WithType, DateOnly? MirrorDay, int Compared, PositionStock[] Stocks, PositionDifference[] Differences,
     PositionReference[] References);
 /// <summary>Mínimo e máximo do CAF (999) informados no Soul MV, só como referência comparativa.</summary>
 public sealed record PositionReference(string Code, string Name, string Unit, decimal Minimum, decimal Maximum, decimal ReorderPoint, decimal Quantity);
 public sealed record PositionOverview(PositionSummary? Latest, DateOnly[] Dates, bool Editable);
-/// <summary>Espécie, classe e subclasse do produto na posição mais recente, com a etapa sugerida.</summary>
+/// <summary>Espécie, classe e subclasse do produto na posição mais recente.</summary>
 public sealed record PositionContext(ItemFamily? Family, PositionReference? Reference);
-public sealed record ItemFamily(DateOnly PositionDate, string Species, string Class, string Subclass, int? Section);
+public sealed record ItemFamily(DateOnly PositionDate, string Species, string Class, string Subclass);
 
 /// <summary>Fase 5, P9: posição mensal (R_POS_EST), conferência com o espelho do mesmo dia e hierarquia do cadastro.</summary>
 public sealed class StockPositionService(IDbContextFactory<AppDbContext> factory, TimeProvider clock)
@@ -105,7 +105,7 @@ public sealed class StockPositionService(IDbContextFactory<AppDbContext> factory
         return new(date, header.SourceFileName, new DateTimeOffset(DateTime.SpecifyKind(header.ImportedAt, DateTimeKind.Utc)), header.ImportedBy,
             db.Access.All ? header.Total : lines.Sum(l => l.Value),
             lines.Count, lines.Select(l => l.Code).Distinct().Count(), lines.Where(l => l.ItemId == null).Select(l => l.Code).Distinct().Count(),
-            known.Where(l => StockFamily.Section(l.Species, l.Subclass) != null).Select(l => l.ItemId).Distinct().Count(),
+            known.Where(l => ProductTypeRules.Recognizes(l.Species, l.Class, l.Subclass)).Select(l => l.ItemId).Distinct().Count(),
             hasMirror ? date : null, compared,
             lines.GroupBy(l => l.StockCode).OrderBy(g => g.Key.Length).ThenBy(g => g.Key, StringComparer.Ordinal)
                 .Select(g => new PositionStock(g.Key, g.Count(), g.Sum(l => l.Value), differences.Count(d => d.StockCode == g.Key), names.GetValueOrDefault(g.Key))).ToArray(),
@@ -123,7 +123,7 @@ public sealed class StockPositionService(IDbContextFactory<AppDbContext> factory
         return rows.GroupBy(r => r.ItemId).ToDictionary(g => g.Key, g =>
         {
             var r = g.OrderByDescending(x => x.PositionDate).First();
-            return new ItemFamily(r.PositionDate, r.Species, r.Class, r.Subclass, StockFamily.Section(r.Species, r.Subclass));
+            return new ItemFamily(r.PositionDate, r.Species, r.Class, r.Subclass);
         });
     }
 

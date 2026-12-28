@@ -102,7 +102,7 @@ function Rules({ sheet: { rules: r, product } }: { sheet: ProductSheet }) {
   return <dl className="pd-rules" aria-label="Regras do cadastro">
     <div><dt>Estoque padrão</dt><dd>{r.defaultStock ? `${r.defaultStock}${r.defaultStockName ? ' · ' + r.defaultStockName : ''}` : r.defaultElsewhere ? 'em estoque que você não vê' : none}</dd></div>
     {r.stocks.length > 1 && <div><dt>Também em</dt><dd>{r.stocks.filter(s => s.code !== r.defaultStock).map(s => s.name ? `${s.code} · ${s.name}` : s.code).join('; ')}</dd></div>}
-    <div><dt>Etapa do pedido</dt><dd>{r.section}</dd></div>
+    <div><dt>Tipo no pedido</dt><dd>{r.section}</dd></div>
     <div><dt>Mínimo</dt><dd>{r.minimum != null ? <><Quantity value={r.minimum} unit={product.unit} />{r.minimumStock && ' no ' + r.minimumStock}</> : none}</dd></div>
     <div><dt>Máximo</dt><dd>{r.maximum != null ? <Quantity value={r.maximum} unit={product.unit} /> : none}</dd></div>
     <div><dt>Embalagem</dt><dd>{r.pack != null ? <Quantity value={r.pack} unit={product.unit} /> : none}</dd></div>
@@ -137,7 +137,7 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
   }
   return <div className="pd-page" aria-busy={refreshing || undefined}>
     <div className="pd-top"><ProductSearch /></div>
-    <PageHeader eyebrow="FICHA DO PRODUTO" title={product.name} description={`Código ${product.code} · ${unitInfo(product.unit)?.name ?? product.unit} · ${product.category}`}>
+    <PageHeader eyebrow="FICHA DO PRODUTO" title={product.name} description={`Código ${product.code} · ${unitInfo(product.unit)?.name ?? product.unit} · ${product.type ?? 'Sem tipo'}`}>
       <About sheet={sheet} />
       {can('CatalogView') && <Button variant="outline" asChild><Link to={productSettingsHref(product.code, pathname + search)}><Settings2 size={16} aria-hidden="true" />Configurar</Link></Button>}
     </PageHeader>

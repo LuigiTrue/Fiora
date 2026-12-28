@@ -11,6 +11,7 @@ import { count, days, money, moneyCompact, quantity } from '@/lib/format'
 import { withScope } from '@/lib/productScope'
 import { useProductScope } from '@/lib/useProductScope'
 import { stockItemsPath } from '@/modules'
+import { typeName } from './criticalReport'
 import { day, Empty, Ends, EssentialNote, OpenOrders, plural, ScopedEmpty, shortDay, Usage } from './parts'
 import { useScopedPanel } from './scope'
 
@@ -58,9 +59,9 @@ const Split = ({ children }: { children: ReactNode }) => <div className="hd-spli
 function Critical({ panel: { critical, rules } }: { panel: HomePanel }) {
   const scoped = useProductScope().active
   const [group, setGroup] = useState<string | null>(null)
-  const bars = useMemo(() => groupBars(critical, r => r.category, ['produto', 'produtos']), [critical])
+  const bars = useMemo(() => groupBars(critical, typeName, ['produto', 'produtos']), [critical])
   // A ordem vem do servidor: criticidade Z primeiro, depois o que acaba antes.
-  const rows = critical.filter(r => !group || r.category === group)
+  const rows = critical.filter(r => !group || typeName(r) === group)
   const all = <SeeAll to="/StockAnalysis?aba=criticos" where="Análise de estoque" />
   if (!critical.length) return <SectionPanel id="criticos" className="hd-block" title="Produtos com estoque crítico" action={all}>
     {scoped ? <ScopedEmpty /> : <Empty icon={ShieldCheck} title={`Nada acaba nos próximos ${rules.criticalDays} dias`}>
@@ -77,7 +78,7 @@ function Critical({ panel: { critical, rules } }: { panel: HomePanel }) {
       </Table>
       <Shown total={rows.length} noun={['produto', 'produtos']} filter={group} clear={() => setGroup(null)} />
     </SectionPanel>
-    <Filter title="Por categoria" label="Produtos críticos por categoria. Escolha uma para filtrar a lista." bars={bars} selected={group} onSelect={setGroup} />
+    <Filter title="Por tipo" label="Produtos críticos por tipo. Escolha um para filtrar a lista." bars={bars} selected={group} onSelect={setGroup} />
   </Split>
 }
 

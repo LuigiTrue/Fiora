@@ -327,7 +327,7 @@ public class SolicitationTransitTests(ConsumptionDatabase database) : IClassFixt
         await database.ClearAsync();
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")));
         await using var db = database.CreateDbContext();
-        var item = new Item { Code = "0042", Name = "Luva", Unit = "CX", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+        var item = new Item { Code = "0042", Name = "Luva", Unit = "CX", CreatedAt = DateTime.UtcNow };
         db.Add(item);
         db.Add(new DailyConsumption { Item = item, Date = today.AddDays(-1), Quantity = 2 });
         PurchaseSolicitation Request(string number, int days, decimal quantity) => new()
@@ -344,11 +344,11 @@ public class SolicitationTransitTests(ConsumptionDatabase database) : IClassFixt
         Assert.Equal((today.AddDays(5), 1), (saved.Expected, saved.Version));
 
         var requests = new PurchaseRequestService(database, TimeProvider.System);
-        var policies = Sections.Current.Select(_ => new Coverage()).ToArray();
+        var policy = new Coverage();
         var next = new PurchaseRequest { Id = Guid.NewGuid(), Owner = "Compras", Description = "Seguinte", Reference = today };
-        await requests.CreateAsync(next, policies);
-        var section = Sections.FromType(ItemType.Material);
-        await requests.GenerateAsync(next.Id, 0, section, policies[section]);
+        await requests.CreateAsync(next, policy);
+        var section = CatalogType.IdOf(ProductKind.Material);
+        await requests.GenerateAsync(next.Id, 0, section, policy);
         var view = await requests.OpenAsync(next.Id);
         // Só a SC com data prevista no horizonte desconta da sugestão; a sem data vira alerta e a de 200 dias fica fora.
         Assert.Equal(10m, Assert.Single(view.Lines).Incoming);

@@ -53,13 +53,11 @@ public class StockPdfFlowTests : IClassFixture<ConsumptionDatabase>
     {
         await _database.ClearAsync();
         await using var db = _database.CreateDbContext();
-        db.Items.Add(new() { Code = "138", Name = "Papel A4", Unit = "RESMA",
-            ItemType = ItemType.OfficeSuppliesAndStationery, CreatedAt = DateTime.UtcNow });
+        db.Items.Add(new() { Code = "138", Name = "Papel A4", Unit = "RESMA", CreatedAt = DateTime.UtcNow });
         await db.SaveChangesAsync();
 
         await new PdfStorageService(_database).SaveAsync([new() { Code = "138", Name = "Papel A4 extra", Unit = "RESMA" }]);
         var afterPdf = await db.Items.AsNoTracking().SingleAsync();
-        Assert.Equal(ItemType.OfficeSuppliesAndStationery, afterPdf.ItemType);
         var path = Path.GetTempFileName();
         try
         {
@@ -67,7 +65,6 @@ public class StockPdfFlowTests : IClassFixture<ConsumptionDatabase>
             var json = new JsonImportService(_database, NullLogger<JsonImportService>.Instance);
             Assert.Equal(1, (await json.ImportStockAsync(path)).ItemsUpdated);
             var afterJson = await db.Items.AsNoTracking().SingleAsync();
-            Assert.Equal(ItemType.OfficeSuppliesAndStationery, afterJson.ItemType);
             Assert.Equal("Papel A4 extra branco", afterJson.Name);
         }
         finally { File.Delete(path); }
@@ -78,8 +75,7 @@ public class StockPdfFlowTests : IClassFixture<ConsumptionDatabase>
     {
         await _database.ClearAsync();
         await using var db = _database.CreateDbContext();
-        var item = new Item { Code = "138", Name = "Solução cadastrada", Unit = "mL", IsActive = false,
-            ItemType = ItemType.MedicalSupplies, CreatedAt = DateTime.UtcNow,
+        var item = new Item { Code = "138", Name = "Solução cadastrada", Unit = "mL", IsActive = false, CreatedAt = DateTime.UtcNow,
             CatalogSettings = new() { Version = 1, MillilitersPerPackage = 500 } };
         db.Items.Add(item);
         await db.SaveChangesAsync();
@@ -94,7 +90,6 @@ public class StockPdfFlowTests : IClassFixture<ConsumptionDatabase>
             Assert.True(saved.IsActive);
             Assert.Equal("mL", saved.Unit);
             Assert.Equal("Solução cadastrada", saved.Name);
-            Assert.Equal(ItemType.MedicalSupplies, saved.ItemType);
             Assert.Equal(500m, saved.CatalogSettings!.MillilitersPerPackage);
         }
         finally { File.Delete(path); }

@@ -12,7 +12,7 @@ public sealed class StockExpiryRiskService(IDbContextFactory<AppDbContext> facto
     public async Task<StockExpiryRisk> GetCurrentAsync(CancellationToken token = default)
     {
         await using var db = await factory.CreateDbContextAsync(token);
-        return await ReadAsync(db, Today(), null, null, token);
+        return await ReadAsync(db, Today(), null, token);
     }
 
     private DateOnly Today()
@@ -21,30 +21,28 @@ public sealed class StockExpiryRiskService(IDbContextFactory<AppDbContext> facto
         return DateOnly.FromDateTime(localTime.DateTime);
     }
 
-    public async Task<ExpiryHorizon> GetHorizonAsync(ItemType? category, CancellationToken token = default)
+    public async Task<ExpiryHorizon> GetHorizonAsync(CancellationToken token = default)
     {
         await using var db = await factory.CreateDbContextAsync(token);
-        return await GetHorizonAsync(db, Today(), category, token);
+        return await GetHorizonAsync(db, Today(), token);
     }
 
-    internal static async Task<ExpiryHorizon> GetHorizonAsync(AppDbContext db, DateOnly today, ItemType? category, CancellationToken token)
+    internal static async Task<ExpiryHorizon> GetHorizonAsync(AppDbContext db, DateOnly today, CancellationToken token)
     {
         var updated = await db.StockBalances.IgnoreQueryFilters().MaxAsync(b => (DateTime?)b.UpdatedAt, token);
-        var risk = await ReadAsync(db, today, today.AddDays(90), category, token);
+        var risk = await ReadAsync(db, today, today.AddDays(90), token);
         var codes = risk.Lots.Select(l => l.Code).Distinct().ToArray();
         var costs = await InventoryCosts.ReadAsync(db, codes, today, token);
         var lots = risk.Lots.Select(lot => new ValuedRiskLot(lot, costs.UnitPrice(lot.Code, today))).ToArray();
         return new(today, updated, lots, risk.SharedLots);
     }
 
-    private static async Task<StockExpiryRisk> ReadAsync(AppDbContext db, DateOnly today, DateOnly? through,
-        ItemType? category, CancellationToken token)
+    private static async Task<StockExpiryRisk> ReadAsync(AppDbContext db, DateOnly today, DateOnly? through, CancellationToken token)
     {
         var start = today.AddYears(-1).AddDays(1);
         // A validade é uma data de calendário armazenada à meia-noite UTC pelo importador.
         var firstValidity = today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var stock = db.StockBalances.AsQueryable();
-        if (category.HasValue) stock = stock.Where(b => b.Item.ItemType == category);
         if (through.HasValue)
         {
             var stop = through.Value.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
