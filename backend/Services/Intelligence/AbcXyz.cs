@@ -52,7 +52,7 @@ public sealed class AbcXyzService(IDbContextFactory<AppDbContext> factory)
         if (options.Length == 0) return new(Floor, Floor, [], [], 0, [], [], canEdit);
 
         var (start, end) = Period(options, from, to);
-        var abc = await AbcConsumptionDashboard.AnalyzeAsync(db, start, end, null, token);
+        var abc = await AbcConsumptionDashboard.AnalyzeAsync(db, start, end, token);
         var codes = abc.Products.Select(p => p.Code).ToArray();
         var items = await db.Items.AsNoTracking().Where(i => codes.Contains(i.Code))
             .Select(i => new
@@ -126,7 +126,7 @@ public sealed class AbcXyzService(IDbContextFactory<AppDbContext> factory)
             .ToListAsync(token)).Select(m => new MonthOption(new(m.Year, m.Month, 1), m.Complete)).ToArray();
         if (months.Length == 0) return null;
         var (from, to) = Period(months, null, null);
-        var abc = await AbcConsumptionDashboard.AnalyzeAsync(db, from, to, null, token);
+        var abc = await AbcConsumptionDashboard.AnalyzeAsync(db, from, to, token);
         return (abc.Products.Where(p => p.Class != null).ToDictionary(p => p.Code, p => p.Class!),
             $"Curva calculada de {from:MM/yyyy} a {to:MM/yyyy}");
     }

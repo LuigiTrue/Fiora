@@ -4460,7 +4460,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/compras/pedidos/{id}/itens/{itemId}/etapa": {
+    "/api/compras/pedidos/{id}/itens/{itemId}/tipo": {
         parameters: {
             query?: never;
             header?: never;
@@ -4729,6 +4729,57 @@ export interface paths {
                         "text/plain": components["schemas"]["StockIndicators"];
                         "application/json": components["schemas"]["StockIndicators"];
                         "text/json": components["schemas"]["StockIndicators"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/estoque/classificacao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProductClasses"];
+                        "application/json": components["schemas"]["ProductClasses"];
+                        "text/json": components["schemas"]["ProductClasses"];
                     };
                 };
                 /** @description Sessão ausente ou inválida */
@@ -9211,7 +9262,7 @@ export interface components {
             reason?: string;
         };
         /** @enum {string} */
-        AlertKind: "Cobertura" | "Essencial" | "SobDemanda" | "Ruptura" | "EntregaVencida" | "UnidadeConsumo" | "Transferencia" | "BaixoGiro" | "Validade" | "LoteVencido" | "SaldoNegativo" | "ValidadeImplausivel" | "UnidadeEntrada" | "PrecoAusente" | "ValorParcial" | "CategoriaPendente" | "MediaMensal" | "Sugestoes" | "SaldoParcial";
+        AlertKind: "Cobertura" | "Essencial" | "SobDemanda" | "Ruptura" | "EntregaVencida" | "UnidadeConsumo" | "Transferencia" | "BaixoGiro" | "Validade" | "LoteVencido" | "SaldoNegativo" | "ValidadeImplausivel" | "UnidadeEntrada" | "PrecoAusente" | "ValorParcial" | "TipoPendente" | "MediaMensal" | "Sugestoes" | "SaldoParcial";
         /** @enum {string} */
         AlertLevel: "Critico" | "Atencao" | "Informativo";
         /**
@@ -9276,8 +9327,8 @@ export interface components {
             name: string;
             complete: boolean;
         };
-        CategoryTurn: {
-            category?: string;
+        TypeTurn: {
+            type?: string | null;
             /** Format: double */
             turns?: number | null;
             reason?: string | null;
@@ -9305,11 +9356,23 @@ export interface components {
             to?: number;
             stocks?: string[];
         };
+        ClassSpecies: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            /** Format: int32 */
+            groupId?: number | null;
+        };
+        ClassTerm: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+        };
         ClassifyInput: {
             /** Format: int32 */
             version?: number;
             /** Format: int32 */
-            section?: number;
+            typeId?: number;
         };
         ConfirmedReceipt: {
             number?: string;
@@ -9433,7 +9496,7 @@ export interface components {
             code?: string;
             name?: string;
             unit?: string;
-            category?: string;
+            type?: string | null;
             /** Format: double */
             stock?: number;
             /** Format: double */
@@ -9859,13 +9922,7 @@ export interface components {
             code?: string;
             name?: string;
             unit?: string;
-            itemType?: components["schemas"]["ItemType"];
         };
-        /**
-         * Format: int32
-         * @enum {integer}
-         */
-        ItemType: 0 | 1 | 2 | 3 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24;
         LoginRequest: {
             username?: string;
             password?: string;
@@ -9986,6 +10043,14 @@ export interface components {
             mirrorBeforeTransfers?: boolean;
             pendingStocks?: components["schemas"]["PendingStockDto"][];
             configChanges?: components["schemas"]["ConfigChangeDto"][];
+            types?: components["schemas"]["OrderTypeDto"][];
+            canClassify?: boolean;
+        };
+        OrderTypeDto: {
+            /** Format: int32 */
+            id?: number;
+            name?: string;
+            active?: boolean;
         };
         OrderLineDto: {
             /** Format: int32 */
@@ -10058,9 +10123,6 @@ export interface components {
             code?: string;
             name?: string;
             unit?: string;
-            /** Format: int32 */
-            suggestedSection?: number | null;
-            suggestion?: string | null;
         };
         PeriodTotal: {
             /** Format: date */
@@ -10127,6 +10189,18 @@ export interface components {
             instance?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        ProductClass: {
+            code: string;
+            /** Format: int32 */
+            typeId?: number | null;
+            species: number[];
+        };
+        ProductClasses: {
+            types: components["schemas"]["ClassTerm"][];
+            species: components["schemas"]["ClassSpecies"][];
+            groups: components["schemas"]["ClassTerm"][];
+            products: components["schemas"]["ProductClass"][];
         };
         ProductFamily: {
             master?: components["schemas"]["FamilyMember"];
@@ -10420,7 +10494,7 @@ export interface components {
             code?: string;
             name?: string;
             unit?: string;
-            category?: string;
+            type?: string | null;
             /** Format: double */
             stock?: number;
             /** Format: double */
@@ -10669,7 +10743,7 @@ export interface components {
             code?: string;
             name?: string;
             unit?: string;
-            category?: string;
+            type?: string | null;
             active?: boolean;
             abc?: string | null;
             xyz?: components["schemas"]["XyzCriticality"];
@@ -10799,7 +10873,7 @@ export interface components {
             code?: string;
             name?: string;
             unit?: string;
-            category?: string;
+            type?: string | null;
             /** Format: double */
             stock?: number;
             /** Format: double */
@@ -10919,7 +10993,7 @@ export interface components {
             /** Format: double */
             turnover: number | null;
             turnoverReason: string | null;
-            categories: components["schemas"]["CategoryTurn"][];
+            types: components["schemas"]["TypeTurn"][];
             /** Format: double */
             risk: number | null;
             /** Format: int32 */
@@ -11073,8 +11147,8 @@ export interface components {
             /** Format: int32 */
             fioraBetter: number;
         };
-        StageStock: {
-            stage: string;
+        TypeStock: {
+            type: string;
             /** Format: int32 */
             items: number;
             /** Format: double */
@@ -11128,8 +11202,8 @@ export interface components {
             overall: components["schemas"]["AccuracyRow"] | null;
             byPattern: components["schemas"]["AccuracyRow"][];
             byAbc: components["schemas"]["AccuracyRow"][];
-            byStage: components["schemas"]["AccuracyRow"][];
-            stocks: components["schemas"]["StageStock"][];
+            byType: components["schemas"]["AccuracyRow"][];
+            stocks: components["schemas"]["TypeStock"][];
             losses: components["schemas"]["ExpiryLoss"][];
             availability: components["schemas"]["Availability"];
         };
@@ -11185,7 +11259,7 @@ export interface components {
             /** Format: int32 */
             unknown: number;
             /** Format: int32 */
-            withSection: number;
+            withType: number;
             /** Format: date */
             mirrorDay: string | null;
             /** Format: int32 */
@@ -11205,8 +11279,6 @@ export interface components {
             species: string;
             class: string;
             subclass: string;
-            /** Format: int32 */
-            section: number | null;
         };
         PositionContext: {
             family: components["schemas"]["ItemFamily"] | null;
@@ -11461,7 +11533,7 @@ export interface components {
         /** @enum {string} */
         TrendDirection: "Alta" | "Estavel" | "Queda";
         /** @enum {string} */
-        TypeBasis: "Saved" | "Species" | "Catalog" | "Name" | "None";
+        TypeBasis: "Saved" | "Species" | "Name" | "None";
         UpdateItemCriticalityDto: {
             /** Format: int32 */
             expectedVersion?: number | null;
@@ -11713,7 +11785,8 @@ export interface components {
             name: string;
             unit: string;
             active: boolean;
-            group: components["schemas"]["ItemType"];
+            type: string | null;
+            species: string[];
             status: components["schemas"]["SheetStatus"];
             rupture: boolean;
             idle: boolean;
@@ -11769,7 +11842,6 @@ export interface components {
         StockItemsOptions: {
             stocks: components["schemas"]["StockPlace"][];
             places: components["schemas"]["StockPlace"][];
-            groups: components["schemas"]["ItemType"][];
             suppliers: string[];
         };
         StockPlace: {
@@ -11821,7 +11893,6 @@ export interface components {
             code: string;
             name: string;
             unit: string;
-            group: components["schemas"]["ItemType"];
             /** Format: double */
             stock: number;
             /** Format: double */

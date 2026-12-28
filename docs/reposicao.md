@@ -7,14 +7,15 @@ A reposição abastece a Farmácia Central (997) e a Farmácia do Centro Cirúrg
 O tipo separa a sugestão em **medicamentos**, **soros** e **materiais** e define a quem pedir quando falta no Fracionamento. Ele fica em `item_classifications` (migration `ClassifyProductTypes`): produto, tipo, autor e data. As espécies ficam em `item_species`. Sem linha gravada, vale a sugestão do Fiora, calculada a cada leitura por `ProductTypeRules` (`Services/Replenishment/ProductTypes.cs`). A sugestão segue esta ordem:
 
 1. **Espécie do MV** na posição de estoque mais recente em que o produto aparece. "Medicamento" sugere medicamento, ou soro quando o nome segue a regra dos soros (abaixo). Espécies de material hospitalar, equipamento de enfermagem, cirurgias, higiene, limpeza, expediente, impressos e laboratório sugerem material. Espécie, classe ou subclasse de soros ou de soluções parenterais sugerem soro. Bem permanente fica sem sugestão.
-2. **Categoria do catálogo**: "Medicamentos e soluções farmacêuticas" sugere medicamento. As categorias de insumos, implantes, proteção, equipamentos, limpeza, expediente, identificação, TI, embalagens, rouparia, antissepsia, diagnóstico, esterilização e dispositivos de hemodiálise sugerem material. Nutrição clínica, concentrados de hemodiálise e uso não confirmado ficam sem sugestão.
-3. **Nome**: a classificação automática do catálogo (medicamento comum, antibiótico, alta vigilância, controlado ou material).
+2. **Nome**: soro (regra abaixo), remédio das listas de princípios ativos (controlado, alta vigilância, antibiótico, antifúngico e antiviral) ou termo de material (luva, cateter, seringa, compressa…). Sem espécie do MV e sem termo conhecido, a sugestão é medicamento, a confirmar. Nomes com dieta, fórmula ou nutrição ficam sem sugestão, e também os produtos cuja espécie do MV não diz o tipo.
 
-A sugestão pelo nome, e o produto sem sugestão, aparecem em **A confirmar** e **Sem tipo**, em Configurações → Produtos. As que vêm da espécie do MV ou do catálogo já valem sem confirmação.
+Até 28/12/2026 havia um passo entre os dois: a categoria antiga do catálogo (`items."ItemType"`), que a importação deduzia pelo nome. A coluna, o enum e o classificador saíram do projeto (migration `SeparatePurchasesByProductType`), e nenhum tipo foi gravado no lugar dela.
+
+A sugestão pelo nome, e o produto sem sugestão, aparecem em **A confirmar** e **Sem tipo**, em Configurações → Produtos. As que vêm da espécie do MV já valem sem confirmação.
 
 **Regra dos soros.** O nome precisa trazer soro, cloreto de sódio, NaCl, SF, SG, fisiológico, glicose, glicosado, dextrose, ringer, água destilada ou bidestilada, água para injeção, manitol, bicarbonato de sódio ou solução polieletrolítica, **e** um volume de 100 mL ou mais ("500ML", "1.000 ML", "1L"). A ampola de 10 mL continua medicamento.
 
-**Espécies.** São opcionais, várias por produto, e valem para qualquer tipo. O Fiora sugere no máximo uma, só para medicamentos e soros: controlado, antibiótico, antifúngico, antiviral ou alta vigilância. A sugestão usa a categoria e o nome do catálogo, a subclasse do MV (psicotrópicos, controlados, antibióticos…) e listas de princípios ativos. Como o catálogo marca morfina e fentanil como alta vigilância antes de controlado, a lista de controlados da reposição inclui os opioides, os benzodiazepínicos e os demais itens da Portaria 344 comuns no hospital. Na reposição, pesam só as espécies marcadas como fora dela. De início, só **Controlado**.
+**Espécies.** São opcionais, várias por produto, e valem para qualquer tipo. O Fiora sugere no máximo uma, só para medicamentos e soros: controlado, antibiótico, antifúngico, antiviral ou alta vigilância. A sugestão usa o nome, a subclasse do MV (psicotrópicos, controlados, antibióticos…) e listas de princípios ativos. Morfina e fentanil são de alta vigilância e controlados: vale controlado. A lista de controlados da reposição inclui os opioides, os benzodiazepínicos e os demais itens da Portaria 344 comuns no hospital. Na reposição, pesam só as espécies marcadas como fora dela. De início, só **Controlado**.
 
 **Fora da reposição.** Produtos com uma espécie fora da Reposição, mesmo que tenham outras, e produtos com **abastecimento direto no 997** não ficam no Fracionamento e não aparecem na sugestão. Quem grava medicamento sem espécie decide que ele não é controlado. Por isso o painel já traz a espécie sugerida, e o lote grava a sugestão junto.
 
@@ -110,7 +111,7 @@ A tela mostra uma barra por tipo (medicamentos, soros, materiais e, quando há, 
 
 **Últimos 14 dias.** Para cada dia e destino, o serviço conta os produtos com meta hoje e quantos deles tinham saldo para essa meta no espelho daquele dia (`stock_snapshots`, só lotes dentro da validade). Dia sem espelho fica sem valor. A meta é a de hoje para todos os dias: o histórico mostra se o saldo de cada dia cobriria a meta atual. O mesmo dia traz quantos produtos foram marcados (data de Brasília), separados do 1059 ou solicitados à CAF ou ao Almoxarifado. Um produto marcado duas vezes no dia, da mesma origem, conta uma vez.
 
-**Repor primeiro.** Os 8 produtos a repor (sem saldo, parcial ou repor) com a menor cobertura no 997 e no 998. O desempate segue a situação, o nome e o estoque.
+**Repor primeiro.** Os 8 produtos a repor (sem saldo, parcial ou repor) com a menor cobertura no 997 e no 998. O desempate segue a situação, o nome e o estoque. A API manda a lista inteira: o [filtro geral por tipo e espécie](itens-em-estoque.md#filtro-geral-por-tipo-e-espécie) vale antes do corte nos 8. Ele também vale para as outras abas, e Marcar todos, copiar e imprimir usam só o que está na tela.
 
 ## Avisos
 

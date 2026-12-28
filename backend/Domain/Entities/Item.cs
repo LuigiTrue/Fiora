@@ -6,7 +6,6 @@ public class Item
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Unit { get; set; } = string.Empty;
-    public ItemType ItemType { get; set; } = ItemType.CommonMedication;
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }

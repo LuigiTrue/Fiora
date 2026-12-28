@@ -27,7 +27,7 @@ public static class FeatureCatalog
         new(Feature.CountsEdit, "Contagens", "Registrar", "Registrar contagens físicas.", true, Feature.CountsView),
         new(Feature.PurchasingView, Purchasing, "Consultar", "Pedidos, sugestões e memória de cálculo.", false, null, true),
         new(Feature.PurchasingEdit, Purchasing, "Criar e ajustar", "Criar pedidos, recalcular, ajustar e conferir.", true, Feature.PurchasingView, true),
-        new(Feature.PurchasingApprove, Purchasing, "Aprovar", "Aprovar itens e concluir etapas do pedido.", true, Feature.PurchasingEdit, true),
+        new(Feature.PurchasingApprove, Purchasing, "Aprovar", "Aprovar itens e concluir o pedido.", true, Feature.PurchasingEdit, true),
         new(Feature.SolicitationsView, "Solicitações e entregas", "Consultar", "SCs, produtos pedidos e acompanhamento de entregas.", false),
         new(Feature.SolicitationsEdit, "Solicitações e entregas", "Alterar", "Ler SCs, encerrar, reabrir e anotar entregas.", true, Feature.SolicitationsView),
         new(Feature.InvoicesView, "Notas fiscais", "Consultar", "Acompanhamento das notas.", false),

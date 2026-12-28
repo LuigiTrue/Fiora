@@ -9,7 +9,7 @@ namespace Fiora.Consumption.Tests;
 
 public class ProductTypeTests(ConsumptionDatabase database) : IClassFixture<ConsumptionDatabase>
 {
-    private static ItemFamily Family(string species, string subclass = "") => new(new(2026, 11, 30), species, "1 GERAL", subclass, null);
+    private static ItemFamily Family(string species, string subclass = "") => new(new(2026, 11, 30), species, "1 GERAL", subclass);
 
     [Theory]
     [InlineData("SORO FISIOLOGICO 0,9% 500ML", true)]
@@ -37,50 +37,60 @@ public class ProductTypeTests(ConsumptionDatabase database) : IClassFixture<Cons
     public void MvSpeciesDecidesFirstAndTheSolutionByNameAsksForConfirmation()
     {
         Assert.Equal(new ProductTypeSuggestion(ProductKind.Medication, null, TypeBasis.Species),
-            ProductTypeRules.Suggest("DIPIRONA 500MG/ML 2ML", ItemType.CommonMedication, Family("12 MEDICAMENTOS")));
+            ProductTypeRules.Suggest("DIPIRONA 500MG/ML 2ML", Family("12 MEDICAMENTOS")));
         Assert.Equal(new ProductTypeSuggestion(ProductKind.Material, null, TypeBasis.Species),
-            ProductTypeRules.Suggest("LUVA DE PROCEDIMENTO M", ItemType.CommonMedication, Family("1 MATERIAL HOSPITALAR")));
-        var soro = ProductTypeRules.Suggest("SORO FISIOLOGICO 0,9% 500ML", ItemType.CommonMedication, Family("12 MEDICAMENTOS"));
+            ProductTypeRules.Suggest("LUVA DE PROCEDIMENTO M", Family("1 MATERIAL HOSPITALAR")));
+        var soro = ProductTypeRules.Suggest("SORO FISIOLOGICO 0,9% 500ML", Family("12 MEDICAMENTOS"));
         Assert.Equal((ProductKind.Solution, TypeBasis.Name, true), (soro.Kind, soro.Basis, soro.Review));
         Assert.Equal(new ProductTypeSuggestion(ProductKind.Solution, null, TypeBasis.Species),
-            ProductTypeRules.Suggest("PLASMA 500ML", ItemType.CommonMedication, Family("12 MEDICAMENTOS", "7 SOROS")));
+            ProductTypeRules.Suggest("PLASMA 500ML", Family("12 MEDICAMENTOS", "7 SOROS")));
         Assert.Equal(new ProductTypeSuggestion(null, null, TypeBasis.None),
-            ProductTypeRules.Suggest("MONITOR MULTIPARAMETRICO", ItemType.CommonMedication, Family("9 MATERIAL PERMANENTE")));
+            ProductTypeRules.Suggest("MONITOR MULTIPARAMETRICO", Family("9 MATERIAL PERMANENTE")));
     }
 
     [Fact]
-    public void WithoutMvSpeciesTheCatalogCategoryAndThenTheNameDecide()
+    public void WithoutMvSpeciesTheNameDecidesAndAsksForConfirmation()
     {
-        Assert.Equal(new ProductTypeSuggestion(ProductKind.Material, null, TypeBasis.Catalog),
-            ProductTypeRules.Suggest("CATETER VENOSO 20G", ItemType.MedicalSupplies));
-        Assert.Equal(new ProductTypeSuggestion(ProductKind.Medication, null, TypeBasis.Catalog),
-            ProductTypeRules.Suggest("OMEPRAZOL 40MG", ItemType.MedicationsAndPharmaceuticalSolutions));
-        var common = ProductTypeRules.Suggest("OMEPRAZOL 40MG", ItemType.CommonMedication);
-        Assert.Equal((ProductKind.Medication, TypeBasis.Name, true), (common.Kind, common.Basis, common.Review));
-        Assert.Equal(new ProductTypeSuggestion(ProductKind.Material, null, TypeBasis.Name), ProductTypeRules.Suggest("SERINGA 10ML", ItemType.Material));
-        Assert.Equal(new ProductTypeSuggestion(null, null, TypeBasis.None), ProductTypeRules.Suggest("DIETA ENTERAL 1L", ItemType.ClinicalNutritionAndFormulas));
+        Assert.Equal(new ProductTypeSuggestion(ProductKind.Material, null, TypeBasis.Name), ProductTypeRules.Suggest("CATETER VENOSO 20G"));
+        Assert.Equal(new ProductTypeSuggestion(ProductKind.Material, null, TypeBasis.Name), ProductTypeRules.Suggest("LUVAS DE PROCEDIMENTO"));
+        // "LUVA" no meio da palavra não é material, e o nome do remédio vale mais que o do material.
+        Assert.Equal(new ProductTypeSuggestion(ProductKind.Medication, null, TypeBasis.Name), ProductTypeRules.Suggest("FLUVASTATINA 40MG"));
+        Assert.Equal(new ProductTypeSuggestion(ProductKind.Medication, ProductSpecies.HighAlert, TypeBasis.Name), ProductTypeRules.Suggest("SERINGA P/ INSULINA 1ML"));
+        Assert.True(ProductTypeRules.Suggest("OMEPRAZOL 40MG") is { Kind: ProductKind.Medication, Basis: TypeBasis.Name, Review: true });
+        Assert.Equal(new ProductTypeSuggestion(null, null, TypeBasis.None), ProductTypeRules.Suggest("DIETA ENTERAL 1L"));
+        // Espécie do MV que não diz o tipo só recebe sugestão com termo conhecido no nome.
+        Assert.Equal(new ProductTypeSuggestion(null, null, TypeBasis.None), ProductTypeRules.Suggest("DETERGENTE ENZIMATICO", Family("2 PRODUTO QUIMICO")));
+        Assert.Equal(new ProductTypeSuggestion(ProductKind.Material, null, TypeBasis.Name), ProductTypeRules.Suggest("PAPEL TOALHA", Family("2 PRODUTO QUIMICO")));
     }
 
     [Theory]
-    // O catálogo marca morfina como alta vigilância antes de controlado; a reposição a trata como controlada.
-    [InlineData("MORFINA 10MG/ML 1ML", ItemType.HighAlertMedication, ProductSpecies.Controlled)]
-    [InlineData("FENTANILA 50MCG/ML 10ML", ItemType.MedicationsAndPharmaceuticalSolutions, ProductSpecies.Controlled)]
-    [InlineData("MIDAZOLAM 5MG/ML 3ML", ItemType.Controlled, ProductSpecies.Controlled)]
-    [InlineData("VANCOMICINA 500MG", ItemType.MedicationsAndPharmaceuticalSolutions, ProductSpecies.Antibiotic)]
-    [InlineData("FLUCONAZOL 2MG/ML 100ML", ItemType.CommonMedication, ProductSpecies.Antifungal)]
-    [InlineData("ACICLOVIR 250MG", ItemType.CommonMedication, ProductSpecies.Antiviral)]
-    [InlineData("HEPARINA 5.000UI/ML", ItemType.HighAlertMedication, ProductSpecies.HighAlert)]
-    [InlineData("REMIFENTANIL 2MG", ItemType.CommonMedication, ProductSpecies.Controlled)]
-    [InlineData("OMEPRAZOL 40MG", ItemType.CommonMedication, null)]
-    public void SpeciesComesFromCatalogNameAndMv(string name, ItemType type, ProductSpecies? species) =>
-        Assert.Equal(species, ProductTypeRules.Suggest(name, type).Species);
+    [InlineData("12 MEDICAMENTOS", "16 HEMODIALISE", PurchaseStockRole.Hemodialysis)]
+    [InlineData("79 DIETAS ENTERAIS", "", PurchaseStockRole.Nutrition)]
+    [InlineData("25 EQUIP COPA / NUTRICAO PERMANENTE", "", null)]
+    [InlineData("1 MATERIAL HOSPITALAR", "", null)]
+    public void MvSpeciesPointsToTheSectorStock(string species, string subclass, PurchaseStockRole? sector) =>
+        Assert.Equal(sector, ProductTypeRules.SectorOf(species, subclass));
+
+    [Theory]
+    // Morfina também é de alta vigilância: vale o controlado.
+    [InlineData("MORFINA 10MG/ML 1ML", ProductSpecies.Controlled)]
+    [InlineData("FENTANILA 50MCG/ML 10ML", ProductSpecies.Controlled)]
+    [InlineData("MIDAZOLAM 5MG/ML 3ML", ProductSpecies.Controlled)]
+    [InlineData("VANCOMICINA 500MG", ProductSpecies.Antibiotic)]
+    [InlineData("FLUCONAZOL 2MG/ML 100ML", ProductSpecies.Antifungal)]
+    [InlineData("ACICLOVIR 250MG", ProductSpecies.Antiviral)]
+    [InlineData("HEPARINA 5.000UI/ML", ProductSpecies.HighAlert)]
+    [InlineData("REMIFENTANIL 2MG", ProductSpecies.Controlled)]
+    [InlineData("OMEPRAZOL 40MG", null)]
+    public void SpeciesComesFromTheName(string name, ProductSpecies? species) =>
+        Assert.Equal(species, ProductTypeRules.Suggest(name).Species);
 
     [Fact]
     public void MvSubclassMarksControlledAndMaterialHasNoSpecies()
     {
-        Assert.Equal(ProductSpecies.Controlled, ProductTypeRules.Suggest("PRODUTO X 1MG", ItemType.MedicationsAndPharmaceuticalSolutions,
+        Assert.Equal(ProductSpecies.Controlled, ProductTypeRules.Suggest("PRODUTO X 1MG",
             Family("12 MEDICAMENTOS", "4 PSICOTROPICOS")).Species);
-        Assert.Null(ProductTypeRules.Suggest("TUBO ENDOTRAQUEAL MORFINA", ItemType.Material).Species);
+        Assert.Null(ProductTypeRules.Suggest("TUBO ENDOTRAQUEAL MORFINA", Family("1 MATERIAL HOSPITALAR")).Species);
     }
 
     [Fact]
@@ -90,7 +100,7 @@ public class ProductTypeTests(ConsumptionDatabase database) : IClassFixture<Cons
         IReadOnlySet<int> outside = new HashSet<int> { controlled, custom };
         ItemClassification Saved(params int[] species) => new() { Kind = ProductKind.Medication, TypeId = 9, SpeciesLinks = [.. species.Select(s => new ItemSpecies { SpeciesId = s })] };
         ResolvedType Resolve(ItemClassification? saved, string name = "OMEPRAZOL 40MG", bool direct = false) =>
-            ProductTypeRules.Resolve(saved, name, ItemType.CommonMedication, null, direct, outside);
+            ProductTypeRules.Resolve(saved, name, null, direct, outside);
 
         var resolved = Resolve(Saved(antibiotic));
         Assert.Equal((ProductKind.Medication, 9, TypeBasis.Saved, false), (resolved.Kind, resolved.TypeId, resolved.Basis, resolved.Excluded));
@@ -146,9 +156,9 @@ public class ProductTypeTests(ConsumptionDatabase database) : IClassFixture<Cons
         await using (var db = database.CreateDbContext())
         {
             db.Items.AddRange(
-                new Item { Code = "0001", Name = "SORO FISIOLOGICO 0,9% 500ML", Unit = "FR", ItemType = ItemType.CommonMedication },
-                new Item { Code = "0002", Name = "MORFINA 10MG", Unit = "AMP", ItemType = ItemType.CommonMedication },
-                new Item { Code = "0003", Name = "MONITOR", Unit = "UN", ItemType = ItemType.UnconfirmedUse });
+                new Item { Code = "0001", Name = "SORO FISIOLOGICO 0,9% 500ML", Unit = "FR" },
+                new Item { Code = "0002", Name = "MORFINA 10MG", Unit = "AMP" },
+                new Item { Code = "0003", Name = "DIETA DE TESTE", Unit = "UN" });
             await db.SaveChangesAsync();
         }
         var service = new ProductCatalogService(database, new StockProductSettings(database, TimeProvider.System), TimeProvider.System);

@@ -129,6 +129,8 @@
 .po-order-foot { margin-top: 1.4rem; }
 .po-confirm { display: flex; justify-content: flex-end; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; }
 .po-item-dialog { max-width: min(46rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; }
+/* Filho de grade não encolhe sozinho: sem isto, as abas largas empurravam o diálogo para o lado no celular. */
+.po-item-dialog > * { min-width: 0; }
 .po-item-dialog .fv-page-tabs { margin: 1rem 0; }
 .po-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .2rem 1.2rem; }
 .po-facts > div { display: grid; gap: .1rem; padding: .5rem 0; border-top: 1px solid var(--border); }

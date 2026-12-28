@@ -1,5 +1,7 @@
 # Fase 5: fontes e método do pedido de compras
 
+> Desde 28/12/2026 as etapas do pedido são os tipos do cadastro. Onde este documento cita as quatro etapas, `Sections.FromType` ou a aba **Sem etapa**, vale a [Separação por tipo](phase-04-pedido-de-compras.md#separação-por-tipo-28122026).
+
 Data: 14/12/2026. O usuário pediu duas coisas: avaliar quais relatórios do Soul MV servem melhor ao pedido de compras e planejar o uso deles segundo as referências de gestão de estoques. Hoje as planilhas de compras usam o **consumo por estoque** e a **posição de estoque**, e o usuário considera o resultado impreciso.
 
 Esta fase só analisa e planeja. Nada foi importado e o código não mudou. A análise foi feita fora do repositório, sobre o pacote local de relatórios. Este documento traz apenas números agregados: nenhum produto, fornecedor ou valor individual.

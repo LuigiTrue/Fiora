@@ -44,6 +44,8 @@ import { AccessNotice } from '@/features/access/AccessNotice'
 import { ColumnChart } from '@/components/shared/ColumnChart'
 import { PeriodFilter } from '@/components/shared/PeriodFilter'
 import { CatalogChip } from '@/features/settings/CatalogParts'
+import { ProductScopeBar } from '@/components/shared/ProductScope'
+import type { Scope } from '@/lib/productScope'
 import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Table, Metric, ItemName } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
@@ -234,6 +236,7 @@ function Library() {
             <CatalogColumns />
             <CatalogChoice />
             <CatalogChips />
+            <CatalogScope />
             <CatalogPeriod />
             <CatalogAccess />
             <SectionPanel title="Navegação e feedback">
@@ -327,6 +330,21 @@ function CatalogChips() {
   return <SectionPanel id="etiquetas" title="Etiqueta de classificação"
     description="CatalogChip: tipo ou espécie do produto. Tracejada, com losango, é sugestão que ninguém confirmou.">
     <div className="flex flex-wrap gap-3 px-5 pb-5"><CatalogChip>Medicamento</CatalogChip><CatalogChip suggested>Antibiótico</CatalogChip></div>
+  </SectionPanel>
+}
+
+// Filtro geral das telas com tabela de produtos: ligado, desligado na aba sem produtos e esperando a classificação.
+const scopeClasses = { types: [{ id: 1, name: 'Medicamento' }, { id: 3, name: 'Material' }], groups: [{ id: 2, name: 'Classe' }],
+  species: [{ id: 2, name: 'Antibiótico', groupId: 2 }, { id: 7, name: 'Refrigerado', groupId: null }], products: [{ code: '000123', typeId: null, species: [] }] }
+function CatalogScope() {
+  const [scope, setScope] = useState<Scope>({ type: '1', species: ['2', '7'] })
+  return <SectionPanel id="tipo-especie" title="Filtro por tipo e espécie"
+    description="ProductScope: fica acima das abas e vale para todas as tabelas de produtos da tela. Só oferece tipos e espécies em uso; o estado fica no endereço.">
+    <div className="grid gap-5 px-5 pb-5" data-testid="product-scope">
+      <ProductScopeBar classes={scopeClasses} scope={scope} change={setScope} note="Os indicadores do alto continuam com todos os produtos." />
+      <ProductScopeBar classes={scopeClasses} scope={{ type: '3', species: [] }} change={() => undefined} idle />
+      <ProductScopeBar classes={undefined} scope={{ type: '', species: [] }} change={() => undefined} />
+    </div>
   </SectionPanel>
 }
 

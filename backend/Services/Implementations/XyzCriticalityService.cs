@@ -114,7 +114,6 @@ public class XyzCriticalityService(IDbContextFactory<AppDbContext> factory, IHtt
         var query = db.Items.AsNoTracking()
             .Where(i => !db.ItemFamilyLinks.Any(l => l.ItemId == i.Id && l.Status == FamilyLinkStatus.Confirmed));
         if (filter.IsActive is bool active) query = query.Where(i => i.IsActive == active);
-        if (filter.ItemType is { } type) query = query.Where(i => i.ItemType == type);
         if (filter.ItemIds is { } ids) query = query.Where(i => ids.Contains(i.Id));
         if (!string.IsNullOrWhiteSpace(filter.SearchText))
         {
@@ -127,7 +126,7 @@ public class XyzCriticalityService(IDbContextFactory<AppDbContext> factory, IHtt
     private static IQueryable<ItemCriticalityDto> Rows(IQueryable<Item> items) =>
         from i in items
         from last in i.CriticalityChanges.OrderByDescending(c => c.Version).Take(1).DefaultIfEmpty()
-        select new ItemCriticalityDto { Item = new() { ItemId = i.Id, Name = i.Name, Code = i.Code, Unit = i.Unit, ItemType = i.ItemType },
+        select new ItemCriticalityDto { Item = new() { ItemId = i.Id, Name = i.Name, Code = i.Code, Unit = i.Unit },
             Version = (int?)last.Version ?? 0, Criticality = last.Criticality };
 
     private static async Task<PagedResultDto<T>> PageAsync<T>(IQueryable<T> query, PageRequestDto pagination, CancellationToken token)

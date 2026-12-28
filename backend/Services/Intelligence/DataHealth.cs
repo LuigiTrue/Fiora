@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
 using Fiora.Domain.Entities;
 using Fiora.Services.Import;
+using Fiora.Services.Replenishment;
 
 namespace Fiora.Services.Intelligence;
 
@@ -55,7 +56,7 @@ public sealed class DataHealthService(IDbContextFactory<AppDbContext> factory, T
             await EntryUnitsAsync(db, today, token),
         };
         checks.AddRange(await LotChecksAsync(db, today, token));
-        checks.Add(await PendingCategoriesAsync(db, token));
+        checks.Add(await PendingTypesAsync(db, token));
         var units = await UnitsAsync(db, today, token);
         if (tx != null) await tx.CommitAsync(token);
         return new(today, sources, checks, units);
@@ -230,18 +231,21 @@ public sealed class DataHealthService(IDbContextFactory<AppDbContext> factory, T
         ];
     }
 
-    /// <summary>Tipos legados (anteriores a 6) e o uso não confirmado exigem classificação pelo analista.</summary>
-    public static bool NeedsCategory(ItemType type) => type == ItemType.UnconfirmedUse || (int)type < (int)ItemType.MedicationsAndPharmaceuticalSolutions;
+    /// <summary>Tipo ainda a confirmar: sugerido só pelo nome, ou sem sugestão. O gravado e o da espécie do Soul MV não pedem conferência.</summary>
+    public static bool NeedsType(ResolvedType? type) => type is null || type.Basis is TypeBasis.Name or TypeBasis.None;
 
-    private static async Task<QualityCheck> PendingCategoriesAsync(AppDbContext db, CancellationToken token)
+    private static async Task<QualityCheck> PendingTypesAsync(AppDbContext db, CancellationToken token)
     {
-        var legacy = Enum.GetValues<ItemType>().Where(NeedsCategory).ToArray();
-        var rows = await db.Items.AsNoTracking().Where(i => i.IsActive && legacy.Contains(i.ItemType))
-            .OrderBy(i => i.Code).Select(i => new { i.Code, i.Name, i.ItemType }).ToListAsync(token);
-        return new("categoria-pendente", "Item ativo sem categoria definitiva", CheckSeverity.Media, rows.Count,
-            "Itens sem categoria ficam fora da geração de pedidos por etapa e dos filtros por grupo.",
+        var families = await ProductFamilies.LoadAsync(db, token);
+        var items = (await db.Items.AsNoTracking().Where(i => i.IsActive).OrderBy(i => i.Code).Select(i => new { i.Id, i.Code, i.Name }).ToListAsync(token))
+            .Where(i => !families.IsChild(i.Id)).ToList();
+        var types = await ProductTypeService.FamilyTypesAsync(db, families, items.Select(i => i.Id).ToArray(), token);
+        var names = await ProductTypeService.NamesAsync(db, token);
+        var rows = items.Where(i => NeedsType(types[i.Id])).ToList();
+        return new("tipo-pendente", "Produto ativo com tipo a confirmar", CheckSeverity.Media, rows.Count,
+            "O tipo separa o pedido de compras e filtra as telas. Confirme em Configurações → Produtos.",
             rows.Take(ExampleLimit).Select(r => new CheckExample(r.Code, r.Name,
-                r.ItemType == ItemType.UnconfirmedUse ? "Uso não confirmado." : "Classificação legada.")).ToList());
+                types[r.Id]?.TypeId is int type && names.TryGetValue(type, out var name) ? $"Sugestão pelo nome: {name}." : "Sem sugestão de tipo.")).ToList());
     }
 
     // ---- Unidades ----

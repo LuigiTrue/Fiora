@@ -12,46 +12,46 @@ export const panel = {
   rules: { criticalDays: 15, urgentDays: 7, windowDays: 90, horizonDays: 90, slowCoverageDays: 180, slowWindowDays: 180, concentration: 0.9, expiryDays: 90, coverageDays: 90, recurringWeeks: 3 },
   kpis: { critical: 4, urgent: 2, rupture: 4, idleValue: 18450.5, idleItems: 4, idleUnpriced: 1, transfers: 3, transferProducts: 3, shared: 0 },
   critical: [
-    { itemId: 21, kind: 'Medication', code: '000321', name: 'Antídoto de teste 1 g', unit: 'FA', category: 'Medicamentos e soluções farmacêuticas', stock: 0, dailyAverage: 0.1, coverage: 0,
+    { itemId: 21, kind: 'Medication', code: '000321', name: 'Antídoto de teste 1 g', unit: 'FA', type: 'Medicamento', stock: 0, dailyAverage: 0.1, coverage: 0,
       ruptureOn: '2026-01-31', abc: 'C', xyz: 2, monthlyBasis: false, urgent: true, reason: 'SemEstoque', activePeriods: 1, periods: 13, lastConsumption: '2025-12-02',
       minimum: null, minimumStock: null, kit: true },
-    { itemId: 1, kind: 'Medication', code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', category: 'Controlados', stock: 70, dailyAverage: 12.5,
+    { itemId: 1, kind: 'Medication', code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', type: 'Medicamento', stock: 70, dailyAverage: 12.5,
       coverage: 5.6, ruptureOn: '2026-02-05', abc: 'A', xyz: 0, monthlyBasis: false, urgent: true, reason: 'Cobertura', activePeriods: 13, periods: 13,
       lastConsumption: '2026-01-30', minimum: 120, minimumStock: '997', kit: false },
-    { itemId: 2, kind: 'Solution', code: '000456', name: 'Solução de teste 0,9% bolsa 500 mL', unit: 'FR', category: 'Medicamentos e soluções farmacêuticas', stock: 900,
+    { itemId: 2, kind: 'Solution', code: '000456', name: 'Solução de teste 0,9% bolsa 500 mL', unit: 'FR', type: 'Soro', stock: 900,
       dailyAverage: 85, coverage: 10.6, ruptureOn: '2026-02-10', abc: 'A', xyz: 1, monthlyBasis: false, urgent: false, reason: 'Cobertura', activePeriods: 11, periods: 13,
       lastConsumption: '2026-01-28', minimum: null, minimumStock: null, kit: false },
-    { itemId: 3, kind: 'Material', code: '000789', name: 'Luva de teste tamanho M', unit: 'UN', category: 'Proteção e vestuário de segurança', stock: 140, dailyAverage: 0.7,
+    { itemId: 3, kind: 'Material', code: '000789', name: 'Luva de teste tamanho M', unit: 'UN', type: 'Material', stock: 140, dailyAverage: 0.7,
       coverage: 210, ruptureOn: null, abc: 'B', xyz: null, monthlyBasis: false, urgent: false, reason: 'Minimo', activePeriods: 2, periods: 13,
       lastConsumption: '2026-01-20', minimum: 200, minimumStock: '997', kit: false },
   ],
   onDemand: [
-    { itemId: 22, kind: 'Material', code: '000654', name: 'Lâmina de teste especial n.º 60', unit: 'UN', category: 'Insumos médico-hospitalares', stock: 1, dailyAverage: 0.1, coverage: 10,
+    { itemId: 22, kind: 'Material', code: '000654', name: 'Lâmina de teste especial n.º 60', unit: 'UN', type: 'Material', stock: 1, dailyAverage: 0.1, coverage: 10,
       ruptureOn: null, abc: 'C', xyz: null, monthlyBasis: false, urgent: false, reason: null, activePeriods: 2, periods: 13, lastConsumption: '2026-01-25',
       minimum: null, minimumStock: null, kit: false },
-    { itemId: 23, kind: null, code: '000655', name: 'Conector de teste para cateter', unit: 'UN', category: 'Insumos médico-hospitalares', stock: 0, dailyAverage: 0.2, coverage: 0,
+    { itemId: 23, kind: null, code: '000655', name: 'Conector de teste para cateter', unit: 'UN', type: null, stock: 0, dailyAverage: 0.2, coverage: 0,
       ruptureOn: '2026-01-31', abc: null, xyz: 0, monthlyBasis: false, urgent: false, reason: null, activePeriods: 2, periods: 13, lastConsumption: '2026-01-18',
       minimum: null, minimumStock: null, kit: false },
   ],
   rupture: [
-    { itemId: 4, code: '001010', name: 'Equipo de teste para bomba', unit: 'UN', category: 'Dispositivos e insumos de hemodiálise', stock: 300, dailyRate: 12,
+    { itemId: 4, code: '001010', name: 'Equipo de teste para bomba', unit: 'UN', type: 'Material', stock: 300, dailyRate: 12,
       ruptureOn: '2026-02-25', days: 25, month: 1, incoming: 0, lateQuantity: 0, abc: 'A', xyz: 1 },
-    { itemId: 5, code: '001020', name: 'Seringa de teste 10 mL', unit: 'UN', category: 'Insumos médico-hospitalares', stock: 1200, dailyRate: 30,
+    { itemId: 5, code: '001020', name: 'Seringa de teste 10 mL', unit: 'UN', type: 'Material', stock: 1200, dailyRate: 30,
       ruptureOn: '2026-03-12', days: 40, month: 2, incoming: 300, lateQuantity: 50, abc: 'B', xyz: 2 },
-    { itemId: 6, code: '001030', name: 'Comprimido de teste 500 mg', unit: 'CP', category: 'Medicamento comum', stock: 2600, dailyRate: 48.4,
+    { itemId: 6, code: '001030', name: 'Comprimido de teste 500 mg', unit: 'CP', type: 'Medicamento', stock: 2600, dailyRate: 48.4,
       ruptureOn: '2026-03-26', days: 54, month: 2, incoming: 0, lateQuantity: 0, abc: 'C', xyz: 2 },
-    { itemId: 7, code: '001040', name: 'Fita de teste para autoclave', unit: 'RL', category: 'Esterilização e controle do processamento', stock: 30, dailyRate: 0.4,
+    { itemId: 7, code: '001040', name: 'Fita de teste para autoclave', unit: 'RL', type: 'Material', stock: 30, dailyRate: 0.4,
       ruptureOn: '2026-04-16', days: 75, month: 3, incoming: 0, lateQuantity: 0, abc: null, xyz: null },
   ],
   ruptureWindows: windows,
   slow: [
-    { itemId: 8, code: '002010', name: 'Cateter de teste 20G', unit: 'UN', category: 'Insumos médico-hospitalares', stock: 4200, value: 12600, partialValue: false,
+    { itemId: 8, code: '002010', name: 'Cateter de teste 20G', unit: 'UN', type: 'Material', stock: 4200, value: 12600, partialValue: false,
       dailyAverage: 4, coverage: 1050, lastConsumption: '2026-01-29', expiringQuantity: 300, expiringValue: 900, nextExpiry: '2026-03-15', abc: 'B' },
-    { itemId: 9, code: '002020', name: 'Avental de teste descartável', unit: 'UN', category: 'Proteção e vestuário de segurança', stock: 950, value: 5225.5, partialValue: true,
+    { itemId: 9, code: '002020', name: 'Avental de teste descartável', unit: 'UN', type: 'Material', stock: 950, value: 5225.5, partialValue: true,
       dailyAverage: 0, coverage: null, lastConsumption: '2025-06-02', expiringQuantity: 0, expiringValue: null, nextExpiry: null, abc: 'C' },
-    { itemId: 10, code: '002030', name: 'Frasco de teste 250 mL', unit: 'FR', category: 'Medicamentos e soluções farmacêuticas', stock: 75, value: 625, partialValue: false,
+    { itemId: 10, code: '002030', name: 'Frasco de teste 250 mL', unit: 'FR', type: 'Medicamento', stock: 75, value: 625, partialValue: false,
       dailyAverage: 0.3, coverage: 250, lastConsumption: '2026-01-12', expiringQuantity: 0, expiringValue: null, nextExpiry: null, abc: 'C' },
-    { itemId: 11, code: '002040', name: 'Kit de teste para curativo', unit: 'KIT', category: 'Insumos médico-hospitalares', stock: 40, value: null, partialValue: true,
+    { itemId: 11, code: '002040', name: 'Kit de teste para curativo', unit: 'KIT', type: 'Material', stock: 40, value: null, partialValue: true,
       dailyAverage: 0, coverage: null, lastConsumption: null, expiringQuantity: 0, expiringValue: null, nextExpiry: null, abc: null },
   ],
   transfers: [
@@ -59,8 +59,8 @@ export const panel = {
       toCode: '997', toName: 'Farmácia de teste 997', rule: 'Controlado', reason: 'Medicamento controlado: a guarda fica no 997.' },
     { itemId: 4, code: '001010', name: 'Equipo de teste para bomba', unit: 'UN', fromCode: '999', fromName: 'Estoque de teste 999', quantity: 150,
       toCode: '2390', toName: 'Estoque de teste da hemodiálise', rule: 'Consumo concentrado', reason: '95% do consumo de 6 meses é do setor HEMODIÁLISE DE TESTE.' },
-    { itemId: 7, code: '001040', name: 'Fita de teste para autoclave', unit: 'RL', fromCode: '998', fromName: 'Estoque de teste 998', quantity: 12,
-      toCode: '1055', toName: 'Estoque de teste da CME', rule: 'Tipo do produto', reason: 'Controle de esterilização: fica no estoque da CME.' },
+    { itemId: 14, code: '001050', name: 'Dieta enteral de teste 1 L', unit: 'FR', fromCode: '998', fromName: 'Estoque de teste 998', quantity: 12,
+      toCode: '1055', toName: 'Cozinha de teste', rule: 'Espécie do Soul MV', reason: 'Dieta enteral: fica no estoque da nutrição.' },
   ],
 }
 
@@ -129,11 +129,11 @@ export function productSheet(highlight = null) {
   const monthly = [182, 190, null, 201, 196, 210, 205, 214, 220, 0, 231, 118]
   return {
     today,
-    product: { itemId: 1, code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', category: 'Controlados', active: true, abc: 'A', xyz: 0, hasChildren: true },
+    product: { itemId: 1, code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', type: 'Medicamento', active: true, abc: 'A', xyz: 0, hasChildren: true },
     highlight,
     status: 'Critico',
     rules: { defaultStock: '997', defaultStockName: 'Farmácia de teste 997', directTo997: true, minimum: 120, minimumStock: '997', maximum: 600, pack: 50,
-      section: 'Medicamentos', sourceUnit: 'CX', targetUnit: 'AMP', factor: 50, milliliters: 2, stocks: [{ code: '997', name: 'Farmácia de teste 997' }] },
+      section: 'Medicamento', sourceUnit: 'CX', targetUnit: 'AMP', factor: 50, milliliters: 2, stocks: [{ code: '997', name: 'Farmácia de teste 997' }] },
     kpis: { shared: false, total: 100, usable: 95, average90: 7, average30: 7.4, rate, monthlyBasis: false, coverage: 13.57, ruptureOn: projection.rupture, value: 232.5,
       recurring: true, activePeriods: 13, periods: 13, averageThrough: null,
       partialValue: true, lastPurchase: { unitPrice: 2.6, on: '2026-01-21', code: '000124', supplier: 'Fornecedor de teste A', unit: 'AMP' } },
@@ -494,14 +494,14 @@ export const dataHealth = {
 // Itens em estoque: 40 produtos inventados. A filtragem imita só o necessário para os testes; as regras são do servidor.
 const stockItems = Array.from({ length: 40 }, (_, i) => {
   const seed = [
-    { code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', group: 3, status: 'Urgente', coverage: 5.6, stock: 70, abc: 'A', xyz: 0, request: null },
-    { code: '000456', name: 'Solução de teste 0,9% bolsa 500 mL', unit: 'FR', group: 6, status: 'Critico', coverage: 10.6, stock: 900, abc: 'A', xyz: 1,
+    { code: '000123', name: 'Ampola de teste 10 mg/2 mL (M)', unit: 'AMP', status: 'Urgente', coverage: 5.6, stock: 70, abc: 'A', xyz: 0, request: null },
+    { code: '000456', name: 'Solução de teste 0,9% bolsa 500 mL', unit: 'FR', status: 'Critico', coverage: 10.6, stock: 900, abc: 'A', xyz: 1,
       request: { count: 1, number: '7001', missing: 600, expected: '2026-01-20', late: true } },
-    { code: '001010', name: 'Equipo de teste para bomba', unit: 'UN', group: 21, status: 'Regular', coverage: 25, stock: 12300, abc: 'B', xyz: null,
+    { code: '001010', name: 'Equipo de teste para bomba', unit: 'UN', status: 'Regular', coverage: 25, stock: 12300, abc: 'B', xyz: null,
       request: { count: 2, number: '7010', missing: 1500, expected: '2026-02-12', late: false } },
-    { code: '002020', name: 'Avental de teste descartável', unit: 'UN', group: 9, status: 'SemConsumo', coverage: null, stock: 950, abc: null, xyz: null, request: null },
-    { code: '000654', name: 'Lâmina de teste especial n.º 60', unit: 'UN', group: 7, status: 'SobDemanda', coverage: 10, stock: 1, abc: 'C', xyz: null, request: null },
-  ][i] ?? { code: String(5000 + i).padStart(6, '0'), name: `Material de teste ${String(i).padStart(2, '0')}`, unit: 'CX', group: 7, status: 'Excesso', coverage: 100 + i * 9, stock: 200 + i, abc: 'C', xyz: 2, request: null }
+    { code: '002020', name: 'Avental de teste descartável', unit: 'UN', status: 'SemConsumo', coverage: null, stock: 950, abc: null, xyz: null, request: null },
+    { code: '000654', name: 'Lâmina de teste especial n.º 60', unit: 'UN', status: 'SobDemanda', coverage: 10, stock: 1, abc: 'C', xyz: null, request: null },
+  ][i] ?? { code: String(5000 + i).padStart(6, '0'), name: `Material de teste ${String(i).padStart(2, '0')}`, unit: 'CX', status: 'Excesso', coverage: 100 + i * 9, stock: 200 + i, abc: 'C', xyz: 2, request: null }
   const place = i % 2 ? { code: '998', name: 'Estoque de teste 998' } : { code: '997', name: 'Farmácia de teste 997' }
   return {
     itemId: 100 + i, active: i !== 7, rupture: seed.status === 'Regular', idle: seed.status === 'SemConsumo' || (seed.coverage ?? 0) > 180, placeStock: null,
@@ -514,16 +514,39 @@ const situationRules = {
   Critico: (r) => ['Critico', 'Urgente'].includes(r.status), Urgente: (r) => r.status === 'Urgente', SobDemanda: (r) => r.status === 'SobDemanda', Ruptura: (r) => r.rupture, Regular: (r) => r.status === 'Regular',
   Excesso: (r) => r.status === 'Excesso', Parado: (r) => r.idle, SemConsumo: (r) => r.status === 'SemConsumo', SemMovimento: () => false, UnidadeDivergente: () => false,
 }
+// Classificação para o filtro geral: antibiótico e refrigerado em grupos diferentes; o que não está aqui fica sem tipo.
+const classTypes = [{ id: 1, name: 'Medicamento' }, { id: 2, name: 'Soro' }, { id: 3, name: 'Material' }]
+const classSpecies = [{ id: 2, name: 'Antibiótico', groupId: 2 }, { id: 3, name: 'Antifúngico', groupId: 2 }, { id: 7, name: 'Refrigerado', groupId: null }]
+const classed = {
+  '000321': [1, 3, 7], '000123': [1, 2, 7], '000456': [2], '000789': [3], '000654': [3], '001010': [3, 7], '001020': [3], '001030': [1, 2], '001040': [3],
+  '002010': [3], '002020': [3], '002030': [2], '000901': [3, 7], '000902': [2], '000903': [3], '000904': [1, 2], '000905': [3],
+  '004010': [2], '004020': [3], '004030': [1, 2], '004040': [3], '004060': [1, 7], '004070': [2], '004080': [1], '004090': [1], '004110': [3],
+}
+export const productClasses = { types: classTypes, species: classSpecies, groups: [{ id: 2, name: 'Classe' }],
+  products: [...Object.entries(classed).map(([code, [typeId, ...species]]) => ({ code, typeId, species })), { code: '002040', typeId: null, species: [] }] }
+/** A mesma regra do servidor em Itens em estoque. */
+function inScope(code, query) {
+  const type = query.get('tipoProduto'), species = query.getAll('especie').map(Number)
+  const product = productClasses.products.find((p) => p.code === code) ?? { typeId: null, species: [] }
+  const groups = Object.values(Object.groupBy(classSpecies.filter((s) => species.includes(s.id)), (s) => s.groupId ?? 0))
+  return (!type || (type === 'sem' ? product.typeId == null : product.typeId === Number(type))) && (!query.get('semEspecie') || !product.species.length)
+    && groups.every((g) => g.some((s) => product.species.includes(s.id)))
+}
+/** Nomes do tipo e das espécies, como o servidor manda em cada linha. */
+function termsOf(code) {
+  const product = productClasses.products.find((p) => p.code === code)
+  return { type: classTypes.find((t) => t.id === product?.typeId)?.name ?? null, species: classSpecies.filter((s) => product?.species.includes(s.id)).map((s) => s.name) }
+}
 function stockItemsPage(query) {
   const get = (key) => query.get(key)
   const term = (get('busca') ?? '').toLowerCase()
-  const scope = stockItems.filter((r) => (!term || r.code.includes(term) || r.name.toLowerCase().includes(term))
-    && (!get('estoque') || r.stocks.some((s) => s.code === get('estoque'))) && (!get('grupo') || r.group === Number(get('grupo')))
+  const scope = stockItems.filter((r) => inScope(r.code, query) && (!term || r.code.includes(term) || r.name.toLowerCase().includes(term))
+    && (!get('estoque') || r.stocks.some((s) => s.code === get('estoque')))
     && (!get('abc') || (r.abc ?? 'sem') === get('abc'))
     && (!get('sc') || (get('sc') === 'sem' ? !r.request : get('sc') === 'com' ? r.request : r.request?.late))
     && (!get('fornecedor') || r.supplier.toLowerCase().includes(get('fornecedor').toLowerCase())))
   const chosen = query.getAll('situacao')
-  const rows = chosen.length ? scope.filter((r) => chosen.some((s) => situationRules[s](r))) : scope
+  const rows = (chosen.length ? scope.filter((r) => chosen.some((s) => situationRules[s](r))) : scope).map((r) => ({ ...r, ...termsOf(r.code) }))
   const size = Number(get('tamanho') ?? 30)
   const pages = Math.max(1, Math.ceil(rows.length / size))
   const current = Math.min(Number(get('pagina') ?? 1), pages)
@@ -537,13 +560,13 @@ function stockItemsPage(query) {
     options: {
       stocks: [{ code: '997', name: 'Farmácia de teste 997' }, { code: '998', name: 'Estoque de teste 998' }, { code: '999', name: 'Estoque de teste 999' }],
       places: [{ code: '997', name: 'Farmácia de teste 997' }, { code: '998', name: 'Estoque de teste 998' }],
-      groups: [3, 6, 7, 9, 21], suppliers: ['Fornecedor de teste A', 'Fornecedor de teste B'],
+      suppliers: ['Fornecedor de teste A', 'Fornecedor de teste B'],
     },
   }
 }
 
 // Atenção (Análise de estoque): produtos inventados, um com duas ocorrências.
-const alertRow = (itemId, code, name, kinds, more = {}) => ({ itemId, code, name, unit: 'UN', group: 7, stock: 300, dailyAverage: 10, coverage: 30, ruptureOn: '2026-03-02',
+const alertRow = (itemId, code, name, kinds, more = {}) => ({ itemId, code, name, unit: 'UN', stock: 300, dailyAverage: 10, coverage: 30, ruptureOn: '2026-03-02',
   lastConsumption: '2026-01-30', value: 900, abc: 'B', xyz: 1, kinds, delivery: null, price: null, ...more })
 const attention = {
   today: '2026-01-31', limits: { coverageDays: 180, priceIncrease: 10 }, ipcaThrough: '2025-12-01', rules: panel.rules, freshness: panel.freshness,
@@ -552,8 +575,8 @@ const attention = {
       price: { current: 1.38, currentOn: '2026-01-12', supplier: 'Fornecedor de teste A', average: 1.15, purchases: 4, increase: 0.2, previous: 1.1, previousOn: '2025-11-03', previousCorrected: 1.12 } }),
     alertRow(902, '000902', 'Soro de teste 500 mL', ['AcabaAntes'], { delivery: { solicitationId: 2, lineId: 20, number: '7002', missing: 600, expected: '2026-03-15' } }),
     alertRow(903, '000903', 'Luva de teste M', ['SemPrazo'], { delivery: { solicitationId: 3, lineId: 30, number: '7003', missing: 80, expected: null } }),
-    alertRow(904, '000904', 'Gorro de teste', ['Excesso'], { group: 9, stock: 9000, coverage: 900, ruptureOn: null, abc: 'C' }),
-    alertRow(905, '000905', 'Touca de teste', ['Excesso'], { group: 9, stock: 40, coverage: null, dailyAverage: 0, ruptureOn: null, lastConsumption: null, abc: null, xyz: null }),
+    alertRow(904, '000904', 'Gorro de teste', ['Excesso'], { stock: 9000, coverage: 900, ruptureOn: null, abc: 'C' }),
+    alertRow(905, '000905', 'Touca de teste', ['Excesso'], { stock: 40, coverage: null, dailyAverage: 0, ruptureOn: null, lastConsumption: null, abc: null, xyz: null }),
   ],
 }
 attention.counts = ['CriticoSemSc', 'AcabaAntes', 'SemPrazo', 'Preco', 'Excesso'].map((kind) => ({ kind, products: attention.rows.filter((r) => r.kinds.includes(kind)).length }))
@@ -737,6 +760,7 @@ export async function mockServices(page) {
     if (path === '/api/compras/entregas/historico') return route.fulfill({ json: changes.filter((c) => c.code === url.searchParams.get('codigo')) })
     if (path === '/api/compras/solicitacoes') return route.fulfill({ json: solicitations(deliveries, url.searchParams) })
     if (path === '/api/compras/pedidos') return route.fulfill({ json: [] })
+    if (path === '/api/estoque/classificacao') return route.fulfill({ json: productClasses })
     if (path === '/api/estoque/itens') return route.fulfill({ json: stockItemsPage(url.searchParams) })
     if (path === '/api/estoque/produtos') {
       const term = (url.searchParams.get('busca') ?? '').toLowerCase()

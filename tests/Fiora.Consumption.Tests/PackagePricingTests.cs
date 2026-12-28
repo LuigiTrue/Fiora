@@ -56,7 +56,7 @@ public sealed class PackagePricingTests(ConsumptionDatabase database) : IClassFi
     {
         var month = new DateOnly(2026, 12, 1);
         AbcMonthSource Diet(string code, string name, params AbcPriceReceipt[] receipts) =>
-            new(code, name, ItemType.ClinicalNutritionAndFormulas, month, 1000, true, "MILILITROS", null, null) { ItemName = name, Receipts = receipts };
+            new(code, name, month, 1000, true, "MILILITROS", null, null) { ItemName = name, Receipts = receipts };
         var bottles = Diet("D1", "DIETA TESTE 2KCAL/ML", new AbcPriceReceipt(month, "1", "F", "FR 500ML", 2, 58.20m), new AbcPriceReceipt(month, "2", "F", "FR 500ML", 2, 62.63m));
         var closed = Diet("D2", "DIETA TESTE 2KCAL/ML", new AbcPriceReceipt(month, "3", "F", "SISTEMA FECHADO", 4, 50m));
         var result = AbcConsumptionDashboard.Calculate([bottles, closed], month, month);
@@ -75,8 +75,7 @@ public sealed class PackagePricingTests(ConsumptionDatabase database) : IClassFi
         await using (var db = database.CreateDbContext())
         {
             var site = new Location { Code = "1137", Name = "NUTRICAO TESTE", PurchaseRole = PurchaseStockRole.Nutrition };
-            var diet = new Item { Code = "090001", Name = "DIETA ENTERAL TESTE 2KCAL/ML", Unit = "MILILITROS",
-                ItemType = ItemType.ClinicalNutritionAndFormulas, CreatedAt = DateTime.UtcNow };
+            var diet = new Item { Code = "090001", Name = "DIETA ENTERAL TESTE 2KCAL/ML", Unit = "MILILITROS", CreatedAt = DateTime.UtcNow };
             db.AddRange(site, diet);
             await db.SaveChangesAsync();
             db.Add(new StockBalance { Item = diet, Location = site, Quantity = 94000, UpdatedAt = DateTime.UtcNow,

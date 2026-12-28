@@ -12,6 +12,7 @@ import { exact, quantity } from '@/lib/format'
 import { untypedHref } from '@/modules'
 import { date, ItemName, noExpiry } from '@/features/stock/presentation'
 import { unitLabel } from '@/lib/units'
+import { useProductScope } from '@/lib/useProductScope'
 import { kindOrder, kindTitle, lineKey, Lots, pickedText, plural, shortfallText } from './parts'
 import type { Mark, MarkAll, Undo } from './usePlan'
 
@@ -183,6 +184,7 @@ export function RequestList({ site, products, editable, me, busy, mark, undo, ma
   detail?: (product: DailyProduct) => string | null; empty?: string
 }) {
   const [element, setElement] = useState<HTMLElement | null>(null)
+  const scope = useProductScope()
   const groups = groupsOf(products)
   const short = products.filter(p => p.shortfall > 0)
   const lines = groups.reduce((sum, g) => sum + g.rows.length, 0)
@@ -194,8 +196,8 @@ export function RequestList({ site, products, editable, me, busy, mark, undo, ma
       </div>
       {lines > 0 && <Button size="sm" variant="outline" className="rp-no-print" onClick={() => print(element)}><Printer aria-hidden="true" />Imprimir tudo</Button>}
     </div>
-    <p className="rp-print-only rp-print-title">Reposição de {date(today)} para o {siteLabel(site)} · {plural(lines, 'linha', 'linhas')}</p>
-    {groups.length === 0 && short.length === 0 && <p className="rp-empty">{empty ?? `Sem novidade: nada a pedir para o ${site} hoje.`}</p>}
+    <p className="rp-print-only rp-print-title">Reposição de {date(today)} para o {siteLabel(site)} · {plural(lines, 'linha', 'linhas')}{scope.label && ` · ${scope.label}`}</p>
+    {groups.length === 0 && short.length === 0 && <p className="rp-empty">{scope.active ? `Nada desse tipo e espécie a pedir para o ${site}.` : empty ?? `Sem novidade: nada a pedir para o ${site} hoje.`}</p>}
     {groups.map((group, index) => <RequestGroup key={group.id} group={group} index={index} site={site} editable={editable} me={me}
       busy={busy} mark={mark} undo={undo} markAll={markAll} detail={detail} />)}
     {short.length > 0 && <Shortage products={short} site={site} />}

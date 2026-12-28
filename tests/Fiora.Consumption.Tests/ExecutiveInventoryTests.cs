@@ -38,7 +38,7 @@ public class ExecutiveInventoryTests(ConsumptionDatabase database) : IClassFixtu
         await db.SaveChangesAsync();
         var service = new ExecutiveInventory(database, new AbcConsumptionDashboard(database), TimeProvider.System);
         Assert.Equal(feb, (await service.OptionsAsync(default)).Latest);
-        var panel = await service.ReadAsync(feb, 3, null, null, default);
+        var panel = await service.ReadAsync(feb, 3, null, default);
         Assert.Null(panel.Months[0].Stock);
         Assert.Equal(100m, panel.Months[1].Stock);
         Assert.Null(panel.Months[1].Receipts);
@@ -53,8 +53,8 @@ public class ExecutiveInventoryTests(ConsumptionDatabase database) : IClassFixtu
         Assert.Equal("AZ", Assert.Single(panel.Abc!.Products).MatrixGroup);
         db.ItemCriticalityChanges.Add(new() { ItemId = item.Id, Version = 3, Criticality = null });
         await db.SaveChangesAsync();
-        Assert.Equal("Sem XYZ", Assert.Single((await service.ReadAsync(feb, 1, null, null, default)).Abc!.Products).MatrixGroup);
-        var scoped = await service.ReadAsync(feb, 1, location.Id, null, default);
+        Assert.Equal("Sem XYZ", Assert.Single((await service.ReadAsync(feb, 1, null, default)).Abc!.Products).MatrixGroup);
+        var scoped = await service.ReadAsync(feb, 1, location.Id, default);
         Assert.Equal(100m,scoped.Months[0].Stock);
         Assert.Null(scoped.Months[0].Consumption);
         Assert.Null(scoped.Months[0].Turnover);
@@ -85,7 +85,7 @@ public class ExecutiveInventoryTests(ConsumptionDatabase database) : IClassFixtu
         }
         await db.SaveChangesAsync();
         var service = new ExecutiveInventory(database, new AbcConsumptionDashboard(database), TimeProvider.System);
-        var result = (await service.ReadAsync(month,1,null,null,default)).Months.Single();
+        var result = (await service.ReadAsync(month,1,null,default)).Months.Single();
         Assert.Equal(2, result.Counted);
         Assert.Equal(50m, result.Accuracy);
         Assert.Null(result.Stock);

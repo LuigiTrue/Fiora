@@ -171,7 +171,6 @@ builder.Services.AddScoped<IJsonImportService, JsonImportService>();
 
 // Consultas, análises e importadores.
 builder.Services.AddScoped<IStockExpiryRiskService, StockExpiryRiskService>();
-builder.Services.AddScoped<IStockTransferQueryService, StockTransferQueryService>();
 builder.Services.AddScoped<IConsumptionAnalysisService, ConsumptionAnalysisService>();
 builder.Services.AddScoped<StockProductSettings>();
 builder.Services.AddScoped<Fiora.Services.Purchasing.KitService>();

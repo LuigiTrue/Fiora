@@ -10,7 +10,7 @@ import { PageHeader } from '@/components/fiora/shared'
 import { PageActionsProvider, PageActionsSlot } from './PageActions'
 import { Menu, Search, ChevronDown, LogOut } from 'lucide-react'
 import { useProfile } from '@/features/settings/preferences'
-import { activeFilters } from '@/lib/stockFilters'
+import { filterTrail } from '@/lib/stockFilters'
 import { useStockItemsReturn } from '@/lib/useProductHref'
 import { homePage, modulesFor, pageForPath, productPath, returnTarget, stockItemsPath } from '@/modules'
 import { PasswordPage } from '@/pages/PasswordPage'
@@ -38,7 +38,7 @@ function AuthenticatedShell({ user }: { user: Session }) {
   // Quem só tem as SCs vê a tela de compras com o nome delas.
   const page = { ...found, name: modulesFor(user).find(m => m.path === found.path)?.name ?? found.name }
   const back = returnTarget(query)
-  const trail = page.path === stockItemsPath ? activeFilters(query).map(f => f.label) : undefined
+  const trail = page.path === stockItemsPath ? filterTrail(query) : undefined
   const stockItems = useStockItemsReturn()
   const [collapsed, collapse] = useState(false)
   const [mobile, open] = useState(false)

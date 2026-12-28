@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useProductScope, useScoped } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { brl, ItemName, level as className, Metric, period, qty, Table } from './presentation'
 import { StockLoading } from './StockLoading'
@@ -75,8 +76,9 @@ function State({ analysis, section, children }: { analysis: Analysis; section: '
 export function AbcPanel({ analysis }: { analysis: Analysis }) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<AbcClass | 'none' | 'all'>('all')
-  const rows = useMemo(() => analysis.items.filter(i => matches(i, search) && (filter === 'all' || (filter === 'none' ? i.class == null : i.class === filter))), [analysis.items, search, filter])
-  const pager = usePage(rows, analysis.items.length + search + filter)
+  const scope = useProductScope(), items = useScoped(analysis.items)
+  const rows = useMemo(() => items.filter(i => matches(i, search) && (filter === 'all' || (filter === 'none' ? i.class == null : i.class === filter))), [items, search, filter])
+  const pager = usePage(rows, items.length + search + filter + scope.key)
   return <State analysis={analysis} section="abc">{() => {
     const data = analysis.data!
     const unpriced = analysis.items.filter(i => i.monthsWithIssues > 0).length
@@ -119,10 +121,11 @@ export function CriticalityPanel({ analysis }: { analysis: Analysis }) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('none')
   const [abc, setAbc] = useState<string>('all')
-  const rows = useMemo(() => analysis.items.filter(i => i.itemId != null && matches(i, search)
+  const scope = useProductScope(), items = useScoped(analysis.items)
+  const rows = useMemo(() => items.filter(i => i.itemId != null && matches(i, search)
     && (filter === 'all' || (filter === 'none' ? i.criticality == null : i.criticality === Number(filter)))
-    && (abc === 'all' || (abc === 'none' ? i.class == null : i.class === abc))), [analysis.items, search, filter, abc])
-  const pager = usePage(rows, analysis.items.length + search + filter + abc)
+    && (abc === 'all' || (abc === 'none' ? i.class == null : i.class === abc))), [items, search, filter, abc])
+  const pager = usePage(rows, items.length + search + filter + abc + scope.key)
   const queue = useRef<HTMLHeadingElement>(null)
   const [notice, setNotice] = useState('')
   function saved(item: AbcXyzItem, decision: { version: number; criticality: Criticality }) {
@@ -133,7 +136,7 @@ export function CriticalityPanel({ analysis }: { analysis: Analysis }) {
   }
   return <State analysis={analysis} section="xyz">{() => {
     const data = analysis.data!
-    const catalog = analysis.items.filter(i => i.itemId != null)
+    const catalog = items.filter(i => i.itemId != null)
     const pending = catalog.filter(i => i.criticality == null).length
     const count = (c: AbcClass | null, x: Criticality | 'any') => catalog.filter(i => i.class === c && (x === 'any' || i.criticality === x)).length
     return <>

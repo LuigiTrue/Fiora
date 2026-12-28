@@ -9,12 +9,6 @@ namespace Fiora.Services.Implementatios;
 
 public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> factory) : IAbcConsumptionDashboard
 {
-    public async Task<ItemType[]> GetCategoriesAsync(CancellationToken token)
-    {
-        await using var db = await factory.CreateDbContextAsync(token);
-        return await db.MonthlyConsumptions.Select(m => m.Item.ItemType).Distinct().ToArrayAsync(token);
-    }
-
     public async Task<AbcMonthOption[]> GetMonthsAsync(CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);
@@ -35,28 +29,26 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
             available.Contains(new { m.Year, m.Month }))).ToArray();
     }
 
-    public async Task<AbcDashboardResult> AnalyzeAsync(DateOnly from, DateOnly to, ItemType? category, CancellationToken token)
+    public async Task<AbcDashboardResult> AnalyzeAsync(DateOnly from, DateOnly to, CancellationToken token)
     {
         if (from.Day != 1 || to.Day != 1 || from > to) throw new ArgumentException("Intervalo de competências inválido.");
         await using var db = await factory.CreateDbContextAsync(token);
-        return await AnalyzeAsync(db, from, to, category, token);
+        return await AnalyzeAsync(db, from, to, token);
     }
 
     internal static async Task<AbcDashboardResult> AnalyzeAsync(AppDbContext db, DateOnly from, DateOnly to,
-        ItemType? category, CancellationToken token)
+        CancellationToken token)
     {
         var families = await ProductFamilies.LoadAsync(db, token);
         var consumption = db.MonthlyConsumptions.AsNoTracking().Where(m =>
             (m.Year > from.Year || m.Year == from.Year && m.Month >= from.Month) &&
             (m.Year < to.Year || m.Year == to.Year && m.Month <= to.Month));
-        // Com famílias, a categoria que vale é a do mestre: o filtro acontece depois da troca pelo mestre.
-        if (category.HasValue && families.IsEmpty) consumption = consumption.Where(m => m.Item.ItemType == category);
         var receipts = EligibleReceipts(db).Where(e => e.EntryDate >= from && e.EntryDate < to.AddMonths(1));
         var query = from m in consumption
                     join p in db.MonthlyItemPrices on new { m.Item.Code, m.Year, m.Month }
                         equals new { Code = p.ProductCode, p.ReferenceMonth.Year, p.ReferenceMonth.Month } into prices
                     from p in prices.DefaultIfEmpty()
-                    select new AbcMonthSource(m.Item.Code, m.Item.Name, m.Item.ItemType, new DateOnly(m.Year, m.Month, 1),
+                    select new AbcMonthSource(m.Item.Code, m.Item.Name, new DateOnly(m.Year, m.Month, 1),
                         m.TotalQuantity, m.IsComplete, m.Item.Unit, p.UnitPurchasePrice, p.ReportMonth)
                     {
                         Criticality = m.Item.CriticalityChanges.OrderByDescending(h => h.Version).Select(h => h.Criticality).FirstOrDefault(),
@@ -69,11 +61,7 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
                             .Select(e => new AbcPriceReceipt(e.EntryDate, e.InvoiceNumber!, e.Supplier, e.Unit, e.Quantity, e.UnitPrice)).ToList()
                     };
         var rows = await query.ToArrayAsync(token);
-        if (!families.IsEmpty)
-        {
-            rows = await ToMastersAsync(db, rows, families, token);
-            if (category.HasValue) rows = rows.Where(r => r.Category == category).ToArray();
-        }
+        if (!families.IsEmpty) rows = await ToMastersAsync(db, rows, families, token);
         // Mês importado sem consumo dos produtos visíveis é consumo zero, não mês ausente.
         var imported = db.Access.All ? null : (await db.MonthlyConsumptions.IgnoreQueryFilters().AsNoTracking()
             .Select(m => new { m.Year, m.Month }).Distinct().ToListAsync(token)).Select(m => new DateOnly(m.Year, m.Month, 1)).ToHashSet();
@@ -81,7 +69,7 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
     }
 
     /// <summary>
-    /// Troca cada filho pelo mestre da família (código, nome, categoria e criticidade do mestre). O preço e a conversão
+    /// Troca cada filho pelo mestre da família (código, nome e criticidade do mestre). O preço e a conversão
     /// por embalagem continuam os do filho: o valor de cada filho é calculado antes da soma do mês.
     /// </summary>
     private static async Task<AbcMonthSource[]> ToMastersAsync(AppDbContext db, AbcMonthSource[] rows, ProductFamilies families,
@@ -90,11 +78,11 @@ public sealed class AbcConsumptionDashboard(IDbContextFactory<AppDbContext> fact
         var codes = rows.Select(r => families.MasterOf(r.Code)).Distinct().ToArray();
         var masters = await db.Items.AsNoTracking().Where(i => codes.Contains(i.Code)).Select(i => new
         {
-            i.Code, i.Name, i.ItemType,
+            i.Code, i.Name,
             Criticality = i.CriticalityChanges.OrderByDescending(h => h.Version).Select(h => h.Criticality).FirstOrDefault()
         }).ToDictionaryAsync(i => i.Code, token);
         return rows.Select(r => families.MasterOf(r.Code) is var code && code != r.Code && masters.TryGetValue(code, out var m)
-            ? r with { Code = m.Code, Name = m.Name, Category = m.ItemType, Criticality = m.Criticality } : r).ToArray();
+            ? r with { Code = m.Code, Name = m.Name, Criticality = m.Criticality } : r).ToArray();
     }
 
     public static AbcDashboardResult Calculate(IReadOnlyList<AbcMonthSource> source, DateOnly from, DateOnly to,

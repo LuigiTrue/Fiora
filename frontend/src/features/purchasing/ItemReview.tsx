@@ -28,7 +28,7 @@ function Facts({ calc, unit }: { calc: Calculation; unit: string }) {
     ['Consumo diário estimado', calc.forecast.rate == null ? 'Sem base' : u(calc.forecast.rate) + ' por dia',
       (calc.forecast.window ? `Janela de ${calc.forecast.window} dias. ` : '') + calc.forecast.reason],
     [`Necessidade em ${calc.policy.horizon} dias`, u(calc.demand)],
-    ['Reserva de segurança', u(calc.reserve), [calc.policy.serviceLevel && calc.protection?.reserve != null ? 'Pelo nível de serviço.' : 'Segurança manual da etapa.',
+    ['Reserva de segurança', u(calc.reserve), [calc.policy.serviceLevel && calc.protection?.reserve != null ? 'Pelo nível de serviço.' : 'Segurança manual do tipo.',
       calc.evidence.minimum > 0 ? 'Mínimo operacional de ' + u(calc.evidence.minimum) + '.' : ''].join(' ').trim()],
     ...(calc.protection ? [
       ['Padrão de demanda', patternLabel(calc.protection.pattern), calc.protection.pattern.kind
@@ -154,18 +154,18 @@ function Decision({ order, line, run }: { order: Order; line: OrderLine; run: Ru
 }
 
 function Move({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
-  const [section, setSection] = useState('')
+  const [type, setType] = useState('')
   const from = useLocation()
   const { opens } = useAccess()
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (section) void run(version => classify(order.id, line.itemId, version, Number(section)))
+    if (type) void run(version => classify(order.id, line.itemId, version, Number(type)))
   }
   return <form className="po-check" onSubmit={submit}>
-    <p className="stk-caption">A etapa vale também para os próximos pedidos. O cálculo deste produto é refeito.</p>
-    <StockSelect label="Nova etapa" value={section} onChange={setSection}
-      options={[{ value: '', label: 'Escolher etapa' }, ...order.stages.filter(s => s.section !== line.section).map(s => ({ value: String(s.section), label: s.name }))]} />
-    <footer className="po-confirm"><Button type="submit" disabled={!section}>Mover para a etapa</Button></footer>
+    <p className="stk-caption">O tipo fica gravado no cadastro do produto e vale para o sistema inteiro. O cálculo deste produto é refeito.</p>
+    <StockSelect label="Novo tipo" value={type} onChange={setType}
+      options={[{ value: '', label: 'Escolher tipo' }, ...order.types.filter(t => t.active && t.id !== line.section).map(t => ({ value: String(t.id), label: t.name }))]} />
+    <footer className="po-confirm"><Button type="submit" disabled={!type}>Mudar tipo</Button></footer>
     <p className="stk-caption">Algum setor faz o pedido deste produto? Marque <strong>Pedido pelo setor</strong> no estoque dele e aplique a mudança neste pedido.{' '}
       {opens('/Configuracoes?aba=stores') && <Link to={withReturn('/Configuracoes?aba=stores', from.pathname + from.search)}>Abrir Configurações → Estoques</Link>}</p>
   </form>
@@ -183,9 +183,11 @@ export function ItemReview({ order, line, run }: { order: Order; line: OrderLine
   if (open && detail.data && detail.data !== shown) setShown(detail.data)
   const calc = detail.data ?? shown
   const edit = order.canEdit
+  // O tipo fica no cadastro do produto: mudar daqui exige também a permissão de cadastro.
+  const movable = edit && order.canClassify && order.types.some(t => t.active && t.id !== line.section)
   const tabs = [{ id: 'calc', label: 'Cálculo' }, { id: 'projection', label: 'Projeção' }, { id: 'lots', label: 'Lotes' },
     ...(edit ? [{ id: 'check', label: 'Conferência' }, ...((line.suggested ?? 0) > 0 || line.reason ? [{ id: 'decision', label: 'Decisão' }] : []),
-      ...(order.stages.length > 1 ? [{ id: 'move', label: 'Etapa' }] : [])] : [])]
+      ...(movable ? [{ id: 'move', label: 'Tipo' }] : [])] : [])]
   const done: Run = async action => { const ok = await run(action); if (ok) setOpen(false); return ok }
   // Abre direto no formulário que ficou em rascunho.
   const drafted = () => !edit || !username ? 'calc' : readDraft(username, draftName(order, line, 'conferencia')) ? 'check'
@@ -194,7 +196,7 @@ export function ItemReview({ order, line, run }: { order: Order; line: OrderLine
     <DialogTrigger asChild><Button size="sm" variant="outline" aria-label={'Conferir ' + line.name}>Conferir</Button></DialogTrigger>
     <DialogContent className="po-item-dialog">
       <DialogTitle>{line.name}</DialogTitle>
-      <DialogDescription>{line.code} · {unitLabel(line.unit)} · {order.stages.find(s => s.section === line.section)?.name ?? 'Sem etapa'} · {line.status}</DialogDescription>
+      <DialogDescription>{line.code} · {unitLabel(line.unit)} · {order.stages.find(s => s.section === line.section)?.name ?? 'Sem tipo'} · {line.status}</DialogDescription>
       {!calc ? detail.error ? <p role="alert">{detail.error}</p> : <p role="status" className="stk-caption">Fazendo a conta que antes era na calculadora…</p>
         : <Tabs.Root value={tab} onValueChange={setTab}>
           <PageTabList label="Detalhes do produto" tabs={tabs} />
@@ -203,7 +205,7 @@ export function ItemReview({ order, line, run }: { order: Order; line: OrderLine
           <Tabs.Content value="lots"><Lots calc={calc} /></Tabs.Content>
           {edit && <Tabs.Content value="check"><Check calc={calc} order={order} line={line} run={done} /></Tabs.Content>}
           {edit && <Tabs.Content value="decision"><Decision order={order} line={line} run={done} /></Tabs.Content>}
-          {edit && <Tabs.Content value="move"><Move order={order} line={line} run={done} /></Tabs.Content>}
+          {movable && <Tabs.Content value="move"><Move order={order} line={line} run={done} /></Tabs.Content>}
         </Tabs.Root>}
     </DialogContent>
   </Dialog>

@@ -46,9 +46,4 @@ public interface IConsumptionAnalysisService
     /// Retorna o ranking paginado de itens por volume de consumo.
     /// </summary>
     Task<PagedResultDto<ConsumptionRankingDto>> GetConsumptionRankingAsync(ConsumptionQueryDto query, PageRequestDto pagination, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Obtém o consumo consolidado por grupo de produtos representado por ItemType.
-    /// </summary>
-    Task<IReadOnlyList<ConsumptionGroupDto>> GetConsumptionByGroupAsync(ConsumptionQueryDto query, CancellationToken cancellationToken = default);
 }

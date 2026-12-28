@@ -10,7 +10,6 @@ import './stock.css'
 
 // Números saem do módulo único de formatação (Fase 2): estas telas continuam importando brl e qty daqui.
 export { brl, qty } from '@/lib/format'
-export { categoryNames } from '@/lib/categories'
 export { date }
 // Produtos sem controle de lote ficam no lote SEM LOTE, com validade 31/12/9999 (Batch.NoExpiry no backend).
 export const noExpiry = (iso: string | null | undefined) => !!iso && iso.startsWith('9999-12-31')

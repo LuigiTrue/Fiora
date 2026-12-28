@@ -14,8 +14,8 @@ public class InvoiceProductTests(ConsumptionDatabase database) : IClassFixture<C
         await database.ClearAsync();
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")));
         await using var db = database.CreateDbContext();
-        var gloves = new Item { Code = "000042", Name = "Luva de teste", Unit = "CX", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
-        var gauze = new Item { Code = "000043", Name = "Gaze de teste", Unit = "PCT", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+        var gloves = new Item { Code = "000042", Name = "Luva de teste", Unit = "CX", CreatedAt = DateTime.UtcNow };
+        var gauze = new Item { Code = "000043", Name = "Gaze de teste", Unit = "PCT", CreatedAt = DateTime.UtcNow };
         var note = new Danfe { DanfeNumber = "9001", Value = 100, Issued = today.AddDays(-2), Supplier = new Supplier { Name = "Fornecedor de teste" } };
         var other = new Danfe { DanfeNumber = "9002", Value = 50, Supplier = new Supplier { Name = "Outro fornecedor de teste" } };
         db.AddRange(gloves, gauze, note, other);

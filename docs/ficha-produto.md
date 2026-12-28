@@ -8,16 +8,16 @@ Todo o cálculo é do servidor: `GET /api/estoque/produtos/{codigo}` (`ProductSh
 
 - O código de um filho abre a ficha do **mestre**, com a família somada, e devolve o código aberto em `highlight`. A tela avisa ("Você abriu … filho deste mestre") e destaca a linha na aba Família, com o rótulo "Código aberto" (não só cor).
 - Os números do topo, a projeção e as compras somam a família inteira. Lote, validade e reposição continuam no código de cada produto; as tabelas de lotes, pedidos e entradas mostram o código do membro quando a família tem filhos.
-- As regras do cadastro (estoque padrão, mínimo, máximo, embalagem, conversão do espelho e etapa do pedido) são as do mestre.
+- As regras do cadastro (estoque padrão, mínimo, máximo, embalagem, conversão do espelho e tipo no pedido) são as do mestre.
 - Quem edita (**Itens em estoque: Vincular famílias**; `editable` na resposta) confirma ou recusa sugestões do vinculador, desfaz vínculos (com confirmação) e vincula manualmente pela busca. As rotas são as da [Fase 1](api.md) (`POST /api/estoque/familias/vinculos` e `.../recusas`); o servidor recusa cadeia, unidade diferente e produto já vinculado a outro mestre (409 com a mensagem em português, mostrada na tela). Depois de cada mudança a ficha recarrega sem piscar o Skeleton.
 
 ## Conteúdo
 
 | Área | O que mostra | Regra |
 | --- | --- | --- |
-| Cabeçalho | Nome do mestre, código, unidade, categoria, ABC/XYZ, estado com ícone e texto, família e sugestões, atualidade do espelho e do consumo. **Configurar** (só para quem edita) abre Configurações no mestre, com a volta para a ficha | Estado (`status`): urgente abaixo de 7 dias, crítico abaixo de 15, excesso acima de 90, regular entre eles; uso esporádico abaixo de 15 dias é **Sob demanda**, a não ser que não possa faltar ([regra](dashboard-bi.md#produtos-com-estoque-crítico)); "sem consumo", "sem estoque e sem consumo" e "unidade divergente" quando não há cobertura comparável |
+| Cabeçalho | Nome do mestre, código, unidade, tipo, ABC/XYZ, estado com ícone e texto, família e sugestões, atualidade do espelho e do consumo. **Configurar** (só para quem edita) abre Configurações no mestre, com a volta para a ficha | Estado (`status`): urgente abaixo de 7 dias, crítico abaixo de 15, excesso acima de 90, regular entre eles; uso esporádico abaixo de 15 dias é **Sob demanda**, a não ser que não possa faltar ([regra](dashboard-bi.md#produtos-com-estoque-crítico)); "sem consumo", "sem estoque e sem consumo" e "unidade divergente" quando não há cobertura comparável |
 | Números | Estoque total e utilizável, consumo médio por dia, cobertura, ruptura prevista, valor em estoque, último preço de compra | Total soma os lotes válidos de todos os locais; utilizável, os estoques do pedido de compras (só referência). Cobertura = total ÷ a média mostrada, a maior entre 30 e 90 dias (`rate`); em produto zerado, a dos 90 dias até a última saída (`averageThrough`). A ruptura e a projeção também partem do total e contam as SCs no prazo; sem uso recorrente, não há data. Último preço: entrada com nota mais recente na unidade do cadastro; em produto de mL, também a nota por embalagem com volume conhecido ("FR 500ML"), mostrada como veio. Valor em estoque: último preço já convertido para a unidade do cadastro (`PackagePricing`) |
-| Regras do cadastro | Estoque padrão, etapa do pedido, mínimo (e o estoque do mínimo), máximo, embalagem, conversão do espelho, volume, abastecimento direto no 997 | Valor ausente aparece como "não definido" |
+| Regras do cadastro | Estoque padrão, tipo no pedido, mínimo (e o estoque do mínimo), máximo, embalagem, conversão do espelho, volume, abastecimento direto no 997 | Valor ausente aparece como "não definido" |
 | Resumo | Alertas por gravidade e a projeção de 90 dias | Projeção: saldo no fim de cada dia, FEFO, pedidos no prazo na data prevista, consumo pela maior média entre 30 e 90 dias; nível de 15 dias = consumo × 15. Chegadas, vencimentos e o dia da ruptura vêm em `events` |
 | Consumo | 12 meses em colunas com média e tendência, 60 dias recentes, consumo por setor | Mês sem relatório importado é "sem registro" (nulo), diferente de zero. Tendência por mínimos quadrados com 6 ou mais meses fechados; estável entre −3% e +3% ao mês |
 | Estoque e lotes | Saldo válido e vencido por local (e se entra na cobertura); lotes por validade | "Vence em breve" até 90 dias; "pode vencer antes do uso" pela projeção de validade da Visão geral: consumo da família, lotes de todos os membros gastos por validade |
@@ -45,7 +45,7 @@ O servidor devolve `kind`, `level` e os campos usados por cada tipo; a frase fic
 | UnidadeEntrada | Dado | Entrada com nota em outra unidade nos últimos 90 dias (nota por embalagem com volume conhecido em produto de mL não conta) |
 | PrecoAusente | Dado | Consumo no último mês fechado sem preço do relatório financeiro |
 | ValorParcial | Dado | Há lote sem preço: o valor em estoque está incompleto |
-| CategoriaPendente | Dado | Natureza de uso a confirmar no cadastro |
+| TipoPendente | Dado | Tipo sugerido pelo nome, ou sem sugestão: falta confirmar no cadastro |
 | MediaMensal | Dado | Menos de 30 dias de consumo diário em 90: a média usa as 3 últimas competências fechadas |
 | Sugestoes | Dado | O vinculador tem sugestões para a família |
 

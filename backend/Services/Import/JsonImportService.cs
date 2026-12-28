@@ -139,7 +139,6 @@ public class JsonImportService(
                 Code = stockItem.Code.Trim(),
                 Name = stockItem.Name.Trim(),
                 Unit = stockItem.Unit.Trim(),
-                ItemType = ItemTypeClassifier.Classify(stockItem.Name),
                 IsActive = true,
                 CreatedAt = ToUtc(DateTime.UtcNow)
             };
@@ -153,7 +152,6 @@ public class JsonImportService(
         {
             item.Name = stockItem.Name.Trim();
             item.Unit = stockItem.Unit.Trim();
-            item.ItemType = ItemTypeClassifier.ClassifyForStockUpdate(stockItem.Name, item.ItemType);
             item.UpdatedAt = ToUtc(DateTime.UtcNow);
             result.ItemsUpdated++;
         }

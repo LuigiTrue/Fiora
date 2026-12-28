@@ -6,6 +6,7 @@ import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { count as formatCount, quantity, rate } from '@/lib/format'
+import { useScoped } from '@/lib/useProductScope'
 import { date } from '@/features/stock/presentation'
 import { Context, PlanNotes, RefreshButton } from './DailyPanel'
 import { plural, tally } from './parts'
@@ -57,8 +58,9 @@ export function HubPanel({ plan, days: chosen, choose, refreshing, refresh, me, 
   me: string; busy: ReadonlySet<string>; actions: PickActions
 }) {
   const days = plan.coverageDays
-  const load = tally(plan.products)
-  const expiring = plan.products.filter(p => p.expiresBy).length
+  const products = useScoped(plan.products)
+  const load = tally(products)
+  const expiring = products.filter(p => p.expiresBy).length
   return <div className="rp-tab" aria-busy={refreshing}>
     <div className="rp-header rp-header-hub">
       <Coverage value={chosen} choose={choose} />
@@ -76,7 +78,7 @@ export function HubPanel({ plan, days: chosen, choose, refreshing, refresh, me, 
       <StatCard title="Vencem no prazo" value={formatCount(expiring)} unit={expiring === 1 ? 'produto' : 'produtos'} icon={CalendarClock}
         tone={expiring ? 'warning' : 'regular'} description={`Lote do 1059 vence em até ${plural(days, 'dia', 'dias')}`} />
     </div>
-    <RequestList site={hub} products={plan.products} editable={plan.editable} me={me} busy={busy} mark={actions.mark} undo={actions.undo}
+    <RequestList site={hub} products={products} editable={plan.editable} me={me} busy={busy} mark={actions.mark} undo={actions.undo}
       markAll={actions.markAll} today={plan.today} titleId="rp-hub-title" title="Solicitar para o 1059" detail={detail}
       intro="Uma solicitação à CAF e outra ao Almoxarifado, por tipo."
       empty={`Sem novidade: o 1059 já cobre ${plural(days, 'dia', 'dias')} do 997 e do 998.`} />

@@ -19,8 +19,8 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 17, 15, 0, 0, TimeSpan.Zero);
     }
 
-    private static DashboardItem Item(int id, string name, string unit = "UN", ItemType type = ItemType.MedicalSupplies) =>
-        new(id, (10000 + id).ToString(), name, unit, type, true, null, null, false);
+    private static DashboardItem Item(int id, string name, string unit = "UN") =>
+        new(id, (10000 + id).ToString(), name, unit, true, null, null, false);
 
     private static readonly DashboardLocation[] Locations =
     [
@@ -38,17 +38,17 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
     {
         var items = new[]
         {
-            Item(1, "MIDAZOLAM 10MG/2ML INJ (M)", "AMP", ItemType.Controlled),
-            Item(2, "MIDAZOLAM 10MG/2ML INJ CRISTALIA", "AMP", ItemType.Controlled),
-            Item(3, "MIDAZOLAM 5MG/ML 2ML SOL INJ HIPOLABOR", "AMP", ItemType.Controlled),
-            Item(4, "MIDAZOLAM 10MG/2ML AMPOLA BLAU", "AMP", ItemType.Controlled),
-            Item(5, "DIPIRONA 500MG/ML 2ML INJ", "AMP", ItemType.MedicationsAndPharmaceuticalSolutions),
-            Item(6, "SORO FISIOLOGICO 0,9% 500ML", "FR", ItemType.MedicationsAndPharmaceuticalSolutions),
+            Item(1, "MIDAZOLAM 10MG/2ML INJ (M)", "AMP"),
+            Item(2, "MIDAZOLAM 10MG/2ML INJ CRISTALIA", "AMP"),
+            Item(3, "MIDAZOLAM 5MG/ML 2ML SOL INJ HIPOLABOR", "AMP"),
+            Item(4, "MIDAZOLAM 10MG/2ML AMPOLA BLAU", "AMP"),
+            Item(5, "DIPIRONA 500MG/ML 2ML INJ", "AMP"),
+            Item(6, "SORO FISIOLOGICO 0,9% 500ML", "FR"),
             Item(7, "LUVA PROCEDIMENTO M", "UN"),
             Item(8, "AVENTAL ANTIGO", "UN"),
-            Item(9, "FITA INDICADORA AUTOCLAVE", "UN", ItemType.SterilizationAndProcessControl),
+            Item(9, "CONCENTRADO PARA HEMODIALISE", "UN"),
             Item(10, "EQUIPO LINHA ARTERIAL", "UN"),
-            Item(11, "ALCOOL 70% 1L", "FR", ItemType.AntisepsisAndPersonalHygiene),
+            Item(11, "ALCOOL 70% 1L", "FR"),
         };
         var balances = new[]
         {
@@ -87,7 +87,15 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         return new(Today, new DateTime(2026, 12, 17, 11, 0, 0, DateTimeKind.Utc), Today.AddDays(-1), covered90, Math.Min(covered90, 30),
             items, families, Locations, balances, usage, months, orders, sectors, new(2026, 6, 1), new(2026, 11, 1), expiry,
             new Dictionary<string, string> { ["10001"] = "A", ["10006"] = "B" }, code => prices.TryGetValue(code, out var p) ? p : null,
-            Covered180: covered90 * 2, CoverageFrom: Today.AddDays(-covered90 * 2));
+            Covered180: covered90 * 2, CoverageFrom: Today.AddDays(-covered90 * 2))
+        {
+            Types = new Dictionary<int, DashboardType>
+            {
+                [1] = new("Medicamento", ProductKind.Medication, false, Controlled: true), [5] = new("Medicamento", ProductKind.Medication, false),
+                [6] = new("Soro", ProductKind.Solution, false), [7] = new("Material", ProductKind.Material, false),
+                [9] = new("Material", ProductKind.Material, true, Sector: PurchaseStockRole.Hemodialysis),
+            },
+        };
     }
 
     [Fact]
@@ -97,6 +105,9 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         var midazolam = Assert.Single(panel.Critical);
         Assert.Equal((1, "10001", 70m, 7m, 10m), (midazolam.ItemId, midazolam.Code, midazolam.Stock, midazolam.DailyAverage, midazolam.Coverage));
         Assert.Equal("A", midazolam.Abc);
+        Assert.Equal(("Medicamento", ProductKind.Medication), (midazolam.Type, midazolam.Kind!.Value));
+        // Avental sem tipo no cadastro.
+        Assert.Equal(["Material", "Material", null], panel.Slow.Select(p => p.Type));
         Assert.Equal(Today.AddDays(10), midazolam.RuptureOn);
         Assert.False(midazolam.MonthlyBasis);
         var codes = panel.Critical.Select(c => c.Code).Concat(panel.Rupture.Select(r => r.Code)).Concat(panel.Slow.Select(s => s.Code))
@@ -144,11 +155,11 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
     }
 
     [Fact]
-    public void TransfersFollowControlledConcentrationAndTypeRules()
+    public void TransfersFollowControlledConcentrationAndMvSpeciesRules()
     {
         var panel = HomeDashboardService.Build(Scenario());
         Assert.Equal([("10001", "999", "997", "Controlado", 10m), ("10010", "999", "2390", "Consumo concentrado", 30m),
-                ("10009", "996", "1055", "Tipo do produto", 20m)],
+                ("10009", "996", "2390", "Espécie do Soul MV", 20m)],
             panel.Transfers.Select(t => (t.Code, t.FromCode, t.ToCode, t.Rule, t.Quantity)));
         Assert.Equal("95% do consumo de 6 meses é do setor HEMODIALISE.", panel.Transfers[1].Reason);
         Assert.Equal(("CAF", "FARMACIA"), (panel.Transfers[0].FromName, panel.Transfers[0].ToName));
@@ -158,13 +169,13 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
     [Fact]
     public void ProductsLinkedToSeveralStocksHaveNoTransferAndSectorStocksNeedNoSavedRole()
     {
-        // Sem papel de setor gravado, a transferência ainda aponta para o estoque do setor no padrão antigo (1055, 2390).
+        // Sem papel de setor gravado, a transferência ainda aponta para o estoque do setor no padrão antigo (2390).
         var unsaved = Scenario() with
         {
             Locations = Locations.Select(l => l.Role is PurchaseStockRole.Purchase ? l : l with { Role = null }).ToList(),
         };
-        Assert.Equal(["997", "2390", "1055"], HomeDashboardService.Build(unsaved).Transfers.Select(t => t.ToCode));
-        // A fita indicadora (10009) vinculada a dois estoques e o filho 10004 da família do midazolam saem das transferências.
+        Assert.Equal(["997", "2390", "2390"], HomeDashboardService.Build(unsaved).Transfers.Select(t => t.ToCode));
+        // O concentrado (10009) vinculado a dois estoques e o filho 10004 da família do midazolam saem das transferências.
         var linked = Scenario() with { Linked = new Dictionary<int, int> { [9] = 2, [4] = 2, [10] = 1 } };
         var panel = HomeDashboardService.Build(linked);
         Assert.Equal([("10010", "2390")], panel.Transfers.Select(t => (t.Code, t.ToCode)));
@@ -179,7 +190,7 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         // 392,8 mL/dia. Antes a cobertura dava 0 dia e a ruptura, hoje; agora 94.000 ÷ 392,8 = 239,3 dias.
         var data = Scenario() with
         {
-            Items = [.. Scenario().Items, Item(12, "DIETA ENTERAL RENAL 2KCAL/ML", "ML", ItemType.ClinicalNutritionAndFormulas)],
+            Items = [.. Scenario().Items, Item(12, "DIETA ENTERAL RENAL 2KCAL/ML", "ML")],
             Locations = [.. Locations, new DashboardLocation("4000", "ESTOQUE SEM MARCACAO", null)],
             Balances = [.. Scenario().Balances, new DashboardBalance(12, "1137", 90000, Far), new DashboardBalance(12, "4000", 4000, Far),
                 new DashboardBalance(12, "1137", 500, Today.AddDays(-1))],
@@ -201,7 +212,7 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
         // 20 AMP na hemodiálise (fora do pedido) somam aos 20 do 996: 40 ÷ 5 = 8 dias, crítico com o estoque de todos os locais.
         var data = Scenario() with
         {
-            Items = [.. Scenario().Items, Item(12, "HEPARINA 5000UI/ML", "AMP", ItemType.MedicationsAndPharmaceuticalSolutions)],
+            Items = [.. Scenario().Items, Item(12, "HEPARINA 5000UI/ML", "AMP")],
             Balances = [.. Scenario().Balances, new DashboardBalance(12, "996", 20, Far), new DashboardBalance(12, "2390", 20, Far)],
             Usage = [.. Scenario().Usage, new DashboardUsage(12, 450, 150, 900, Today.AddDays(-1), EveryWeek)],
         };
@@ -299,7 +310,7 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
     {
         // 40 AMP. O consumo dobrou no último mês: 120 em 30 dias (4/dia) contra 180 em 90 (2/dia) e 360 em 180 (2/dia).
         // Pela média recente são 10 dias, crítica; pela de 6 meses seriam 20 e ela ficaria de fora.
-        var heparin = Item(12, "HEPARINA 5000UI/ML", "AMP", ItemType.MedicationsAndPharmaceuticalSolutions);
+        var heparin = Item(12, "HEPARINA 5000UI/ML", "AMP");
         var faster = HomeDashboardService.Build(With(heparin, 40, new(12, 180, 120, 360, Today.AddDays(-1), EveryWeek)));
         Assert.Equal((4m, 10m), (faster.Critical.Single(c => c.Code == "10012").DailyAverage, faster.Critical.Single(c => c.Code == "10012").Coverage));
         // Queda: 90 em 90 dias e 540 em 180. O consumo antigo não pesa mais: 40 dias.
@@ -455,12 +466,12 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
             var caf = new Location { Code = "999", Name = "CAF", PurchaseRole = PurchaseStockRole.Purchase };
             var dialysis = new Location { Code = "2390", Name = "HEMODIALISE", PurchaseRole = PurchaseStockRole.Hemodialysis };
             db.AddRange(pharmacy, caf, dialysis);
-            Item New(string code, string name, ItemType type = ItemType.MedicationsAndPharmaceuticalSolutions) =>
-                new() { Code = code, Name = name, Unit = "AMP", ItemType = type, CreatedAt = DateTime.UtcNow };
+            Item New(string code, string name) =>
+                new() { Code = code, Name = name, Unit = "AMP", CreatedAt = DateTime.UtcNow };
             var head = New("20001", "ONDANSETRONA 4MG/2ML INJ (M)");
             var a = New("20002", "ONDANSETRONA 4MG/2ML INJ FABRICANTE A");
             var b = New("20003", "ONDANSETRONA 4MG/2ML INJ FABRICANTE B");
-            var line = New("20004", "EQUIPO LINHA ARTERIAL", ItemType.MedicalSupplies);
+            var line = New("20004", "EQUIPO LINHA ARTERIAL");
             db.Items.AddRange(head, a, b, line);
             await db.SaveChangesAsync();
             var expiry = new DateTime(2028, 1, 31, 0, 0, 0, DateTimeKind.Utc);
@@ -484,6 +495,7 @@ public sealed class HomeDashboardTests(ConsumptionDatabase database) : IClassFix
 
         var panel = await new HomeDashboardService(database, new Clock()).ReadAsync(default);
         var critical = Assert.Single(panel.Critical);
+        Assert.Equal(("Medicamento", ProductKind.Medication), (critical.Type, critical.Kind!.Value));
         Assert.Equal((master, 60m, 5m, 12m), (critical.ItemId, critical.Stock, critical.DailyAverage, critical.Coverage));
         Assert.Equal(Today.AddDays(12), critical.RuptureOn);
         Assert.Equal((Today.AddDays(-1), 90, false), (panel.Freshness.ConsumptionThrough, panel.Freshness.CoveredDays, panel.Freshness.MonthlyBasis));

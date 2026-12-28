@@ -168,7 +168,9 @@ public sealed partial class PurchaseRequestService
             else db.Add(memory);
             memory.Snapshot = JsonSerializer.Serialize(calc);
         }
-        if (onlyItems == null) stage.Policy = JsonSerializer.Serialize(policy);
+        if (onlyItems == null || !stage.Generated.HasValue) stage.Policy = JsonSerializer.Serialize(policy);
+        if (stage.Section < Sections.FormerStage && await db.Set<CatalogType>().Where(t => t.Id == stage.Section).Select(t => t.Name).SingleOrDefaultAsync() is { } name)
+            stage.Name = name;
         stage.Generated = clock.GetUtcNow();
         stage.Complete = false;
     }

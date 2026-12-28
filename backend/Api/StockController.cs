@@ -1,6 +1,8 @@
 using Fiora.Services.Implementatios;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Fiora.Data;
 using Fiora.Domain.Entities;
 using Fiora.Services.Import;
 
@@ -19,6 +21,19 @@ public sealed class StockController : ControllerBase
         if (month.Day != 1 || month.Year < 1900 || month > current)
             return BadRequest("Informe uma competência válida, até o mês atual.");
         return await dashboard.ReadAsync(month, token);
+    }
+
+    /// <summary>
+    /// Tipo e espécies em vigor de cada produto que o usuário vê, para o filtro geral das tabelas. Traz só os tipos, as espécies
+    /// e os grupos em uso por esses produtos. Só leitura.
+    /// </summary>
+    [HttpGet("classificacao")]
+    [Requires(Feature.OverviewView, Feature.StockView, Feature.AnalysisView, Feature.CriticalityView, Feature.ReplenishmentView, Feature.CountsView,
+        Feature.PurchasingView, Feature.SolicitationsView, Feature.ImportsView)]
+    public async Task<Fiora.Services.Replenishment.ProductClasses> Classes([FromServices] IDbContextFactory<AppDbContext> factory, CancellationToken token)
+    {
+        await using var db = await factory.CreateDbContextAsync(token);
+        return await Fiora.Services.Replenishment.ProductClasses.LoadAsync(db, token);
     }
 
     /// <summary>

@@ -57,10 +57,10 @@ public sealed class ProductFamilyTests(ConsumptionDatabase database) : IClassFix
     public async Task FamilyKindComesFromTheBestSourceAmongItsProducts()
     {
         await using var db = new Memory().CreateDbContext();
-        db.Items.AddRange(new Item { Id = 1, Code = "000001", Name = "PRODUTO DE TESTE A (M)", Unit = "UN", ItemType = ItemType.CommonMedication },
-            new Item { Id = 2, Code = "000002", Name = "PRODUTO DE TESTE A FABRICANTE", Unit = "UN", ItemType = ItemType.CommonMedication },
-            new Item { Id = 3, Code = "000003", Name = "SORO DE TESTE 500ML", Unit = "FR", ItemType = ItemType.CommonMedication },
-            new Item { Id = 4, Code = "000004", Name = "PRODUTO DE TESTE B", Unit = "UN", ItemType = ItemType.UnconfirmedUse });
+        db.Items.AddRange(new Item { Id = 1, Code = "000001", Name = "PRODUTO DE TESTE A (M)", Unit = "UN" },
+            new Item { Id = 2, Code = "000002", Name = "PRODUTO DE TESTE A FABRICANTE", Unit = "UN" },
+            new Item { Id = 3, Code = "000003", Name = "SORO DE TESTE 500ML", Unit = "FR" },
+            new Item { Id = 4, Code = "000004", Name = "DIETA DE TESTE B", Unit = "UN" });
         // O mestre só tem a sugestão pelo nome; o filho tem o tipo gravado.
         db.ItemClassifications.Add(new ItemClassification { ItemId = 2, Kind = ProductKind.Material, UpdatedBy = "teste" });
         await db.SaveChangesAsync();
@@ -71,6 +71,28 @@ public sealed class ProductFamilyTests(ConsumptionDatabase database) : IClassFix
         db.ItemClassifications.Add(new ItemClassification { ItemId = 1, Kind = ProductKind.Medication, UpdatedBy = "teste" });
         await db.SaveChangesAsync();
         Assert.Equal(ProductKind.Medication, (await ProductTypeService.FamilyKindsAsync(db, family, [1], default))[1]);
+    }
+
+    /// <summary>Filtro geral por tipo e espécie: o mestre segue a melhor fonte da família; cada filho, a própria classificação.</summary>
+    [Fact]
+    public async Task ClassificationForTheFilterUsesTheFamilyForTheMaster()
+    {
+        await using var db = new Memory().CreateDbContext();
+        await db.Database.EnsureCreatedAsync();
+        db.Items.AddRange(new Item { Id = 1, Code = "000001", Name = "PRODUTO DE TESTE A (M)", Unit = "UN" },
+            new Item { Id = 2, Code = "000002", Name = "PRODUTO DE TESTE A FABRICANTE", Unit = "UN" },
+            new Item { Id = 4, Code = "000004", Name = "DIETA DE TESTE B", Unit = "UN" });
+        db.ItemFamilyLinks.Add(new ItemFamilyLink { ItemId = 2, MasterItemId = 1, Status = FamilyLinkStatus.Confirmed });
+        var saved = new ItemClassification { ItemId = 2, UpdatedBy = "teste" };
+        saved.Classify(3, ProductKind.Material, [2, 5]);
+        db.ItemClassifications.Add(saved);
+        await db.SaveChangesAsync();
+        var classes = await ProductClasses.LoadAsync(db, default);
+        Assert.Equal(["000001 3 2,5", "000002 3 2,5", "000004  "], classes.Products.Select(p => $"{p.Code} {p.TypeId} {string.Join(',', p.Species)}"));
+        // Só o que está em uso vira opção do filtro.
+        Assert.Equal([3], classes.Types.Select(t => t.Id));
+        Assert.Equal([2, 5], classes.Species.Select(s => s.Id).Order());
+        Assert.Equal(classes.Species.Select(s => s.GroupId!.Value).Distinct().Order(), classes.Groups.Select(g => g.Id).Order());
     }
 
     [Fact]
@@ -127,7 +149,7 @@ public sealed class ProductFamilyTests(ConsumptionDatabase database) : IClassFix
     {
         var month = new DateOnly(2026, 11, 1);
         AbcMonthSource Row(string code, decimal quantity, decimal? price) =>
-            new(code, "Produto " + code, ItemType.MedicationsAndPharmaceuticalSolutions, month, quantity, true, "AMP", price, month);
+            new(code, "Produto " + code, month, quantity, true, "AMP", price, month);
         // As linhas dos filhos chegam com o código do mestre, como AnalyzeAsync entrega depois de ToMastersAsync.
         var result = AbcConsumptionDashboard.Calculate([Row("90001", 300, 2), Row("90001", 120, 3), Row("90001", 30, 4), Row("80001", 100, 1)],
             month, month);
@@ -201,7 +223,7 @@ public sealed class ProductFamilyTests(ConsumptionDatabase database) : IClassFix
         {
             Item New(string code, string name) => new()
             {
-                Code = code, Name = name, Unit = "AMP", CreatedAt = DateTime.UtcNow, ItemType = ItemType.MedicationsAndPharmaceuticalSolutions
+                Code = code, Name = name, Unit = "AMP", CreatedAt = DateTime.UtcNow
             };
             var head = New("90001", Master.Name);
             var kids = new[] { New("90002", Cristalia.Name), New("90003", Hipolabor.Name), New("90004", Blau.Name) };
@@ -230,14 +252,14 @@ public sealed class ProductFamilyTests(ConsumptionDatabase database) : IClassFix
         var links = new ProductFamilyService(database, TimeProvider.System);
         foreach (var child in children) Assert.Null(await links.ConfirmAsync(new(child, master), "Farmácia", default));
 
-        var abc = await new AbcConsumptionDashboard(database).AnalyzeAsync(month, month, null, default);
+        var abc = await new AbcConsumptionDashboard(database).AnalyzeAsync(month, month, default);
         Assert.Equal(["80001", "90001"], abc.Products.Select(p => p.Code).Order());
         var family = abc.Products.Single(p => p.Code == "90001");
         Assert.Equal(450m, family.Quantity);
         Assert.Equal(300m * 2 + 120m * 3 + 30m * 4, family.Value);
         Assert.Equal(Master.Name, family.Name);
         Assert.Equal(["80001", "90001"], (await new AbcConsumptionDashboard(database)
-            .AnalyzeAsync(month, month, ItemType.MedicationsAndPharmaceuticalSolutions, default)).Products.Select(p => p.Code).Order());
+            .AnalyzeAsync(month, month, default)).Products.Select(p => p.Code).Order());
 
         var xyz = await new AbcXyzService(database).ReadAsync(month, month, canEdit: false, default);
         Assert.DoesNotContain(xyz.Items, i => children.Contains(i.ItemId ?? 0));
@@ -245,9 +267,9 @@ public sealed class ProductFamilyTests(ConsumptionDatabase database) : IClassFix
 
         var purchases = new PurchaseRequestService(database, TimeProvider.System);
         var request = new PurchaseRequest { Id = Guid.NewGuid(), Description = "Família", Owner = "Compras", Reference = reference };
-        var policies = Enumerable.Range(0, Sections.Current.Length).Select(_ => new Coverage { Days = 30, Lead = 2 }).ToArray();
-        await purchases.CreateAsync(request, policies);
-        await purchases.GenerateAsync(request.Id, 0, 0, policies[0]);
+        var policy = new Coverage { Days = 30, Lead = 2 };
+        await purchases.CreateAsync(request, policy);
+        await purchases.GenerateAsync(request.Id, 0, CatalogType.IdOf(ProductKind.Medication), policy);
         var view = await purchases.OpenAsync(request.Id);
         Assert.DoesNotContain(view.Lines, l => children.Contains(l.ItemId));
         Assert.Contains(view.Lines, l => l.ItemId == plain);

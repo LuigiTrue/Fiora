@@ -5,6 +5,7 @@ using Fiora.Models.Analytics;
 using Fiora.Services.Implementatios;
 using Fiora.Services.Intelligence;
 using Fiora.Services.Purchasing;
+using Fiora.Services.Replenishment;
 
 namespace Fiora.Consumption.Tests;
 
@@ -20,19 +21,19 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 17, 15, 0, 0, TimeSpan.Zero);
     }
 
-    private static DashboardItem Item(int id, string name, ItemType type, XyzCriticality? xyz = null) =>
-        new(id, "00" + id, name, "UN", type, true, null, xyz, false);
+    private static DashboardItem Item(int id, string name, XyzCriticality? xyz = null) =>
+        new(id, "00" + id, name, "UN", true, null, xyz, false);
 
     private static StockItemsBase Source(int syringeWeeks = EveryWeek)
     {
         DashboardItem[] items =
         [
-            Item(101, "SERINGA DE TESTE 10ML (M)", ItemType.MedicalSupplies, XyzCriticality.X),
-            Item(102, "SERINGA DE TESTE 10ML FABRICANTE A", ItemType.MedicalSupplies),
-            Item(103, "LUVA DE TESTE", ItemType.ProtectiveEquipmentAndClothing, XyzCriticality.Z),
-            Item(104, "AVENTAL DE TESTE", ItemType.ProtectiveEquipmentAndClothing),
-            Item(105, "EQUIPO DE TESTE", ItemType.MedicalSupplies),
-            Item(106, "GORRO DE TESTE", ItemType.ProtectiveEquipmentAndClothing),
+            Item(101, "SERINGA DE TESTE 10ML (M)", XyzCriticality.X),
+            Item(102, "SERINGA DE TESTE 10ML FABRICANTE A"),
+            Item(103, "LUVA DE TESTE", XyzCriticality.Z),
+            Item(104, "AVENTAL DE TESTE"),
+            Item(105, "EQUIPO DE TESTE"),
+            Item(106, "GORRO DE TESTE"),
         ];
         DashboardLocation[] locations = [new("996", "ALMOXARIFADO", PurchaseStockRole.Purchase), new("997", "FARMACIA", PurchaseStockRole.Purchase)];
         DashboardBalance[] balances =
@@ -62,6 +63,35 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
 
     private static string[] Codes(StockItemsFilter filter) => StockItemsService.Page(Source(), filter).Rows.Select(r => r.Code).ToArray();
 
+    /// <summary>Filtro geral: tipo, sem tipo e espécies (qualquer uma do grupo, uma de cada grupo), combinados com os outros.</summary>
+    [Fact]
+    public void FiltersByTypeAndSpeciesTogetherWithTheOthers()
+    {
+        var source = Source().Classified(new([new(1, "Medicamento"), new(3, "Material")],
+            [new(2, "Antibiótico", 10), new(1, "Controlado", 10), new(3, "Refrigerado", null)], [new(10, "Controle")],
+            [new("00101", 3, [1, 3]), new("00103", 3, [2]), new("00104", 1, []), new("00105", 1, [2, 3])]));
+        string[] Found(StockItemsFilter filter) => StockItemsService.Page(source, filter).Rows.Select(r => r.Code).ToArray();
+        Assert.Equal(["00101", "00103"], Found(new() { Type = "3" }));
+        // 00106 não tem classificação nenhuma: conta como sem tipo e sem espécie.
+        Assert.Equal(["00106"], Found(new() { Type = StockItemsFilter.None }));
+        Assert.Equal(["00104", "00106"], Found(new() { NoSpecies = true }));
+        Assert.Equal(["00101", "00105", "00103"], Found(new() { Species = [1, 2] }));
+        Assert.Equal(["00101", "00105"], Found(new() { Species = [1, 2, 3] }));
+        Assert.Equal(["00105"], Found(new() { Type = "1", Species = [2] }));
+        Assert.Equal(["00101"], Found(new() { Type = "3", Situations = [StockSituation.Critico] }));
+        // Espécie excluída de um endereço antigo não esvazia a lista; tipo que não existe, sim.
+        Assert.Equal(5, Found(new() { Species = [99] }).Length);
+        Assert.Empty(Found(new() { Type = "99" }));
+        // Cada linha traz os nomes do cadastro, não a categoria antiga do produto.
+        var rows = StockItemsService.Page(source, new()).Rows.ToDictionary(r => r.Code);
+        Assert.Equal(("Material", "Controlado, Refrigerado"), (rows["00101"].Type, string.Join(", ", rows["00101"].Species)));
+        Assert.Null(rows["00106"].Type);
+        Assert.Empty(rows["00106"].Species);
+        // Totais e contadores seguem o filtro.
+        var page = StockItemsService.Page(source, new() { Type = "1" });
+        Assert.Equal((2, 5), (page.Summary.Products, page.Summary.Catalog));
+    }
+
     [Fact]
     public void ListsOneRowPerFamilyByCoverageWithMissingCoverageLast()
     {
@@ -89,7 +119,6 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
         Assert.Equal(["00105"], Codes(new() { CoverageFrom = 15, CoverageTo = 100 }));
         Assert.Equal(["00101"], Codes(new() { Expiry = "30" }));
         Assert.Equal(["00106"], Codes(new() { Expiry = "vencido" }));
-        Assert.Equal(["00103", "00104", "00106"], Codes(new() { Group = ItemType.ProtectiveEquipmentAndClothing }));
         Assert.Equal(["00103"], Codes(new() { Abc = "B" }));
         Assert.Equal(["00105", "00104", "00106"], Codes(new() { Abc = "sem" }));
         Assert.Equal(["00103"], Codes(new() { Xyz = "Z" }));
@@ -102,7 +131,7 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
     [Fact]
     public void FiltersCombineAndSearchFindsTheFamilyByAChild()
     {
-        Assert.Equal(["00101"], Codes(new() { Stock = "997", Request = "com", Group = ItemType.MedicalSupplies, Abc = "A" }));
+        Assert.Equal(["00101"], Codes(new() { Stock = "997", Request = "com", Abc = "A" }));
         Assert.Empty(Codes(new() { Stock = "997", Abc = "B" }));
         var byChild = Assert.Single(StockItemsService.Page(Source(), new() { Search = "00102" }).Rows);
         Assert.Equal(("00101", "00102"), (byChild.Code, byChild.Match));
@@ -166,7 +195,7 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
         await using (var db = database.CreateDbContext())
         {
             var warehouse = new Location { Code = "I996", Name = "ALMOXARIFADO DE TESTE", PurchaseRole = PurchaseStockRole.Purchase };
-            var item = new Item { Code = "30001", Name = "CATETER DE TESTE", Unit = "UN", ItemType = ItemType.MedicalSupplies, CreatedAt = DateTime.UtcNow };
+            var item = new Item { Code = "30001", Name = "CATETER DE TESTE", Unit = "UN", CreatedAt = DateTime.UtcNow };
             db.AddRange(warehouse, item);
             await db.SaveChangesAsync();
             db.Add(new StockBalance { Item = item, Location = warehouse, Quantity = 40, UpdatedAt = DateTime.UtcNow,
@@ -179,5 +208,32 @@ public sealed class StockItemsTests(ConsumptionDatabase database) : IClassFixtur
         var row = Assert.Single((await service.ReadAsync(new() { Search = "30001" }, default)).Rows);
         Assert.Equal((SheetStatus.Critico, 40m, 10m, "I996"), (row.Status, row.Stock, row.Coverage, Assert.Single((await service.ReadAsync(new() { Place = "I996" }, default)).Options.Places).Code));
         Assert.Null(row.Request);
+    }
+
+    /// <summary>Vale o cadastro de Configurações: sem tipo gravado, aparece o sugerido.</summary>
+    [PostgresFact]
+    public async Task TypeAndSpeciesComeFromTheSettingsOrFromTheSuggestion()
+    {
+        await database.ClearAsync();
+        await using (var db = database.CreateDbContext())
+        {
+            // Só o primeiro foi classificado em Configurações.
+            var saved = new Item { Code = "30002", Name = "PRODUTO DE TESTE A", Unit = "UN", CreatedAt = DateTime.UtcNow };
+            var suggested = new Item { Code = "30003", Name = "PRODUTO DE TESTE B", Unit = "UN", CreatedAt = DateTime.UtcNow };
+            db.AddRange(saved, suggested);
+            await db.SaveChangesAsync();
+            var row = new ItemClassification { ItemId = saved.Id, UpdatedBy = "teste" };
+            row.Classify(CatalogType.IdOf(ProductKind.Material), ProductKind.Material, [CatalogSpecies.IdOf(ProductSpecies.HighAlert)]);
+            db.Add(row);
+            await db.SaveChangesAsync();
+        }
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var service = new StockItemsService(database, new Clock(), memory);
+        async Task<StockItemRow> Only(StockItemsFilter filter) => Assert.Single((await service.ReadAsync(filter, default)).Rows);
+        var material = await Only(new() { Type = CatalogType.IdOf(ProductKind.Material).ToString() });
+        Assert.Equal(("30002", "Material", "Alta vigilância"), (material.Code, material.Type, Assert.Single(material.Species)));
+        var medication = await Only(new() { Type = CatalogType.IdOf(ProductKind.Medication).ToString() });
+        Assert.Equal(("30003", "Medicamento"), (medication.Code, medication.Type));
+        Assert.Empty(medication.Species);
     }
 }

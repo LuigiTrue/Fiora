@@ -20,20 +20,19 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
     {
         await using var db = await factory.CreateDbContextAsync(token);
         var locations = await db.Locations.OrderBy(l => l.Name).Select(l => new InventoryLocation(l.Id, l.Name)).ToArrayAsync(token);
-        var categories = await db.Items.Select(i => i.ItemType).Distinct().ToArrayAsync(token);
         var available = await db.Database.SqlQuery<DateOnly>($"""
             SELECT "Month" AS "Value" FROM inventory_positions
             UNION SELECT "ReferenceMonth" FROM stock_entry_imports
             UNION SELECT make_date("Year","Month",1) FROM monthly_consumptions
             ORDER BY "Value" DESC
             """).ToArrayAsync(token);
-        return new(locations, categories, available.Length > 0 ? available : [Month(Local(clock.GetUtcNow()))]);
+        return new(locations, available.Length > 0 ? available : [Month(Local(clock.GetUtcNow()))]);
     }
 
-    private sealed record Position(DateOnly Month, int Id, string Code, string Name, string Unit, ItemType Category,
+    private sealed record Position(DateOnly Month, int Id, string Code, string Name, string Unit,
         decimal Quantity, DateTime Captured, decimal? Volume, decimal? Minimum, decimal? Maximum, XyzCriticality? Criticality);
 
-    public async Task<InventoryPanel> ReadAsync(DateOnly end, int months, int? location, ItemType? category, CancellationToken token)
+    public async Task<InventoryPanel> ReadAsync(DateOnly end, int months, int? location, CancellationToken token)
     {
         if (end.Day != 1 || months is < 1 or > 12) throw new ArgumentOutOfRangeException(nameof(months));
         var start = end.AddMonths(1 - months);
@@ -42,13 +41,12 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
         await using var db = await factory.CreateDbContextAsync(token);
         var positions = db.Set<InventoryPosition>().AsNoTracking().Where(p => p.Month >= prior && p.Month <= end);
         if (location.HasValue) positions = positions.Where(p => p.LocationId == location);
-        if (category.HasValue) positions = positions.Where(p => p.Item.ItemType == category);
         var records = await (from p in positions
             join config in db.Set<PurchaseProduct>() on p.ItemId equals config.ItemId into configs
             from c in configs.DefaultIfEmpty()
             join rule in db.Set<StockExportRule>() on p.ItemId equals rule.ItemId into rules
             from r in rules.DefaultIfEmpty()
-            select new Position(p.Month, p.ItemId, p.Item.Code, p.Item.Name, p.CapturedUnit ?? p.Item.Unit, p.Item.ItemType,
+            select new Position(p.Month, p.ItemId, p.Item.Code, p.Item.Name, p.CapturedUnit ?? p.Item.Unit,
                 p.Quantity, p.CapturedAt, p.Item.CatalogSettings!.MillilitersPerPackage,
                 r == null ? (location == null ? (decimal?)c.Minimum : null)
                     : r.MinimumLocationId == location && (r.TargetUnit == null || r.TargetUnit == p.Item.Unit) ? r.Minimum : null,
@@ -57,7 +55,6 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
         var codes = records.Select(p => p.Code).Distinct().ToArray();
         var receipts = db.StockEntries.Where(e => e.DocumentTypeCode == "1" && e.InvoiceNumber != null &&
             e.InvoiceNumber.Trim() != "" && e.EntryDate < after);
-        if (category.HasValue) receipts = receipts.Where(e => e.Item.ItemType == category);
         var costs = await InventoryCosts.ReadAsync(db, codes, after.AddDays(-1), token);
         var entryMonths = await db.StockEntryImports.Where(i => i.ReferenceMonth >= start && i.ReferenceMonth <= end)
             .Select(i => i.ReferenceMonth).Distinct().ToListAsync(token);
@@ -65,16 +62,16 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
             .Select(g => new { g.Key.Year, g.Key.Month, Value = g.Sum(e => e.TotalValue) }).ToListAsync(token);
         var totals = amounts.ToDictionary(a => new DateOnly(a.Year, a.Month, 1), a => a.Value);
 
-        var curve = location.HasValue ? null : await abc.AnalyzeAsync(start, end, category, token);
+        var curve = location.HasValue ? null : await abc.AnalyzeAsync(start, end, token);
         var consumed = curve?.Products.SelectMany(p => p.Months).Where(m => m.Quantity.HasValue).ToLookup(m => m.Month);
-        var checks = location.HasValue ? [] : await CountsAsync(db, start, after, category, token);
+        var checks = location.HasValue ? [] : await CountsAsync(db, start, after, token);
 
         // Filhos de família entram na linha do mestre: quantidade somada e preço ponderado pelos filhos com preço.
         var families = await ProductFamilies.LoadAsync(db, token);
         var masterIds = records.Select(p => families.MasterOf(p.Id)).Where(families.HasChildren).Distinct().ToArray();
         var heads = await db.Items.AsNoTracking().Where(i => masterIds.Contains(i.Id)).Select(i => new
         {
-            i.Id, i.Code, i.Name, i.Unit, i.ItemType, Maximum = i.CatalogSettings!.MaximumStock,
+            i.Id, i.Code, i.Name, i.Unit, Maximum = i.CatalogSettings!.MaximumStock,
             Minimum = db.Set<PurchaseProduct>().Where(c => c.ItemId == i.Id).Select(c => (decimal?)c.Minimum).FirstOrDefault(),
             Criticality = i.CriticalityChanges.OrderByDescending(h => h.Version).Select(h => h.Criticality).FirstOrDefault()
         }).ToDictionaryAsync(i => i.Id, token);
@@ -85,7 +82,7 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
             if (!heads.TryGetValue(g.Key, out var head))
             {
                 var p = members[0].First;
-                return new InventoryLine(p.Code, p.Name, p.Category, p.Unit, members.Sum(m => m.Quantity),
+                return new InventoryLine(p.Code, p.Name, p.Unit, members.Sum(m => m.Quantity),
                     p.Minimum, location.HasValue ? null : p.Maximum, costs.UnitPrice(p.Code, month)) { Criticality = p.Criticality };
             }
             var quantity = members.Sum(m => m.Quantity);
@@ -94,7 +91,7 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
                 : quantity != 0 ? prices.Where(m => m.Quantity != 0).Sum(m => m.Quantity * m.Price!.Value) / quantity
                 : prices.Select(m => m.Price).FirstOrDefault(m => m.HasValue);
             var own = members.FirstOrDefault(m => m.First.Id == g.Key).First;
-            return new InventoryLine(head.Code, head.Name, head.ItemType, head.Unit, quantity,
+            return new InventoryLine(head.Code, head.Name, head.Unit, quantity,
                 own?.Minimum ?? (location.HasValue ? null : head.Minimum), location.HasValue ? null : head.Maximum, price)
                 { Criticality = head.Criticality };
         }).OrderBy(p => p.Name).ThenBy(p => p.Code).ToArray();
@@ -144,8 +141,7 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
         public decimal? BookQuantity { get; set; }
     }
 
-    private static async Task<List<CountResult>> CountsAsync(AppDbContext db, DateOnly from, DateOnly until,
-        ItemType? category, CancellationToken token)
+    private static async Task<List<CountResult>> CountsAsync(AppDbContext db, DateOnly from, DateOnly until, CancellationToken token)
     {
         var start = TimeZoneInfo.ConvertTimeToUtc(from.ToDateTime(TimeOnly.MinValue), Brasilia);
         var stop = TimeZoneInfo.ConvertTimeToUtc(until.ToDateTime(TimeOnly.MinValue), Brasilia);
@@ -162,7 +158,6 @@ public sealed class ExecutiveInventory(IDbContextFactory<AppDbContext> factory, 
                   ((m."Snapshot"->>'Generated')::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date =
                   ((s.e->>'At')::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date)
             """);
-        if (category.HasValue) rows = rows.Where(r => db.Items.Any(i => i.Id == r.ItemId && i.ItemType == category));
         var results = new List<CountResult>();
         foreach (var row in await rows.ToListAsync(token))
         {

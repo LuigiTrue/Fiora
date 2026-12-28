@@ -13,20 +13,20 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
     {
         var imported = new DateTime(2026, 12, 10, 13, 0, 0, DateTimeKind.Utc);
         await using var db = database.CreateDbContext();
-        var item = new Item { Code = "TRF", Name = "Produto", Unit = "UN", ItemType = ItemType.Material, CreatedAt = imported };
+        var item = new Item { Code = "TRF", Name = "Produto", Unit = "UN", CreatedAt = imported };
         db.Add(new StockBalance { Item = item, Quantity = 1, UpdatedAt = imported,
             Location = await db.Locations.SingleOrDefaultAsync(l => l.Code == "998") ?? new Location { Code = "998", Name = "Farmácia", PurchaseRole = PurchaseStockRole.Purchase },
             Batch = new Batch { Item = item, BatchNumber = "T", Validity = imported.AddYears(1), CreatedAt = imported } });
         await db.SaveChangesAsync();
         var latest = await db.StockBalances.MaxAsync(b => b.UpdatedAt);
         var service = new PurchaseRequestService(database, TimeProvider.System);
-        var policies = Sections.Current.Select(_ => new Coverage()).ToArray();
+        var policy = new Coverage();
         PurchaseRequest Draft(DateTimeOffset? checkedAt) => new() { Id = Guid.NewGuid(), Owner = "Compras", Description = "Transferências",
             Reference = new DateOnly(2026, 12, 10), TransfersCheckedAt = checkedAt, TransfersCheckedBy = " Compras " };
 
         // Conferiu as transferências e depois gerou o espelho: sem aviso.
         var before = Draft(new DateTimeOffset(latest, TimeSpan.Zero).AddMinutes(-30));
-        await service.CreateAsync(before, policies);
+        await service.CreateAsync(before, policy);
         var ok = await service.OpenAsync(before.Id);
         Assert.Equal("Compras", ok.Header.TransfersCheckedBy);
         Assert.Equal(before.TransfersCheckedAt, ok.Header.TransfersCheckedAt);
@@ -35,14 +35,14 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
 
         // Espelho importado antes da conferência: o saldo pode não ter as transferências recebidas.
         var after = Draft(new DateTimeOffset(latest, TimeSpan.Zero).AddMinutes(30));
-        await service.CreateAsync(after, policies);
+        await service.CreateAsync(after, policy);
         Assert.True((await service.OpenAsync(after.Id)).MirrorBeforeTransfers);
 
         // Pedidos antigos, sem conferência, não mostram aviso; conferência no futuro é recusada.
         var legacy = Draft(null);
-        await service.CreateAsync(legacy, policies);
+        await service.CreateAsync(legacy, policy);
         Assert.False((await service.OpenAsync(legacy.Id)).MirrorBeforeTransfers);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(Draft(DateTimeOffset.UtcNow.AddHours(1)), policies));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(Draft(DateTimeOffset.UtcNow.AddHours(1)), policy));
     }
 
     [PostgresFact]
@@ -52,7 +52,7 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
         var before = new DateTime(2026, 10, 1, 12, 0, 0, DateTimeKind.Utc);
         var after = before.AddMonths(1);
         await using var db = database.CreateDbContext();
-        var item = new Item { Code = "EST", Name = "Produto", Unit = "UN", ItemType = ItemType.Material, CreatedAt = before };
+        var item = new Item { Code = "EST", Name = "Produto", Unit = "UN", CreatedAt = before };
         var valid = new Batch { Item = item, BatchNumber = "A", Validity = after.AddMonths(1), CreatedAt = before };
         var expired = new Batch { Item = item, BatchNumber = "B", Validity = before, CreatedAt = before };
         // Desde 17/12/2026 nenhum estoque entra no pedido sem configuração: os quatro do pedido estão marcados como "Sim".
@@ -73,10 +73,10 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
 
         var service = new PurchaseRequestService(database, TimeProvider.System);
         var header = new PurchaseRequest { Id = Guid.NewGuid(), Owner = "Compras", Description = "Estoques", Reference = reference };
-        var policies = Sections.Current.Select(_ => new Coverage()).ToArray();
-        await service.CreateAsync(header, policies);
-        var section = Sections.FromType(item.ItemType);
-        await service.GenerateAsync(header.Id, 0, section, policies[section]);
+        var policy = new Coverage();
+        await service.CreateAsync(header, policy);
+        var section = CatalogType.IdOf(ProductKind.Medication);
+        await service.GenerateAsync(header.Id, 0, section, policy);
         var view = await service.OpenAsync(header.Id);
         var line = Assert.Single(view.Lines);
         Assert.Equal(51, line.Stock);
@@ -97,7 +97,7 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
         Assert.True(await settings.SavePurchaseRoleAsync(other.Id, PurchaseStockRole.Purchase, CancellationToken.None));
         Assert.True(await settings.SavePurchaseRoleAsync(pharmacy.Id, PurchaseStockRole.Other, CancellationToken.None));
         Assert.False(await settings.SavePurchaseRoleAsync(-1, PurchaseStockRole.Other, CancellationToken.None));
-        await service.GenerateAsync(header.Id, reloaded.Header.Version, section, policies[section]);
+        await service.GenerateAsync(header.Id, reloaded.Header.Version, section, policy);
         var configured = await service.OpenAsync(header.Id);
         Assert.Empty(configured.PendingStocks);
         Assert.Equal(8 + 19 + 4 + 1, Assert.Single(configured.Lines).Stock);
@@ -114,7 +114,7 @@ public class PurchaseStockScopeTests(ConsumptionDatabase database) : IClassFixtu
         var fractionation = balances.Single(b => b.Location.Code == "1059");
         fractionation.Quantity += 9;
         await db.SaveChangesAsync();
-        await service.GenerateAsync(header.Id, view.Header.Version, section, policies[section]);
+        await service.GenerateAsync(header.Id, view.Header.Version, section, policy);
         var recalculated = Assert.Single((await service.OpenAsync(header.Id)).Lines);
         Assert.Equal(60, recalculated.Stock);
         Assert.Equal(0, recalculated.Suggested);

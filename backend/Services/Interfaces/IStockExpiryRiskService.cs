@@ -4,6 +4,6 @@ namespace Fiora.Services.Interfaces;
 
 public interface IStockExpiryRiskService
 {
-    Task<ExpiryHorizon> GetHorizonAsync(Fiora.Domain.Entities.ItemType? category, CancellationToken token = default);
+    Task<ExpiryHorizon> GetHorizonAsync(CancellationToken token = default);
     Task<StockExpiryRisk> GetCurrentAsync(CancellationToken token = default);
 }

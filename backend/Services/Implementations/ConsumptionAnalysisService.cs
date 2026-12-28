@@ -71,12 +71,4 @@ public class ConsumptionAnalysisService : IConsumptionAnalysisService
     {
         throw new NotImplementedException();
     }
-
-    /// <summary>
-    /// Obtém o consumo consolidado por grupo de produtos representado por ItemType.
-    /// </summary>
-    public Task<IReadOnlyList<ConsumptionGroupDto>> GetConsumptionByGroupAsync(ConsumptionQueryDto query, CancellationToken cancellationToken = default)
-    {
-        throw new NotImplementedException();
-    }
 }

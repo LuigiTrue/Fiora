@@ -10,7 +10,7 @@ Um projeto web em .NET 8 mantém a identidade do assembly, o contexto EF e os se
 | backend/Domain | Entidades e classificação de tipos de item |
 | backend/Models | Projeções, filtros, resultados de análise e memória de cálculo |
 | backend/Services/Import | Leitores e validação por formato, consolidação, prévias e confirmação transacional |
-| backend/Services/Purchasing | Cálculo, simulação, geração por categoria, revisão, evidências e aprovação de pedidos |
+| backend/Services/Purchasing | Cálculo, simulação, geração por tipo de produto, revisão, evidências e aprovação de pedidos |
 | backend/Services/Implementations e Interfaces | Consultas, cadastros e contratos. O namespace histórico `Implementatios` foi mantido |
 | backend/Data e Migrations | Modelo relacional, fábrica, resolução da conexão, migrations e snapshot históricos |
 | backend/Infrastructure | Identity e persistência do espelho de estoque. O seeder histórico está sem chamada no host |
@@ -22,6 +22,7 @@ Um projeto web em .NET 8 mantém a identidade do assembly, o contexto EF e os se
 | Módulo navegável | Implementação preservada | Próxima interface ou contrato |
 | --- | --- | --- |
 | Visão geral | AreaIndicatorsService (`/api/inicio/areas`) para compras, notas e reposição; HomeDashboardService (`/api/inicio/painel`) com ProductFamilies, PurchaseOrderService (pedidos em aberto), StockExpiryRiskService, AbcXyzService e InventoryCosts | Indicadores das áreas e abas de críticos em 15 dias, ruptura em 3 meses, baixo giro e transferências sugeridas ([Visão geral](dashboard-bi.md)) |
+| Filtro geral por tipo e espécie | ProductClasses (`/api/estoque/classificacao`) e SpeciesChoice, sobre ProductTypeService | Barra ProductScope nas telas com tabela de produtos ([regras](itens-em-estoque.md#filtro-geral-por-tipo-e-espécie)) |
 | Itens em estoque | StockItemsService (`/api/estoque/itens`) sobre HomeDashboardService, ProductFamilies, StockLinks e OpenSolicitations | Lista por família com filtros no endereço ([itens em estoque](itens-em-estoque.md)) |
 | Análise de estoque | HomeDashboardService (abas Críticos e Transferências), CriticalDismissals, StockAttentionService, IpcaService, AbcConsumptionDashboard, XyzCriticalityService, StockDashboard e StockExpiryRiskService (aba Vencimentos) | Críticos com retirada, atenção, ABC, XYZ auditado, validade e transferências ([análise de estoque](analise-estoque.md)) |
 | Ficha do produto | ProductSheetService (`/api/estoque/produtos` e `/api/estoque/produtos/{codigo}`) com as regras de HomeDashboardService, ProductFamilies, OpenSolicitations (SCs em aberto) e FamilyMatching | Tela `/Estoque/Produto/:codigo` fora do menu, aberta pelo nome do produto em qualquer tabela ([ficha do produto](ficha-produto.md)) |

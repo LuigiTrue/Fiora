@@ -46,7 +46,7 @@ public sealed class StockDashboardTests(ConsumptionDatabase database) : IClassFi
         await db.SaveChangesAsync();
         var panel = await dashboard.ReadAsync(month, default);
         Assert.Equal(1m, panel.Turnover);
-        Assert.Equal(1m, Assert.Single(panel.Categories).Turns);
+        Assert.Equal(("Medicamento", 1m), (Assert.Single(panel.Types).Type, panel.Types[0].Turns!.Value));
         Assert.Equal(50m, panel.Accuracy[^1].Percent);
         Assert.Equal(1, panel.Accuracy[^1].CheckedItems);
         Assert.Equal(96m, panel.Risk);

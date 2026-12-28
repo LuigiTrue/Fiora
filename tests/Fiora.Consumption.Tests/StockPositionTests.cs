@@ -1,5 +1,6 @@
 using System.Text;
 using Fiora.Domain.Entities;
+using Fiora.Services.Replenishment;
 using Fiora.Models.Purchasing;
 using Fiora.Services.Import;
 using Fiora.Services.Purchasing;
@@ -56,32 +57,30 @@ public class StockPositionReaderTests
     }
 
     [Fact]
-    public void SpeciesSuggestsTheStageOnlyWhenTheMatchIsClear()
+    public void SpeciesTellsTheTypeOnlyWhenTheMatchIsClear()
     {
-        Assert.Equal(0, StockFamily.Section("12 MEDICAMENTOS", "1 ANTIBIOTICOS"));
-        Assert.Equal(Sections.Hemodialysis, StockFamily.Section("12 MEDICAMENTOS", "16 HEMODIALISE"));
-        Assert.Equal(1, StockFamily.Section("1 MATERIAL HOSPITALAR"));
-        Assert.Equal(2, StockFamily.Section("3 MATERIAL DE HIGIENE E LIMPEZA"));
-        Assert.Equal(3, StockFamily.Section("4 IMPRESSOS E MAT. DE EXPEDIENTE"));
-        Assert.Equal(Sections.Nutrition, StockFamily.Section("79 DIETAS ENTERAIS"));
-        Assert.Null(StockFamily.Section("25 EQUIP COPA / NUTRICAO PERMANENTE"));
-        Assert.Null(StockFamily.Section("2 PRODUTO QUIMICO"));
+        Assert.True(ProductTypeRules.Recognizes("12 MEDICAMENTOS", "1 GERAL", "1 ANTIBIOTICOS"));
+        Assert.True(ProductTypeRules.Recognizes("1 MATERIAL HOSPITALAR", "", ""));
+        Assert.True(ProductTypeRules.Recognizes("4 IMPRESSOS E MAT. DE EXPEDIENTE", "", ""));
+        Assert.False(ProductTypeRules.Recognizes("25 EQUIP COPA / NUTRICAO PERMANENTE", "", ""));
+        Assert.False(ProductTypeRules.Recognizes("79 DIETAS ENTERAIS", "", ""));
+        Assert.False(ProductTypeRules.Recognizes("2 PRODUTO QUIMICO", "", ""));
     }
 }
 
 public class StockPositionServiceTests(ConsumptionDatabase database) : IClassFixture<ConsumptionDatabase>
 {
     [PostgresFact]
-    public async Task ImportComparesWithTheSameDayMirrorAndSuggestsTheStage()
+    public async Task ImportComparesWithTheSameDayMirrorAndTellsTheType()
     {
         await database.ClearAsync();
         var day = new DateOnly(2026, 12, 1);
         await using var db = database.CreateDbContext();
         var caf = db.Locations.FirstOrDefault(l => l.Code == "999") ?? new Location { Code = "999", Name = "CAF" };
         var almox = db.Locations.FirstOrDefault(l => l.Code == "996") ?? new Location { Code = "996", Name = "Almoxarifado" };
-        var glove = new Item { Code = "0042", Name = "Luva", Unit = "CX", ItemType = ItemType.UnconfirmedUse, CreatedAt = DateTime.UtcNow };
-        var gauze = new Item { Code = "0099", Name = "Gaze", Unit = "PCT", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
-        var lookalike = new Item { Code = "42", Name = "Outro produto", Unit = "UN", ItemType = ItemType.Material, CreatedAt = DateTime.UtcNow };
+        var glove = new Item { Code = "0042", Name = "Luva", Unit = "CX", CreatedAt = DateTime.UtcNow };
+        var gauze = new Item { Code = "0099", Name = "Gaze", Unit = "PCT", CreatedAt = DateTime.UtcNow };
+        var lookalike = new Item { Code = "42", Name = "Outro produto", Unit = "UN", CreatedAt = DateTime.UtcNow };
         db.AddRange(glove, gauze, lookalike);
         db.AddRange(caf, almox);
         await db.SaveChangesAsync();
@@ -96,7 +95,7 @@ public class StockPositionServiceTests(ConsumptionDatabase database) : IClassFix
         await Assert.ThrowsAsync<InvalidDataException>(() => positions.ImportAsync(StockPositionReaderTests.Csv(StockPositionReaderTests.Sample()), "pos.csv",
             DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2), "Gestora", default));
         var summary = await positions.ImportAsync(StockPositionReaderTests.Csv(StockPositionReaderTests.Sample()), "R_POS_EST.csv", day, "Gestora", default);
-        Assert.Equal((3, 2, 1, 1, (DateOnly?)day, 2), (summary.Lines, summary.Products, summary.Unknown, summary.WithSection, summary.MirrorDay, summary.Compared));
+        Assert.Equal((3, 2, 1, 1, (DateOnly?)day, 2), (summary.Lines, summary.Products, summary.Unknown, summary.WithType, summary.MirrorDay, summary.Compared));
         // 999: 20 = 12 + 8, confere. 996: posição 8 contra 5 no espelho. A gaze tem saldo no espelho e não está na posição.
         Assert.Equal([("0099", "996", (decimal?)null, (decimal?)30m, -30m), ("0042", "996", 8m, 5m, 3m)],
             summary.Differences.Select(d => (d.Code, d.StockCode, d.Position, d.Mirror, d.Difference)));
@@ -112,14 +111,14 @@ public class StockPositionServiceTests(ConsumptionDatabase database) : IClassFix
         Assert.Equal(3, db.Set<StockPositionLine>().Count());
         Assert.DoesNotContain(db.Set<StockPositionLine>(), l => l.ItemId == lookalike.Id);
 
-        // A luva não tem tipo nem setor pelo saldo: a espécie sugere Materiais na aba Sem etapa.
+        // O tipo vem da espécie da posição, mesmo sem ninguém ter gravado, e separa o pedido.
+        var types = await ProductTypeService.ResolveAsync(db, [glove.Id, gauze.Id], default);
+        Assert.Equal((ProductKind.Material, TypeBasis.Species), (types[glove.Id].Kind, types[glove.Id].Basis));
+        Assert.Equal((ProductKind.Material, TypeBasis.Name), (types[gauze.Id].Kind, types[gauze.Id].Basis));
         var requests = new PurchaseRequestService(database, TimeProvider.System);
         var request = new PurchaseRequest { Id = Guid.NewGuid(), Owner = "Compras", Description = "Teste", Reference = day };
-        await requests.CreateAsync(request, Sections.Current.Select(_ => new Coverage()).ToArray());
+        await requests.CreateAsync(request, new Coverage());
         var view = await requests.OpenAsync(request.Id);
-        Assert.Equal(Sections.Unclassified, view.Lines.Single(l => l.ItemId == glove.Id).Section);
-        var family = view.Families[glove.Id];
-        Assert.Equal((1, "1 MATERIAL HOSPITALAR", day), (family.Section!.Value, family.Species, family.PositionDate));
-        Assert.False(view.Families.ContainsKey(gauze.Id));
+        Assert.Equal(CatalogType.IdOf(ProductKind.Material), view.Lines.Single(l => l.ItemId == glove.Id).Section);
     }
 }

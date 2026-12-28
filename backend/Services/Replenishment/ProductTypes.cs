@@ -3,9 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
-using Fiora.Domain;
 using Fiora.Domain.Entities;
-using Fiora.Models.Purchasing;
 using Fiora.Services.Implementatios;
 using Fiora.Services.Import;
 using Fiora.Services.Intelligence;
@@ -14,10 +12,10 @@ namespace Fiora.Services.Replenishment;
 
 /// <summary>
 /// De onde veio o tipo: <c>Saved</c>, gravado em Configurações; <c>Species</c>, espécie do produto na posição de estoque do
-/// MV; <c>Catalog</c>, categoria do catálogo; <c>Name</c>, regra pelo nome; <c>None</c>, sem sugestão.
+/// MV; <c>Name</c>, regra pelo nome; <c>None</c>, sem sugestão.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<TypeBasis>))]
-public enum TypeBasis { Saved, Species, Catalog, Name, None }
+public enum TypeBasis { Saved, Species, Name, None }
 
 /// <summary>Tipo e espécie sugeridos pelo Fiora quando ninguém gravou um.</summary>
 public sealed record ProductTypeSuggestion(ProductKind? Kind, ProductSpecies? Species, TypeBasis Basis)
@@ -37,7 +35,9 @@ public sealed record ResolvedType(ProductKind? Kind, int? TypeId, int[] Species,
 }
 
 /// <summary>
-/// Regras que sugerem o tipo do produto. A espécie do MV decide primeiro; depois a categoria do catálogo; por fim o nome.
+/// Regras que sugerem o tipo do produto. A espécie do MV decide primeiro; sem ela, o nome. Produto com espécie do MV que não
+/// diz o tipo (dieta, produto químico…) só recebe sugestão quando o nome traz um termo conhecido; sem espécie, o que não tem termo
+/// nenhum fica como medicamento, a confirmar.
 /// Soro é o medicamento cujo nome traz soro, cloreto de sódio, glicose, ringer, água destilada e afins com volume de
 /// 100 mL ou mais: o frasco de 10 mL continua medicamento. Espécie só vale para medicamentos e soros.
 /// </summary>
@@ -59,8 +59,32 @@ public static partial class ProductTypeRules
         "DESCARTAV",
     ];
 
-    // Portaria 344: entorpecentes, psicotrópicos e outros de controle especial comuns no hospital. O catálogo marca morfina
-    // e fentanil como alta vigilância antes de controlado; aqui a lista os traz de volta para fora da reposição.
+    // Nome de material, pela palavra inicial de cada termo: " LUVA" acha "LUVAS", não "FLUVASTATINA".
+    private static readonly string[] MaterialTerms =
+    [
+        "ABAIXADOR", "AGULHA", "ALGODAO", "APARELHO P TRICOTOMIA", "ATADURA", "AVENTAL", "BOLSA", "CAMPO", "CANULA", "CATETER",
+        "COLETOR", "COMPRESSA", "CONECTOR", "CURATIVO", "DISPOSITIVO", "DRENO", "ELETRODO", "EQUIPO", "ESPARADRAPO", "EXTENSOR",
+        "FIO ", "FIXADOR", "FRALDA", "GAZE", "LANCETA", "LAMINA", "LUVA", "MANTA", "MASCARA", "PAPEL", "SACO", "SCALP", "SERINGA",
+        "SONDA", "TESTE RAPIDO", "TIRA TESTE", "TORNEIRA", "TRANSDUTOR", "TUBO",
+    ];
+
+    private static readonly string[] HighAlertTerms =
+    [
+        "ADRENALINA", "AMIODARONA", "DOBUTAMINA", "DOPAMINA", "ENOXAPARINA", "EPINEFRINA", "FENTANIL", "GLUCONATO DE CALCIO",
+        "HEPARINA", "INSULINA", "KCL", "MORFINA", "NITROGLICERINA", "NITROPRUSSIATO", "NOREPINEFRINA", "POTASSIO",
+        "SULFATO DE MAGNESIO",
+    ];
+
+    private static readonly string[] AntibioticTerms =
+    [
+        "AMICACINA", "AMOXICILINA", "AMPICILINA", "AZITROMICINA", "BENZILPENICILINA", "CEFA", "CEFEP", "CEFT", "CIPROFLOXACINO",
+        "CLARITROMICINA", "CLINDAMICINA", "COLISTINA", "ERTAPENEM", "GENTAMICINA", "IMIPENEM", "LEVOFLOXACINO", "LINEZOLIDA",
+        "MEROPENEM", "METRONIDAZOL", "MOXIFLOXACINO", "OXACILINA", "PIPERACILINA", "POLIMIXINA", "TAZOBACTAM", "TIGECICLINA",
+        "VANCOMICINA",
+    ];
+
+    // Portaria 344: entorpecentes, psicotrópicos e outros de controle especial comuns no hospital. Vêm antes da alta
+    // vigilância: morfina e fentanil estão nas duas listas e são controlados.
     private static readonly string[] ControlledTerms =
     [
         "MORFINA", "FENTANIL", "REMIFENTANIL", "SUFENTANIL", "ALFENTANIL", "METADONA", "TRAMADOL", "CODEINA", "PETIDINA",
@@ -93,16 +117,16 @@ public static partial class ProductTypeRules
     [GeneratedRegex(@"\.(?=\d{3}(?!\d))", RegexOptions.CultureInvariant)]
     private static partial Regex ThousandDot();
 
-    public static ProductTypeSuggestion Suggest(string name, ItemType type, ItemFamily? family = null)
+    public static ProductTypeSuggestion Suggest(string name, ItemFamily? family = null)
     {
         var text = Text(name);
-        var (kind, basis) = KindOf(text, type, family);
-        var species = kind == ProductKind.Material ? null : SpeciesOf(name, text, type, family);
+        var (kind, basis) = KindOf(text, family);
+        var species = kind == ProductKind.Material ? null : SpeciesOf(text, family);
         return new(kind, species, basis);
     }
 
     /// <param name="outside">Espécies marcadas como fora da Reposição.</param>
-    public static ResolvedType Resolve(ItemClassification? saved, string name, ItemType type, ItemFamily? family, bool directTo997,
+    public static ResolvedType Resolve(ItemClassification? saved, string name, ItemFamily? family, bool directTo997,
         IReadOnlySet<int> outside)
     {
         if (saved != null)
@@ -110,7 +134,7 @@ public static partial class ProductTypeRules
             var links = saved.SpeciesLinks.Select(l => l.SpeciesId).Order().ToArray();
             return new(saved.Kind, saved.TypeId ?? CatalogType.IdOf(saved.Kind), links, TypeBasis.Saved, links.Any(outside.Contains), directTo997);
         }
-        var suggestion = Suggest(name, type, family);
+        var suggestion = Suggest(name, family);
         int[] species = suggestion.Species is ProductSpecies s ? [CatalogSpecies.IdOf(s)] : [];
         return new(suggestion.Kind, suggestion.Kind is ProductKind kind ? CatalogType.IdOf(kind) : null, species, suggestion.Basis,
             species.Any(outside.Contains), directTo997);
@@ -124,45 +148,54 @@ public static partial class ProductTypeRules
 
     public static bool LooksControlled(string name) => StartsAny(Text(name), ControlledTerms);
 
-    private static (ProductKind?, TypeBasis) KindOf(string text, ItemType type, ItemFamily? family)
+    private static (ProductKind?, TypeBasis) KindOf(string text, ItemFamily? family)
     {
         var solution = IsSolutionText(text);
         if (family != null)
         {
             var species = Text(StockPositionCsvReader.NameOf(family.Species));
-            var groups = Text(family.Class + " " + family.Subclass);
             // Bens permanentes não são consumo.
             if (species.Contains(" PERMANENTE")) return (null, TypeBasis.None);
-            if (SolutionGroup(species) || SolutionGroup(groups)) return (ProductKind.Solution, TypeBasis.Species);
-            if (species.Contains(" MEDICAMENTO"))
-                return solution ? (ProductKind.Solution, TypeBasis.Name) : (ProductKind.Medication, TypeBasis.Species);
-            if (StartsAny(species, MaterialSpecies)) return (ProductKind.Material, TypeBasis.Species);
+            if (OfMv(species, Text(family.Class + " " + family.Subclass)) is ProductKind kind)
+                return kind == ProductKind.Medication && solution ? (ProductKind.Solution, TypeBasis.Name) : (kind, TypeBasis.Species);
         }
         if (solution) return (ProductKind.Solution, TypeBasis.Name);
-        return type switch
-        {
-            ItemType.MedicationsAndPharmaceuticalSolutions => (ProductKind.Medication, TypeBasis.Catalog),
-            >= ItemType.MedicalSupplies and <= ItemType.HospitalLinenAndClothing => (ProductKind.Material, TypeBasis.Catalog),
-            >= ItemType.AntisepsisAndPersonalHygiene and <= ItemType.HemodialysisDevicesAndSupplies => (ProductKind.Material, TypeBasis.Catalog),
-            ItemType.Material => (ProductKind.Material, TypeBasis.Name),
-            ItemType.CommonMedication or ItemType.Antibiotic or ItemType.HighAlertMedication or ItemType.Controlled =>
-                (ProductKind.Medication, TypeBasis.Name),
-            _ => (null, TypeBasis.None),
-        };
+        // "SERINGA P/ INSULINA" traz os dois: vale o remédio, como sempre valeu na sugestão.
+        if (SpeciesOf(text, null) != null) return (ProductKind.Medication, TypeBasis.Name);
+        if (StartsAny(text, MaterialTerms)) return (ProductKind.Material, TypeBasis.Name);
+        // Dieta e fórmula não são de nenhum dos três tipos: alguém precisa escolher.
+        return family == null && !StartsAny(text, ["DIETA", "FORMULA", "NUTRICAO"]) ? (ProductKind.Medication, TypeBasis.Name) : (null, TypeBasis.None);
     }
 
-    private static ProductSpecies? SpeciesOf(string name, string text, ItemType type, ItemFamily? family)
+    /// <summary>A espécie do MV diz o tipo do produto (medicamento, soro ou material).</summary>
+    public static bool Recognizes(string species, string classe, string subclass) =>
+        Text(StockPositionCsvReader.NameOf(species)) is var text && !text.Contains(" PERMANENTE") && OfMv(text, Text(classe + " " + subclass)) != null;
+
+    /// <summary>Setor que a espécie do MV indica: subclasse de hemodiálise ou espécie de nutrição. Vazio nas demais.</summary>
+    public static PurchaseStockRole? SectorOf(string species, string subclass)
+    {
+        var name = Text(StockPositionCsvReader.NameOf(species));
+        return name.Contains(" PERMANENTE") ? null
+            : Text(subclass).Contains(" HEMODIALISE") ? PurchaseStockRole.Hemodialysis
+            : StartsAny(name, ["NUTRICAO", "DIETA"]) ? PurchaseStockRole.Nutrition : null;
+    }
+
+    private static ProductKind? OfMv(string species, string groups) =>
+        SolutionGroup(species) || SolutionGroup(groups) ? ProductKind.Solution
+        : species.Contains(" MEDICAMENTO") ? ProductKind.Medication
+        : StartsAny(species, MaterialSpecies) ? ProductKind.Material : null;
+
+    private static ProductSpecies? SpeciesOf(string text, ItemFamily? family)
     {
         var groups = family == null ? " " : Text(family.Class + " " + family.Subclass);
-        var byName = ItemTypeClassifier.Classify(name);
-        if (type == ItemType.Controlled || byName == ItemType.Controlled || StartsAny(text, ControlledTerms) ||
-            StartsAny(groups, ["PSICOTROP", "CONTROLAD", "ENTORPEC", "PORTARIA 344"]))
+        if (StartsAny(text, ControlledTerms) || StartsAny(groups, ["PSICOTROP", "CONTROLAD", "ENTORPEC", "PORTARIA 344"]))
             return ProductSpecies.Controlled;
-        if (type == ItemType.Antibiotic || byName == ItemType.Antibiotic || groups.Contains(" ANTIBIOT")) return ProductSpecies.Antibiotic;
+        // Os termos valem também no meio da palavra: "DICLOXACILINA", "NORADRENALINA".
+        var highAlert = HighAlertTerms.Any(text.Contains);
+        if (!highAlert && AntibioticTerms.Any(text.Contains) || groups.Contains(" ANTIBIOT")) return ProductSpecies.Antibiotic;
         if (StartsAny(groups, ["ANTIFUNG", "ANTIMICOT"]) || StartsAny(text, AntifungalTerms)) return ProductSpecies.Antifungal;
         if (groups.Contains(" ANTIVIR") || StartsAny(text, AntiviralTerms)) return ProductSpecies.Antiviral;
-        if (type == ItemType.HighAlertMedication || byName == ItemType.HighAlertMedication) return ProductSpecies.HighAlert;
-        return null;
+        return highAlert ? ProductSpecies.HighAlert : null;
     }
 
     private static bool SolutionGroup(string text) =>
@@ -200,25 +233,37 @@ public static class ProductTypeService
     {
         if (items.Count == 0) return [];
         var ids = items.ToArray();
-        var rows = await db.Items.AsNoTracking().Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.Name, i.ItemType }).ToListAsync(token);
+        var rows = await db.Items.AsNoTracking().Where(i => ids.Contains(i.Id)).Select(i => new { i.Id, i.Name }).ToListAsync(token);
         var saved = await db.ItemClassifications.AsNoTracking().Include(c => c.SpeciesLinks).Where(c => ids.Contains(c.ItemId)).ToDictionaryAsync(c => c.ItemId, token);
         var outside = await OutsideAsync(db, token);
         var direct = await DirectAsync(db, ids, token);
         var families = await FamiliesAsync(db, ids, token);
-        return rows.ToDictionary(i => i.Id, i => ProductTypeRules.Resolve(saved.GetValueOrDefault(i.Id), i.Name, i.ItemType,
+        return rows.ToDictionary(i => i.Id, i => ProductTypeRules.Resolve(saved.GetValueOrDefault(i.Id), i.Name,
             families.GetValueOrDefault(i.Id), direct.Contains(i.Id), outside));
     }
 
     /// <summary>
-    /// Tipo de cada família, pelo mestre. Vale o do produto com a melhor fonte (gravado, espécie do MV, catálogo, nome) e, no
-    /// empate, o do mestre: ele pode não estar na posição de estoque do MV, e o filho está.
+    /// Classificação de cada família, pelo mestre. Vale a do produto com a melhor fonte (gravado, espécie do MV, nome) e, no
+    /// empate, a do mestre: ele pode não estar na posição de estoque do MV, e o filho está. Vazia quando ninguém tem tipo.
     /// </summary>
-    public static async Task<Dictionary<int, ProductKind?>> FamilyKindsAsync(AppDbContext db, ProductFamilies families, IReadOnlyCollection<int> masters, CancellationToken token)
+    public static async Task<Dictionary<int, ResolvedType?>> FamilyTypesAsync(AppDbContext db, ProductFamilies families, IReadOnlyCollection<int> masters, CancellationToken token)
     {
         var types = await ResolveAsync(db, [.. masters.SelectMany(families.MembersOf).Distinct()], token);
-        return masters.Distinct().ToDictionary(m => m, m => families.MembersOf(m).Where(id => types.GetValueOrDefault(id)?.Kind != null)
-            .OrderBy(id => types[id].Basis).ThenBy(id => id != m).Select(id => types[id].Kind).FirstOrDefault());
+        return masters.Distinct().ToDictionary(m => m, m => OfFamily(types, families, m));
     }
+
+    /// <summary>Base do tipo de cada família, pela regra de <see cref="FamilyTypesAsync"/>.</summary>
+    public static async Task<Dictionary<int, ProductKind?>> FamilyKindsAsync(AppDbContext db, ProductFamilies families, IReadOnlyCollection<int> masters, CancellationToken token)
+        => (await FamilyTypesAsync(db, families, masters, token)).ToDictionary(t => t.Key, t => t.Value?.Kind);
+
+    /// <summary>Nome de cada tipo cadastrado, ativo ou não, que o usuário pode ver.</summary>
+    public static Task<Dictionary<int, string>> NamesAsync(AppDbContext db, CancellationToken token) =>
+        db.Set<CatalogType>().AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, token);
+
+    /// <summary>Classificação que vale para o mestre, pela regra de <see cref="FamilyTypesAsync"/>. Vazia quando ninguém da família tem tipo.</summary>
+    public static ResolvedType? OfFamily(IReadOnlyDictionary<int, ResolvedType> types, ProductFamilies families, int master) =>
+        families.MembersOf(master).Where(id => types.GetValueOrDefault(id)?.Kind != null)
+            .OrderBy(id => types[id].Basis).ThenBy(id => id != master).Select(id => types[id]).FirstOrDefault();
 
     /// <summary>Espécies marcadas como fora da Reposição.</summary>
     private static async Task<HashSet<int>> OutsideAsync(AppDbContext db, CancellationToken token) =>
@@ -246,7 +291,7 @@ public static class ProductTypeService
         return rows.GroupBy(r => r.ItemId).ToDictionary(g => g.Key, g =>
         {
             var r = g.OrderBy(x => x.Species, StringComparer.Ordinal).First();
-            return new ItemFamily(r.PositionDate, r.Species, r.Class, r.Subclass, StockFamily.Section(r.Species, r.Subclass));
+            return new ItemFamily(r.PositionDate, r.Species, r.Class, r.Subclass);
         });
     }
 }

@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { date, ItemName } from '@/features/stock/presentation'
 import { count as formatCount } from '@/lib/format'
+import { useScoped, useProductScope } from '@/lib/useProductScope'
 import { Context, PanelSkeleton, RefreshButton } from './DailyPanel'
 import { coverageText, kindTitle, plural, StatusTag } from './parts'
 
@@ -20,6 +21,8 @@ const bands = [
   { key: 'regular', label: 'Na meta', one: 'na meta', many: 'na meta' },
 ] as const
 
+/** Quantos produtos aparecem em Repor primeiro. O servidor manda todos, para o filtro geral valer antes do corte. */
+const priorityCount = 8
 const withGoal = (row: CoverageBands) => row.empty + row.critical + row.attention + row.regular
 const shortDay = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 
@@ -86,6 +89,8 @@ function HistoryCard({ site, days, today }: { site: string; days: SupplyDay[]; t
 export function IndicatorsPanel({ data, refreshing, refresh, open }: {
   data: ReplenishmentIndicators; refreshing: boolean; refresh: () => void; open: (site: Destination) => void
 }) {
+  const { active } = useProductScope()
+  const priorities = useScoped(data.priorities).slice(0, priorityCount)
   const sum = (sites: string[], pick: (row: CoverageBands) => number) =>
     data.stocks.filter(s => sites.includes(s.site)).flatMap(s => s.kinds).reduce((n, row) => n + pick(row), 0)
   const critical = (row: CoverageBands) => row.empty + row.critical
@@ -139,8 +144,8 @@ export function IndicatorsPanel({ data, refreshing, refresh, open }: {
         <h2 id="rp-priorities-title">Repor primeiro</h2>
         <p>Menor cobertura primeiro. Os lotes ficam em Solicitar.</p>
       </div></div>
-      {data.priorities.length === 0
-        ? <p className="rp-empty">Sem novidade: nada abaixo da meta {destinations.map(site => 'no ' + site).join(' nem ')}.</p>
+      {priorities.length === 0
+        ? <p className="rp-empty">{active ? 'Nada desse tipo e espécie' : 'Sem novidade: nada'} abaixo da meta {destinations.map(site => 'no ' + site).join(' nem ')}.</p>
         : <Card className="rp-group">
             <table className="stk-table data-table rp-table rp-priorities">
               <caption className="sr-only">Produtos a repor primeiro</caption>
@@ -148,7 +153,7 @@ export function IndicatorsPanel({ data, refreshing, refresh, open }: {
                 <th scope="col">Produto</th><th scope="col" className="rp-col-site">Estoque</th><th scope="col" className="numeric rp-col-qty">Cobertura</th>
                 <th scope="col" className="numeric rp-col-qty">Repor</th><th scope="col" className="rp-col-state">Situação</th>
               </tr></thead>
-              <tbody>{data.priorities.map(p => <tr key={`${p.site}-${p.itemId}`}>
+              <tbody>{priorities.map(p => <tr key={`${p.site}-${p.itemId}`}>
                 <th scope="row"><ItemName name={p.name} code={p.code} unit={p.unit} /></th>
                 <td data-label="Estoque"><button type="button" className="rp-text-button" onClick={() => open(p.site as Destination)}
                   aria-label={`${siteLabel(p.site)}: ver ${p.name} em Solicitar`}>{siteLabel(p.site)}</button></td>

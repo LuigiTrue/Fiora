@@ -374,6 +374,259 @@ test('Itens em estoque: filtros no endereço, caminho de navegação e volta da 
   await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
 })
 
+// Filtro geral por tipo e espécie: a barra é a mesma em toda tela com tabela de produtos.
+const scopeBar = (page) => page.getByRole('group', { name: 'Filtro por tipo e espécie' })
+async function chooseType(page, name) {
+  await scopeBar(page).getByRole('combobox', { name: 'Tipo', exact: true }).click()
+  await page.getByRole('option', { name }).click()
+}
+const noOverflow = (page, width) => expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(width)
+
+test('Tipo e espécie: Início filtra as quatro abas, guarda no endereço e leva para Ver tudo', async ({ page }) => {
+  await page.goto('/Home')
+  const critical = page.getByRole('region', { name: 'Produtos críticos' }).locator('tbody tr')
+  await expect(critical).toHaveCount(4)
+  await chooseType(page, 'Medicamento')
+  await expect(page).toHaveURL(/\/Home\?tipoProduto=1$/)
+  await expect(critical).toHaveCount(2)
+  await page.getByRole('button', { name: 'Espécies: todas' }).click()
+  await page.getByRole('checkbox', { name: 'Antibiótico' }).check()
+  await expect(critical).toHaveCount(1)
+  // No mesmo grupo vale qualquer uma; de outro grupo, é preciso ter as duas.
+  await page.getByRole('checkbox', { name: 'Antifúngico' }).check()
+  await expect(critical).toHaveCount(2)
+  await page.getByRole('checkbox', { name: 'Refrigerado' }).check()
+  await expect(critical).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /^Espécies: Antibiótico/ })).toBeFocused()
+  await page.getByRole('button', { name: 'Tirar a espécie Antifúngico' }).click()
+  await expect(critical).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'Ver tudo em Análise de estoque' })).toHaveAttribute('href', '/StockAnalysis?aba=criticos&tipoProduto=1&especie=2&especie=7')
+  // Trocar de aba e recarregar mantêm o filtro. Vazio por filtro não diz que está tudo bem.
+  await page.getByRole('tab', { name: 'Parados' }).click()
+  await expect(page).toHaveURL(/aba=parados&tipoProduto=1/)
+  await expect(page.getByText('Nenhum produto com esse tipo e espécie')).toBeVisible()
+  await expect(page.getByText('Nenhum produto parado')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('Nenhum produto com esse tipo e espécie')).toBeVisible()
+  await page.getByRole('button', { name: 'Limpar tipo e espécie' }).click()
+  await expect(page).toHaveURL(/\/Home\?aba=parados$/)
+  await expect(scopeBar(page).getByRole('combobox', { name: 'Tipo', exact: true })).toBeFocused()
+  await expect(page.getByRole('list', { name: /^Maior valor parado/ }).getByRole('listitem')).toHaveCount(3)
+  // O gráfico por mês conta só o que a lista mostra.
+  await page.getByRole('tab', { name: 'Podem faltar' }).click()
+  await chooseType(page, 'Medicamento')
+  await expect(page.getByRole('region', { name: 'Produtos com ruptura prevista em 3 meses' }).locator('tbody tr')).toHaveCount(1)
+  await page.getByRole('tab', { name: 'Lugar errado' }).click()
+  await expect(page.getByRole('region', { name: 'Sugestões de transferência' }).locator('tbody tr')).toHaveCount(1)
+})
+
+test('Tipo e espécie: Itens em estoque filtra no servidor junto com os outros filtros', async ({ page }) => {
+  await page.goto('/Estoque/Itens?pagina=2')
+  const rows = page.getByRole('region', { name: 'Itens em estoque' }).locator('tbody tr')
+  await expect(rows).toHaveCount(10)
+  const asked = page.waitForRequest((r) => r.url().includes('/api/estoque/itens?') && r.url().includes('tipoProduto=3'))
+  await chooseType(page, 'Material')
+  await asked
+  await expect(page).toHaveURL(/\?tipoProduto=3$/)
+  await page.getByRole('button', { name: /^Regulares/ }).click()
+  await expect(page).toHaveURL(/tipoProduto=3&situacao=Regular$/)
+  await expect(page.getByRole('navigation', { name: 'Caminho de navegação' })).toContainText('Tipo e espécie · Regulares')
+  // Limpar os filtros da lista não desliga o filtro geral, e o contrário também vale.
+  await page.getByRole('button', { name: 'Limpar filtros' }).click()
+  await expect(page).toHaveURL(/\?tipoProduto=3$/)
+  // Só o filtro do cadastro: o de grupo, com a categoria antiga do produto, saiu, e um endereço guardado com ele é ignorado.
+  await page.goto('/Estoque/Itens?grupo=3')
+  await expect(rows).toHaveCount(30)
+  await expect(page.getByRole('combobox', { name: 'Grupo do produto' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Tirar o filtro/ })).toHaveCount(0)
+  await page.goto('/Estoque/Itens?especie=sem')
+  await expect(page.getByRole('button', { name: 'Espécies: Sem espécie' })).toBeVisible()
+  await expect(rows.first()).toBeVisible()
+  await expect(rows.filter({ hasText: '000123' })).toHaveCount(0)
+})
+
+test('Tipo e espécie: Análise de estoque em todas as abas com produtos', async ({ page }) => {
+  await page.goto('/StockAnalysis?tipoProduto=1')
+  await expect(page.getByRole('region', { name: 'Produtos críticos' }).locator('tbody tr')).toHaveCount(2)
+  await expect(page.getByText('Na lista (2)')).toBeVisible()
+  await page.getByRole('tab', { name: 'Atenção' }).click()
+  await expect(page).toHaveURL(/aba=atencao&tipoProduto=1$/)
+  await expect(page.getByRole('region', { name: 'Produtos que pedem atenção' }).locator('tbody tr')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Todas 1' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Grupo do produto' })).toHaveCount(0)
+  await page.getByRole('button', { name: /^Estoque alto/ }).click()
+  await expect(page).toHaveURL(/tipo=Excesso&tipoProduto=1$/)
+  await page.getByRole('tab', { name: 'Vencimentos' }).click()
+  await expect(scopeBar(page)).toContainText('Esta aba não lista produtos')
+  await expect(scopeBar(page).getByRole('combobox')).toBeDisabled()
+  await page.getByRole('tab', { name: 'Transferências' }).click()
+  await expect(page.getByRole('region', { name: 'Sugestões de transferência' }).locator('tbody tr')).toHaveCount(1)
+})
+
+test('Tipo e espécie: Reposição separa, pede e marca só o que está filtrado', async ({ page }) => {
+  await page.goto('/Reposicao?aba=solicitar')
+  const lines = page.locator('.rp-requests tbody tr')
+  await expect(lines.first()).toBeVisible()
+  const total = await lines.count()
+  await chooseType(page, 'Medicamento')
+  await expect(page).toHaveURL(/aba=solicitar&tipoProduto=1$|tipoProduto=1&aba=solicitar$/)
+  await expect(lines.filter({ hasText: 'Comprimido de teste 500 mg' }).first()).toBeVisible()
+  await expect(lines.filter({ hasText: 'Luva de teste' })).toHaveCount(0)
+  expect(await lines.count()).toBeLessThan(total)
+  await expect(page.locator('.rp-requests .rp-print-title')).toContainText('Tipo e espécie: Medicamento')
+  for (const [name, gone] of [['Separar', 'Luva de teste'], ['Fracionamento', 'Luva de teste'], ['Indicadores', 'Luva de teste'], ['Avisos', 'Luva de teste'], ['Contagens', 'Luva de teste']]) {
+    await page.getByRole('tab', { name, exact: true }).click()
+    await expect(page).toHaveURL(/tipoProduto=1/)
+    await expect(page.locator('[role=tabpanel][data-state=active] [aria-hidden=true] .skeleton')).toHaveCount(0)
+    await expect(page.locator('[role=tabpanel][data-state=active]').getByText(gone)).toHaveCount(0)
+  }
+  await expect(page.getByRole('region', { name: 'Acurácia por produto' }).locator('tbody tr')).toHaveCount(2)
+})
+
+test('Tipo e espécie: compras mostram a SC com item do filtro e as entregas dele', async ({ page }) => {
+  await page.goto('/PedidoCompras?aba=sc&tipoProduto=3')
+  // O código da SC vem sem os zeros à esquerda e mesmo assim acha o produto.
+  const first = page.getByRole('article', { name: /^SC 7001/ })
+  await expect(first.locator('tbody tr')).toHaveCount(1)
+  await expect(first).toContainText('Mostrando 1 de 2 itens')
+  await page.getByRole('tab', { name: 'Aprovados' }).click()
+  await expect(page).toHaveURL(/aba=aprovados&tipoProduto=3$/)
+  await page.goto('/PedidoCompras/Entregas?tipoProduto=3')
+  const rows = page.getByRole('region', { name: 'Entregas por item da SC' }).locator('tbody tr')
+  await expect(rows).toHaveCount(3)
+  await page.getByRole('button', { name: 'Limpar tipo e espécie' }).click()
+  await expect(rows).toHaveCount(5)
+})
+
+test('Tipo e espécie: curva ABC, criticidade, carrinhos, posição mensal e pedido aberto', async ({ page }) => {
+  const products = [['000123', 'Ampola de teste 10 mg/2 mL (M)', 'AMP'], ['001030', 'Comprimido de teste 500 mg', 'CP'], ['000789', 'Luva de teste tamanho M', 'UN']]
+  const each = (more) => products.map(([code, name, unit], i) => ({ itemId: i + 1, code, name, unit, ...more(i) }))
+  const line = (i) => ({ section: 1, demand: 30, stock: 10, incoming: 0, suggested: 20, approved: 20, price: 2, shortage: null, critical: false, limited: false, recheck: false, reason: null,
+    beforeAdjustment: null, status: 'Calculado', history: [null, null, { total: 10 + i, partial: false, days: 30 }] })
+  const order = { id: 'p1', description: 'Pedido de teste', owner: 'teste', notes: '', reference: '2026-01-31', created: '2026-01-31', complete: false, version: 1, currentProjection: true, canEdit: true,
+    historyMonths: ['2025-11-01', '2025-12-01', '2026-01-01'], stages: [{ section: 1, name: 'Medicamento', generated: null, complete: false, lead: 10, safety: 5, percent: false, lag: 0, pending: 0, serviceLevel: false }],
+    lines: each(line), unclassified: each(() => ({})), withoutNeed: 0, sectors: [{ code: '997', name: 'Farmácia de teste' }],
+    sectorItems: each(() => ({ section: -5, sector: 'Farmácia de teste', stocks: ['997'] })), transfersCheckedAt: null, transfersCheckedBy: null, mirrorImportedAt: null, mirrorBeforeTransfers: false, pendingStocks: [], configChanges: [], types: [{ id: 1, name: 'Medicamento', active: true }], canClassify: false }
+  const answers = {
+    '/api/inteligencia/abc-xyz': { from: '2026-01-01', to: '2026-01-01', months: [{ month: '2026-01-01', complete: true }], emptyMonths: [], total: 300, canEditCriticality: false,
+      classes: [{ class: 'A', count: 3, value: 300, share: 100 }], items: each((i) => ({ active: true, class: 'A', rank: i + 1, value: 100, share: 33.3, cumulative: 33.3 * (i + 1), quantity: 10,
+        monthsWithConsumption: 1, variation: null, regularity: 'Regular', criticality: null, criticalityVersion: 0, monthsWithIssues: 0, pattern: null })) },
+    '/api/estoque/configuracoes/carrinhos': { today: '2026-01-31', window: 90, types: [], suggestions: [], editable: false,
+      expiring: each((i) => ({ stockCode: '3001', stockName: 'Carrinho de teste', batch: 'T-' + i, expiry: '2026-02-20', quantity: 2, days: 20 })) },
+    '/api/importacoes/posicao': { dates: ['2026-01-31'], editable: false, latest: { positionDate: '2026-01-31', fileName: 'posicao-de-teste.csv', importedAt: '2026-01-31', importedBy: 'teste', total: 100, lines: 3,
+      products: 3, unknown: 0, withType: 3, mirrorDay: '2026-01-31', compared: 3, stocks: [], differences: each(() => ({ stockCode: '997', position: 5, mirror: 4, difference: 1 })),
+      references: each(() => ({ minimum: 1, maximum: 9, reorderPoint: 3, quantity: 5 })) } },
+    '/api/compras/pedidos/p1': order,
+  }
+  await page.route((url) => url.pathname in answers, (route) => route.fulfill({ json: answers[new URL(route.request().url()).pathname] }))
+  const rows = (name) => page.getByRole('region', { name, exact: true }).locator('tbody tr')
+  await page.goto('/StockAnalysis?aba=abc&tipoProduto=1')
+  await expect(rows('Produtos por valor consumido')).toHaveCount(2)
+  await expect(page.getByText('3 produtos')).toBeVisible()
+  await page.getByRole('tab', { name: 'Criticidade XYZ' }).click()
+  await expect(rows('Produtos para classificar')).toHaveCount(2)
+  await expect(page.getByText('2 de 2 sem criticidade')).toBeVisible()
+  await page.getByRole('tab', { name: 'Carrinhos e maletas' }).click()
+  await expect(rows('Lotes para troca')).toHaveCount(2)
+  await page.goto('/DataUpdates?aba=Posicao&tipoProduto=1')
+  await expect(rows('Diferenças entre a posição e o espelho')).toHaveCount(2)
+  await expect(rows('Mínimos e máximos do CAF')).toHaveCount(2)
+  await page.goto('/PedidoCompras?pedido=p1&tipoProduto=1')
+  await expect(rows('Produtos do tipo Medicamento')).toHaveCount(2)
+  // O filtro só esconde a linha: o valor do tipo e a quantidade digitada ficam.
+  const foot = page.locator('.po-review-foot').first()
+  await expect(foot).toContainText('Valor previsto do tipo inteiro')
+  await expect(foot).toContainText('120,00')
+  await page.getByRole('spinbutton', { name: 'Quantidade aprovada de Ampola de teste 10 mg/2 mL (M)' }).fill('30')
+  await chooseType(page, 'Material')
+  await expect(rows('Produtos do tipo Medicamento')).toHaveCount(1)
+  await expect(foot).toContainText('140,00')
+  await page.getByRole('tab', { name: 'Sem tipo (3)' }).click()
+  await expect(page).toHaveURL(/pedido=p1&aba=sem-tipo&tipoProduto=3$/)
+  await expect(rows('Produtos sem tipo')).toHaveCount(1)
+  await page.getByRole('tab', { name: 'Pedido dos setores (3)' }).click()
+  await expect(rows('Produtos pedidos pelos setores')).toHaveCount(1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await noOverflow(page, 390)
+})
+
+test('Pedido de compras separado por tipo: mudar o tipo do produto e aplicar o cadastro novo', async ({ page }) => {
+  const item = (itemId, name) => ({ itemId, code: '00000' + itemId, name, unit: 'UN' })
+  const line = (itemId, section, name) => ({ ...item(itemId, name), section, demand: 30, stock: 10, incoming: 0, suggested: 20, approved: 20, price: 2, shortage: null, critical: false, limited: false,
+    recheck: false, reason: null, beforeAdjustment: null, status: 'Calculado', history: [null, null, null] })
+  const stage = (section, name) => ({ section, name, generated: null, complete: false, lead: 10, safety: 5, percent: false, lag: 0, pending: 0, serviceLevel: false })
+  const types = [{ id: 1, name: 'Medicamento', active: true }, { id: 3, name: 'Material', active: true }, { id: 5, name: 'Higienização', active: true }, { id: 6, name: 'Tipo antigo', active: false }]
+  let order = { id: 'p2', description: 'Pedido por tipo', owner: 'teste', notes: '', reference: '2026-01-31', created: '2026-01-31', complete: false, version: 1, currentProjection: true, canEdit: true,
+    historyMonths: ['2025-11-01', '2025-12-01', '2026-01-01'], stages: [stage(1, 'Medicamento'), stage(3, 'Material')], lines: [line(1, 1, 'Ampola de teste'), line(2, 3, 'Luva de teste')],
+    unclassified: [item(3, 'Dieta de teste')], withoutNeed: 0, sectors: [], sectorItems: [], transfersCheckedAt: null, transfersCheckedBy: null, mirrorImportedAt: null, mirrorBeforeTransfers: false,
+    pendingStocks: [], configChanges: [{ ...item(1, 'Ampola de teste'), from: 1, to: 5, stocks: [] }], types, canClassify: true }
+  const sent = []
+  await page.route((url) => url.pathname.startsWith('/api/compras/pedidos/p2'), (route) => {
+    const request = route.request(), path = new URL(request.url()).pathname
+    if (request.method() === 'POST') {
+      sent.push([path.slice('/api/compras/pedidos/p2'.length), request.postDataJSON()])
+      if (path.endsWith('/configuracao')) order = { ...order, version: 2, stages: [stage(3, 'Material'), stage(5, 'Higienização')], lines: [line(1, 5, 'Ampola de teste'), line(2, 3, 'Luva de teste')], configChanges: [] }
+      else order = { ...order, version: 3, lines: [...order.lines, line(3, 3, 'Dieta de teste')], unclassified: [] }
+    }
+    return route.fulfill({ json: order })
+  })
+  await page.goto('/PedidoCompras?pedido=p2')
+  await expect(page.getByRole('tab', { name: 'Medicamento', exact: true })).toBeVisible()
+  await expect(page.getByText('1 produto muda de tipo.')).toBeVisible()
+  await page.getByText('Ver produtos').click()
+  await expect(page.getByText('Medicamento → Higienização')).toBeVisible()
+  await page.getByRole('button', { name: 'Aplicar ao pedido' }).click()
+  await expect(page.getByRole('tab', { name: 'Higienização' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Medicamento', exact: true })).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Sem tipo (1)' }).click()
+  await page.getByRole('combobox', { name: 'Tipo de Dieta de teste' }).click()
+  // Tipo desativado não recebe produto.
+  await expect(page.getByRole('option')).toHaveText(['Escolher tipo', 'Medicamento', 'Material', 'Higienização'])
+  await page.getByRole('option', { name: 'Material' }).click()
+  await expect(page.getByRole('tab', { name: /Sem tipo/ })).toHaveCount(0)
+  expect(sent).toEqual([['/configuracao', { version: 1 }], ['/itens/3/tipo', { version: 2, typeId: 3 }]])
+  // Sem a permissão de cadastro, o tipo é só leitura.
+  order = { ...order, unclassified: [item(4, 'Fórmula de teste')], canClassify: false }
+  await page.reload()
+  await page.getByRole('tab', { name: 'Sem tipo (1)' }).click()
+  await expect(page.getByRole('region', { name: 'Produtos sem tipo' }).locator('td')).toHaveText('Sem tipo')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await noOverflow(page, 390)
+})
+
+test('Tipo e espécie: sem a classificação, a lista não aparece como filtrada', async ({ page }) => {
+  let fail = true
+  await page.route('**/api/estoque/classificacao', (route) => fail ? route.fulfill({ status: 503, json: { title: 'Indisponível', status: 503 } }) : route.fallback())
+  await page.goto('/StockAnalysis?tipoProduto=1')
+  await expect(page.getByText('O filtro por tipo e espécie não carregou.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Produtos críticos' })).toHaveCount(0)
+  fail = false
+  await page.getByRole('button', { name: 'Tentar de novo' }).click()
+  await expect(page.getByRole('region', { name: 'Produtos críticos' }).locator('tbody tr')).toHaveCount(2)
+  fail = true
+  await page.reload()
+  await page.getByRole('button', { name: 'Ver sem filtro' }).click()
+  await expect(page.getByRole('region', { name: 'Produtos críticos' }).locator('tbody tr')).toHaveCount(4)
+})
+
+test('Tipo e espécie: a barra cabe em todas as telas e larguras', async ({ page }) => {
+  const errors = []
+  page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) errors.push(m.text()) })
+  for (const [width, height] of [[390, 844], [1366, 768], [1440, 900], [1920, 1080]]) {
+    await page.setViewportSize({ width, height })
+    for (const path of ['/Home', '/Estoque/Itens', '/StockAnalysis?aba=atencao', '/Reposicao?aba=separar', '/PedidoCompras?aba=sc', '/PedidoCompras/Entregas']) {
+      await page.goto(path + (path.includes('?') ? '&' : '?') + 'tipoProduto=1&especie=2&especie=3')
+      await expect(page.getByRole('button', { name: 'Limpar tipo e espécie' })).toBeVisible()
+      await noOverflow(page, width)
+    }
+    await page.getByRole('button', { name: /^Espécies:/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Filtrar por espécie' })).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Escape')
+  }
+  expect(errors).toEqual([])
+})
+
 test('Análise de estoque: críticos retirados e ocorrências de atenção', async ({ page }) => {
   await page.goto('/StockAnalysis')
   await expect(page.getByRole('tab')).toHaveText(['Críticos', 'Atenção', 'Curva ABC', 'Criticidade XYZ', 'Vencimentos', 'Carrinhos e maletas', 'Acurácia', 'Transferências'])

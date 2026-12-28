@@ -6,15 +6,15 @@ import { readAttention, type AttentionKind, type AttentionReport, type Attention
 import { SectionPanel } from '@/components/fiora/shared'
 import { Quantity } from '@/components/shared/Quantity'
 import { Button } from '@/components/ui/button'
-import { between, Classes, day, Empty, ExportButtons, matches, SearchField, TableFooter, usePaged } from '@/features/home-dashboard/parts'
-import { categoryNames } from '@/lib/categories'
+import { between, Classes, day, Empty, ExportButtons, matches, ScopedEmpty, SearchField, TableFooter, usePaged } from '@/features/home-dashboard/parts'
 import { count, days, percent, plural, rate, stamp, unitPrice } from '@/lib/format'
 import { unitLabel } from '@/lib/units'
+import { keepScope } from '@/lib/productScope'
+import { useProductScope, useScoped } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { deliveriesHref, withReturn } from '@/modules'
 import { ItemName, period, Table } from './presentation'
 import { StockLoading } from './StockLoading'
-import { StockSelect } from './StockSelect'
 import './stock-alerts.css'
 
 const kinds: Record<AttentionKind, { label: string; icon: LucideIcon; band: 'urgent' | 'attention' | 'neutral' }> = {
@@ -75,21 +75,23 @@ function PriceTable({ rows }: { rows: AttentionRow[] }) {
   </Table>
 }
 
+const nothing: AttentionRow[] = []
+
 /** Atenção: um produto por linha, com todas as ocorrências dele. O tipo escolhido fica no endereço (`?tipo=`). */
 export function AttentionPanel() {
   const { can } = useAccess()
   const { data, error, retry } = useServiceRead(readAttention)
+  const scope = useProductScope()
+  const all = useScoped(data?.rows ?? nothing)
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState('')
-  const [group, setGroup] = useState('')
   const asked = params.get('tipo')
   const kind = asked && Object.hasOwn(kinds, asked) ? asked as AttentionKind : null
   const rows = useMemo(() => {
-    const found = (data?.rows ?? []).filter(r => (!kind || r.kinds.includes(kind)) && (!group || r.group === Number(group)) && matches(r, search))
+    const found = all.filter(r => (!kind || r.kinds.includes(kind)) && matches(r, search))
     // No filtro de preço, o maior aumento primeiro; nos outros vale a ordem do servidor.
     return kind === 'Preco' ? found.sort((a, b) => b.price!.increase - a.price!.increase) : found
-  }, [data, kind, group, search])
-  const groups = useMemo(() => [...new Set(data?.rows.map(r => r.group))].sort((a, b) => a - b), [data])
+  }, [all, kind, search])
   const paged = usePaged(rows)
   if (!data) return error
     ? <section className="stk-panel"><p role="alert">A lista de atenção não carregou. {error}</p><Button onClick={retry}>Tentar de novo</Button></section>
@@ -97,7 +99,7 @@ export function AttentionPanel() {
   const { freshness: f, limits, ipcaThrough, today } = data
   const choose = (next: AttentionKind | null) => {
     paged.reset()
-    setParams(next ? { aba: 'atencao', tipo: next } : { aba: 'atencao' }, { replace: true })
+    setParams(keepScope(params, next ? { aba: 'atencao', tipo: next } : { aba: 'atencao' }), { replace: true })
   }
   return <div className="hd-page">
     <ul className="hd-freshness" aria-label="Atualização dos dados">
@@ -109,24 +111,22 @@ export function AttentionPanel() {
       <span>Estoque alto: mais de {plural(limits.coverageDays, 'dia')}<br />Preço: mais de {percent(limits.priceIncrease)} acima do IPCA</span>
       {can('CatalogView') && <Button asChild variant="outline" size="sm"><Link to={withReturn('/Configuracoes?aba=alerts', '/StockAnalysis?' + params)}><SlidersHorizontal aria-hidden="true" />Ajustar limites</Link></Button>}</div>}>
       <div className="hd-tools" role="group" aria-label="Tipo de ocorrência">
-        <Button size="sm" variant={kind ? 'outline' : 'secondary'} aria-pressed={!kind} onClick={() => choose(null)}>Todas<span className="sa-count">{count(data.rows.length)}</span></Button>
-        {data.counts.map(({ kind: k, products }) => <Button key={k} size="sm" variant={kind === k ? 'secondary' : 'outline'} aria-pressed={kind === k}
-          onClick={() => choose(k)}>{kinds[k].label}<span className="sa-count">{count(products)}</span></Button>)}
+        <Button size="sm" variant={kind ? 'outline' : 'secondary'} aria-pressed={!kind} onClick={() => choose(null)}>Todas<span className="sa-count">{count(all.length)}</span></Button>
+        {data.counts.map(({ kind: k }) => <Button key={k} size="sm" variant={kind === k ? 'secondary' : 'outline'} aria-pressed={kind === k}
+          onClick={() => choose(k)}>{kinds[k].label}<span className="sa-count">{count(all.filter(r => r.kinds.includes(k)).length)}</span></Button>)}
       </div>
       <div className="hd-tools">
         <SearchField label="Buscar código ou produto" value={search} onChange={v => { setSearch(v); paged.reset() }} />
-        <StockSelect label="Grupo do produto" value={group} onChange={v => { setGroup(v); paged.reset() }}
-          options={[{ value: '', label: 'Todos os grupos' }, ...groups.map(g => ({ value: String(g), label: categoryNames[g] ?? 'Grupo ' + g }))]} />
       </div>
       {!ipcaThrough && <p className="hd-notice" role="note"><TriangleAlert size={16} aria-hidden="true" />
         O índice do IPCA ainda não foi carregado. A comparação de preços começa assim que ele chegar.</p>}
       {rows.length > 0 ? kind === 'Preco' ? <PriceTable rows={paged.rows} /> : <StockTable rows={paged.rows} report={data} />
-        : <Empty icon={ShieldCheck} title={data.rows.length ? 'Nenhum produto com esses filtros' : 'Nenhum produto pede atenção'}>
+        : scope.active && !all.length ? <ScopedEmpty /> : <Empty icon={ShieldCheck} title={data.rows.length ? 'Nenhum produto com esses filtros' : 'Nenhum produto pede atenção'}>
           {data.rows.length ? 'Escolhe outro tipo de ocorrência ou limpa a busca.' : 'Estoque, entregas e preços estão dentro dos limites.'}</Empty>}
       <TableFooter total={rows.length} noun={['produto', 'produtos']} paged={paged}>
         <ExportButtons disabled={!rows.length} build={() => ({
           filename: 'atencao-' + today, title: 'Produtos que pedem atenção', sheet: 'Atenção',
-          reference: `Espelho de estoque: ${stamp(f.mirrorAt, 'indisponível')} | IPCA até ${ipcaThrough ? period(ipcaThrough) : 'indisponível'} | ${kind ? kinds[kind].label : 'Todas as ocorrências'}`,
+          reference: `Espelho de estoque: ${stamp(f.mirrorAt, 'indisponível')} | IPCA até ${ipcaThrough ? period(ipcaThrough) : 'indisponível'} | ${kind ? kinds[kind].label : 'Todas as ocorrências'}${scope.label && ' | ' + scope.label}`,
           columns: [
             { header: 'Código', width: 12 }, { header: 'Produto', width: 48 }, { header: 'Unidade', width: 10 }, { header: 'Ocorrências', width: 60 },
             { header: 'Estoque', width: 14 }, { header: 'Média/dia', width: 12, format: v => rate(v) }, { header: 'Cobertura (dias)', width: 16, format: v => days(v) },

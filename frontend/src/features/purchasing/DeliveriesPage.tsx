@@ -3,11 +3,12 @@ import { useSearchParams } from 'react-router-dom'
 import { CalendarOff, CircleHelp, Clock3, PackageSearch, TriangleAlert, Truck } from 'lucide-react'
 import { readDeliveries, type DeliveryOverview, type DeliveryRow } from '@/api/deliveries'
 import { SectionPanel, StatCard } from '@/components/fiora/shared'
+import { ProductScope } from '@/components/shared/ProductScope'
 import { PeriodFilter } from '@/components/shared/PeriodFilter'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { day, Empty, ExportButtons, SearchField, TableFooter, usePaged } from '@/features/home-dashboard/parts'
+import { day, Empty, ExportButtons, ScopedEmpty, SearchField, TableFooter, usePaged } from '@/features/home-dashboard/parts'
 import { brasiliaDay } from '@/features/imports/model'
 import { Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
@@ -16,6 +17,7 @@ import { count, plural } from '@/lib/format'
 import { periodOf, writePeriod } from '@/lib/period'
 import { unitLabel } from '@/lib/units'
 import { useLatest } from '@/lib/useLatest'
+import { useProductScope, useScoped } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { DeliveriesSkeleton } from './DeliveriesSkeleton'
 import { DeliveryLine } from './DeliveryLine'
@@ -32,6 +34,11 @@ const merge = (rows: DeliveryRow[], fresh: DeliveryRow[]) => {
 
 /** Entregas das SCs, um item por linha, preenchidas como planilha: prazo, situação, fornecedor e observação. */
 export default function DeliveriesPage() {
+  return <ProductScope><Deliveries /></ProductScope>
+}
+
+function Deliveries() {
+  const scope = useProductScope()
   const [params, setParams] = useSearchParams()
   const today = brasiliaDay()
   const { from, to } = periodOf(params, today)
@@ -39,7 +46,8 @@ export default function DeliveriesPage() {
   const { data: current, loading, error, retry } = useServiceRead(read)
   const data = useLatest(current)
   const [edited, setEdited] = useState<{ base: DeliveryOverview; rows: DeliveryRow[] }>()
-  const rows = useMemo(() => edited && edited.base === data ? edited.rows : data?.rows ?? [], [edited, data])
+  const all = useMemo(() => edited && edited.base === data ? edited.rows : data?.rows ?? [], [edited, data])
+  const rows = useScoped(all)
   const key = filterKeys.map(k => params.get(k) ?? '').join('|')
   const applied = useDeferredValue(key)
   const filters = useMemo(() => readDeliveryFilters(new URLSearchParams(filterKeys.map((k, i) => [k, applied.split('|')[i]]))), [applied])
@@ -112,12 +120,12 @@ export default function DeliveriesPage() {
         <Table title="Entregas por item da SC" columns={['Produto', 'SC', 'Recebido', 'Data prevista', 'Situação', 'Fornecedor e observação', <span className="sr-only">Notas e alterações</span>]}>
           {paged.rows.map(row => <DeliveryLine key={row.lineId} row={row} editable={data.editable} suppliers={suppliers} saved={saved} conflict={() => refresh(data)} />)}
         </Table>
-      </div> : <Empty icon={PackageSearch} title={rows.length ? 'Nenhum item com esses filtros' : 'Nenhuma SC emitida no período'}>
+      </div> : scope.active && all.length > 0 && !rows.length ? <ScopedEmpty /> : <Empty icon={PackageSearch} title={rows.length ? 'Nenhum item com esses filtros' : 'Nenhuma SC emitida no período'}>
         {rows.length ? 'Tira um dos filtros ou limpa todos.' : 'Muda as datas de emissão ou confere a leitura das SCs em Pedidos de compras.'}</Empty>}
       <TableFooter total={shown.length} noun={['item', 'itens']} paged={paged}>
         <ExportButtons disabled={!shown.length} build={() => ({
           filename: 'entregas-' + data.today, title: 'Acompanhamento de Entregas', sheet: 'Entregas',
-          reference: [`SCs emitidas de ${day(data.from)} a ${day(data.to)}`, filters.destination, filters.status && deliveryStatus[filters.status],
+          reference: [`SCs emitidas de ${day(data.from)} a ${day(data.to)}`, scope.label, filters.destination, filters.status && deliveryStatus[filters.status],
             filters.term && terms[filters.term], filters.number && 'SC ' + filters.number, filters.product && `“${filters.product}”`].filter(Boolean).join(' | '),
           columns: [
             { header: 'SC', width: 12 }, { header: 'Emissão', width: 12 }, { header: 'Destino', width: 18 }, { header: 'Código', width: 12 }, { header: 'Produto', width: 48 },

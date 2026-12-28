@@ -7,14 +7,18 @@ import { SectionPanel } from '@/components/fiora/shared'
 import { ItemName, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { unitLabel } from '@/lib/units'
+import { useProductScope } from '@/lib/useProductScope'
 import { reference } from './CriticalBlock'
-import { Empty, ExportButtons, matches, plural, SearchField, TableFooter, usePaged } from './parts'
+import { Empty, ExportButtons, matches, plural, ScopedEmpty, SearchField, TableFooter, usePaged } from './parts'
 
 export function TransferBlock({ panel }: { panel: HomePanel }) {
   const { transfers, freshness, today } = panel
+  const scope = useProductScope()
   const [search, setSearch] = useState('')
-  const [rule, setRule] = useState('')
+  const [asked, setRule] = useState('')
   const reasons = useMemo(() => [...new Set(transfers.map(t => t.rule))], [transfers])
+  // O motivo escolhido pode sair da lista com o filtro geral: aí valem todos.
+  const rule = reasons.includes(asked) ? asked : ''
   // A ordem vem do servidor: controlados, abastecimento direto, consumo concentrado e tipo do produto.
   const rows = useMemo(() => transfers.filter(t => (!rule || t.rule === rule) && matches(t, search)), [transfers, rule, search])
   const paged = usePaged(rows)
@@ -43,7 +47,7 @@ export function TransferBlock({ panel }: { panel: HomePanel }) {
       {!rows.length && <p className="hd-filtered" role="status">Nenhuma sugestão com esses filtros. Tira algum e tenta de novo.</p>}
       <TableFooter total={rows.length} noun={['sugestão', 'sugestões']} paged={paged}>
         <ExportButtons disabled={!rows.length} build={() => ({
-          filename: 'transferencias-' + today, title, sheet: 'Transferências', reference: reference(panel),
+          filename: 'transferencias-' + today, title, sheet: 'Transferências', reference: reference(panel, scope.label),
           columns: [
             { header: 'Código', width: 12 }, { header: 'Produto', width: 48 }, { header: 'Unidade', width: 10 },
             { header: 'Estoque atual', width: 12 }, { header: 'Nome do estoque atual', width: 32 }, { header: 'Quantidade', width: 14 },
@@ -52,6 +56,6 @@ export function TransferBlock({ panel }: { panel: HomePanel }) {
           rows: rows.map(t => [t.code, t.name, unitLabel(t.unit), t.fromCode, t.fromName, t.quantity, t.toCode, t.toName, t.rule, t.reason]),
         })} />
       </TableFooter>
-    </> : <Empty icon={PackageCheck} title="Tudo guardado no lugar certo">Sem novidade por aqui: nenhum saldo fora do estoque indicado.</Empty>}
+    </> : scope.active ? <ScopedEmpty /> : <Empty icon={PackageCheck} title="Tudo guardado no lugar certo">Sem novidade por aqui: nenhum saldo fora do estoque indicado.</Empty>}
   </SectionPanel>
 }

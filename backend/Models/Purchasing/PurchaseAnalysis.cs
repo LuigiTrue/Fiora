@@ -3,57 +3,31 @@ using Fiora.Domain.Entities;
 namespace Fiora.Models.Purchasing;
 
 /// <summary>
-/// Etapas do pedido do almoxarifado e da farmácia e setores com pedido próprio (decisão de 14/12/2026,
-/// docs/intelligence/phase-05-planejamento-compras.md). A seção de cada linha é um inteiro:
-/// 0 a 3 são etapas; 4 é a etapa CME, mantida só para exibir pedidos antigos; −1 é "sem etapa";
-/// −2, −3 e −4 são os setores Nutrição, CME e Hemodiálise dos pedidos criados até 17/12/2026.
-/// Desde então, o produto marcado como "Pedido pelo setor" num estoque incluído no pedido vai para −5
-/// (<see cref="ByStock"/>), com os estoques na linha. Todos ficam fora da sugestão.
+/// Separação do pedido de compras. Cada etapa é um tipo de produto de Configurações → Classificação, e a seção da linha é o
+/// id do tipo em vigor (docs/intelligence/phase-04-pedido-de-compras.md). Fora das etapas: −1 é "sem tipo"; −5 (<see cref="ByStock"/>) é o
+/// produto marcado como "Pedido pelo setor" num estoque incluído no pedido, com os estoques na linha; −2, −3 e −4 são os setores
+/// Nutrição, CME e Hemodiálise dos pedidos criados até 17/12/2026. Os pedidos anteriores à separação por tipo guardam as etapas
+/// da época a partir de <see cref="FormerStage"/>, com o nome gravado.
 /// </summary>
 public static class Sections
 {
-    public static readonly string[] Names = ["Medicamentos", "Materiais", "Higienização", "Escritório", "CME"];
-    /// <summary>Etapas criadas nos pedidos novos. A CME passou a fazer o próprio pedido.</summary>
-    public static readonly int[] Current = [0, 1, 2, 3];
     public const int Unclassified = -1;
     /// <summary>Produto que o setor pede, pela configuração do estoque (Configurações → Estoques).</summary>
     public const int ByStock = -5;
-    public const string ByStockName = "Pedido pelo setor";
+    /// <summary>Primeira das etapas antigas (Medicamentos, Materiais, Higienização, Escritório e CME), longe dos ids de tipo.</summary>
+    public const int FormerStage = 1_000_000;
+    public const string ByStockName = "Pedido pelo setor", UnclassifiedName = "Sem tipo";
     public static readonly string[] Sectors = ["Nutrição", "CME", "Hemodiálise"];
     public static readonly int Nutrition = Sector(0), Sterilization = Sector(1), Hemodialysis = Sector(2);
-    private const int LegacyCme = 4;
 
     public static int Sector(int index) => -2 - index;
+    /// <summary>A linha está numa etapa e entra no cálculo.</summary>
+    public static bool IsStage(int section) => section > 0;
     /// <summary>Setores dos pedidos criados até 17/12/2026.</summary>
     public static bool IsSector(int section) => section <= -2 && section >= -1 - Sectors.Length;
     /// <summary>Linha pedida por um setor, antiga ou pela configuração do estoque: fica fora da sugestão.</summary>
     public static bool IsSectorOrder(int section) => IsSector(section) || section == ByStock;
     public static string? SectorName(int section) => section == ByStock ? ByStockName : IsSector(section) ? Sectors[-2 - section] : null;
-    public static string StageName(int section) => section == Unclassified ? "Sem etapa" : SectorName(section) ?? Names[section];
-
-    /// <summary>
-    /// Etapa de um produto que não é pedido pelo setor: a escolhida à mão (0 a 3) ou, sem ela, a do tipo, quando o tipo
-    /// aponta uma etapa. As escolhas antigas de setor e os tipos de setor deixam o produto sem etapa: desde 17/12/2026
-    /// só a configuração do estoque tira um produto do pedido de compras.
-    /// </summary>
-    public static int Resolve(int? saved, ItemType type) => saved is int s && Current.Contains(s) ? s
-        : FromType(type) is var byType && Current.Contains(byType) ? byType : Unclassified;
-
-    public static int FromType(ItemType type) => type switch
-    {
-        ItemType.Antibiotic or ItemType.HighAlertMedication or ItemType.Controlled or
-            ItemType.MedicationsAndPharmaceuticalSolutions => 0,
-        ItemType.Material or ItemType.MedicalSupplies or ItemType.OrthopedicImplantsAndFixation or
-            ItemType.ProtectiveEquipmentAndClothing or ItemType.ClinicalEquipmentAndInstruments or
-            ItemType.DiagnosticAndLaboratorySupplies => 1,
-        ItemType.CleaningDisinfectionAndWaste or ItemType.AntisepsisAndPersonalHygiene => 2,
-        ItemType.OfficeSuppliesAndStationery => 3,
-        ItemType.ClinicalNutritionAndFormulas => Nutrition,
-        ItemType.SterilizationAndProcessControl => Sterilization,
-        ItemType.HemodialysisDevicesAndSupplies or ItemType.HemodialysisBaseConcentrate or
-            ItemType.HemodialysisAcidSolution => Hemodialysis,
-        _ => Unclassified // Includes the default assigned to new items by the consumption importer.
-    };
 }
 
 /// <summary>
@@ -68,7 +42,7 @@ public sealed class PurchaseScope
     public static readonly string[] FormerPurchaseCodes = ["996", "997", "998", "999", "1059", "1103", "1765", "1458"];
     /// <summary>
     /// Estoque de cada setor no padrão antigo. Lê as escolhas gravadas na aba "Quem pede" (seções −2, −3, −4 e a etapa
-    /// CME antiga): o produto vinculado a esse estoque aparece como pedido pelo setor, até alguém mudar a marcação.
+    /// CME antiga, 4): o produto vinculado a esse estoque aparece como pedido pelo setor, até alguém mudar a marcação.
     /// </summary>
     public static readonly IReadOnlyDictionary<int, string> LegacySectorCodes = new Dictionary<int, string>
     {

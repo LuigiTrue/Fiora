@@ -161,7 +161,8 @@ public class HubReplenishmentTests
         Assert.Equal(["997:2", "998:1", "997:1", "997:3", "998:6"], priorities.Select(p => $"{p.Site}:{p.ItemId}"));
 
         var many = new DailySite(Pharmacy, [.. Enumerable.Range(1, 12).Select(i => Row(i, null, 20, i, 20 - i, coverage: i / 10m))]);
-        Assert.Equal(ReplenishmentIndicatorRules.PriorityCount, ReplenishmentIndicatorRules.Priorities([many]).Length);
+        // A lista vai inteira: a tela corta depois do filtro por tipo e espécie.
+        Assert.Equal(12, ReplenishmentIndicatorRules.Priorities([many]).Length);
     }
 
     [Fact]

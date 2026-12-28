@@ -17,7 +17,7 @@ const days = (n: number | null) => n == null ? 'Sem consumo' : formatDays(n)
 const groupings = [
   { value: 'pattern', label: 'Por padrão de demanda', key: 'byPattern' },
   { value: 'abc', label: 'Por classe ABC', key: 'byAbc' },
-  { value: 'stage', label: 'Por etapa do pedido', key: 'byStage' },
+  { value: 'type', label: 'Por tipo de produto', key: 'byType' },
 ] as const
 
 function Errors({ report }: { report: AccuracyReport }) {
@@ -64,11 +64,11 @@ export function AccuracyPanel() {
     {overall ? <Errors report={data} /> : <section className="stk-panel"><h2>Erro da previsão</h2>
       <p className="stk-empty">É preciso ter 120 dias de consumo diário importado desde janeiro de 2026 para o primeiro ponto de comparação.</p></section>}
     <section className="stk-panel">
-      <div className="stk-panel-title"><div><h2>Cobertura e giro por etapa</h2>
+      <div className="stk-panel-title"><div><h2>Cobertura e giro por tipo</h2>
         <p className="stk-caption">Consumo médio dos últimos 90 dias. Giro: consumo de um ano ÷ saldo.{part && ' Sem os produtos que também estão em estoque que você não vê.'}</p></div></div>
       {data.stocks.length === 0 ? <p className="stk-empty">Sem saldo ou consumo com preço.</p> :
-        <Table title="Cobertura e giro por etapa" columns={['Etapa', 'Produtos com saldo', 'Saldo', 'Consumo por dia', 'Cobertura', 'Giro']}>
-          {data.stocks.map(s => <tr key={s.stage}><th scope="row">{s.stage}</th><td data-label="Produtos com saldo">{qty(s.items)}</td>
+        <Table title="Cobertura e giro por tipo" columns={['Tipo', 'Produtos com saldo', 'Saldo', 'Consumo por dia', 'Cobertura', 'Giro']}>
+          {data.stocks.map(s => <tr key={s.type}><th scope="row">{s.type}</th><td data-label="Produtos com saldo">{qty(s.items)}</td>
             <td data-label="Saldo">{brl(s.stockValue)}</td><td data-label="Consumo por dia">{brl(s.dailyValue)}</td>
             <td data-label="Cobertura">{days(s.coverageDays)}</td>
             <td data-label="Giro">{s.turnover == null ? 'Sem saldo' : `${decimal(s.turnover)} vezes ao ano`}</td></tr>)}

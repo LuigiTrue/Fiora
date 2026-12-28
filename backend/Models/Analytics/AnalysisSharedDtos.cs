@@ -74,13 +74,12 @@ public class DataAvailabilityDto<T> where T : class
 }
 
 /// <summary>
-/// Seleção de itens; o grupo atual de produtos corresponde a ItemType.
+/// Seleção de itens.
 /// </summary>
 public class ItemFilterDto
 {
     public IReadOnlyList<int>? ItemIds { get; set; }
     public string? SearchText { get; set; }
-    public ItemType? ItemType { get; set; }
     public bool? IsActive { get; set; }
 }
 
@@ -93,7 +92,6 @@ public class ItemReferenceDto
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Unit { get; set; } = string.Empty;
-    public ItemType ItemType { get; set; }
 }
 
 /// <summary>

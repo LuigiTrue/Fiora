@@ -35,7 +35,7 @@ public sealed class ItemCatalogService(IDbContextFactory<AppDbContext> factory, 
         await using var db = await factory.CreateDbContextAsync();
         return await db.Items.Where(i => i.Id == id).Select(i => new ItemCatalogForm
         {
-            Id = i.Id, Code = i.Code, Name = i.Name, Unit = i.Unit, ItemType = i.ItemType,
+            Id = i.Id, Code = i.Code, Name = i.Name, Unit = i.Unit,
             Version = i.CatalogSettings == null ? 0 : i.CatalogSettings.Version,
             DefaultLocationId = i.CatalogSettings!.DefaultLocationId,
             MaximumStock = i.CatalogSettings!.MaximumStock,
@@ -49,8 +49,8 @@ public sealed class ItemCatalogService(IDbContextFactory<AppDbContext> factory, 
         var code = form.Code.Trim();
         var name = form.Name.Trim();
         var unit = form.Unit.Trim();
-        if (code.Length is 0 or > 50 || name.Length is 0 or > 255 || unit.Length is 0 or > 100 || !Enum.IsDefined(form.ItemType))
-            throw new ArgumentException("Confira o código, a descrição, o tipo e a unidade de consumo.");
+        if (code.Length is 0 or > 50 || name.Length is 0 or > 255 || unit.Length is 0 or > 100)
+            throw new ArgumentException("Confira o código, a descrição e a unidade de consumo.");
         if (form.MaximumStock is <= 0) throw new ArgumentException("O estoque máximo deve ser maior que zero.");
         if (form.MillilitersPerPackage is <= 0 || (form.MillilitersPerPackage.HasValue && !unit.Equals("mL", StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("A conversão exige consumo em mL e um volume de embalagem maior que zero.");
@@ -79,7 +79,6 @@ public sealed class ItemCatalogService(IDbContextFactory<AppDbContext> factory, 
             throw new ArgumentException("Escolha um estoque ativo.");
         item.Name = name;
         item.Unit = form.MillilitersPerPackage.HasValue ? "mL" : unit;
-        item.ItemType = form.ItemType;
         item.UpdatedAt = DateTime.UtcNow;
         item.CatalogSettings ??= new();
         item.CatalogSettings.DefaultLocationId = form.DefaultLocationId;

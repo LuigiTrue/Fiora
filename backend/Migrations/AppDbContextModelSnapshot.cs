@@ -1049,9 +1049,6 @@ namespace Fiora.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
-                    b.Property<int>("ItemType")
-                        .HasColumnType("integer");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -1872,6 +1869,11 @@ namespace Fiora.Migrations
 
                     b.Property<DateTimeOffset?>("Generated")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
 
                     b.Property<string>("Policy")
                         .IsRequired()

@@ -12,7 +12,7 @@ public class AbcConsumptionDashboardTests(ConsumptionDatabase database) : IClass
 {
     private static readonly DateOnly August = new(2026, 8, 1);
     private static AbcMonthSource Source(string code, decimal qty, decimal? price = 1) =>
-        new(code, "Produto " + code, ItemType.Material, August, qty, true, "UN", price, August);
+        new(code, "Produto " + code, August, qty, true, "UN", price, August);
 
     [Fact]
     public void ExactCutsAndCodeTiebreakKeepTheCrossingProductInItsStartingClass()
@@ -88,7 +88,7 @@ public class AbcConsumptionDashboardTests(ConsumptionDatabase database) : IClass
         var preview = await prices.PrepareImportAsync(financial,"R_SAI_SETOR_ESP_CONSO.csv",August);
         await prices.ConfirmImportAsync(preview.ValidationId);
         var service = new AbcConsumptionDashboard(database);
-        var result = await service.AnalyzeAsync(August,August,null,default);
+        var result = await service.AnalyzeAsync(August,August,default);
         var item=Assert.Single(result.Products);
         Assert.False(result.Partial);
         Assert.Equal(62m, item.Months[0].Quantity);
@@ -96,11 +96,10 @@ public class AbcConsumptionDashboardTests(ConsumptionDatabase database) : IClass
         Assert.Equal(248m,item.Value);
         Assert.Equal(100m,item.Share);
         Assert.True(Assert.Single(await service.GetMonthsAsync(default)).HasAvailablePrice);
-        Assert.Empty((await service.AnalyzeAsync(August,August,ItemType.Controlled,default)).Products);
         using var differentLabels = ConsumptionImportTests.Csv(MonthlyPriceImportTests.Sector(unit:"CAIXA") + MonthlyPriceImportTests.Sector(unit:"RESMA"));
         var other = await prices.PrepareImportAsync(differentLabels,"precos.csv",August);
         await prices.ConfirmImportAsync(other.ValidationId);
-        var revised = await service.AnalyzeAsync(August,August,null,default);
+        var revised = await service.AnalyzeAsync(August,August,default);
         Assert.False(revised.Partial);
         Assert.Equal(AbcPriceSource.Financial, Assert.Single(revised.Products).Months[0].PriceSource);
     }
@@ -137,7 +136,7 @@ public class AbcConsumptionDashboardTests(ConsumptionDatabase database) : IClass
         var months = await service.GetMonthsAsync(default);
         Assert.True(months.Single(m => m.Month == september).HasAvailablePrice);
         Assert.False(months.Single(m => m.Month == october).HasAvailablePrice);
-        var result = await service.AnalyzeAsync(August,october,null,default);
+        var result = await service.AnalyzeAsync(August,october,default);
         var rows = result.Products.Single(p => p.Code == item.Code).Months;
         Assert.Equal(AbcPriceSource.Financial,rows[0].PriceSource);
         Assert.Equal(3m,rows[0].Price);
@@ -155,7 +154,7 @@ public class AbcConsumptionDashboardTests(ConsumptionDatabase database) : IClass
         // Um produto sem linha financeira também deve usar as entradas da própria competência.
         db.MonthlyItemPrices.Remove(await db.MonthlyItemPrices.SingleAsync(p => p.ProductCode == item.Code && p.ReferenceMonth == september));
         await db.SaveChangesAsync();
-        var noFinancialRecord = await service.AnalyzeAsync(september,september,null,default);
+        var noFinancialRecord = await service.AnalyzeAsync(september,september,default);
         var estimate = Assert.Single(Assert.Single(noFinancialRecord.Products).Months);
         Assert.Equal(AbcPriceSource.StockEntries,estimate.PriceSource);
         Assert.Equal(rows[1].Price,estimate.Price);

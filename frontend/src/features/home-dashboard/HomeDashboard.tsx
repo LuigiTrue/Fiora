@@ -5,6 +5,7 @@ import { Activity, ArrowLeftRight, ArrowUpRight, Building2, CalendarClock, Calen
 import { readPanel, type HomePanel } from '@/api/dashboard'
 import { useAccess } from '@/auth/SessionProvider'
 import { AccessLink } from '@/components/shared/AccessLink'
+import { ProductScope } from '@/components/shared/ProductScope'
 import { PageBanner } from '@/components/fiora/page-banner'
 import { PageHeader, StatCard } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
@@ -15,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { period } from '@/features/stock/presentation'
 import { count, moneyCompact, percent, stamp, money } from '@/lib/format'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { keepScope, withScope } from '@/lib/productScope'
 import { homePage, stockItemsPath } from '@/modules'
 import { AreaCards } from './AreaCards'
 import { CardsSkeleton, TabSkeleton } from './HomeSkeleton'
@@ -86,18 +88,19 @@ const tabHref = (tab: HomeTab) => tab === 'criticos' ? homePage.path : `${homePa
 
 /** Cada cartão abre a aba que detalha o número. */
 function Kpis({ panel: { kpis, rules, ruptureWindows }, open }: { panel: HomePanel; open: (tab: HomeTab) => void }) {
+  const [params] = useSearchParams()
   const soon = ruptureWindows.find(w => w.month === 1)?.products ?? 0
   const months = Math.round(rules.horizonDays / 30)
   return <nav className="stats-grid hd-kpis" aria-label="Estoque">
-    <StatCard href={tabHref('criticos')} onNavigate={() => open('criticos')} icon={PackageX} title="Estoque crítico" value={count(kpis.critical)}
+    <StatCard href={withScope(tabHref('criticos'), params)} onNavigate={() => open('criticos')} icon={PackageX} title="Estoque crítico" value={count(kpis.critical)}
       unit={kpis.critical === 1 ? 'produto' : 'produtos'} tone={kpis.urgent > 0 ? 'critical' : kpis.critical > 0 ? 'warning' : 'regular'}
       description={kpis.urgent > 0 ? `${plural(kpis.urgent, 'urgente')}, com menos de ${rules.urgentDays} dias` : kpis.critical ? `Nenhum com menos de ${rules.urgentDays} dias` : 'Sem produto crítico'} />
-    <StatCard href={tabHref('ruptura')} onNavigate={() => open('ruptura')} icon={CalendarClock} title={`Podem faltar em ${months} meses`} value={count(kpis.rupture)}
+    <StatCard href={withScope(tabHref('ruptura'), params)} onNavigate={() => open('ruptura')} icon={CalendarClock} title={`Podem faltar em ${months} meses`} value={count(kpis.rupture)}
       unit={kpis.rupture === 1 ? 'produto' : 'produtos'} tone={soon > 0 ? 'warning' : undefined}
       description={soon > 0 ? `${count(soon)} já no primeiro mês` : 'Nenhum no primeiro mês'} />
-    <StatCard href={tabHref('parados')} onNavigate={() => open('parados')} icon={Hourglass} title="Parado em baixo giro" value={moneyCompact(kpis.idleValue, kpis.idleItems ? 'Sem preço' : 'R$ 0,00')} exact={money(kpis.idleValue)}
+    <StatCard href={withScope(tabHref('parados'), params)} onNavigate={() => open('parados')} icon={Hourglass} title="Parado em baixo giro" value={moneyCompact(kpis.idleValue, kpis.idleItems ? 'Sem preço' : 'R$ 0,00')} exact={money(kpis.idleValue)}
       description={kpis.idleItems ? `${plural(kpis.idleItems, 'produto')}${kpis.idleUnpriced ? ` · ${count(kpis.idleUnpriced)} sem preço` : ''}` : 'Nenhum produto parado'} />
-    <StatCard href={tabHref('transferencias')} onNavigate={() => open('transferencias')} icon={ArrowLeftRight} title="Transferências sugeridas" value={count(kpis.transfers)}
+    <StatCard href={withScope(tabHref('transferencias'), params)} onNavigate={() => open('transferencias')} icon={ArrowLeftRight} title="Transferências sugeridas" value={count(kpis.transfers)}
       unit={kpis.transfers === 1 ? 'sugestão' : 'sugestões'}
       description={kpis.transferProducts ? `${plural(kpis.transferProducts, 'produto')} fora do estoque indicado` : 'Tudo no estoque indicado'} />
   </nav>
@@ -125,7 +128,7 @@ export function HomeDashboard() {
     })
   }, [tab, asked])
   const open = (next: HomeTab) => { target.current = next; setAsked(n => n + 1) }
-  const choose = (next: string) => setParams(next === homeTabs[0].id ? {} : { aba: next }, { replace: true })
+  const choose = (next: string) => setParams(keepScope(params, next === homeTabs[0].id ? {} : { aba: next }), { replace: true })
   // Mensagem do servidor em português aparece; erro técnico do navegador ("Failed to fetch") vira instrução.
   const detail = error && !/fetch|network|abort/i.test(error) ? error : 'Confere a conexão e tenta de novo em alguns segundos.'
   const failed = !loading && (error || !data)
@@ -138,9 +141,10 @@ export function HomeDashboard() {
         <h2>O painel de estoque não carregou</h2>
         <p role="alert">Aiiiim luiginho… {detail}</p></div>
         <Button variant="outline" onClick={retry}>Tentar de novo</Button></div></Card>
-        : <Tabs.Root id="hd-tabs" className="hd-tabs" value={tab} onValueChange={choose}>
-          <PageTabList label="Assuntos do estoque" tabs={homeTabs} />
-          {homeTabs.map(t => <Tabs.Content key={t.id} value={t.id}>{data ? <HomeTabContent tab={t.id} panel={data} /> : <TabSkeleton />}</Tabs.Content>)}
-        </Tabs.Root>}
+        : <ProductScope note="Vale para as listas abaixo. Os indicadores do alto continuam com todos os produtos.">
+          <Tabs.Root id="hd-tabs" className="hd-tabs" value={tab} onValueChange={choose}>
+            <PageTabList label="Assuntos do estoque" tabs={homeTabs} />
+            {homeTabs.map(t => <Tabs.Content key={t.id} value={t.id}>{data ? <HomeTabContent tab={t.id} panel={data} /> : <TabSkeleton />}</Tabs.Content>)}
+          </Tabs.Root></ProductScope>}
     </div></>
 }

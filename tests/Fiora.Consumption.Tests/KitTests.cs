@@ -67,7 +67,7 @@ public class KitServiceTests(ConsumptionDatabase database) : IClassFixture<Consu
         var now = DateTime.UtcNow;
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")));
         await using var db = database.CreateDbContext();
-        Item Product(string code) => new() { Code = code, Name = "Produto " + code, Unit = "UN", ItemType = ItemType.Material, CreatedAt = now };
+        Item Product(string code) => new() { Code = code, Name = "Produto " + code, Unit = "UN", CreatedAt = now };
         var (epi, sf, lido, other) = (Product("KIT1"), Product("KIT2"), Product("KIT3"), Product("KIT4"));
         Location Stock(string code, string name) => new() { Code = code, Name = name };
         var (cartA, cartB, case1, central) = (Stock("990", "Carrinho A"), Stock("991", "Carrinho B"), Stock("1013", "Maleta"), Stock("996", "Almoxarifado"));
@@ -122,10 +122,10 @@ public class KitServiceTests(ConsumptionDatabase database) : IClassFixture<Consu
         // No pedido: demanda 60 + troca de 2 que vence no carrinho + mínimo de uma recomposição (2) − saldo 60 = 4.
         var service = new PurchaseRequestService(database, TimeProvider.System);
         var header = new PurchaseRequest { Id = Guid.NewGuid(), Owner = "Compras", Description = "Carrinhos", Reference = today };
-        var policies = Sections.Current.Select(_ => new Coverage()).ToArray();
-        await service.CreateAsync(header, policies);
-        var section = Sections.FromType(ItemType.Material);
-        await service.GenerateAsync(header.Id, 0, section, policies[section]);
+        var policy = new Coverage();
+        await service.CreateAsync(header, policy);
+        var section = CatalogType.IdOf(ProductKind.Medication);
+        await service.GenerateAsync(header.Id, 0, section, policy);
         var view = await service.OpenAsync(header.Id);
         var line = Assert.Single(view.Lines, l => l.ItemId == epi.Id);
         Assert.Equal((60m, 4m), (line.Stock, line.Suggested));
@@ -136,7 +136,7 @@ public class KitServiceTests(ConsumptionDatabase database) : IClassFixture<Consu
         // Sem o tipo, sobra só a troca dos lotes que vencem.
         Assert.True(await kits.RemoveAsync(id, CancellationToken.None));
         Assert.False(await kits.RemoveAsync(id, CancellationToken.None));
-        await service.GenerateAsync(header.Id, view.Header.Version, section, policies[section]);
+        await service.GenerateAsync(header.Id, view.Header.Version, section, policy);
         Assert.Equal(2m, Assert.Single((await service.OpenAsync(header.Id)).Lines, l => l.ItemId == epi.Id).Suggested);
     }
 }

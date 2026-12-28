@@ -8,10 +8,12 @@ import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { CriticalBlock } from '@/features/home-dashboard/CriticalBlock'
-import { day, Empty, Ends, TableFooter, usePaged } from '@/features/home-dashboard/parts'
+import { day, Empty, Ends, ScopedEmpty, TableFooter, usePaged } from '@/features/home-dashboard/parts'
+import { useScopedPanel } from '@/features/home-dashboard/scope'
 import { ItemName, Table } from './presentation'
 import { count, stamp } from '@/lib/format'
 import { useLatest } from '@/lib/useLatest'
+import { useProductScope } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { can } from '@/modules'
 import { StockLoading } from './StockLoading'
@@ -54,6 +56,7 @@ function DismissDialog({ row, onDone }: { row: CriticalProduct; onDone: (notice:
 
 function DismissedBlock({ panel, canEdit, restore, busy }: { panel: HomePanel; canEdit: boolean; restore: (row: CriticalProduct) => void; busy: number | null }) {
   const paged = usePaged(panel.dismissed)
+  const { active } = useProductScope()
   return <SectionPanel className="hd-block" title="Retirados da lista">
     {panel.dismissed.length ? <>
       <Table title="Produtos retirados da lista de críticos" columns={['Produto', 'Quando acaba', 'Motivo', 'Retirado por', 'Volta em', ...(canEdit ? ['Ação'] : [])]}>
@@ -68,16 +71,24 @@ function DismissedBlock({ panel, canEdit, restore, busy }: { panel: HomePanel; c
         </tr>)}
       </Table>
       <TableFooter total={panel.dismissed.length} noun={['produto', 'produtos']} paged={paged} />
-    </> : <Empty icon={ListRestart} title="Nenhum produto retirado">Os que você retirar da lista ficam aqui por 15 dias.</Empty>}
+    </> : active ? <ScopedEmpty /> : <Empty icon={ListRestart} title="Nenhum produto retirado">Os que você retirar da lista ficam aqui por 15 dias.</Empty>}
   </SectionPanel>
 }
 
 /** Críticos: a lista do Início, com a retirada por produto e o caminho para desfazer, e o que tem uso esporádico à parte. */
 export function CriticalPanel() {
-  const { user } = useSession()
-  const canEdit = can(user, 'AnalysisEdit')
   const { data: current, error, retry } = useServiceRead(readPanel)
   const panel = useLatest(current)
+  if (!panel) return error
+    ? <section className="stk-panel"><p role="alert">A lista de críticos não carregou. {error}</p><Button onClick={retry}>Tentar de novo</Button></section>
+    : <StockLoading section="criticos" />
+  return <CriticalLists all={panel} error={error} retry={retry} />
+}
+
+function CriticalLists({ all, error, retry }: { all: HomePanel; error?: string; retry: () => void }) {
+  const { user } = useSession()
+  const canEdit = can(user, 'AnalysisEdit')
+  const panel = useScopedPanel(all)
   const [view, setView] = useState<'lista' | 'demanda' | 'retirados'>('lista')
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
@@ -85,9 +96,6 @@ export function CriticalPanel() {
   const status = useRef<HTMLParagraphElement>(null)
   // A linha some da tabela junto com o botão: o foco vai para o aviso, que diz o que mudou e deixa desfazer.
   useEffect(() => { if (notice) status.current?.focus() }, [notice])
-  if (!panel) return error
-    ? <section className="stk-panel"><p role="alert">A lista de críticos não carregou. {error}</p><Button onClick={retry}>Tentar de novo</Button></section>
-    : <StockLoading section="criticos" />
   const changed = (next: Notice) => { setProblem(''); setNotice(next); retry() }
   async function restore({ itemId, name }: { itemId: number; name: string }) {
     setBusy(itemId)
@@ -98,7 +106,7 @@ export function CriticalPanel() {
     finally { setBusy(null) }
   }
   const awaiting = can(user, 'InvoicesView') ? readAwaitingEntry : undefined
-  const undone = notice?.undo != null ? panel.dismissed.find(d => d.product.itemId === notice.undo)?.product : undefined
+  const undone = notice?.undo != null ? all.dismissed.find(d => d.product.itemId === notice.undo)?.product : undefined
   return <div className="hd-page">
     <SegmentedChoice legend="Mostrar" hideLegend value={view} onChange={setView} options={[
       { value: 'lista', label: `Na lista (${count(panel.critical.length)})` },

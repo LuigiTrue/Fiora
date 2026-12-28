@@ -11,6 +11,7 @@ import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { count as formatCount, percent, quantity, rate } from '@/lib/format'
+import { useProductScope, useScoped } from '@/lib/useProductScope'
 import { productSettingsHref, toClassifyHref } from '@/modules'
 import { date, ItemName } from '@/features/stock/presentation'
 import { Context, PanelSkeleton, RefreshButton } from './DailyPanel'
@@ -169,8 +170,10 @@ export function AlertsPanel({ data, refreshing, refresh, openCounts }: {
   const { stock } = useAccess()
   const shownSites = sites.filter(stock)
   const [filter, setFilter] = useState<Filter>('all')
-  const count = (site: string) => data.alerts.filter(a => a.site === site).length
-  const shown = filter === 'all' ? data.alerts : data.alerts.filter(a => a.site === filter)
+  const { active } = useProductScope()
+  const alerts = useScoped(data.alerts)
+  const count = (site: string) => alerts.filter(a => a.site === site).length
+  const shown = filter === 'all' ? alerts : alerts.filter(a => a.site === filter)
   const of = (kinds: AlertKind[]) => shown.filter(a => kinds.includes(a.kind))
   const blocks = sections.map(section => ({ section, alerts: of(section.kinds) })).filter(b => b.alerts.length > 0)
   const fefoReady = data.mirrorDays >= 2
@@ -186,7 +189,7 @@ export function AlertsPanel({ data, refreshing, refresh, openCounts }: {
   return <div className="rp-tab" aria-busy={refreshing}>
     <div className="rp-header">
       <SegmentedChoice legend="Estoque" hideLegend size="sm" value={filter} onChange={setFilter}
-        options={[{ value: 'all', label: `Todos (${data.alerts.length})` }, ...shownSites.map(site => ({ value: site, label: `${site} (${count(site)})` }))]} />
+        options={[{ value: 'all', label: `Todos (${alerts.length})` }, ...shownSites.map(site => ({ value: site, label: `${site} (${count(site)})` }))]} />
       <RefreshButton refreshing={refreshing} onClick={refresh} />
     </div>
     <Context mirrorAt={data.mirrorAt} />
@@ -205,7 +208,7 @@ export function AlertsPanel({ data, refreshing, refresh, openCounts }: {
         href={n ? `#rp-alerts-${blocks.find(b => b.section.kinds.includes(card.alerts[0].kind))?.section.id}` : undefined} onNavigate={jump} />
     })}</div>
     {blocks.length === 0
-      ? <p className="rp-empty">Sem novidade: nenhum aviso {where}.</p>
+      ? <p className="rp-empty">{active ? 'Nenhum aviso desse tipo e espécie' : 'Sem novidade: nenhum aviso'} {where}.</p>
       : <div className="rp-alerts">{blocks.map(b => <SectionCard key={b.section.id} section={b.section} alerts={b.alerts} data={data} openCounts={openCounts}
           index={blocks.filter(o => !o.section.critical).indexOf(b)} />)}</div>}
   </div>

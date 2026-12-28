@@ -7,6 +7,8 @@ using Fiora.Services.Import;
 using Fiora.Domain.Entities;
 using Fiora.Models.Purchasing;
 using Fiora.Services.Interfaces;
+using Fiora.Services.Intelligence;
+using Fiora.Services.Replenishment;
 
 namespace Fiora.Services.Purchasing;
 
@@ -63,11 +65,8 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
             """).ToListAsync();
         // Hora da última importação do espelho: comparada com a conferência das transferências.
         var mirror = await db.StockBalances.MaxAsync(b => (DateTime?)b.UpdatedAt);
-        var pending = lines.Where(l => l.Section == Sections.Unclassified).Select(l => l.ItemId).ToArray();
         var scope = await ScopeAsync(db);
-        // A espécie da posição mensal (R_POS_EST) sugere a etapa; espécies de setor não sugerem nada.
-        var families = (await StockPositionService.FamiliesAsync(db, pending))
-            .Where(f => f.Value.Section is int s && Sections.Current.Contains(s)).ToDictionary(f => f.Key, f => f.Value);
+        var types = await db.Set<CatalogType>().AsNoTracking().OrderBy(t => t.Id).ToListAsync();
         var changes = header.Complete ? [] : await ChangesAsync(db, lines);
         var sectorCodes = lines.Where(l => l.Sectors != null).SelectMany(l => l.Sectors!.Split(',')).Concat(changes.SelectMany(c => c.Stocks)).Distinct().ToArray();
         var stockNames = await db.Locations.AsNoTracking().Where(l => sectorCodes.Contains(l.Code)).ToDictionaryAsync(l => l.Code, l => l.Name);
@@ -76,17 +75,19 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
                 .Select(l => new { l.Code, l.Name, l.PurchaseRole }).ToListAsync())
             .Where(l => scope.Pending(l.Code)).OrderBy(l => l.Code, StringComparer.Ordinal).Select(l => new PendingStock(l.Code, l.Name)).ToList();
         await tx.CommitAsync();
-        return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month))) { Families = families, PendingStocks = pendingStocks,
+        return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month))) { PendingStocks = pendingStocks,
+            Types = types.Where(t => t.Active).Select(t => new PurchaseType(t.Id, t.Name)).ToList(), TypeNames = types.ToDictionary(t => t.Id, t => t.Name),
             ConfigChanges = changes, StockNames = stockNames,
             MirrorImportedAt = mirror is DateTime at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null };
     }
 
-    public async Task CreateAsync(PurchaseRequest request, Coverage[] policies)
+    /// <summary>Cria o pedido com uma etapa por tipo de produto em uso, todas com a mesma cobertura inicial.</summary>
+    public async Task CreateAsync(PurchaseRequest request, Coverage policy)
     {
         if (request.Id == Guid.Empty || string.IsNullOrWhiteSpace(request.Description) || string.IsNullOrWhiteSpace(request.Owner) ||
-            request.Reference.Year is < 1900 or > 9900 || policies.Length != Sections.Current.Length)
-            throw new InvalidOperationException("Informe descrição, responsável, referência válida e cobertura das quatro etapas.");
-        foreach (var p in policies) p.Validate();
+            request.Reference.Year is < 1900 or > 9900)
+            throw new InvalidOperationException("Informe descrição, responsável e referência válida.");
+        policy.Validate();
         if (request.TransfersCheckedAt > clock.GetUtcNow().AddMinutes(5))
             throw new InvalidOperationException("A conferência das transferências não pode estar no futuro.");
         await using var db = await factory.CreateDbContextAsync();
@@ -96,24 +97,30 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         if (await db.Set<PurchaseRequest>().AnyAsync(r => r.Id == request.Id)) return;
         var entity = new PurchaseRequest { Id = request.Id, Description = request.Description.Trim(), Owner = request.Owner.Trim(),
             Reference = request.Reference, Notes = request.Notes.Trim(), Created = clock.GetUtcNow(),
-            TransfersCheckedAt = request.TransfersCheckedAt, TransfersCheckedBy = request.TransfersCheckedBy?.Trim(),
-            Stages = policies.Select((p,i) => new PurchaseStage { Section = Sections.Current[i], Policy = JsonSerializer.Serialize(p) }).ToList() };
+            TransfersCheckedAt = request.TransfersCheckedAt, TransfersCheckedBy = request.TransfersCheckedBy?.Trim() };
         db.Add(entity);
         var products = await (from i in db.Items.AsNoTracking() where i.IsActive
                         join c in db.Set<PurchaseProduct>() on i.Id equals c.ItemId into configs
                         from c in configs.DefaultIfEmpty()
-                        select new { i.Id, i.Code, i.Name, i.Unit, i.ItemType, c.Section, c.Pack, Minimum = (decimal?)c.Minimum }).ToListAsync();
+                        select new { i.Id, i.Code, i.Name, i.Unit, c.Pack, Minimum = (decimal?)c.Minimum }).ToListAsync();
         // Filhos de uma família não viram linha: o mestre já soma consumo e saldo deles (ProductFamilies).
-        var families = await Fiora.Services.Intelligence.ProductFamilies.LoadAsync(db, default);
+        var families = await ProductFamilies.LoadAsync(db, default);
         // Todo produto entra no pedido, menos os marcados como "Pedido pelo setor" num estoque incluído (17/12/2026).
         var orders = await StockLinks.SectorOrdersAsync(db, default);
-        foreach (var i in products.Where(p => !families.IsChild(p.Id)))
+        var masters = products.Where(p => !families.IsChild(p.Id)).ToList();
+        var types = await ProductTypeService.FamilyTypesAsync(db, families, masters.Select(i => i.Id).ToArray(), default);
+        var sections = new HashSet<int>();
+        foreach (var i in masters)
         {
-            var (section, sectors) = Destination(i.Id, i.Section, i.ItemType, families, orders);
+            var (section, sectors) = Destination(i.Id, types[i.Id], families, orders);
+            sections.Add(section);
             db.Add(new PurchaseLine { RequestId = entity.Id, ItemId = i.Id, Code = i.Code, Name = i.Name, Unit = i.Unit,
                 Section = section, Sectors = sectors,
                 Evidence = JsonSerializer.Serialize(new BuyerEvidence { Pack = i.Pack, Minimum = i.Minimum ?? 0 }) });
         }
+        var names = await ProductTypeService.NamesAsync(db, default);
+        entity.Stages = sections.Where(Sections.IsStage).Order()
+            .Select(s => new PurchaseStage { Section = s, Name = names[s], Policy = JsonSerializer.Serialize(policy) }).ToList();
         await db.SaveChangesAsync();
         await tx.CommitAsync();
     }
@@ -132,95 +139,85 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
     }
 
     /// <summary>
-    /// Leva o produto a uma etapa deste pedido, vindo de outra etapa ou de "Sem etapa". A escolha fica gravada no produto
-    /// e vale para os próximos pedidos. Quem pede pelo setor se decide só em Configurações → Estoques (17/12/2026).
+    /// Aplica ao pedido em revisão o tipo e a configuração de estoque atuais, de todos os produtos ou só de <paramref name="item"/>.
+    /// Quem muda de tipo leva a quantidade ajustada, que volta para conferência; quem passa a ser pedido pelo setor sai do
+    /// cálculo; quem deixa de ser volta e é calculado. Cada tipo sem etapa ganha a dele, e a etapa que esvazia sai do pedido.
     /// </summary>
-    public Task ClassifyAsync(Guid id, int version, int item, int section) => Change(id, version, async (db, r) =>
-    {
-        var line = await db.Set<PurchaseLine>().SingleAsync(l => l.RequestId == id && l.ItemId == item);
-        if (Sections.IsSectorOrder(line.Section))
-            throw new InvalidOperationException("O setor pede este produto. Para trazê-lo ao pedido, desmarque Pedido pelo setor em Configurações → Estoques.");
-        var stage = r.Stages.SingleOrDefault(s => s.Section == section)
-            ?? throw new InvalidOperationException("Etapa inexistente neste pedido.");
-        if (line.Section == section) throw new InvalidOperationException("O produto já está nessa etapa.");
-        await Leave(db, r, line);
-        var config = await Product(db, item);
-        config.Section = line.Section = section;
-        await Enter(db, r, [line]);
-    });
-
-    /// <summary>
-    /// Aplica ao pedido em revisão a configuração atual dos estoques: produtos marcados saem da etapa (cálculo e conferência
-    /// descartados) e vão para Pedidos dos setores; os desmarcados voltam à etapa e são calculados, se a etapa já foi gerada.
-    /// </summary>
-    public Task ApplyConfigurationAsync(Guid id, int version) => Change(id, version, async (db, r) =>
+    public Task ApplyConfigurationAsync(Guid id, int version, int? item = null) => Change(id, version, async (db, r) =>
     {
         var lines = await db.Set<PurchaseLine>().Where(l => l.RequestId == id).ToListAsync();
-        var changes = await ChangesAsync(db, lines);
-        if (changes.Count == 0) throw new InvalidOperationException("O pedido já segue a configuração dos estoques.");
+        var changes = (await ChangesAsync(db, lines)).Where(c => item == null || c.ItemId == item).ToList();
+        if (changes.Count == 0) throw new InvalidOperationException(item == null ? "O pedido já segue o cadastro atual." : "O produto já está nesse tipo no pedido.");
         var byId = lines.ToDictionary(l => l.ItemId);
-        var back = new List<PurchaseLine>();
-        foreach (var change in changes)
+        var names = await ProductTypeService.NamesAsync(db, default);
+        var generated = r.Stages.Any(s => s.Generated.HasValue);
+        var moved = new List<PurchaseLine>();
+        foreach (var target in changes.GroupBy(c => c.To))
         {
-            var line = byId[change.ItemId];
-            await Leave(db, r, line);
-            line.Section = change.To;
-            line.Sectors = change.To == Sections.ByStock ? string.Join(",", change.Stocks) : null;
-            if (change.To >= 0) back.Add(line);
+            var entering = target.Select(c => byId[c.ItemId]).ToList();
+            if (Sections.IsStage(target.Key) && r.Stages.All(s => s.Section != target.Key))
+            {
+                // Os parâmetros vêm da etapa de onde sai a maior parte dos produtos.
+                var origin = entering.GroupBy(l => l.Section).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+                    .Select(g => r.Stages.SingleOrDefault(s => s.Section == g.Key)).OfType<PurchaseStage>().FirstOrDefault();
+                r.Stages.Add(new PurchaseStage { RequestId = id, Section = target.Key, Name = names[target.Key],
+                    Policy = origin?.Policy ?? JsonSerializer.Serialize(new Coverage()) });
+            }
+            foreach (var change in target)
+            {
+                var line = byId[change.ItemId];
+                if (r.Stages.SingleOrDefault(s => s.Section == line.Section) is { } previous) previous.Complete = false;
+                if (!Sections.IsStage(change.To)) await DiscardAsync(db, line);
+                line.Section = change.To;
+                line.Sectors = change.To == Sections.ByStock ? string.Join(",", change.Stocks) : null;
+                if (Sections.IsStage(change.To)) moved.Add(line);
+            }
         }
-        await Enter(db, r, back);
+        foreach (var empty in r.Stages.Where(s => lines.All(l => l.Section != s.Section)).ToArray())
+        {
+            r.Stages.Remove(empty);
+            db.Remove(empty);
+        }
+        await db.SaveChangesAsync();
+        foreach (var group in moved.GroupBy(l => l.Section))
+        {
+            var stage = r.Stages.Single(s => s.Section == group.Key);
+            stage.Complete = false;
+            // A etapa nova de um pedido já calculado nasce calculada.
+            if (stage.Generated.HasValue || generated && group.Count() == lines.Count(l => l.Section == group.Key))
+                await Generate(db, r, stage, Read<Coverage>(stage.Policy), group.Select(l => l.ItemId).ToArray());
+            else foreach (var line in group) await DiscardAsync(db, line);
+        }
     });
 
-    /// <summary>Tira a linha da etapa atual: a etapa volta a ficar aberta e o cálculo e a memória da linha são descartados.</summary>
-    private static async Task Leave(AppDbContext db, PurchaseRequest r, PurchaseLine line)
+    /// <summary>Descarta o cálculo, a memória e o ajuste da linha.</summary>
+    private static async Task DiscardAsync(AppDbContext db, PurchaseLine line)
     {
-        if (r.Stages.SingleOrDefault(s => s.Section == line.Section) is not { } previous) return;
-        previous.Complete = false;
         await db.Set<PurchaseMemory>().Where(m => m.RequestId == line.RequestId && m.ItemId == line.ItemId).ExecuteDeleteAsync();
         ClearCalculation(line);
     }
 
-    /// <summary>Coloca as linhas nas etapas: cada etapa volta a ficar aberta e, se já foi gerada, calcula só essas linhas.</summary>
-    private async Task Enter(AppDbContext db, PurchaseRequest r, IReadOnlyCollection<PurchaseLine> lines)
-    {
-        await db.SaveChangesAsync();
-        foreach (var group in lines.GroupBy(l => l.Section))
-        {
-            if (r.Stages.SingleOrDefault(s => s.Section == group.Key) is not { } stage) continue;
-            stage.Complete = false;
-            if (stage.Generated.HasValue) await Generate(db, r, stage, Read<Coverage>(stage.Policy), group.Select(l => l.ItemId).ToArray());
-        }
-    }
-
-    /// <summary>Destino do produto pela configuração: −5 com os estoques, quando algum estoque incluído o marca; senão, a etapa.</summary>
-    private static (int Section, string? Sectors) Destination(int item, int? saved, ItemType type,
-        Fiora.Services.Intelligence.ProductFamilies families, IReadOnlyDictionary<int, SectorStock[]> orders)
+    /// <summary>Destino do produto pelo cadastro: −5 com os estoques, quando algum estoque incluído o marca; senão, o tipo em vigor.</summary>
+    private static (int Section, string? Sectors) Destination(int item, ResolvedType? type, ProductFamilies families,
+        IReadOnlyDictionary<int, SectorStock[]> orders)
     {
         var stocks = families.MembersOf(item).SelectMany(m => orders.GetValueOrDefault(m) ?? []).Select(o => o.Code).Distinct()
             .OrderBy(c => c.Length).ThenBy(c => c, StringComparer.Ordinal).ToArray();
-        return stocks.Length > 0 ? (Sections.ByStock, string.Join(",", stocks)) : (Sections.Resolve(saved, type), null);
+        return stocks.Length > 0 ? (Sections.ByStock, string.Join(",", stocks)) : (type?.TypeId ?? Sections.Unclassified, null);
     }
 
-    /// <summary>
-    /// Diferenças entre as linhas e a configuração atual. Produto em etapa ou sem etapa que passou a ser do setor; linha de
-    /// setor (antiga ou pela configuração) que deixou de ser, ou cujos estoques mudaram. A troca de etapa continua manual.
-    /// </summary>
+    /// <summary>Linhas que não estão onde o cadastro atual manda: tipo trocado, setor marcado ou desmarcado, ou outros estoques.</summary>
     private static async Task<List<ConfigChange>> ChangesAsync(AppDbContext db, IReadOnlyList<PurchaseLine> lines)
     {
         var ids = lines.Select(l => l.ItemId).ToArray();
-        var families = await Fiora.Services.Intelligence.ProductFamilies.LoadAsync(db, default);
+        var families = await ProductFamilies.LoadAsync(db, default);
         var orders = await StockLinks.SectorOrdersAsync(db, default, families.Expand(ids));
-        var products = await (from i in db.Items.AsNoTracking() where ids.Contains(i.Id)
-                              join c in db.Set<PurchaseProduct>() on i.Id equals c.ItemId into configs
-                              from c in configs.DefaultIfEmpty()
-                              select new { i.Id, i.ItemType, c.Section }).ToDictionaryAsync(p => p.Id);
+        var types = await ProductTypeService.FamilyTypesAsync(db, families, ids, default);
         var changes = new List<ConfigChange>();
         foreach (var line in lines)
         {
-            if (!products.TryGetValue(line.ItemId, out var product)) continue;
-            var (to, sectors) = Destination(line.ItemId, product.Section, product.ItemType, families, orders);
-            var sector = Sections.IsSectorOrder(line.Section);
-            if (to == Sections.ByStock ? line.Section != to || line.Sectors != sectors : sector)
+            var (to, sectors) = Destination(line.ItemId, types[line.ItemId], families, orders);
+            if (line.Section != to || line.Sectors != sectors)
                 changes.Add(new(line.ItemId, line.Code, line.Name, line.Section, to, sectors?.Split(',') ?? []));
         }
         return changes;
@@ -232,7 +229,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
 
     private static PurchaseStage StageOf(PurchaseRequest request, PurchaseLine line) =>
         request.Stages.SingleOrDefault(s => s.Section == line.Section)
-        ?? throw new InvalidOperationException("O produto não está em uma etapa deste pedido.");
+        ?? throw new InvalidOperationException("O produto não está no cálculo deste pedido.");
 
     private static void ClearCalculation(PurchaseLine line)
     {
@@ -300,7 +297,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         if (approved < 0 || string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Informe quantidade não negativa e justificativa.");
         var line = await db.Set<PurchaseLine>().SingleAsync(l => l.RequestId == id && l.ItemId == item);
         var stage = StageOf(r, line);
-        if (!stage.Generated.HasValue) throw new InvalidOperationException("Gere a etapa antes de revisar.");
+        if (!stage.Generated.HasValue) throw new InvalidOperationException("Calcule este tipo antes de revisar.");
         if (approved > 0 && !(line.Suggested > 0))
             throw new InvalidOperationException("O produto precisa ter uma necessidade de compra calculada.");
         var memory = await db.Set<PurchaseMemory>().SingleAsync(m => m.RequestId == id && m.ItemId == item);
@@ -323,7 +320,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         Change(id, version, async (db, request) =>
         {
             if (request.Stages.Any(s => !s.Generated.HasValue || !Read<Coverage>(s.Policy).ThirtyDayProjection))
-                throw new InvalidOperationException("Recalcule o pedido para aplicar a projeção de 30 dias em todas as categorias.");
+                throw new InvalidOperationException("Recalcule o pedido para aplicar a projeção de 30 dias em todos os tipos.");
 
             var edits = quantities.Keys.ToArray();
             if (edits.Length > 0)
@@ -356,7 +353,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
     public Task FinishAsync(Guid id, int version, int section) => Change(id, version, async (db, r) =>
     {
         var stage = r.Stages.Single(s => s.Section == section);
-        if (!stage.Generated.HasValue) throw new InvalidOperationException("Gere a etapa antes de concluir.");
+        if (!stage.Generated.HasValue) throw new InvalidOperationException("Calcule este tipo antes de concluir.");
         var lines = await db.Set<PurchaseLine>().Where(l => l.RequestId == id && l.Section == section).ToListAsync();
         if (lines.Any(l => l.Recheck || (l.Reason == null && (l.Limited || l.Shortage.HasValue || l.Suggested == null))))
             throw new InvalidOperationException("Confira as pendências e registre uma decisão ou exclusão justificada.");
@@ -364,14 +361,14 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         if (r.Stages.All(s => s.Complete))
         {
             if (await db.Set<PurchaseLine>().AnyAsync(l => l.RequestId == id && l.Section == Sections.Unclassified))
-                throw new InvalidOperationException("Classifique os produtos pendentes antes de finalizar o pedido.");
+                throw new InvalidOperationException("Defina o tipo dos produtos pendentes antes de finalizar o pedido.");
             r.Complete = true;
         }
     });
 
     /// <summary>Linhas que pedem revisão: necessidade positiva, pendência de cálculo, risco de ruptura ou decisão registrada.</summary>
     public static bool Reviewable(PurchaseLine line) =>
-        line.Section >= 0 && (line.Suggested != 0 || line.Shortage.HasValue || line.Reason != null || line.Approved > 0);
+        Sections.IsStage(line.Section) && (line.Suggested != 0 || line.Shortage.HasValue || line.Reason != null || line.Approved > 0);
 
     private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json)!;
 }

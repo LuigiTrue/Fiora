@@ -3,18 +3,20 @@ import { useSearchParams } from 'react-router-dom'
 import { Boxes, CalendarDays, Activity, Clock3, Coins, PackageSearch, ShoppingCart, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
 import { readStockItems, type StockItemRow, type StockItemsPage as Data } from '@/api/stockItems'
 import { SectionPanel, StatCard } from '@/components/fiora/shared'
+import { ProductScope } from '@/components/shared/ProductScope'
 import { Quantity, Rate } from '@/components/shared/Quantity'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { between, Classes, day, Empty, ExportButtons, SearchField, TableFooter } from '@/features/home-dashboard/parts'
+import { between, Classes, day, Empty, ExportButtons, ScopedEmpty, SearchField, TableFooter } from '@/features/home-dashboard/parts'
 import { StockStatus, statuses } from '@/features/product/status'
 import { expiry, ItemName, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
-import { categoryNames } from '@/lib/categories'
 import { count, countCompact, days, money, moneyCompact, plural, rate, stamp } from '@/lib/format'
 import { abcClasses, activeFilters, apiQuery, balances, expiries, orders, readFilters, requests, situations, xyzClasses, type Situation } from '@/lib/stockFilters'
 import { useLatest } from '@/lib/useLatest'
+import { isScoped, keepScope, readScope } from '@/lib/productScope'
+import { useProductScope } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { unitLabel } from '@/lib/units'
 import { StockItemsSkeleton } from './StockItemsSkeleton'
@@ -117,6 +119,11 @@ const reference = (data: Data, filters: string[]) =>
 
 /** Itens em estoque: um produto por família. Todos os filtros se combinam e ficam no endereço da página. */
 export default function StockItemsPage() {
+  return <ProductScope server><StockItems /></ProductScope>
+}
+
+function StockItems() {
+  const scope = useProductScope()
   const [params, setParams] = useSearchParams()
   const filters = useMemo(() => readFilters(params), [params])
   const query = apiQuery(filters)
@@ -171,8 +178,6 @@ export default function StockItemsPage() {
         <SearchField label="Buscar código ou produto" value={search} onChange={setSearch} />
         <StockSelect label="Estoque vinculado" value={filters.get('estoque') ?? ''} onChange={v => change('estoque', v)}
           options={[{ value: '', label: 'Todos os estoques' }, ...options.stocks.map(place)]} />
-        <StockSelect label="Grupo do produto" value={filters.get('grupo') ?? ''} onChange={v => change('grupo', v)}
-          options={[{ value: '', label: 'Todos os grupos' }, ...options.groups.map(g => ({ value: String(g), label: categoryNames[g] ?? 'Grupo ' + g }))]} />
         <StockSelect label="Solicitação de Compras" value={filters.get('sc') ?? ''} onChange={v => change('sc', v)} options={choices(requests, 'Com e sem SC')} />
         <Button variant="outline" size="sm" aria-expanded={more} aria-controls={more ? 'mais-filtros' : undefined} onClick={() => setMore(!more)}>
           <SlidersHorizontal aria-hidden="true" />{more ? 'Menos filtros' : hidden ? `Mais filtros (${hidden})` : 'Mais filtros'}</Button>
@@ -182,7 +187,7 @@ export default function StockItemsPage() {
         {active.map(({ key, value, label }) => <button key={key + value} type="button" className="si-tag" aria-label={`Tirar o filtro ${label}`}
           onClick={() => apply(next => { if (key === 'situacao') next.delete(key, value); else next.delete(key) })}>
           {label}<X size={13} aria-hidden="true" /></button>)}
-        <Button variant="outline" size="sm" onClick={() => setParams({}, { replace: true })}>Limpar filtros</Button>
+        <Button variant="outline" size="sm" onClick={() => setParams(keepScope(filters, {}), { replace: true })}>Limpar filtros</Button>
       </div>}
       {error && <p className="hd-notice" role="alert"><TriangleAlert size={16} aria-hidden="true" />
         <span>A lista não atualizou com esses filtros. Os produtos abaixo são da última leitura.</span>
@@ -192,22 +197,23 @@ export default function StockItemsPage() {
           columns={['Produto', 'Situação', 'Saldo', 'Cobertura', 'Ruptura prevista', 'Validade', 'Valor', 'A receber em SC', 'ABC · XYZ']}>
           {data.rows.map(row => <Row key={row.itemId} row={row} data={data} />)}
         </Table>
-      </div> : <Empty icon={PackageSearch} title="Nenhum produto com esses filtros">Tira um dos filtros aplicados ou limpa todos.</Empty>}
+      </div> : scope.active && !active.length ? <ScopedEmpty />
+        : <Empty icon={PackageSearch} title="Nenhum produto com esses filtros">Tira um dos filtros aplicados ou limpa todos.</Empty>}
       <TableFooter total={s.products} noun={['produto', 'produtos']}
         paged={{ page: data.page, pages: data.pages, setPage: page => apply(next => { if (page > 1) next.set('pagina', String(page)) }) }}>
         <ExportButtons disabled={!s.products} build={async () => {
           const all = await readStockItems(apiQuery(filters, { pagina: '1', tamanho: '10000' }))
           return {
-            filename: 'itens-em-estoque-' + all.today, title: 'Itens em estoque', sheet: 'Itens', reference: reference(all, active.map(a => a.label)),
+            filename: 'itens-em-estoque-' + all.today, title: 'Itens em estoque', sheet: 'Itens', reference: reference(all, [isScoped(readScope(filters)) ? scope.label || 'Tipo e espécie filtrados' : '', ...active.map(a => a.label)].filter(Boolean)),
             columns: [
-              { header: 'Código', width: 12 }, { header: 'Produto', width: 48 }, { header: 'Grupo', width: 30 }, { header: 'Unidade', width: 10 },
+              { header: 'Código', width: 12 }, { header: 'Produto', width: 48 }, { header: 'Tipo', width: 18 }, { header: 'Espécies', width: 30 }, { header: 'Unidade', width: 10 },
               { header: 'Situação', width: 18 }, { header: 'Saldo', width: 14 }, { header: 'Média/dia', width: 12, format: v => rate(v) },
               { header: 'Cobertura (dias)', width: 16, format: v => days(v) }, { header: 'Ruptura prevista', width: 16 }, { header: 'Validade', width: 14 },
               { header: 'Valor', width: 16, format: v => money(v) }, { header: 'Estoques', width: 16 }, { header: 'SC', width: 12 },
               { header: 'A receber', width: 14 }, { header: 'Entrega prevista', width: 16 }, { header: 'Último fornecedor', width: 34 },
               { header: 'ABC', width: 6 }, { header: 'XYZ', width: 6 },
             ],
-            rows: all.rows.map(r => [r.code, r.name, categoryNames[r.group] ?? '', unitLabel(r.unit), statuses[r.status].label, r.placeStock ?? r.stock, r.dailyAverage,
+            rows: all.rows.map(r => [r.code, r.name, r.type ?? '', r.species.join(', '), unitLabel(r.unit), statuses[r.status].label, r.placeStock ?? r.stock, r.dailyAverage,
               r.coverage, day(r.ruptureOn, ''), r.nextExpiry ? expiry(r.nextExpiry) : '', r.value, r.stocks.map(p => p.code).join(', '), r.request?.number ?? '',
               r.request?.missing ?? null, day(r.request?.expected, ''), r.supplier ?? '', r.abc ?? '', r.xyz == null ? '' : 'XYZ'[r.xyz]]),
           }
