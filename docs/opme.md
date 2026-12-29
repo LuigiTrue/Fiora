@@ -1,6 +1,6 @@
 # Notas Fiscais de OPME
 
-A tela **Operações → Notas Fiscais de OPME** (`/NotasFiscais/OPME`) prepara o pagamento das notas de OPME: separa os documentos por paciente, cria o cartão no Trello, envia para assinatura e anexa as versões assinadas. Exige **Notas fiscais: Alterar** e HTTPS, como a [Captura](captura-nfe.md).
+A tela **Notas Fiscais de OPME** (`/NotasFiscais/OPME`), aberta pelo botão **Notas fiscais** do menu lateral, prepara o pagamento das notas de OPME: separa os documentos por paciente, cria o cartão no Trello, envia para assinatura e anexa as versões assinadas. Exige **Notas fiscais: Alterar** e HTTPS, como a [Captura](captura-nfe.md).
 
 ## Pastas
 
