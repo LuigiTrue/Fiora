@@ -34,6 +34,26 @@ test('OPME: sem pasta configurada, a tela pede a pasta e abre os meses', async (
   await expect(page.getByRole('link', { name: /Outubro/ })).toContainText('Nenhuma pasta')
 })
 
+for (const width of [1440, 390]) {
+  test(`OPME: abre pelo botão Notas fiscais do menu lateral em ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockOpme(page, opmeApi({ invoices }))
+    await page.goto('/Home')
+    if (width === 390) await page.getByRole('button', { name: 'Abrir menu' }).click()
+    const menu = page.locator('.app-sidebar'), button = menu.getByRole('button', { name: 'Notas fiscais', exact: true })
+    await button.click()
+    await expect(menu.locator('.nav-child')).toHaveText(['Acompanhamento de Notas Fiscais', 'Captura de Notas Fiscais', 'Notas Fiscais de OPME'])
+    await menu.getByRole('link', { name: 'Notas Fiscais de OPME' }).press('Enter')
+    await expect(page).toHaveURL(/NotasFiscais\/OPME$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Notas Fiscais de OPME')
+    // Na tela aberta, o botão fica marcado e a lista mostra onde a pessoa está.
+    if (width === 390) await page.getByRole('button', { name: 'Abrir menu' }).click()
+    await expect(button).toHaveClass(/is-active/)
+    await expect(menu.getByRole('link', { name: 'Notas Fiscais de OPME' })).toHaveAttribute('aria-current', 'page')
+    await shot(page, 'menu-' + width)
+  })
+}
+
 test('OPME: os ZIPs do e-mail viram pastas do mês, com boleto e checklists', async ({ page }) => {
   const api = opmeApi({ invoices, slips: { 'pv900-1.pdf': { document: 'PV900-1', origin: 'PV', number: '900', amount: 1500, due: '2026-11-20' }, 'pv901-1.pdf': { document: 'PV901-1', origin: 'PV', number: '901', amount: 77, due: '2026-11-20' } } })
   await mockOpme(page, api, { 'OPME/2026/09 SETEMBRO/01 OUTRO PACIENTE/12000.pdf': await pdf(['NF DE TESTE']) })

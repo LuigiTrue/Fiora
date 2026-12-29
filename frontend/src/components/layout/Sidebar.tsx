@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { capturePath, deliveriesPath, modulesFor, trackingPath } from '@/modules'
+import { capturePath, deliveriesPath, modulesFor, opmePath, trackingPath } from '@/modules'
 import type { Session } from '@/api/client'
 import { Brand } from '@/brand/Brand'
 import { moduleIcons } from './module-icons'
@@ -53,7 +53,7 @@ export function Sidebar({
     { name: 'Visão geral', paths: ['/Home'] },
     { name: 'Estoque', paths: ['/Estoque/Itens', '/StockAnalysis', '/DataUpdates'] },
     { name: 'Compras', paths: ['/PedidoCompras', deliveriesPath], icon: ShoppingCart },
-    { name: 'Notas fiscais', paths: [trackingPath, capturePath], icon: FileText },
+    { name: 'Notas fiscais', paths: [trackingPath, capturePath, opmePath], icon: FileText },
     { name: 'Reposição', paths: ['/Reposicao'] },
   ]
   const [expanded, expand] = useState<string>()

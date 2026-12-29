@@ -310,7 +310,7 @@ Configuração do Drive e detalhes em [Google Drive](google-drive.md).
 
 ### Notas Fiscais de OPME
 
-Abra **Operações → Notas Fiscais de OPME**. Antes do primeiro uso, escolha a **Pasta do OPME** e a dos **Relatórios do OPME no Soul MV** em **Configurações → Integrações**. O passo a passo, os nomes dos arquivos e as situações estão em [OPME](opme.md).
+No menu lateral, abra **Notas fiscais → Notas Fiscais de OPME**. Antes do primeiro uso, escolha a **Pasta do OPME** e a dos **Relatórios do OPME no Soul MV** em **Configurações → Integrações**. O passo a passo, os nomes dos arquivos e as situações estão em [OPME](opme.md).
 
 ## Consultar a integração do Trello
 
