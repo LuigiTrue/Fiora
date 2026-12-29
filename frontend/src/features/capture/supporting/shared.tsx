@@ -23,7 +23,7 @@ export function useRun() {
   const active = useRef<AbortController | null>(null)
   const [busy, setBusy] = useState('')
   const [problem, setProblem] = useState('')
-  useEffect(() => () => { active.current?.abort() }, [])
+  useEffect(() => () => { active.current?.abort(); active.current = null }, [])
   async function run(title: string, work: (signal: AbortSignal) => Promise<void>, seconds = 90, fallback = 'A operação não foi concluída. Tente novamente.') {
     if (active.current) return false
     const controller = new AbortController()

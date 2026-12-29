@@ -88,6 +88,21 @@ public sealed class InvoiceCardService(ITrelloService trello, SigningStore store
         return Result(item);
     }
 
+    /// <summary>Confere lista, etiquetas, modelo e vencimento no quadro atual e devolve o checklist do modelo com os itens escolhidos.</summary>
+    internal static async Task<CardTask[]> ChecklistAsync(ITrelloService trello, TrelloStructure structure, InvoiceCardRequest input, CancellationToken token)
+    {
+        var labels = input.LabelIds ?? [];
+        if (structure.Board.Closed || !structure.Lists.Any(l => l.Id == input.ListId && !l.Closed) ||
+            labels.Length != labels.Distinct().Count() || labels.Any(label => !structure.Labels.Any(l => l.Id == label)))
+            throw new TrelloException(400, "Escolha uma lista ativa e etiquetas disponíveis no quadro configurado.");
+        var template = await trello.TemplateAsync(structure.Board.Id, input.TemplateId, token);
+        if (!input.TaskIds.SequenceEqual(template.Tasks.Select(t => t.Id)) ||
+            input.CheckedIds.Except(input.TaskIds).Any())
+            throw new TrelloException(400, "O modelo mudou. Confira o checklist novamente.");
+        if (input.Due == default) throw new TrelloException(400, "Informe o vencimento do boleto.");
+        return template.Tasks.Select(t => t with { Complete = input.CheckedIds.Contains(t.Id) }).ToArray();
+    }
+
     public async Task<InvoiceCardPlan> CreateAsync(string owner, InvoiceCardRequest input, CancellationToken token)
     {
         var (id, receipt) = Confirmed(owner, input.Key, input.Sandbox);
@@ -108,17 +123,7 @@ public sealed class InvoiceCardService(ITrelloService trello, SigningStore store
             receipt.Signers.Any(s => !string.IsNullOrEmpty(s.Link) && text.Contains(s.Link, StringComparison.OrdinalIgnoreCase)))
             throw new TrelloException(400, "Confira o título e remova a chave da nota e os links individuais de assinatura.");
         var structure = await trello.CurrentBoardAsync(token);
-        var labels = input.LabelIds ?? [];
-        if (structure.Board.Closed || !structure.Lists.Any(l => l.Id == input.ListId && !l.Closed) ||
-            labels.Length != labels.Distinct().Count() || labels.Any(label => !structure.Labels.Any(l => l.Id == label)))
-            throw new TrelloException(400, "Escolha uma lista ativa e etiquetas disponíveis no quadro configurado.");
-
-        var template = await trello.TemplateAsync(structure.Board.Id, input.TemplateId, token);
-        if (!input.TaskIds.SequenceEqual(template.Tasks.Select(t => t.Id)) ||
-            input.CheckedIds.Except(input.TaskIds).Any())
-            throw new TrelloException(400, "O modelo mudou. Confira o checklist novamente.");
-        if (input.Due == default) throw new TrelloException(400, "Informe o vencimento do boleto.");
-        var tasks = template.Tasks.Select(t => t with { Complete = input.CheckedIds.Contains(t.Id) }).ToArray();
+        var tasks = await ChecklistAsync(trello, structure, input, token);
         token.ThrowIfCancellationRequested();
         var reservation = new Reservation(receipt.DocumentId!, structure.Board.Id, structure.Board.Name,
             "Fiora · " + Guid.NewGuid().ToString("N"), tasks);
@@ -127,7 +132,7 @@ public sealed class InvoiceCardService(ITrelloService trello, SigningStore store
         try
         {
             var card = await trello.CreateCardAsync(structure.Board.Id, input, reservation.Marker, token);
-            if (card.Id == template.Id) return Result(reservation);
+            if (card.Id == input.TemplateId) return Result(reservation);
             reservation = reservation with { Card = card };
             store.Write(id, reservation);
         }

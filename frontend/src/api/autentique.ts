@@ -13,7 +13,7 @@ export async function settings(signal: AbortSignal): Promise<Settings> {
 export const saveDefaults = (signers: Person[], signal: AbortSignal) =>
   post('/api/autentique/configuracao', { signers }, signal)
 
-export async function send(result: Result, draft: Draft, signal: AbortSignal): Promise<Receipt> {
+export async function send(result: Pick<Result, 'key' | 'processed'>, draft: Draft, signal: AbortSignal): Promise<Receipt> {
   if (!result.processed) throw new Error('Gere os atestos antes de enviar.')
   const { pdf, regions } = result.processed
   const body = new FormData()

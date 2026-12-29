@@ -6,6 +6,7 @@ using Fiora.Domain.Entities;
 using Fiora.Infrastructure.Json;
 using Fiora.Models;
 using Fiora.Services.Interfaces;
+using Fiora.Services.Opme;
 
 namespace Fiora.Services.Tracking;
 
@@ -85,7 +86,9 @@ public sealed class InvoiceDocuments(IDbContextFactory<AppDbContext> factory, IT
             throw new TrelloException(400,"Cartão inválido.");
         var cards = cardId == null ? await trello.TrackingCardsAsync(board.Board.Id,source,ct)
             : await trello.TrackedCardAsync(board.Board.Id,cardId,ct) is { } one ? [one] : Array.Empty<TrackingCard>();
-        var available = cards.Where(c=>!c.Closed && c.ListId==source).ToDictionary(c=>c.Id);
+        // Os cartões do OPME têm pasta, documentos e sincronização próprios.
+        var opme = new OpmeStore(store,config).CardIds();
+        var available = cards.Where(c=>!c.Closed && c.ListId==source && !opme.Contains(c.Id)).ToDictionary(c=>c.Id);
         if (available.Count == 0) return [];
         var ids = available.Keys.ToArray();
         var notes = await db.Danfes.AsNoTracking().Where(n=>(n.AccessKey!=null || n.Origin==CardAdoption.Origin) &&

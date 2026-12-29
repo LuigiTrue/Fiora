@@ -32,8 +32,11 @@ public sealed class SigningStore(IConfiguration config, IDataProtectionProvider 
     public static string Id(string key, bool sandbox) => (sandbox ? "test-" : "live-") +
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
-    public IEnumerable<string> CardReservations(bool sandbox) =>
-        Directory.EnumerateFiles(Root, sandbox ? "card-test-*.bin" : "card-live-*.bin")
+    public IEnumerable<string> CardReservations(bool sandbox) => Files("card-", sandbox);
+
+    /// <summary>Registros de um tipo no ambiente informado, como <c>card-</c> e <c>opme-</c>.</summary>
+    public IEnumerable<string> Files(string prefix, bool sandbox) =>
+        Directory.EnumerateFiles(Root, prefix + (sandbox ? "test-*.bin" : "live-*.bin"))
             .Select(path => Path.GetFileNameWithoutExtension(path));
 
     public T? Read<T>(string id) where T : class

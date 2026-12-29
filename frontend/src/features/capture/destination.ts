@@ -20,8 +20,10 @@ export async function permitted(directory: Destination) {
 }
 
 // O navegador persiste somente a referência, separada por conta nesta origem.
-// 'direta' guarda a pasta das notas; 'entradas' guarda a pasta onde o navegador salva os comprovantes de entrada.
-export async function destination(username: string, save?: Destination, kind: 'direta' | 'entradas' = 'direta'): Promise<Destination | undefined> {
+// 'direta': pasta das notas; 'entradas': onde o navegador salva os comprovantes de entrada; 'opme': pasta ano | mês | paciente do OPME;
+// 'opme-relatorios': onde ficam os relatórios de entrada e saída do Soul MV usados no OPME.
+export type FolderKind = 'direta' | 'entradas' | 'opme' | 'opme-relatorios'
+export async function destination(username: string, save?: Destination, kind: FolderKind = 'direta'): Promise<Destination | undefined> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const open = indexedDB.open('fiora-captura', 1)
     open.onupgradeneeded = () => open.result.createObjectStore('pastas')

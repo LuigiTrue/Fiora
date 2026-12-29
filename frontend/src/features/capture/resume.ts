@@ -11,6 +11,21 @@ async function archived(directory: Destination) {
   catch { return undefined }
 }
 
+// Os campos de atesto ficam gravados no próprio PDF: dá para enviar depois sem posicionar de novo. Sem a marca, devolve vazio.
+export async function attested(pdf: Uint8Array<ArrayBuffer>): Promise<Result['processed']> {
+  const { PDFDocument, PDFName, PDFHexString } = await import('pdf-lib')
+  const doc = await PDFDocument.load(pdf, { updateMetadata: false })
+  const marker = doc.catalog.get(PDFName.of('FioraAtestos'))
+  if (!(marker instanceof PDFHexString)) return
+  const fields: Field[] = JSON.parse(marker.decodeText())
+  const { openPdf } = await import('./attestation/pdf')
+  const opened = await openPdf(pdf, AbortSignal.timeout(30000))
+  const pages = opened.pages
+  await opened.pdf.destroy()
+  if (!Array.isArray(fields) || validate(fields, pages).size) throw new Error('Confira os campos de atesto do PDF.')
+  return { pdf, pageCount: pages.length, regions: fields.map(f => coordinates(f, pages[f.page - 1])) }
+}
+
 // Retomada explícita após fechar a tela. Não mantém XML, chave ou PDF no IndexedDB.
 export async function resumeFolder(directory: Destination): Promise<Result> {
   const { start } = await import('./workflow')
@@ -50,18 +65,7 @@ export async function resumeFolder(directory: Destination): Promise<Result> {
   const item = start(key, { fornecedor, numero, serie, cnpj, emissao, valorTotal: Number(total),
     situacao, irregular: true, originalFiscalVerificado: false }, { pdf, xml }, name)
   const documentTitle = name.split(' - ' + cnpj + ' S' + serie)[0]
-  const { PDFDocument, PDFName, PDFHexString } = await import('pdf-lib')
-  const doc = await PDFDocument.load(pdf, { updateMetadata: false })
-  const marker = doc.catalog.get(PDFName.of('FioraAtestos'))
-  if (marker instanceof PDFHexString) {
-    const fields: Field[] = JSON.parse(marker.decodeText())
-    const { openPdf } = await import('./attestation/pdf')
-    const opened = await openPdf(pdf, AbortSignal.timeout(30000))
-    const pages = opened.pages
-    await opened.pdf.destroy()
-    if (!Array.isArray(fields) || validate(fields, pages).size) throw invalid
-    item.processed = { pdf, pageCount: pages.length, regions: fields.map(f => coordinates(f, pages[f.page - 1])) }
-  }
+  item.processed = await attested(pdf).catch(() => { throw invalid })
   return { ...item, documentTitle, saved: { folder: directory.name, pdf: true, xml: true }, destination: directory, fromFolder: true }
 }
 

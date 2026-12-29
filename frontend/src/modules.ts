@@ -6,6 +6,8 @@ export const trackingPath = '/NotasFiscais/Acompanhamento'
 export const trackingTitle = 'Acompanhamento de Notas Fiscais'
 export const capturePath = '/NotasFiscais/Captura'
 export const captureTitle = 'Captura de Notas Fiscais'
+export const opmePath = '/NotasFiscais/OPME'
+export const opmeTitle = 'Notas Fiscais de OPME'
 export const deliveriesPath = '/PedidoCompras/Entregas'
 export const deliveriesTitle = 'Acompanhamento de Entregas'
 export const stockItemsPath = '/Estoque/Itens'
@@ -36,6 +38,8 @@ export const modules = [
     eyebrow: invoices, description: 'Do recebimento à assinatura. Cada documento em seu lugar.' },
   { path: capturePath, name: captureTitle, needs: ['InvoicesEdit'], aliases: [],
     eyebrow: invoices, description: 'Da nota lida ao cartão no Trello, com os documentos juntos.' },
+  { path: opmePath, name: opmeTitle, needs: ['InvoicesEdit'], aliases: [],
+    eyebrow: invoices, description: 'Cada procedimento com nota, entrada, saída, checklist e boleto.' },
   { path: '/Reposicao', name: 'Reposição', needs: ['ReplenishmentView', 'CountsView'], aliases: [],
     eyebrow: 'ABASTECIMENTO INTERNO', description: 'Consumo, estoque atual e níveis de abastecimento para decidir o que repor.' },
   { path: '/Configuracoes', name: 'Configurações', needs: [], aliases: ['/User/Settings'],
@@ -92,7 +96,7 @@ export function pageForPath(pathname: string): Page {
 
 export const groups = [
   { label: 'Estoque', paths: [stockItemsPath, '/StockAnalysis', '/DataUpdates', productPath] },
-  { label: 'Operações', paths: ['/PedidoCompras', deliveriesPath, capturePath, trackingPath, '/Reposicao'] },
+  { label: 'Operações', paths: ['/PedidoCompras', deliveriesPath, capturePath, opmePath, trackingPath, '/Reposicao'] },
 ]
 
 /** Endereço do pedido de compras aberto, com a aba escolhida. Serve de volta para Configurações. */

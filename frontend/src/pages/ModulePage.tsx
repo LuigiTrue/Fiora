@@ -5,12 +5,14 @@ import { useSession } from '@/auth/SessionProvider'
 import { ImportSkeleton } from '@/features/imports/History'
 import { StockItemsSkeleton } from '@/features/stock-items/StockItemsSkeleton'
 import { AccessNotice } from '@/features/access/AccessNotice'
-import { can, captureTitle, deliveriesTitle, opens, purchasingPath, trackingTitle } from '@/modules'
+import { can, captureTitle, deliveriesTitle, opens, opmeTitle, purchasingPath, trackingTitle } from '@/modules'
 import { DeliveriesSkeleton } from '@/features/purchasing/DeliveriesSkeleton'
 import { CaptureSkeleton } from '@/features/capture/CaptureSkeleton'
+import { OpmeSkeleton } from '@/features/opme/OpmeSkeleton'
 
 const TrackingPage = lazy(() => import('@/features/tracking/TrackingPage'))
 const CapturePage = lazy(() => import('@/features/capture/CapturePage'))
+const OpmePage = lazy(() => import('@/features/opme/OpmePage'))
 const DataUpdates = lazy(() => import('@/features/imports/DataUpdatesPage'))
 const StockItemsPage = lazy(() => import('@/features/stock-items/StockItemsPage'))
 const StockAnalysis = lazy(() => import('@/features/stock/StockAnalysis'))
@@ -50,5 +52,6 @@ export function ModulePage({ name, path }: { name: string; path: string }) {
   if (path === purchasingPath && new URLSearchParams(search).has('pedido') && !can(user, 'PurchasingView')) return <PurchasingClosed />
   if (name === trackingTitle) return <Suspense fallback={<ImportSkeleton />}><TrackingPage key={user.username} username={user.username} admin={user.admin} edit={can(user, 'InvoicesEdit')} /></Suspense>
   if (name === captureTitle) return <Suspense fallback={<CaptureSkeleton />}><CapturePage key={user.username} username={user.username} /></Suspense>
+  if (name === opmeTitle) return <Suspense fallback={<OpmeSkeleton />}><OpmePage key={user.username} username={user.username} /></Suspense>
   return <Suspense fallback={name === 'Itens em estoque' ? <StockItemsSkeleton /> : name === deliveriesTitle ? <DeliveriesSkeleton /> : <ImportSkeleton />}><ModuleContent key={name} name={name} user={user} /></Suspense>
 }
