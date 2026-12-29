@@ -155,6 +155,9 @@ builder.Services.AddHostedService<Fiora.Services.Intelligence.IpcaWorker>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.StockAttentionService>();
 builder.Services.AddScoped<Fiora.Services.Intelligence.CriticalDismissals>();
 builder.Services.AddScoped<Fiora.Services.Documents.SupportingPdf>();
+builder.Services.AddScoped<Fiora.Services.Opme.OpmePdf>();
+builder.Services.AddScoped<Fiora.Services.Opme.OpmeStore>();
+builder.Services.AddScoped<Fiora.Services.Opme.OpmeService>();
 builder.Services.AddSingleton<PortalDanfeLimit>();
 builder.Services.AddHttpClient<IPortalDanfeService, PortalDanfeService>(client =>
 {

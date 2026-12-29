@@ -44,7 +44,7 @@ Em transferências e na Reposição, o estoque não liberado pode aparecer só p
 | Contagens | `CountsView` | `CountsEdit` |
 | Pedidos de compras (acesso completo) | `PurchasingView` | `PurchasingEdit`: criar e ajustar · `PurchasingApprove`: aprovar |
 | Solicitações e entregas | `SolicitationsView` | `SolicitationsEdit` |
-| Notas fiscais | `InvoicesView` | `InvoicesEdit`: captura, assinaturas, documentos, produtos e pagamento |
+| Notas fiscais | `InvoicesView` | `InvoicesEdit`: captura, OPME, assinaturas, documentos, produtos e pagamento |
 | Atualização de dados | `ImportsView` | `ImportsEdit` |
 | Cadastros | `CatalogView` | `CatalogEdit` |
 

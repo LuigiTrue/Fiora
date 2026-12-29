@@ -18,7 +18,7 @@ type Handle = FileSystemFileHandle | File
 type Signed = { file: Handle; bases: string[] }
 const signedSuffix = / - ASSINADA [0-9A-F]{16}\.PDF$/
 
-async function digest(pdf: Uint8Array<ArrayBuffer>) {
+export async function digest(pdf: Uint8Array<ArrayBuffer>) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', pdf))
   return Array.from(hash.slice(0,8), b => b.toString(16).padStart(2, '0')).join('')
 }
@@ -89,7 +89,7 @@ async function supportingCopy(directory: FileSystemDirectoryHandle, card: Keyed,
 }
 
 // A pasta da NF fica só com a versão mais recente. As anteriores vão para "Substituídos", sem exclusão.
-async function supersede(directory: FileSystemDirectoryHandle, bases: string[], keep: string, signal: AbortSignal) {
+export async function supersede(directory: FileSystemDirectoryHandle, bases: string[], keep: string, signal: AbortSignal) {
   const wanted = new Set(bases.map(normalize))
   const names: string[] = []
   for await (const entry of entries(directory))

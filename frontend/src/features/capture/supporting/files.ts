@@ -47,7 +47,7 @@ export async function readPdf(file: File) {
 export type EntryFile = { name: string; file: File; named: boolean }
 
 // PDFs da pasta das entradas: primeiro os que trazem o número da NF no nome, depois os mais recentes (90 dias).
-export async function entryCandidates(folder: Destination, number: number, signal: AbortSignal) {
+export async function entryCandidates(folder: Destination, number: number, signal: AbortSignal, most = 12) {
   const found: EntryFile[] = []
   const since = Date.now() - 90 * 86400000
   for await (const entry of entries(folder)) {
@@ -57,5 +57,5 @@ export async function entryCandidates(folder: Destination, number: number, signa
     const named = containsInvoiceNumber(entry.name, number)
     if (file.size > 0 && file.size <= limit && (named || file.lastModified >= since)) found.push({ name: entry.name, file, named })
   }
-  return found.sort((a, b) => Number(b.named) - Number(a.named) || b.file.lastModified - a.file.lastModified).slice(0, 12)
+  return found.sort((a, b) => Number(b.named) - Number(a.named) || b.file.lastModified - a.file.lastModified).slice(0, most)
 }

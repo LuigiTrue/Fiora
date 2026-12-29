@@ -23,12 +23,14 @@ export function dueDates(result: Result) {
   return [...new Set(dates.filter(d => /^\d{4}-\d\d-\d\d$/.test(d)))].sort()
 }
 
-function supplier(result: Result) {
+/** O que o título do cartão usa da nota. */
+export type CardSubject = Pick<Result, 'name'> & { invoice: Pick<Result['invoice'], 'numero' | 'fornecedor'> }
+function supplier(result: CardSubject) {
   const suffix = ' ' + result.invoice.numero
   return result.name.endsWith(suffix) ? result.name.slice(0, -suffix.length) : result.invoice.fornecedor
 }
 
-export function cardTitle(model: string, result: Result, quotation: string, due: string) {
+export function cardTitle(model: string, result: CardSubject, quotation: string, due: string) {
   const { numero } = result.invoice
   const fornecedor = supplier(result)
   const fields: Record<string, string> = {

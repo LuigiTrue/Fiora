@@ -308,6 +308,10 @@ Configuração do Drive e detalhes em [Google Drive](google-drive.md).
 4. Revise os documentos que podem ser compartilhados, o título, a descrição e as etiquetas. Clique em **Criar cartão**. O Fiora anexa os arquivos da subpasta e a versão disponível do Autentique. Preencha o checklist no Trello após conferir os documentos. Use **Sincronizar** no acompanhamento para verificar novos arquivos e assinaturas.
 5. Se a resposta ficar incerta, escolha **Conferir cartão**. Se faltar completar o checklist, escolha **Concluir checklist**. Ambas as ações preservam o cartão existente. Use **Abrir no Trello** para conferir o resultado.
 
+### Notas Fiscais de OPME
+
+Abra **Operações → Notas Fiscais de OPME**. Antes do primeiro uso, escolha a **Pasta do OPME** e a dos **Relatórios do OPME no Soul MV** em **Configurações → Integrações**. O passo a passo, os nomes dos arquivos e as situações estão em [OPME](opme.md).
+
 ## Consultar a integração do Trello
 
 Entre como administrador e abra **Configurações → Trello**. Clique em **Testar conexão** para conferir a conta e o quadro. Confira os nomes das listas, copie os IDs pelos botões ao lado de cada uma e revise as etiquetas e os campos personalizados. O horário indica quando os dados foram verificados. A tela não altera o Trello.

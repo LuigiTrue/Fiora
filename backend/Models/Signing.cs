@@ -32,6 +32,7 @@ public sealed record SignatureReceipt([property: Required] Responsible Person, s
 public sealed record SigningReceipt([property: Required] string Title, [property: Required] bool Sandbox,
     [property: Required] string Status, [property: Required] DateTimeOffset SentAt, string? DocumentId,
     string? DocumentUrl, [property: Required] SignatureReceipt[] Signers);
+public sealed record SignedVersion(int Signed, int Signers, byte[]? Pdf);
 public sealed class SigningException(int status, string message) : Exception(message)
 {
     public int Status { get; } = status;

@@ -77,10 +77,17 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         Check(key, Sandbox);
         var receipt = Registered(owner,key);
         if (receipt?.Status != "sent" || receipt.DocumentId == null) return null;
-        return await Download(receipt.DocumentId, token);
+        return (await Download(receipt.DocumentId, 0, token)).Pdf;
     }
 
-    private async Task<byte[]?> Download(string documentId, CancellationToken token)
+    public async Task<SignedVersion?> VersionAsync(string owner, string? kind, string key, int known, CancellationToken token)
+    {
+        Check(key, Sandbox);
+        var receipt = kind == null ? Registered(owner, key) : RegisteredSupporting(owner, kind, key);
+        return receipt?.Status != "sent" || receipt.DocumentId == null ? null : await Download(receipt.DocumentId, known, token);
+    }
+
+    private async Task<SignedVersion> Download(string documentId, int known, CancellationToken token)
     {
         const string query = "query($id:UUID!) { document(id:$id) { id sandbox files { signed } signatures { action { name } signed { created_at } } } }";
         using var request = Request(JsonContent.Create(new { query, variables = new { id = documentId } }),Token!);
@@ -91,9 +98,9 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         if (Value(doc,"id") != documentId || Child(doc,"sandbox").ValueKind != (Sandbox ? JsonValueKind.True : JsonValueKind.False)
             || Child(doc,"signatures").ValueKind != JsonValueKind.Array || Child(body,"errors").ValueKind == JsonValueKind.Array)
             throw new SigningException(502,"Não foi possível conferir a versão do documento no Autentique.");
-        var signed = Child(doc,"signatures").EnumerateArray().Any(person =>
-            Value(Child(person,"action"),"name") == "SIGN" && Value(Child(person,"signed"),"created_at") != null);
-        if (!signed) return null;
+        var people = Child(doc,"signatures").EnumerateArray().Where(person => Value(Child(person,"action"),"name") == "SIGN").ToArray();
+        var signed = people.Count(person => Value(Child(person,"signed"),"created_at") != null);
+        if (signed == 0 || signed <= known) return new(signed, people.Length, null);
         var url = SafeUrl(Value(Child(doc,"files"),"signed"),true)
             ?? throw new SigningException(409,"O Autentique ainda está preparando a versão assinada. Sincronize novamente.");
         // Client sem cabeçalhos de autenticação, redirecionamentos ou logs de URL.
@@ -102,7 +109,7 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         var bytes = await download.Content.ReadAsByteArrayAsync(token);
         if (bytes.Length > 20 * 1024 * 1024 || !bytes.AsSpan().StartsWith("%PDF-"u8) || bytes.AsSpan().IndexOf("%%EOF"u8)<0)
             throw new SigningException(502,"PDF de assinatura inválido ou acima de 20 MiB.");
-        return bytes;
+        return new(signed, people.Length, bytes);
     }
 
     private static HttpRequestMessage Request(HttpContent content, string token) =>
@@ -186,7 +193,7 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         SupportingId(kind, key, Sandbox);
         var receipt = RegisteredSupporting(owner, kind, key);
         if (receipt?.Status != "sent" || receipt.DocumentId == null) return null;
-        return await Download(receipt.DocumentId, token);
+        return (await Download(receipt.DocumentId, 0, token)).Pdf;
     }
 
     private async Task<SigningReceipt> Create(string owner, string id, string key, string title, bool sandbox, Responsible[] signers,

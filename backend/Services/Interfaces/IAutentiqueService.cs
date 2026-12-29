@@ -14,4 +14,6 @@ public interface IAutentiqueService
     SigningReceipt? RegisteredSupporting(string owner, string kind, string key);
     Task<SigningReceipt> CheckSupportingAsync(string owner, string kind, SigningLookup lookup, CancellationToken token);
     Task<byte[]?> LatestSupportingAsync(string owner, string kind, string key, CancellationToken token);
+    /// <summary>Quantas pessoas já assinaram. Nulo sem envio confirmado. O PDF só é baixado com mais assinaturas que <paramref name="known"/>.</summary>
+    Task<SignedVersion?> VersionAsync(string owner, string? kind, string key, int known, CancellationToken token);
 }

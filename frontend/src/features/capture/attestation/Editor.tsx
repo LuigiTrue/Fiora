@@ -11,12 +11,15 @@ import { PageView } from './PageView'
 import './editor.css'
 
 type Props = {
-  pdf: PDFDocumentProxy; pages: Page[]; result: Result; username: string
+  pdf: PDFDocumentProxy; pages: Page[]; username: string
+  result: Pick<Result, 'draft'> & { invoice: Pick<Result['invoice'], 'numero' | 'fornecedor' | 'serie'> }
+  /** Posição do editor no fluxo de quem o abriu. */
+  step?: string
   operation: string; problem: string
   cancel: (layout: Layout) => void; confirm: (layout: Layout) => void
 }
 
-export default function Editor({ pdf, pages: original, result, username, operation, problem, cancel, confirm }: Props) {
+export default function Editor({ pdf, pages: original, result, username, step = 'Etapa 2 de 5', operation, problem, cancel, confirm }: Props) {
   const last = original.length
   const initial = (): Layout => ({ extra: false, fields: preset('pair', last, original[last - 1]) })
   const [layout, setLayout] = useState(() => result.draft ?? initial())
@@ -87,7 +90,7 @@ export default function Editor({ pdf, pages: original, result, username, operati
         <Stamp aria-hidden size={22} />
         <div><DialogTitle>Atestos da NF-e {result.invoice.numero}</DialogTitle>
           <DialogDescription>{result.invoice.fornecedor} · Série {result.invoice.serie}</DialogDescription></div>
-        <span>Etapa 2 de 5</span>
+        <span>{step}</span>
       </header>
       {busy ? <Working title={operation} /> : <>
         <div className="nf-workspace">
