@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { documentName, folderId, isPatientFolder, kindOf, monthFolderName, monthOf, monthParam, patientFolderName, patientOf, yearOf } from '../src/features/opme/names.ts'
+import { documentName, folderId, isPatientFolder, kindOf, monthFolderName, monthOf, monthParam, originalName, patientFolderName, patientOf, yearOf } from '../src/features/opme/names.ts'
 import { firstPending, originals, pending, rowsOf } from '../src/features/opme/rows.ts'
 import { compareSlip } from '../src/features/opme/slips.ts'
 
@@ -40,6 +40,10 @@ test('classifica os documentos pelo nome do arquivo', () => {
   assert.equal(kind('check-list.pdf'), 'checklist')
   assert.equal(kind('nota.xml'), undefined)
   assert.equal(documentName('boleto', 'Fornecedor', '13001', 'X'), 'FORNECEDOR 13001 - BOLETO.pdf')
+  // A nota começa com "NF" e o número, antes e depois dos atestos, e continua reconhecida como nota.
+  assert.equal(originalName('13001'), 'NF 13001.pdf')
+  assert.equal(documentName('nota', 'Fornecedor Ltda', '13001', 'X'), 'NF 13001 - FORNECEDOR LTDA.pdf')
+  for (const name of ['NF 13001.pdf', 'NF 13001 - FORNECEDOR LTDA.pdf', 'NF 13001 - FORNECEDOR LTDA - ASSINADA 0123456789abcdef.pdf']) assert.equal(kind(name), 'nota')
   assert.equal(documentName('checklist', 'Fornecedor', '13001', 'Paciente'), 'PACIENTE.pdf')
 })
 
@@ -72,6 +76,8 @@ test('retoma na primeira etapa com pendência; sem boleto, valem os dados para p
 test('não usa a nota já carimbada como original', () => {
   const files = ['13001.pdf', 'FORNECEDOR 13001.pdf', 'FORNECEDOR 13001 - ASSINADA 0123456789abcdef.pdf'].map(name => ({ name, kind: 'nota' }))
   assert.deepEqual(originals(files, process({ documents: [doc('nota', { name: 'FORNECEDOR 13001 - ASSINADA 0123456789abcdef.pdf' })] })).map(f => f.name), ['13001.pdf'])
+  const current = ['NF 13001.pdf', 'NF 13001 - FORNECEDOR.pdf'].map(name => ({ name, kind: 'nota' }))
+  assert.deepEqual(originals(current, process({ documents: [doc('nota', { name: 'NF 13001 - FORNECEDOR.pdf' })] })).map(f => f.name), ['NF 13001.pdf'])
 })
 
 test('compara o boleto com as parcelas da nota', () => {

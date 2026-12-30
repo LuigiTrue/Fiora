@@ -75,8 +75,11 @@ public sealed class OpmeServiceTests : IDisposable
         public Task<PaymentTemplate> TemplateAsync(string boardId, string templateId, CancellationToken token) =>
             Task.FromResult(new PaymentTemplate(Model, "PREPARAÇÃO PARA APROVAÇÃO DE PAGAMENTO OPME - NF - FORNECEDOR - VENCIMENTO /12/2026", "", [],
                 Items.Select((n, i) => new CardTask("t" + i, "Checklist", n, false)).ToArray()));
-        public async Task<PaymentTemplate[]> TemplatesAsync(string boardId, CancellationToken token) =>
-            [new("100000000000000000000007", "APROVAÇÃO DE PAGAMENTO - NF", "", [], []), await TemplateAsync(boardId, Model, token)];
+        public async Task<PaymentTemplate[]> TemplatesAsync(string boardId, CancellationToken token, string? word = null)
+        {
+            var payment = new PaymentTemplate("100000000000000000000007", "APROVAÇÃO DE PAGAMENTO - NF", "", [], []);
+            return word == "OPME" ? [await TemplateAsync(boardId, Model, token), payment] : [payment];
+        }
         public Task<TrelloCardLink> CreateCardAsync(string boardId, InvoiceCardRequest input, string marker, CancellationToken token)
         {
             Creates++;

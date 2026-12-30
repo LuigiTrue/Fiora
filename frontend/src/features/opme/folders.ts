@@ -69,6 +69,15 @@ export async function bytesOf(file: Blob) {
   return new Uint8Array(await file.arrayBuffer())
 }
 
+/** A pasta já tem um PDF com este conteúdo, com qualquer nome? */
+export async function holds(dir: Dir, data: Uint8Array<ArrayBuffer>) {
+  const same = (await pdfsIn(dir)).filter(file => file.size === data.byteLength)
+  if (!same.length) return false
+  const wanted = await digest(data)
+  for (const file of same) if (await digest(await bytesOf(file)) === wanted) return true
+  return false
+}
+
 /** Tira um arquivo da pasta sem apagar: ele vai para "Substituídos", com o resumo do conteúdo quando o nome já existe lá. */
 export async function archiveFile(dir: Dir, name: string, signal: AbortSignal) {
   const data = await bytesOf(await (await dir.getFileHandle(name)).getFile())

@@ -86,6 +86,10 @@ public sealed class OpmePdf(SupportingPdf supporting)
     private static readonly Regex SlipDocument = Rx(@"(?<![A-Z0-9])(NF-?E?|PV|PED(?:IDO)?)\s*0*(\d{1,9})((?:\s*[-/]\s*\d{1,3}){0,2})(?![A-Z0-9])");
     private static readonly Regex CnpjText = Rx(@"(?<![\d.])\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}(?!\d)");
     private static readonly Regex ExitTitle = Rx(@"\bSAIDAS?\b|\bBAIXAS?\b|\bDISPENSACAO\b|\bREQUISICAO\b|\bSOLICITACAO DE PRODUTOS?\b|\bMOVIMENTACAO\b|\bTRANSFERENCIA\b");
+    // O campo Observação do relatório de saída vai até os dados de recebimento e a tabela de produtos.
+    private static readonly Regex Observation = Rx(@"\bOBSERVAC(?:AO|OES)\b\s*:?(.{0,2000}?)(?=\bUSUARIO\s+RECEBIMENTO\b|\bPRODUTO\s+LOTE\b|$)");
+    // "NF 24680", "NF: 24.680", "NF-e nº 024680" ou "NF 24680, 24681". O número solto, sem "NF", não vale.
+    private static readonly Regex CitedNote = Rx(@"(?<![A-Z0-9])NFS?(?:-?E)?[\s.:#-]{0,4}(?:N[Oº°]?(?![A-Z])[\s.:º°]{0,3})?((?:\d{1,3}(?:\.\d{3})+|\d{1,9})(?![\d])(?:\s*(?:[,;/]|\bE\b)\s*\d{4,9}(?![\d/]))*)(?![A-Z0-9])");
     private static readonly Regex EntryTitle = Rx(@"\bENTRADA DE PRODUTOS?\b|\bCOMPROVANTE DE ENTRADA\b|\bRESPONSAVEL PELA ENTRADA\b|\bDOCUMENTO DE ENTRADA\b");
 
     /// <summary>Linha visual da página. Cada caractere guarda a própria posição, para achar o valor abaixo de um rótulo.</summary>
@@ -280,8 +284,9 @@ public sealed class OpmePdf(SupportingPdf supporting)
     });
 
     /// <summary>
-    /// Compara um relatório do Soul MV com o processo. A entrada confere por número da NF e CNPJ. A saída confere por paciente,
-    /// aviso de cirurgia, atendimento ou lote, porque o relatório de saída não traz a nota do fornecedor.
+    /// Compara um relatório do Soul MV com o processo. A entrada confere por número da NF e CNPJ. A saída só confere quando as
+    /// Observações citam "NF" e o número da nota: o mesmo paciente pode ter notas de mais de um procedimento. Paciente, aviso,
+    /// atendimento e lote aparecem como apoio, para quem escolhe o arquivo à mão.
     /// </summary>
     public OpmeReport ReadReport(string file, byte[] pdf, OpmeReportQuery query)
     {
@@ -296,13 +301,19 @@ public sealed class OpmePdf(SupportingPdf supporting)
         }
         bool Has(string? number, int length) => SupportingPdf.Digits(number).TrimStart('0') is { } n && n.Length >= length && Regex.IsMatch(flat, @"(?<![A-Z0-9])0*" + n + @"(?![A-Z0-9])");
         var patient = Regex.Replace(InvoiceRules.Normalize(query.Patient ?? ""), @"[^A-Z]+", " ").Trim();
+        var cited = Observation.Matches(flat).SelectMany(o => CitedNote.Matches(o.Groups[1].Value)).SelectMany(m => Regex.Split(m.Groups[1].Value, @"[^\d.]+"))
+            .Select(n => SupportingPdf.Digits(n).TrimStart('0')).Where(n => n.Length > 0).Distinct().Take(6).ToArray();
+        var number = SupportingPdf.Digits(query.Number).TrimStart('0');
+        var noted = number.Length > 0 && cited.Contains(number);
         var evidence = new[]
         {
+            noted ? "NF nas observações" : null,
             patient.Contains(' ') && (" " + Regex.Replace(flat, @"[^A-Z]+", " ") + " ").Contains(" " + patient + " ", StringComparison.Ordinal) ? "Nome do paciente" : null,
             Has(query.Notice, 4) ? "Aviso de cirurgia" : null, Has(query.Attendance, 5) ? "Atendimento" : null,
             (query.Lots ?? []).Take(40).Any(l => l is { Length: >= 4 and <= 25 } && Regex.IsMatch(flat, @"(?<![A-Z0-9])" + Regex.Escape(InvoiceRules.Normalize(l)) + @"(?![A-Z0-9])")) ? "Lote do produto" : null,
         }.OfType<string>().ToArray();
-        return new(file, kind, pages, kind == Exit && evidence.Length > 0, evidence, null, null, null, null,
-            flat.Trim().Length == 0 ? "Este PDF é uma imagem, sem texto para ler." : kind == Entry ? "Este relatório é de entrada, não de saída." : null);
+        return new(file, kind, pages, kind == Exit && noted, evidence, noted ? number : cited.Length > 0 ? string.Join(", ", cited) : null, null, null, null,
+            flat.Trim().Length == 0 ? "Este PDF é uma imagem, sem texto para ler." : kind == Entry ? "Este relatório é de entrada, não de saída."
+            : kind != Exit || noted ? null : cited.Length > 0 ? "As observações citam a NF " + string.Join(", ", cited) + "." : "As observações não citam o número da NF.");
     }
 }

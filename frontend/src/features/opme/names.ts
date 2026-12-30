@@ -80,9 +80,12 @@ export function kindOf(file: string, patient: string): OpmeKind | undefined {
   return 'nota'
 }
 
+/** PDF da nota como veio do fornecedor, antes dos atestos. */
+export const originalName = (number: string) => 'NF ' + number + '.pdf'
+
 export const documentName = (kind: OpmeKind, supplier: string, number: string, patient: string) => {
   const base = safeFolder(supplier.toUpperCase() + ' ' + number)
-  return (kind === 'checklist' ? safeFolder(patient.toUpperCase()) : kind === 'nota' ? base :
+  return (kind === 'checklist' ? safeFolder(patient.toUpperCase()) : kind === 'nota' ? safeFolder('NF ' + number + ' - ' + supplier.toUpperCase()) :
     base + { entrada: ' - ENTRADA', saida: ' - SAIDA', boleto: ' - BOLETO' }[kind]) + '.pdf'
 }
 

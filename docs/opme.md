@@ -17,13 +17,15 @@ Em **Configurações → Integrações**, cada pessoa escolhe duas pastas, que v
 
 | Documento | Nome na pasta do paciente |
 | --- | --- |
-| Nota original | `<NF>.pdf` |
-| Nota com os atestos | `<FORNECEDOR> <NF>.pdf` |
+| Nota original | `NF <NF>.pdf` |
+| Nota com os atestos | `NF <NF> - <FORNECEDOR>.pdf` |
 | Entrada e saída | `<FORNECEDOR> <NF> - ENTRADA.pdf` e `- SAIDA.pdf` |
 | Checklist | `<PACIENTE>.pdf` |
 | Boleto | `<FORNECEDOR> <NF> - BOLETO.pdf` |
 
 A versão assinada recebe ` - ASSINADA <código>`. Um arquivo substituído vai para a subpasta `Substituídos`, nunca é apagado.
+
+Notas preparadas antes do prefixo `NF` continuam com o nome registrado no processo. Ao preparar de novo, a versão antiga vai para `Substituídos`.
 
 ## Uso
 
@@ -41,8 +43,8 @@ A versão assinada recebe ` - ASSINADA <código>`. Um arquivo substituído vai p
 **Processo.** As quatro etapas são abas e podem ser feitas em qualquer ordem. Ao voltar, a tela abre na primeira pendência.
 
 1. **Nota fiscal.** Use o PDF original da pasta ou uma nota nova do Portal Danfe, consultada pela chave lida no PDF. Se o Portal falhar, o PDF da pasta entra no lugar, com aviso. Posicione os três atestos.
-2. **Documentos.** Entrada e saída são procuradas na pasta dos relatórios. No checklist, veja página por página e selecione as do paciente. No boleto, confira o arquivo ou escolha **Sem boleto** e informe os dados para pagamento, que vão na descrição do cartão e podem ser guardados para o fornecedor.
-3. **Cartão no Trello.** Usa o modelo do quadro com OPME no nome. Lista, título, descrição, vencimento e etiquetas podem ser alterados. O que já está na pasta é anexado; o que for salvo depois é anexado na hora.
+2. **Documentos.** Entrada e saída são procuradas na pasta dos relatórios. A saída só é escolhida sozinha quando as Observações citam `NF` e o número da nota. No checklist, passe as páginas ou digite o número e selecione as do paciente. **Retirar página**, ou o X na lista das selecionadas, desfaz a escolha. No boleto, confira o arquivo ou escolha **Sem boleto** e informe os dados para pagamento, que vão na descrição do cartão e podem ser guardados para o fornecedor.
+3. **Cartão no Trello.** Usa o modelo do quadro com OPME no nome, mesmo oculto da lista. Se não houver, a tela avisa e deixa escolher outro. Lista, título, descrição, vencimento e etiquetas podem ser alterados. O que já está na pasta é anexado; o que for salvo depois é anexado na hora.
 4. **Assinaturas.** A nota vai para os três responsáveis e a entrada, para quem recebeu.
 
 **Sincronizar tudo**, na tela do mês, busca no Autentique as versões assinadas das pastas em aberto, guarda a cópia na pasta do paciente, troca o anexo no cartão e marca os itens do checklist. **Sincronizar assinaturas** faz o mesmo para uma pasta.
@@ -55,8 +57,12 @@ A versão assinada recebe ` - ASSINADA <código>`. Um arquivo substituído vai p
 - **Boleto:** valor e vencimento pela linha digitável. O número no nome do arquivo (`pvNNNNN`) é do pedido do fornecedor, não da NF, e não serve para vincular.
 - **Vínculo:** pelo número da nota, quando existe; depois por valor e vencimento únicos; e, havendo notas iguais, pela ordem. O vínculo pela ordem aparece marcado para conferência.
 - **Entrada:** confere por número da NF e CNPJ, como na Captura.
-- **Saída:** confere por nome do paciente, aviso de cirurgia, atendimento ou lote, porque o relatório não traz a nota do fornecedor. A regra foi escrita sem um exemplo real do relatório: valide com os primeiros e ajuste `ReadReport` em `OpmePdf.cs` se preciso.
+- **Saída:** só confere quando o campo **Observação** do Documento de Saída por Setor traz `NF` e o número da nota, porque o mesmo paciente pode ter notas de mais de um procedimento. Valem `NF 24680`, `NF24680`, `NF: 24.680`, `NF-e nº 024680` e listas (`NF 24679, 24680`). Número sem `NF` ou fora das Observações não vale. Paciente, aviso, atendimento e lote aparecem só como apoio para quem escolhe o arquivo à mão.
 - **Checklist:** é imagem. As páginas já usadas ficam lembradas neste navegador por código, sem nome de paciente.
+
+## Modelo do cartão
+
+No Trello, **Ocultar da lista** arquiva o cartão modelo, mas ele continua sendo modelo. Quando nenhum modelo à vista tem OPME no nome, o Fiora procura entre os cartões arquivados do quadro, do mais novo para o mais antigo, e guarda o resultado por cinco minutos. A cópia sempre nasce na lista escolhida, à vista. A Captura continua usando só os modelos à vista.
 
 ## Dados e privacidade
 

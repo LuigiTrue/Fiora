@@ -64,12 +64,13 @@ public sealed class TrelloCardTests : IDisposable
         public bool FailLast;
         public bool WrongBoard;
         public bool Denied;
+        public bool Archived;
         public readonly List<string> Updates = [];
         private string description = "";
         private static HttpResponseMessage Json(object data) => new(HttpStatusCode.OK) { Content = JsonContent.Create(data) };
-        private object Link => new { id = Card, idBoard = Board, desc = description, shortUrl = "https://trello.com/c/abcd1234" };
+        private object Link => new { id = Card, idBoard = Board, desc = description, shortUrl = "https://trello.com/c/abcd1234", closed = Archived };
         private object Details(bool copy) => new {
-            id = copy ? Card : Model, idBoard = WrongBoard ? "other" : Board, isTemplate = !copy, closed = false,
+            id = copy ? Card : Model, idBoard = WrongBoard ? "other" : Board, isTemplate = !copy, closed = Archived,
             name = Name, desc = copy ? description : "", idLabels = Array.Empty<string>(),
             checklists = new[] { new { name = "Checklist", pos = 1, checkItems = Items.Select((name,i) =>
                 new { name, pos = i, id = Item(i,copy), state = copy && Updates.Contains(Item(i,true)) ? "complete" : "incomplete" }) } }
@@ -108,6 +109,12 @@ public sealed class TrelloCardTests : IDisposable
                 return Json(Link);
             }
             Assert.Equal(HttpMethod.Put, request.Method);
+            if (uri.AbsolutePath == "/1/cards/" + Card)
+            {
+                Assert.False(data.GetProperty("closed").GetBoolean());
+                Archived = false;
+                return Json(Link);
+            }
             Assert.StartsWith("/1/cards/" + Card + "/checkItem/", uri.AbsolutePath);
             var id = uri.Segments.Last();
             Assert.Contains(id, new[] { Item(1,true), Item(2,true) });
@@ -127,6 +134,16 @@ public sealed class TrelloCardTests : IDisposable
         Assert.Equal(0, fake.Creates);
         Assert.Equal("created", (await service.CreateAsync("user", input, default)).Status);
         Assert.Equal(Card, (await service.CreateAsync("user", input, default)).Card!.Id);
+        Assert.Equal(1, fake.Creates);
+        Assert.Equal(new[] { Item(1,true), Item(2,true) }, fake.Updates);
+    }
+
+    [Fact]
+    public async Task CopyOfAnArchivedTemplateGoesBackToTheList()
+    {
+        fake.Archived = true;
+        Assert.Equal("created", (await service.CreateAsync("user", input, default)).Status);
+        Assert.False(fake.Archived);
         Assert.Equal(1, fake.Creates);
         Assert.Equal(new[] { Item(1,true), Item(2,true) }, fake.Updates);
     }

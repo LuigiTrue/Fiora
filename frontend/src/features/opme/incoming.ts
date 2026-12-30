@@ -2,8 +2,8 @@ import { batches, linkSlips, readInvoices, readSlips, type OpmeInvoice, type Opm
 import { supplierName } from '@/features/capture/documents'
 import { containsInvoiceNumber } from '@/features/capture/storage'
 import { safeName } from '@/features/capture/supporting/files'
-import { bytesOf, openMonth, pdfsIn, saveDocument } from './folders'
-import { documentName, patientFolderName, plain, slipsFolder } from './names'
+import { bytesOf, holds, openMonth, pdfsIn, saveDocument } from './folders'
+import { documentName, originalName, patientFolderName, plain, slipsFolder } from './names'
 
 export type Slip = { file: File; data: OpmeSlip }
 /** Uma nota recebida, já com o que a pessoa conferiu na prévia. */
@@ -105,7 +105,9 @@ export async function createFolders(root: FileSystemDirectoryHandle, input: { ye
         taken.push(name)
         result.created++
       }
-      await saveDocument(dir, draft.number + '.pdf', await bytesOf(draft.file), signal)
+      // A mesma nota pode já estar na pasta com outro nome.
+      const data = await bytesOf(draft.file)
+      if (!await holds(dir, data)) await saveDocument(dir, originalName(draft.number), data, signal)
       if (draft.slip >= 0) await saveDocument(dir, documentName('boleto', input.supplier(draft.invoice), draft.number, draft.patient), await bytesOf(input.slips[draft.slip].file), signal)
     } catch (error) {
       signal.throwIfAborted()

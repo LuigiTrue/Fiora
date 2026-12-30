@@ -51,7 +51,7 @@ export function SigningStep({ flow }: StepProps) {
   async function open() {
     await nota.run('Abrindo a nota preparada…', async signal => {
       if (!process || !key) throw new Error('Prepare a nota na etapa Nota fiscal.')
-      const base: SigningTarget = { key, name: flow.nameOf('nota').slice(0, -4), documentTitle: (flow.supplier + ' ' + process.number + ' · OPME').slice(0, 150), steps: { sign: {} },
+      const base: SigningTarget = { key, name: (process.documents.find(d => d.kind === 'nota')?.name || flow.nameOf('nota')).slice(0, -4), documentTitle: (flow.supplier + ' ' + process.number + ' · OPME').slice(0, 150), steps: { sign: {} },
         invoice: { numero: Number(process.number), fornecedor: process.supplier, valorTotal: process.total ?? 0 }, receipt: receipts?.nota, uncertain: !!receipts?.nota && receipts.nota.status !== 'sent' }
       if (sent(receipts?.nota)) return setTarget(base)
       const source = file('nota')
