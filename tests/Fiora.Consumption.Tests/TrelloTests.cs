@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Options;
+using Fiora.Models;
 using Fiora.Services.Implementatios;
 using Fiora.Services.Interfaces;
 using Xunit;
@@ -56,6 +57,58 @@ public sealed class TrelloTests
         var client = new HttpClient(transport) { BaseAddress = new("https://api.trello.com/1/") };
         return new(client, Options.Create(new TrelloOptions { ApiKey = Key, ApiToken = token, BoardId = board }),
             new TrelloState(clock), clock);
+    }
+
+    private sealed class FileFake(Func<HttpRequestMessage, HttpResponseMessage> reply) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => Task.FromResult(reply(request));
+    }
+    private static TrelloService Files(Func<HttpRequestMessage, HttpResponseMessage> reply) => new(new HttpClient(new FileFake(reply)) { BaseAddress = new("https://api.trello.com/1/") },
+        Options.Create(new TrelloOptions { ApiKey = Key, ApiToken = Token, BoardId = Short }), new TrelloState(new Clock()), new Clock());
+    private static TrelloAttachment Attachment(long bytes = 4) => new("000000000000000000000009", "NF 1.pdf", "application/pdf", bytes, true);
+
+    [Fact]
+    public async Task AttachmentDownloadNeverForwardsTheTokenAndStaysOnTrelloStorage()
+    {
+        var target = "https://trello-attachments.s3.amazonaws.com/arquivo.pdf";
+        var service = Files(request =>
+        {
+            if (request.RequestUri!.Host == "api.trello.com")
+            {
+                Assert.Equal("/1/cards/" + CardId + "/attachments/000000000000000000000009/download/NF%201.pdf", request.RequestUri.AbsolutePath);
+                Assert.Equal("OAuth", request.Headers.Authorization?.Scheme);
+                return new(HttpStatusCode.Found) { Headers = { Location = new(target) } };
+            }
+            Assert.Null(request.Headers.Authorization);
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3, 4]) };
+        });
+        Assert.Equal([1, 2, 3, 4], await service.DownloadAsync(CardId, Attachment(), 4, default));
+        // O tamanho informado pelo Trello pode faltar ou mentir: o limite vale para o que chega.
+        Assert.Equal(413, (await Assert.ThrowsAsync<TrelloException>(() => service.DownloadAsync(CardId, Attachment(1), 3, default))).Status);
+        Assert.Equal(413, (await Assert.ThrowsAsync<TrelloException>(() => service.DownloadAsync(CardId, Attachment(9), 4, default))).Status);
+        target = "https://example.invalid/arquivo.pdf";
+        Assert.Equal(502, (await Assert.ThrowsAsync<TrelloException>(() => service.DownloadAsync(CardId, Attachment(), 4, default))).Status);
+        Assert.Equal(404, (await Assert.ThrowsAsync<TrelloException>(() => Files(_ => new(HttpStatusCode.NotFound)).DownloadAsync(CardId, Attachment(), 4, default))).Status);
+    }
+
+    [Fact]
+    public async Task ChecklistItemIsWrittenAndTheAnswerIsChecked()
+    {
+        const string item = "000000000000000000000008";
+        var state = "";
+        var service = Files(request =>
+        {
+            Assert.Equal((HttpMethod.Put, "/1/cards/" + CardId + "/checkItem/" + item), (request.Method, request.RequestUri!.AbsolutePath));
+            state = request.Content!.ReadFromJsonAsync<System.Text.Json.JsonElement>().Result.GetProperty("state").GetString()!;
+            return Json(new { id = item, state });
+        });
+        await service.CheckItemAsync(CardId, item, true, default);
+        Assert.Equal("complete", state);
+        await service.CheckItemAsync(CardId, item, false, default);
+        Assert.Equal("incomplete", state);
+        Assert.Equal(400, (await Assert.ThrowsAsync<TrelloException>(() => service.CheckItemAsync(CardId, "../x", true, default))).Status);
+        Assert.Equal(422, (await Assert.ThrowsAsync<TrelloException>(() => Files(_ => new(HttpStatusCode.Unauthorized)).CheckItemAsync(CardId, item, true, default))).Status);
+        await Assert.ThrowsAsync<TrelloException>(() => Files(_ => Json(new { id = item, state = "incomplete" })).CheckItemAsync(CardId, item, true, default));
     }
 
     [Fact]

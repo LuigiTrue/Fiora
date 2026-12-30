@@ -50,7 +50,7 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
     SigningStore store, IConfiguration config, TrackingClock clock, InvoiceRules rules)
 {
     private readonly IDataProtector protector = provider.CreateProtector("Fiora.Invoices.Facts.v1");
-    private sealed record CardRecord(string DocumentId, TrelloCardLink? Card, string BoardId);
+    private sealed record CardRecord(string? DocumentId, TrelloCardLink? Card, string BoardId, bool Rejected = false, string? Replaces = null);
 
     // Recupera cartões anteriores à central apenas quando o recibo protegido confirma quadro, NF e documento.
     public async Task RecoverCards(string boardId, TrackingCard[] cards, CancellationToken ct)
@@ -264,15 +264,27 @@ public sealed class InvoiceRegister(IDbContextFactory<AppDbContext> factory, IDa
         try
         {
             var entry = store.Read<SigningEntry>(id);
-            if (entry?.Receipt.Status != "sent" || entry.Key != n.AccessKey || entry.Receipt.Sandbox != sandbox) return false;
             var previous = (n.SigningId, n.TrelloId);
-            n.SigningId = entry.Receipt.DocumentId;
-            n.SigningSandbox = sandbox;
-            var reservation = store.Read<CardRecord>("card-" + id);
-            if (n.TrelloId == null && reservation?.Card != null && reservation.DocumentId == n.SigningId)
+            if (entry?.Receipt.Status == "sent" && entry.Key == n.AccessKey && entry.Receipt.Sandbox == sandbox)
             {
-                n.TrelloId = reservation.Card.Id;
-                n.TrelloUrl = reservation.Card.Url;
+                n.SigningId = entry.Receipt.DocumentId;
+                n.SigningSandbox = sandbox;
+            }
+            // O cartão pode ter nascido antes do envio à assinatura; de outra versão do documento, não serve.
+            if (store.Read<CardRecord>("card-" + id) is { Rejected: false, Card: { } card } reservation && card.Id != n.TrelloId &&
+                (reservation.DocumentId == null || reservation.DocumentId == n.SigningId) &&
+                (n.TrelloId == null || reservation.Replaces == n.TrelloId))
+            {
+                if (n.TrelloId != null)
+                {
+                    clock.Log(n, "Vínculo refeito", $"Cartão {n.TrelloId} substituído pelo cartão {card.Id}, criado ou escolhido na Captura.", "Fiora", "Captura");
+                    // Etapa, anexos e boleto eram do cartão anterior. A próxima leitura da lista preenche os do novo.
+                    n.TrelloStage = n.TrelloList = n.Attachments = null;
+                    n.HasSlip = null;
+                    n.SyncedAt = n.AttemptedAt = null;
+                }
+                n.TrelloId = card.Id;
+                n.TrelloUrl = card.Url;
             }
             if (previous == (n.SigningId, n.TrelloId)) return false;
             clock.Log(n, "Vínculos", $"Envio {n.SigningId} · cartão {n.TrelloId ?? "pendente"}", "Fiora", "Recibos locais");

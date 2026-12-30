@@ -116,6 +116,8 @@ O sucesso HTTP 200 indica que o backend processou os documentos. O navegador ain
 | 503 | A integração está desligada ou o serviço está indisponível. |
 | 504 | O tempo da consulta se esgotou. |
 
+`POST /api/notas-fiscais/arquivo` lê a NF de um PDF escolhido pela pessoa, com as mesmas exigências, sem consultar o Portal. Multipart com `Pdf` (até 20 MiB) e `Chave` opcional, para o PDF sem texto. Retorna `InvoicePdf` com `chave`, `fornecedor`, `cnpj`, `numero`, `serie`, `emissao`, `valorTotal`, `vencimentos`, `informacoes` e `tracked`. O que o PDF não traz vem nulo; `chave` nula pede a digitação. Retorna 400 para PDF inválido ou chave digitada diferente da que está no PDF. `tracked` só é verdadeiro com fornecedor, emissão e total.
+
 Não registre corpos de requisição ou resposta desta rota em proxies, rastreamento ou serviços de telemetria. Consulte a [descrição do módulo](captura-nfe.md).
 
 ## Notas Fiscais de OPME
@@ -186,15 +188,16 @@ Os códigos 401 e 403 indicam problemas na sessão ou nas permissões do Fiora. 
 
 ## Cartão de pagamento da NF-e
 
-Os três endpoints usam POST com JSON, HTTPS, sessão, CSRF e respostas sem cache. Exigem `InvoicesEdit` e um envio confirmado ao Autentique pela mesma conta no mesmo ambiente. O Fiora recebe a chave para localizar o recibo. O Trello recebe somente os dados do cartão.
+Os quatro endpoints usam POST com JSON, HTTPS, sessão, CSRF e respostas sem cache. Exigem `InvoicesEdit`. O envio ao Autentique não é pré-requisito. O Fiora recebe a chave para localizar o recibo e o cartão. O Trello recebe somente os dados do cartão.
 
 | Rota | Comportamento |
 | --- | --- |
-| `/api/trello/notas/preparar` | Recebe `key` e `sandbox`. Retorna quadro, listas ativas, etiquetas e modelo com itens, ou confere o registro já existente. Não grava no Trello. |
-| `/api/trello/notas/cartao` | Recebe também `templateId`, `listId`, `title`, `description`, `due` (AAAA-MM-DD), `labelIds`, `taskIds` e `checkedIds`. Revalida a seleção e cria a cópia uma única vez. |
+| `/api/trello/notas/preparar` | Recebe `key` e `sandbox`. Retorna quadro, listas ativas, etiquetas e modelos com itens. Com cartão da nota já aberto, traz `status` `existing`, `card` e `notice`; com registro sem cartão aberto, `registered` e `notice`. Não grava no Trello. |
+| `/api/trello/notas/cartao` | Recebe também `templateId`, `listId`, `title`, `description`, `due` (AAAA-MM-DD), `labelIds`, `taskIds`, `checkedIds`, `quotation` e `confirmed`. Revalida a seleção e cria a cópia. Se a nota já tem cartão ou registro, só cria com `confirmed` verdadeiro; sem ele, retorna `existing` ou `registered`. |
+| `/api/trello/notas/cartao/existente` | Recebe `key`, `sandbox` e `cardId`. Vincula à nota o cartão que a preparação encontrou. Retorna 409 se o cartão encontrado mudou. |
 | `/api/trello/notas/checklist` | Recebe `key` e `sandbox`. Retoma apenas a conferência e o preenchimento dos itens da cópia registrada. |
 
-O retorno 200 indica prévia disponível (`ready`) ou cartão conferido (`created`). O retorno 202 indica criação incerta (`unknown`) ou checklist pendente (`partial`). Em caso de 409, confira a conta, o ambiente e o modelo. Uma recusa explícita da criação retorna 422. Consulte [operação e recuperação](trello.md#cartao-de-pagamento).
+O retorno 200 indica prévia disponível (`ready`), aviso a confirmar (`existing` ou `registered`) ou cartão conferido (`created`). O retorno 202 indica criação incerta (`unknown`) ou checklist pendente (`partial`). Em caso de 409, confira a conta, o ambiente e o modelo. Uma recusa explícita da criação retorna 422. Consulte [operação e recuperação](trello.md#cartao-de-pagamento).
 
 ### Acompanhamento de Notas Fiscais
 
@@ -202,6 +205,11 @@ Prefixo `/api/acompanhamento`. Todos os recursos exigem HTTPS e sessão. Leitura
 
 | Método e caminho | Entrada e resultado |
 | --- | --- |
+| GET `/cartoes` | `CardPanel`: cartões de nota fiscal da lista (`cards`), quantos ficaram de fora (`opme` e `others`), `readAt`, `verifiedAt` e `verifiedBy` da última verificação da lista inteira e `failure` quando o Trello não respondeu e a lista é a da última leitura. Não consulta o Autentique. |
+| GET `/cartoes/{cardId}` | `InvoiceCardPage`: o cartão com documentos e signatários, checklist (`tasks`), etiquetas, `invoiceId`, série, emissão e `source` (`xml`, `pdf` ou `registro`). 404 se o cartão saiu da lista. |
+| POST `/cartoes/{cardId}/checklist` | `itemId` e `complete`. Marca ou desmarca o item no Trello e retorna `InvoiceCardPage`. |
+| POST `/cartoes/verificar` | `cardId` opcional e `run`. Identifica a NF pelo XML ou PDF do cartão, consulta o Autentique e anexa as versões assinadas por todos. Sem `cardId`, segue em lotes: repita com o `run` devolvido enquanto `remaining` for maior que zero. 409 com outra verificação em andamento. |
+| POST `/cartoes/links` | `cards` e `signer` opcional. Links pendentes por signatário, só de quem está na vez, com `waiting` e `missing`. Exige `InvoicesEdit`. |
 | POST `/painel` | `TrackingFilter` com filtros, métrica, período, ordenação e página. Retorna `TrackingResult` com 25 itens por página, indicadores e gráficos. `text=true` inclui o texto de todas as pendências filtradas. Cada linha traz `problems` (rótulo curto do que falta e `unverified` quando o Fiora não conseguiu conferir) e `cardUrl`; `issues` mantém as categorias para filtros e gráficos. `total` é nulo nas fichas criadas por cartão do Trello sem valor conhecido. |
 | GET `/{id}` | `InvoiceDetail` com evidências, dados complementares, vínculos, parcelas e histórico. Cada pendência traz `label`, o mesmo rótulo curto do painel. `total` segue a mesma regra do painel. `drive` traz o vínculo da cotação com a pasta do Google Drive, quando houver. |
 | POST `/xml` | Multipart com um campo `xml` de até 8 MiB e `cardId` opcional. Com `cardId`, o XML só completa a ficha criada por esse cartão e retorna 409 se a NF não corresponder. Retorna `Registration` com `id` e `existing`. |
@@ -228,9 +236,9 @@ Os três POSTs exigem HTTPS, usuário de operações e antifalsificação. As re
 
 | Endpoint | Operação |
 | --- | --- |
-| `/api/acompanhamento/pastas` | Com corpo vazio em JSON ou filtro por id da nota ou cardId, lista os vínculos ativos e os metadados dos anexos. `key` é nulo nas fichas criadas pelo cartão que aguardam o XML. |
+| `/api/acompanhamento/pastas` | Com corpo vazio em JSON ou filtro por id da nota ou cardId, lista os vínculos ativos e os metadados dos anexos. A nota sem ficha entra pelo cartão feito na Captura. `key` é nulo nas fichas criadas pelo cartão que aguardam o XML. |
 | `/api/acompanhamento/anexo` | Multipart com CardId, Key e File. Confere vínculo, lista, formato e duplicidade antes do envio. Retorna verdadeiro para um novo anexo. |
-| `/api/autentique/versao` | Recebe chave. Recupera o PDF com assinaturas disponíveis para a conta autora ou retorna 204 se ainda não há assinatura. |
+| `/api/autentique/versao` | Recebe chave. Recupera, para a conta autora, o PDF assinado por todos. Retorna 204 enquanto faltar alguma assinatura. |
 
 ## Google Drive
 

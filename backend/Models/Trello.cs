@@ -104,14 +104,25 @@ public sealed record InvoiceCardRequest
     public string[]? LabelIds { get; init; }
     [StringLength(40)] public string? Quotation { get; init; }
     public required DateOnly Due { get; init; }
+    /// <summary>A pessoa leu o aviso de cartão ou registro existente e quer criar outro cartão.</summary>
+    public bool Confirmed { get; init; }
 }
 
+public sealed record InvoiceCardUse
+{
+    [StringLength(44, MinimumLength = 44)] public required string Key { get; init; }
+    public required bool Sandbox { get; init; }
+    [StringLength(24, MinimumLength = 24)] public required string CardId { get; init; }
+}
+
+/// <param name="Status">ready, existing (há um cartão desta NF), registered (há registro sem cartão aberto), created, partial ou unknown.</param>
+/// <param name="Notice">Aviso para mostrar antes de continuar. Ele não impede a criação.</param>
 public sealed record InvoiceCardPlan(
     [property: Required] string Status,
     [property: Required] string BoardName,
     [property: Required] TrelloList[] Lists,
     [property: Required] TrelloLabel[] Labels,
-    TrelloCardLink? Card, PaymentTemplate? Template = null, PaymentTemplate[]? Templates = null);
+    TrelloCardLink? Card, PaymentTemplate? Template = null, PaymentTemplate[]? Templates = null, string? Notice = null);
 
 public sealed record TrackingCard(string Id, string Title, string Description, string ListId, string Url,
     bool Closed, TrelloAttachment[] Attachments, CardTask[]? Tasks = null, DateTimeOffset? Due = null, string[]? Labels = null);

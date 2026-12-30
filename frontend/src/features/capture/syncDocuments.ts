@@ -1,8 +1,7 @@
 import { attach, completeFromXml, folders, signedVersion, type CardFolder } from '@/api/documents'
-import { ApiError } from '@/api/client'
-import { replaceAttachments, sync } from '@/api/tracking'
+import { replaceAttachments } from '@/api/tracking'
 import { supportingVersion, type SupportingKind } from '@/api/supporting'
-import { canChoose, destination, permitted } from './destination'
+import { plural } from '@/lib/format'
 import type { Result } from './workflow'
 import { invoiceFiles, supplierName, download } from './documents'
 import { archiveFolder, rememberedFolder } from './resume'
@@ -110,7 +109,7 @@ export async function supersede(directory: FileSystemDirectoryHandle, bases: str
 async function version(directory: FileSystemDirectoryHandle | undefined, card: Keyed, signal: AbortSignal) {
   const pdf = await signedVersion(card.key, signal)
   if (!pdf) return
-  // Uma versão parcial pode adquirir novas assinaturas. Cada versão ganha um nome próprio pelo resumo do conteúdo.
+  // Só chega aqui a nota assinada por todos. O nome próprio, pelo resumo do conteúdo, separa versões antigas.
   const name = folderName(card) + ' - ASSINADA ' + await digest(pdf) + '.pdf'
   if (!directory) {
     const file = new File([pdf], name, { type: 'application/pdf' })
@@ -122,13 +121,17 @@ async function version(directory: FileSystemDirectoryHandle | undefined, card: K
   return directory.getFileHandle(name)
 }
 
+/**
+ * Copia para o cartão os documentos da pasta da nota, com a versão assinada no lugar da original. `signedOnly` deixa fora a NF, a cotação
+ * e a entrada que ainda não têm todas as assinaturas: é a regra do segundo cartão de uma nota.
+ */
 export async function syncDocuments(root: FileSystemDirectoryHandle | undefined, target: { cardId?: string; id?: number },
-  signal: AbortSignal, capture?: Result, username?: string) {
+  signal: AbortSignal, capture?: Result, username?: string, signedOnly = false) {
   const cards = await folders(target, signal)
   if (!cards.length) return target.cardId ? 'Confira o vínculo, a lista e a descrição do cartão antes de sincronizar.' : ''
   const counts = new Map<string, number>()
   for (const card of cards) counts.set(folderName(card), (counts.get(folderName(card)) ?? 0) + 1)
-  let uploaded = 0, failed = 0, missing = 0, waiting = 0, created = 0, completed = 0, pending = 0, removed = 0, kept = 0, archived = 0
+  let uploaded = 0, failed = 0, missing = 0, waiting = 0, created = 0, completed = 0, pending = 0, removed = 0, kept = 0, archived = 0, held = 0
   let reason = ''
   function fail(error: unknown, fallback: string) {
     signal.throwIfAborted()
@@ -166,7 +169,8 @@ export async function syncDocuments(root: FileSystemDirectoryHandle | undefined,
         card = { ...fresh, key: fresh.key }
         completed++
       }
-      const local = dir ? await verifyXml(dir, card, !!selected || normalize(dir.name) !== name) : undefined
+      // Na captura a chave já é conhecida, e a nota aberta por PDF não tem XML. Um XML de outra nota continua barrando a pasta.
+      const local = dir ? await verifyXml(dir, card, !capture && (!!selected || normalize(dir.name) !== name)) : undefined
       const docs: Handle[] = local ? local.docs : capture?.downloads ? invoiceFiles(capture.name, capture.files, capture.processed?.pdf) : []
       if (!dir && !docs.length) throw new Error(configure)
       const signed: Signed[] = []
@@ -177,7 +181,8 @@ export async function syncDocuments(root: FileSystemDirectoryHandle | undefined,
           else waiting++
         } catch (error) { fail(error, 'Confira a versão do Autentique.') }
       }
-      if (dir) for (const doc of await supportingDocs(dir, card)) {
+      const supporting = dir ? await supportingDocs(dir, card) : []
+      if (dir) for (const doc of supporting) {
         try {
           const current = await supportingCopy(dir, card, doc, signal)
           if (current) signed.push(current)
@@ -186,7 +191,10 @@ export async function syncDocuments(root: FileSystemDirectoryHandle | undefined,
       // A versão sem assinatura não sobe quando já existe uma assinada: ela seria removida em seguida.
       const replaced = new Set(signed.flatMap(s => s.bases.map(normalize)))
       const attached = new Set(card.attachments.filter(a => a.isUpload).map(a => normalize(a.name)))
-      const queue = [...signed.map(s => s.file), ...docs.filter(d => !(/\.pdf$/i.test(d.name) && replaced.has(baseOf(d.name))))]
+      const unsigned = new Set(signedOnly ? [name, local?.xml || capture?.name || name, ...supporting.map(d => d.base)].map(normalize).filter(base => !replaced.has(base)) : [])
+      const pdf = (d: Handle, bases: Set<string>) => /\.pdf$/i.test(d.name) && bases.has(baseOf(d.name))
+      held += docs.filter(d => pdf(d, unsigned)).length
+      const queue = [...signed.map(s => s.file), ...docs.filter(d => !pdf(d, replaced) && !pdf(d, unsigned))]
       for (const handle of queue) {
         signal.throwIfAborted()
         try {
@@ -218,34 +226,14 @@ export async function syncDocuments(root: FileSystemDirectoryHandle | undefined,
       else fail(error, 'Confira a permissão da pasta padrão.')
     }
   }
-  return [created ? created + ' pasta(s) criada(s).' : '',
-    completed ? completed + ' nota(s) completada(s) pelo XML da pasta.' : '',
-    pending ? pending + ' pasta(s) aguardando o XML da NF.' : '',
-    uploaded ? uploaded + ' anexo(s) enviado(s).' : failed || missing || pending ? '' : 'Anexos em dia.',
-    removed ? removed + ' anexo(s) sem assinatura ou antigo(s) removido(s) do cartão.' : '',
-    kept ? kept + ' anexo(s) antigo(s) mantido(s): o Trello não permitiu excluir.' : '',
-    archived ? archived + ' arquivo(s) antigo(s) movido(s) para a subpasta ' + archiveFolder + '.' : '',
-    waiting ? 'Sem assinaturas disponíveis em ' + waiting + ' nota(s).' : '',
-    missing ? missing + ' pasta(s) não localizada(s).' : '', failed ? failed + ' falha(s). ' + reason : ''].filter(Boolean).join(' ')
-}
-
-export async function syncWithFolder(username: string, id?: number) {
-  const root = canChoose ? await destination(username).catch(() => undefined) : undefined
-  const allowed = root && await permitted(root).catch(() => false)
-  const result = await sync(id)
-  const status = result.message || result.updated + ' nota(s) verificada(s).'
-  if (result.failed) return status
-  if (!canChoose) return status + ' Para sincronizar pastas locais, use o Chrome ou Edge em HTTPS.'
-  if (!root || !allowed) return status + ' ' + configure
-  const files = await syncDocuments(root, { id }, AbortSignal.timeout(180000), undefined, username)
-    .catch(e => e instanceof ApiError ? e.message : 'Sincronização de anexos interrompida. Tente novamente.')
-  return status + ' ' + files
-}
-
-// O agendador do servidor só consulta metadados. Arquivos exigem uma página ativa com permissão.
-export async function afterBatch(username: string, signal: AbortSignal) {
-  if (!canChoose) return
-  const root = await destination(username)
-  if (!root || await root.queryPermission({ mode: 'readwrite' }) !== 'granted') return
-  return syncDocuments(root, {}, AbortSignal.any([signal, AbortSignal.timeout(180000)]), undefined, username)
+  return [created ? plural(created, 'pasta criada', 'pastas criadas') + '.' : '',
+    completed ? plural(completed, 'nota completada', 'notas completadas') + ' pelo XML da pasta.' : '',
+    pending ? plural(pending, 'pasta aguardando', 'pastas aguardando') + ' o XML da NF.' : '',
+    uploaded ? plural(uploaded, 'anexo enviado', 'anexos enviados') + '.' : failed || missing || pending ? '' : 'Anexos em dia.',
+    removed ? plural(removed, 'anexo substituído retirado', 'anexos substituídos retirados') + ' do cartão.' : '',
+    kept ? plural(kept, 'anexo antigo mantido', 'anexos antigos mantidos') + ': o Trello não permitiu excluir.' : '',
+    archived ? plural(archived, 'arquivo antigo movido', 'arquivos antigos movidos') + ' para a subpasta ' + archiveFolder + '.' : '',
+    held ? plural(held, 'documento fora do cartão até todos assinarem.', 'documentos fora do cartão até todos assinarem.') : '',
+    waiting && !held ? plural(waiting, 'nota aguardando', 'notas aguardando') + ' todas as assinaturas.' : '',
+    missing ? plural(missing, 'pasta não localizada', 'pastas não localizadas') + '.' : '', failed ? plural(failed, 'falha', 'falhas') + '. ' + reason : ''].filter(Boolean).join(' ')
 }

@@ -18,6 +18,12 @@ export function periodProblem({ from, to }: Period) {
   return addMonths(to, -PERIOD_MONTHS) > from ? `O período vai até ${PERIOD_MONTHS} meses.` : null
 }
 
+/** Período aberto (vencimento): uma das datas pode faltar, e não há limite de meses. */
+export function rangeProblem({ from, to }: Period) {
+  if ((from && !complete(from)) || (to && !complete(to))) return 'Confira a data digitada.'
+  return from && to && to < from ? 'O fim vem antes do início.' : null
+}
+
 export const lastMonths = (today: string): Period => ({ from: addMonths(today, -PERIOD_MONTHS), to: today })
 
 /** Período do endereço (`?de=&ate=`). Incompleto ou acima do limite, vale o padrão dos últimos 3 meses. */

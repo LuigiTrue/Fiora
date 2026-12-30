@@ -32,7 +32,7 @@ public sealed class ApiSessionTests
         await CsrfAsync(client);
         (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("operator", "Synthetic123!", false))).EnsureSuccessStatusCode();
         await CsrfAsync(client);
-        foreach (var endpoint in new[] { "preparar", "cartao", "checklist" })
+        foreach (var endpoint in new[] { "preparar", "cartao", "cartao/existente", "checklist" })
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(path + endpoint, lookup)).StatusCode);
         await ApiTestApp.FeaturesAsync(app, user.Id, Feature.InvoicesView, Feature.InvoicesEdit);
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
@@ -42,6 +42,62 @@ public sealed class ApiSessionTests
         Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
         Assert.Contains("NF-e", await result.Content.ReadAsStringAsync());
         Assert.True(result.Headers.CacheControl?.NoStore);
+    }
+
+    [Fact]
+    public async Task CardTrackingShowsProgressToReadersButKeepsLinksAndWritesForEditors()
+    {
+        using var app = new ApiTestApp();
+        var user = await ApiTestApp.UserAsync(app, "operator");
+        await ApiTestApp.FeaturesAsync(app, user.Id, Feature.InvoicesView);
+        using var client = await ApiTestApp.SignInAsync(app, "operator");
+        const string path = "/api/acompanhamento/cartoes";
+        // Sem lista configurada, a tela explica o que falta em vez de falhar.
+        var panel = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Conflict, panel.StatusCode);
+        Assert.Contains("lista do Trello", await panel.Content.ReadAsStringAsync());
+        await CsrfAsync(client);
+        foreach (var (route, body) in new (string, object)[] { ("/verificar", new { }), ("/links", new { cards = Array.Empty<string>() }),
+            ("/100000000000000000000001/checklist", new { itemId = "100000000000000000000002", complete = true }) })
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(path + route, body)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/acompanhamento/opcoes")).StatusCode);
+        await ApiTestApp.FeaturesAsync(app, user.Id, Feature.InvoicesView, Feature.InvoicesEdit);
+        client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path + "/verificar", new { })).StatusCode);
+    }
+
+    [Fact]
+    public async Task ChosenPdfIsReadAndRegisteredWithoutThePortal()
+    {
+        using var app = new ApiTestApp();
+        var user = await ApiTestApp.UserAsync(app, "operator");
+        await ApiTestApp.FeaturesAsync(app, user.Id, Feature.InvoicesView);
+        using var client = await ApiTestApp.SignInAsync(app, "operator");
+        const string path = "/api/notas-fiscais/arquivo";
+        async Task<HttpResponseMessage> Send(byte[] pdf, string? key = null)
+        {
+            var form = new MultipartFormDataContent { { new ByteArrayContent(pdf) { Headers = { ContentType = new("application/pdf") } }, "Pdf", "nota.pdf" } };
+            if (key != null) form.Add(new StringContent(key), "Chave");
+            await CsrfAsync(client);
+            return await client.PostAsync(path, form);
+        }
+        var note = OpmePdfTests.Danfe(900123, ["COTACAO 1234567"]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(note)).StatusCode);
+        await ApiTestApp.FeaturesAsync(app, user.Id, Feature.InvoicesView, Feature.InvoicesEdit);
+        var read = await (await Send(note)).Content.ReadFromJsonAsync<InvoicePdf>();
+        Assert.Equal((OpmePdfTests.Key(900123), "FORNECEDOR TESTE LTDA", 900123, 1), (read!.Chave, read.Fornecedor, read.Numero, read.Serie));
+        Assert.Equal((new DateOnly(2026, 12, 15), 1464.84m, true), (read.Emissao, read.ValorTotal, read.Tracked));
+        Assert.Equal([new DateOnly(2027, 1, 14)], read.Vencimentos);
+        Assert.Contains("1234567", read.Informacoes);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(note, OpmePdfTests.Key(900124))).StatusCode);
+        // Imagem digitalizada: a chave digitada identifica a nota, e o que não se leu continua nulo.
+        var scan = OpmePdfTests.Pdf();
+        Assert.Null((await (await Send(scan)).Content.ReadFromJsonAsync<InvoicePdf>())!.Chave);
+        var typed = await (await Send(scan, OpmePdfTests.Key(900125))).Content.ReadFromJsonAsync<InvoicePdf>();
+        Assert.Equal((900125, null, null, false), (typed!.Numero, typed.Fornecedor, typed.ValorTotal, typed.Tracked));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send("texto"u8.ToArray())).StatusCode);
+        await using var db = ApiTestApp.Db(app);
+        Assert.Equal("900123", (await db.Danfes.SingleAsync()).DanfeNumber);
     }
 
     [Fact]

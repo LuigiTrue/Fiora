@@ -18,6 +18,8 @@ async (page) => {
         case '/api/auth/csrf': return route.fulfill({ json: { token: 'teste' } })
         case '/api/autentique/registro': return route.fulfill({ status: 204 })
         case '/api/autentique/configuracao': return route.fulfill({ json: { signers: [], sandbox: true } })
+        case '/api/documentos-apoio/registro': return route.fulfill({ status: 204 })
+        case '/api/trello/notas/preparar': return route.fulfill({ json: { status: 'ready', boardName: 'Teste', lists: [], labels: [], templates: [] } })
         case '/api/notas-fiscais/captura':
           captures++
           return route.fulfill({ json: invoice })
@@ -25,7 +27,6 @@ async (page) => {
       }
     })
     await tab.addInitScript(() => {
-      window.showDirectoryPicker = () => navigator.storage.getDirectory()
       window.draws = 0
       const getContext = HTMLCanvasElement.prototype.getContext
       HTMLCanvasElement.prototype.getContext = function (...args) {
@@ -58,6 +59,7 @@ async (page) => {
       }, n)
       await tab.fill('#nf-key', String(n).repeat(44))
       await tab.keyboard.press('Enter')
+      await btn('Posicionar atestos').click()
       await field.waitFor()
       const draws = await tab.evaluate(() => window.draws)
       const original = await style()
@@ -72,16 +74,14 @@ async (page) => {
       if (await style() !== resized) throw Error('Refazer alterou a largura')
       if (await tab.evaluate(() => window.draws) !== draws) throw Error('PDF redesenhado ao editar')
       await btn('Cancelar').click()
-      await btn('Retomar atestos').click()
+      await btn('Posicionar atestos').click()
       await field.waitFor()
       if (await style() !== resized) throw Error('Rascunho divergente')
       await btn('Confirmar e gerar atestos').click()
-      await tab.getByText('Visualizar documento', { exact: true }).waitFor()
-      const urls = await tab.evaluate(() => [...document.querySelectorAll('a[href^="blob:"]')].map(a => a.href))
-      if (urls.length !== 3 || new Set(urls).size !== 2) throw Error('Prévias duplicadas')
-      await btn('Cancelar').click()
+      await btn('Refazer atestos').waitFor()
       await tab.waitForFunction(() => !document.querySelector('.nf-paper'))
       if (tab.workers().length) throw Error('Worker ainda ativo após a confirmação')
+      await btn('Buscar outra nota').click()
     }
     if (captures !== 2) throw Error('A retomada fez nova captura')
     return { captures }

@@ -32,7 +32,7 @@ public sealed class OpmePdfTests
     }
 
     // O bloco de informações quebra no meio das palavras, como nos DANFEs dos fornecedores.
-    private static byte[] Danfe(int number, string[] notes, string due = "14/01/2027", string total = "1.464,84") => Pdf([
+    internal static byte[] Danfe(int number, string[] notes, string due = "14/01/2027", string total = "1.464,84") => Pdf([
         (30, 800, "RECEBEMOS DE FORNECEDOR TESTE LTDA OS PRODUTOS E/OU SERVICOS CONSTANTES DA NOTA FISCAL"),
         (330, 730, string.Join(' ', Key(number).Chunk(4).Select(c => new string(c)))),
         (480, 660, "DATA DA EMISSAO"), (482, 650, "15/12/2026"),

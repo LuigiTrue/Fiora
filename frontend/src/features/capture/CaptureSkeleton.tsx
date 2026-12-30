@@ -1,13 +1,9 @@
-import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import '@/features/opme/opme.css'
 
-export function CaptureSkeleton({ result = false }: { result?: boolean }) {
-  return <Card className="mx-auto w-full max-w-4xl" role="status" aria-label={result ? 'Consultando a nota' : 'Carregando captura'}>
-    <CardContent className="grid gap-4">
-      <Skeleton className="h-5 w-44" />
-      <Skeleton className="h-11 w-full" />
-      <div className="flex gap-4"><Skeleton className="h-10 grow" /><Skeleton className="h-10 w-24" /></div>
-      {!result && <Skeleton className="ml-auto h-10 w-48" />}
-    </CardContent>
-  </Card>
+/** Mesmo desenho do painel Abrir uma nota. */
+export function CaptureSkeleton() {
+  return <div className="hd-page" role="status" aria-label="Carregando a captura"><section className="section-panel stk-panel"><div className="opme-body nf-sk">
+    <Skeleton className="h-6 w-48" /><Skeleton className="opme-sk-field" /><Skeleton className="opme-sk-field" /><Skeleton className="opme-sk-field" /><Skeleton className="ml-auto h-9 w-40" />
+  </div></section></div>
 }

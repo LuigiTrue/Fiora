@@ -2,29 +2,49 @@ import { post, request } from './client'
 import type { components } from './schema'
 
 type Data = components['schemas']
-export type Panel = Data['TrackingResult']
-export type Filter = Data['TrackingFilter']
-export type Detail = Data['InvoiceDetail']
-export type Review = Data['ReviewInvoice']
 export type List = Data['TrelloList']
+export type Options = Data['TrackingOptions']
+export type CardPanel = Data['CardPanel']
+export type InvoiceCard = Data['InvoiceCard']
+export type CardDocument = Data['CardDocument']
+export type InvoiceCardPage = Data['InvoiceCardPage']
+export type CardCheck = Data['CardCheck']
+export type PendingLinks = Data['PendingLinks']
 
-export async function panel(filter: Filter, signal?: AbortSignal): Promise<Panel> {
-  return (await post('/api/acompanhamento/painel',filter,signal)).json()
+/** Cartões de nota fiscal da lista do Trello, com as assinaturas da última verificação. Não consulta o Autentique. */
+export async function cards(signal?: AbortSignal): Promise<CardPanel> {
+  return (await request('/api/acompanhamento/cartoes',{signal})).json()
 }
-export async function detail(id: number, signal?: AbortSignal): Promise<Detail> {
-  return (await request(`/api/acompanhamento/${id}`,{signal})).json()
+export async function card(cardId: string, signal?: AbortSignal): Promise<InvoiceCardPage> {
+  return (await request(`/api/acompanhamento/cartoes/${encodeURIComponent(cardId)}`,{signal})).json()
 }
+/** Marca ou desmarca um item do checklist no cartão do Trello. */
+export async function checkTask(cardId: string, itemId: string, complete: boolean, signal?: AbortSignal): Promise<InvoiceCardPage> {
+  return (await post(`/api/acompanhamento/cartoes/${encodeURIComponent(cardId)}/checklist`,{itemId,complete},signal)).json()
+}
+/** Um lote da verificação de assinaturas. Repita com `run` enquanto `remaining` for maior que zero. */
+export async function verifyCards(input: Data['CardCheckInput'], signal?: AbortSignal): Promise<CardCheck> {
+  return (await post('/api/acompanhamento/cartoes/verificar',input,signal)).json()
+}
+export async function pendingLinks(ids: string[], signer?: string, signal?: AbortSignal): Promise<PendingLinks> {
+  return (await post('/api/acompanhamento/cartoes/links',{cards:ids,signer:signer || null},signal)).json()
+}
+
 export async function lists(signal: AbortSignal): Promise<List[]> {
   return (await request('/api/acompanhamento/listas',{signal})).json()
 }
-export async function sync(id?: number): Promise<Data['SyncResult']> {
-  return (await post('/api/acompanhamento/sincronizar',{id},AbortSignal.timeout(90000))).json()
+export async function options(signal?: AbortSignal): Promise<Options> {
+  return (await request('/api/acompanhamento/opcoes',{signal})).json()
 }
-export async function register(data: FormData | Data['ManualInvoice']): Promise<Data['Registration']> {
-  return (await post(data instanceof FormData ? '/api/acompanhamento/xml' : '/api/acompanhamento/manual',data)).json()
+export const configure = (data: Options) => post('/api/acompanhamento/opcoes',data)
+/** Atualiza as fichas das notas pela lista do Trello, inclusive as de cartões novos. */
+export async function sync(id?: number, signal?: AbortSignal): Promise<Data['SyncResult']> {
+  const limit = AbortSignal.timeout(90000)
+  return (await post('/api/acompanhamento/sincronizar',{id},signal ? AbortSignal.any([signal,limit]) : limit)).json()
 }
-export const review = (id: number,data: Review) => post(`/api/acompanhamento/${id}/revisar`,data)
-export const configure = (data: Panel['options']) => post('/api/acompanhamento/opcoes',data)
+export async function register(data: FormData): Promise<Data['Registration']> {
+  return (await post('/api/acompanhamento/xml',data)).json()
+}
 export const saveReference = (key: string,pdf: string) => post('/api/acompanhamento/referencia',{key,pdf})
 
 export type InvoiceProducts = Data['InvoiceProductList']
@@ -46,17 +66,10 @@ export async function productSolicitations(itemId: number, signal?: AbortSignal)
 }
 
 export type PaymentDetails = Data['PaymentDetailsView']
-export type CardPayment = Data['CardPayment']
 export const paymentMarkers = { start: '--- Dados para pagamento ---', end: '--- Fim dos dados para pagamento ---' }
 /** Sugestão de dados bancários a partir das informações complementares da NF. Sem padrão garantido. */
 export async function paymentSuggestion(text: string, signal?: AbortSignal): Promise<PaymentDetails> {
   return (await post('/api/acompanhamento/pagamento/dados',{text},signal)).json()
-}
-export async function invoicePayment(id: number, signal?: AbortSignal): Promise<CardPayment> {
-  return (await request(`/api/acompanhamento/${id}/pagamento`,{signal})).json()
-}
-export async function saveInvoicePayment(id: number, block: string): Promise<CardPayment> {
-  return (await post(`/api/acompanhamento/${id}/pagamento`,{block})).json()
 }
 /** Remove do cartão as versões sem assinatura (ou assinaturas antigas) do documento mantido. */
 export async function replaceAttachments(cardId: string, key: string, name: string, signal?: AbortSignal): Promise<Data['ReplaceResult']> {

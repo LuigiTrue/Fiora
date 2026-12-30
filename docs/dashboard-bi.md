@@ -43,7 +43,7 @@ Todas as regras somam os filhos no produto mestre ([famílias](arquitetura.md#fa
 | --- | --- | --- |
 | SCs em aberto | SCs emitidas nos últimos 3 meses com saldo a receber e item não cancelado, e a soma dos itens ([regras](acompanhamento-entregas.md)) | Acompanhamento de Entregas |
 | Entregas atrasadas | Itens dessas SCs com data prevista vencida; a descrição conta os que estão sem data | Acompanhamento de Entregas, só atrasadas |
-| Notas com pendência | Notas na lista de origem do Trello com alguma pendência aberta ([regras](acompanhamento.md)). O cartão mostra só o total; o que falta em cada nota fica na tela dela | `/NotasFiscais/Acompanhamento?pendencia=pendentes` |
+| Notas a assinar | Notas da lista do Trello com documento aguardando assinatura, conforme a última verificação ([regras](acompanhamento.md#verificar-assinaturas)) | `/NotasFiscais/Acompanhamento?situacao=aguardando` |
 | Faltas na reposição | Produtos do 997 e do 998 sem saldo ou críticos, com as mesmas faixas da aba Indicadores da Reposição | `/Reposicao?aba=indicadores` |
 
 O total de notas segue a permissão do Acompanhamento: cada área (`purchases`, `invoices`, `replenishment`) vem nula para quem não a consulta, e o cartão some. A data do espelho de estoque fica na linha de atualização, com link para a Atualização de dados.

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { Tabs } from 'radix-ui'
-import { Boxes, Plus, Menu, PackageX, Warehouse } from 'lucide-react'
+import { Boxes, CircleCheck, CircleDashed, FileCheck2, Plus, Menu, PackageX, Warehouse } from 'lucide-react'
 import { PageHeader, SectionPanel, StatCard } from '@/components/fiora/shared'
 import { unitPrice } from '@/lib/format'
 import { Quantity, Rate, Unit } from '@/components/shared/Quantity'
@@ -42,10 +42,13 @@ import { AccessLink } from '@/components/shared/AccessLink'
 import { PasswordField } from '@/components/shared/PasswordField'
 import { AccessNotice } from '@/features/access/AccessNotice'
 import { ColumnChart } from '@/components/shared/ColumnChart'
+import { StageList } from '@/features/opme/parts'
+import '@/features/opme/opme.css'
 import { PeriodFilter } from '@/components/shared/PeriodFilter'
 import { CatalogChip } from '@/features/settings/CatalogParts'
 import { ProductScopeBar } from '@/components/shared/ProductScope'
 import type { Scope } from '@/lib/productScope'
+import { rangeProblem } from '@/lib/period'
 import { SegmentedChoice } from '@/components/shared/SegmentedChoice'
 import { Table, Metric, ItemName } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
@@ -238,6 +241,7 @@ function Library() {
             <CatalogChips />
             <CatalogScope />
             <CatalogPeriod />
+            <CatalogStages />
             <CatalogAccess />
             <SectionPanel title="Navegação e feedback">
               <div className="grid min-w-0 gap-4 p-5 pt-0">
@@ -348,12 +352,27 @@ function CatalogScope() {
   </SectionPanel>
 }
 
-// Período com limite de 3 meses, usado nas telas de SC.
+// Período com limite de 3 meses, usado nas telas de SC, e período aberto, usado no vencimento das notas.
 function CatalogPeriod() {
   const [period, setPeriod] = useState({ from: '2026-01-15', to: '2026-03-31' })
+  const [due, setDue] = useState({ from: '', to: '2026-01-10' })
   return <SectionPanel id="periodo" title="Filtro de período"
-    description="PeriodFilter: duas datas nativas e limite de 3 meses. Período incompleto ou longo demais mostra o aviso e não muda a lista.">
-    <div className="px-5 pb-5" data-testid="period"><PeriodFilter legend="Emissão" value={period} max="2026-12-31" onChange={setPeriod} /></div>
+    description="PeriodFilter: duas datas nativas e limite de 3 meses. Período incompleto ou longo demais mostra o aviso e não muda a lista. Com check, a regra muda: no vencimento, uma data só já filtra.">
+    <div className="grid justify-items-start gap-3 px-5 pb-5" data-testid="period"><PeriodFilter legend="Emissão" value={period} max="2026-12-31" onChange={setPeriod} />
+      <PeriodFilter legend="Vencimento" value={due} check={rangeProblem} onChange={setDue} /></div>
+  </SectionPanel>
+}
+
+// Andamento de uma nota, no topo do processo de OPME e da nota aberta na Captura.
+function CatalogStages() {
+  return <SectionPanel id="andamento" title="Andamento dos documentos"
+    description="StageList: em que ponto está cada documento da nota. Concluído em verde, em andamento em terracota e pendente sem cor, sempre com texto.">
+    <div data-testid="stages"><StageList label="Exemplo de andamento" stages={[
+      { id: 'nota', label: 'Nota fiscal', text: 'Enviada para assinatura', tone: 'done', Icon: CircleCheck },
+      { id: 'cotacao', label: 'Cotação', text: 'Salva, sem envio', tone: 'part', Icon: FileCheck2 },
+      { id: 'entrada', label: 'Entrada', text: 'Pendente', tone: 'none', Icon: CircleDashed },
+      { id: 'cartao', label: 'Cartão no Trello', text: 'Pendente', tone: 'none', Icon: CircleDashed },
+    ]} /></div>
   </SectionPanel>
 }
 

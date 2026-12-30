@@ -5,26 +5,27 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/api/client'
-import { send, check, registered, type Receipt } from '@/api/autentique'
+import { send, check, registered, type Draft, type Receipt } from '@/api/autentique'
 import { labels, type FieldId } from '../attestation/layout'
 import { Working } from '../Processing'
 import { money, stamp } from '@/lib/format'
-import type { Result, useWorkflow } from '../workflow'
+import type { Result } from '../workflow'
 import { defaults, invalid, normalize, People, useDefaults } from './People'
 
-/** O que o envio usa da nota. A Captura passa o resultado inteiro; o OPME monta só estes campos. */
+/** O que o envio usa da nota, na Captura e no OPME. */
 export type SigningTarget = Pick<Result, 'key' | 'name' | 'documentTitle' | 'signing' | 'receipt' | 'uncertain' | 'processed'> & {
   invoice: Pick<Result['invoice'], 'numero' | 'fornecedor' | 'valorTotal'>
   steps: { sign: { error?: string } }
 }
-type Props = { result: SigningTarget; processedUrl?: string; update: ReturnType<typeof useWorkflow>['signing']; close: () => void
-  /** Posição do envio no fluxo e texto do botão que fecha o comprovante. */
-  step?: string; finish?: string }
+type Update = (draft: Draft | undefined, status: 'running' | 'done' | 'error' | 'skipped', receipt?: Receipt, error?: string, uncertain?: boolean) => void
+type Props = { result: SigningTarget; processedUrl?: string; update: Update; close: () => void
+  /** Posição do envio no fluxo de quem o abriu. */
+  step: string }
 const uncertainMessage = 'O envio ainda não foi confirmado. Confira o registro no Autentique antes de prosseguir.'
 const body = 'grid min-w-0 gap-4 overflow-y-auto px-5 py-4'
 const footer = 'flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3'
 
-function ReceiptView({ receipt, close, enter, finish }: { receipt: Receipt; close: () => void; enter: boolean; finish: string }) {
+function ReceiptView({ receipt, close, enter }: { receipt: Receipt; close: () => void; enter: boolean }) {
   const [message, setMessage] = useState('')
   const links = ['RECEBIMENTO', 'ATESTO_1', 'ATESTO_2'].flatMap(id => receipt.signers.filter(s => s.person.field === id && s.link))
   async function copy(text: string) {
@@ -59,7 +60,7 @@ function ReceiptView({ receipt, close, enter, finish }: { receipt: Receipt; clos
       </div>
       <span role="status" className="text-muted-foreground">{message || 'Compartilhe cada link somente com o respectivo signatário.'}</span>
     </div>
-    <div className={footer}><Button onClick={close}>{finish}</Button></div>
+    <div className={footer}><Button onClick={close}>Fechar</Button></div>
   </>
 }
 
@@ -128,7 +129,7 @@ function SendForm({ result, update, close, processedUrl }: Props) {
           <div className="grid min-w-0 gap-1 wrap-anywhere">
             <strong>{result.name}.pdf</strong>
             <span className="text-muted-foreground">{processed.pageCount} {processed.pageCount === 1 ? 'página' : 'páginas'} · {
-              money(result.invoice.valorTotal)}</span>
+              money(result.invoice.valorTotal, 'Total não identificado')}</span>
           </div>
           <Button variant="outline" asChild><a href={processedUrl} target="_blank" rel="noopener noreferrer">
             <ExternalLink />Visualizar documento</a></Button>
@@ -157,7 +158,7 @@ function SendForm({ result, update, close, processedUrl }: Props) {
 }
 
 export function SigningDialog(props: Props) {
-  const { result, close, step = 'Etapa 3 de 5', finish = 'Finalizar processamento' } = props
+  const { result, close, step } = props
   const done = result.receipt?.status === 'sent'
   const [sentOnOpen] = useState(done)
   const Icon = done ? CircleCheck : FilePenLine
@@ -172,7 +173,7 @@ export function SigningDialog(props: Props) {
         </div>
         <span className="ml-auto shrink-0 text-xs font-semibold text-(--action-ink)">{step}</span>
       </header>
-      {done ? <ReceiptView receipt={result.receipt!} close={close} enter={!sentOnOpen} finish={finish} /> : <SendForm {...props} />}
+      {done ? <ReceiptView receipt={result.receipt!} close={close} enter={!sentOnOpen} /> : <SendForm {...props} />}
     </DialogContent>
   </Dialog>
 }

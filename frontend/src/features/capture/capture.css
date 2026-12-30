@@ -1,0 +1,16 @@
+/* Captura: só o arranjo próprio. Painéis, etapas, campos e botões são os do OPME. */
+button.opme-back { padding: 0; border: 0; background: none; box-shadow: none; }
+.nf-key { display: flex; align-items: center; gap: 10px; position: relative; min-width: 0; }
+.nf-key > svg { position: absolute; left: 12px; color: var(--muted-foreground); pointer-events: none; }
+.nf-key input { flex: 1; min-width: 0; padding-left: 38px; font-variant-numeric: tabular-nums; }
+.opme-field > label:has(.nf-count) { display: flex; justify-content: space-between; gap: 12px; }
+.nf-count { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.nf-count[data-over] { color: var(--destructive); }
+.nf-folder { width: 100%; justify-content: flex-start; min-width: 0; }
+.nf-folder span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nf-folder em { margin-left: auto; font-style: normal; color: var(--primary); }
+.nf-place { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.nf-place > p { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.nf-folders { gap: 8px; font-size: 13px; }
+.nf-folders legend { padding: 0 0 6px; }
+.nf-folders small, .nf-hint { font-size: 12px; color: var(--muted-foreground); }

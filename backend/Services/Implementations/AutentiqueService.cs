@@ -72,12 +72,13 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         return entry.Receipt;
     }
 
+    /// <summary>NF assinada por todos. Enquanto falta alguém, não há versão a guardar: ela se chamaria “ASSINADA” sem estar.</summary>
     public async Task<byte[]?> LatestAsync(string owner, string key, CancellationToken token)
     {
         Check(key, Sandbox);
         var receipt = Registered(owner,key);
         if (receipt?.Status != "sent" || receipt.DocumentId == null) return null;
-        return (await Download(receipt.DocumentId, 0, token)).Pdf;
+        return (await Download(receipt.DocumentId, receipt.Signers.Length - 1, token)).Pdf;
     }
 
     public async Task<SignedVersion?> VersionAsync(string owner, string? kind, string key, int known, CancellationToken token)
@@ -85,6 +86,76 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         Check(key, Sandbox);
         var receipt = kind == null ? Registered(owner, key) : RegisteredSupporting(owner, kind, key);
         return receipt?.Status != "sent" || receipt.DocumentId == null ? null : await Download(receipt.DocumentId, known, token);
+    }
+
+    /// <summary>
+    /// Atualiza nos recibos quem já assinou, sem depender da conta que enviou. Recebe os registros do cofre (nota, entrada ou
+    /// cotação), consulta vários documentos por pedido e devolve os que não puderam ser conferidos. Nada é enviado nem assinado.
+    /// </summary>
+    public async Task<string[]> RefreshAsync(string[] ids, CancellationToken token)
+    {
+        if (!Enabled || string.IsNullOrEmpty(Token)) throw new SigningException(503, "A integração com o Autentique não está configurada.");
+        var pending = ids.Distinct().Select(id => (Id: id, Entry: store.Read<SigningEntry>(id)))
+            .Where(e => e.Entry is { Receipt: { Status: "sent", DocumentId: not null } receipt } && receipt.Sandbox == Sandbox &&
+                receipt.Signers.Any(s => s.Status != "signed")).ToArray();
+        var failed = new List<string>();
+        foreach (var group in pending.Chunk(10))
+        {
+            var fields = group.Select((e, i) => $"d{i}: document(id: {JsonSerializer.Serialize(e.Entry!.Receipt.DocumentId)}) {{ id sandbox " +
+                "signatures { public_id email action { name } link { short_link } signed { created_at } } }");
+            using var request = Request(JsonContent.Create(new { query = "query { " + string.Join(" ", fields) + " }" }), Token!);
+            JsonElement data;
+            try
+            {
+                using var response = await http.SendAsync(request, token);
+                if (!response.IsSuccessStatusCode) throw Unavailable(response.StatusCode);
+                data = Child(await response.Content.ReadFromJsonAsync<JsonElement>(token), "data");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or IOException ||
+                ex is OperationCanceledException && !token.IsCancellationRequested)
+            { throw Unavailable(null); }
+            for (var i = 0; i < group.Length; i++)
+            {
+                var doc = Child(data, "d" + i);
+                var (id, _) = group[i];
+                if (Value(doc, "id") != group[i].Entry!.Receipt.DocumentId || Child(doc, "signatures").ValueKind != JsonValueKind.Array ||
+                    Child(doc, "sandbox").ValueKind != (Sandbox ? JsonValueKind.True : JsonValueKind.False)) { failed.Add(id); continue; }
+                IDisposable held;
+                // Outra pessoa está enviando ou conferindo o mesmo documento: fica para a próxima verificação.
+                try { held = store.Lock(id); }
+                catch (SigningException e) when (e.Status == 409) { failed.Add(id); continue; }
+                using var guard = held;
+                var entry = store.Read<SigningEntry>(id);
+                if (entry?.Receipt.DocumentId != Value(doc, "id")) { failed.Add(id); continue; }
+                var people = Child(doc, "signatures").EnumerateArray().Where(s => Value(Child(s, "action"), "name") == "SIGN").ToArray();
+                var signers = entry!.Receipt.Signers.Select(known =>
+                {
+                    var match = people.FirstOrDefault(s => Value(s, "public_id") is { } publicId && publicId == known.PublicId);
+                    if (match.ValueKind != JsonValueKind.Object)
+                        match = people.FirstOrDefault(s => string.Equals(Value(s, "email"), known.Person.Email, StringComparison.OrdinalIgnoreCase));
+                    if (match.ValueKind != JsonValueKind.Object) return known;
+                    // Assinatura já registrada não volta a ficar pendente.
+                    return known with { Status = known.Status == "signed" || Value(Child(match, "signed"), "created_at") != null ? "signed" : "pending",
+                        Link = known.Link ?? SafeUrl(Value(Child(match, "link"), "short_link")) };
+                }).ToArray();
+                if (!signers.SequenceEqual(entry.Receipt.Signers) || signers.Any(s => s.Link == null && s.Status != "signed"))
+                    await SaveReceipt(id, entry with { Receipt = entry.Receipt with { Signers = signers } }, token);
+            }
+        }
+        return failed.ToArray();
+    }
+
+    private static SigningException Unavailable(HttpStatusCode? status) => status == HttpStatusCode.TooManyRequests
+        ? new(429, "Limite do Autentique atingido. Aguarde um minuto e verifique de novo.")
+        : status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden ? new(503, "O Autentique recusou o acesso. Confira a credencial no servidor.")
+        : new(503, "O Autentique não respondeu. Verifique de novo em alguns minutos.");
+
+    /// <summary>PDF assinado de um registro do cofre, com quantas pessoas já assinaram.</summary>
+    public async Task<SignedVersion?> SignedAsync(string id, CancellationToken token)
+    {
+        if (!Enabled || string.IsNullOrEmpty(Token)) throw new SigningException(503, "A integração com o Autentique não está configurada.");
+        return store.Read<SigningEntry>(id) is { Receipt: { Status: "sent", DocumentId: { } document } receipt } && receipt.Sandbox == Sandbox
+            ? await Download(document, 0, token) : null;
     }
 
     private async Task<SignedVersion> Download(string documentId, int known, CancellationToken token)
@@ -287,9 +358,9 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
     {
         store.Write(id, entry);
         var receipt = entry.Receipt;
-        if (receipt.Status != "sent" || receipt.Signers.All(s => s.Link != null) || token.IsCancellationRequested) return receipt;
+        if (receipt.Status != "sent" || receipt.Signers.All(s => s.Link != null || s.Status == "signed") || token.IsCancellationRequested) return receipt;
         // Uma única operação com aliases para os links ausentes. Nunca repetir a criação do documento.
-        var fields = receipt.Signers.Select((s, i) => s.Link != null ? "" :
+        var fields = receipt.Signers.Select((s, i) => s.Link != null || s.Status == "signed" ? "" :
             $"s{i}: createLinkToSignature(public_id: {JsonSerializer.Serialize(s.PublicId)}) {{ short_link }}");
         try
         {

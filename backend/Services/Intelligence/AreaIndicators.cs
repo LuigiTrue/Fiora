@@ -14,7 +14,7 @@ namespace Fiora.Services.Intelligence;
 public sealed record PurchaseArea([property: Required] int Open, [property: Required] int Items, [property: Required] int Late,
     [property: Required] int WithoutTerm);
 
-/// <summary>Notas na lista de origem do Trello e quantas têm pendência. <c>ReadAt</c>: última leitura do quadro.</summary>
+/// <summary>Cartões de NF na lista do Trello e quantos aguardam assinatura, na última verificação (<c>ReadAt</c>). Sem verificação, nulo.</summary>
 public sealed record InvoiceArea([property: Required] int Listed, [property: Required] int Pending, DateTimeOffset? ReadAt);
 
 /// <summary>Produtos críticos ou sem saldo num destino da reposição.</summary>
@@ -23,7 +23,7 @@ public sealed record SiteShortage([property: Required] string Site, [property: R
 /// <summary>Cada área fica vazia para quem não pode consultá-la.</summary>
 public sealed record AreaIndicators([property: Required] DateOnly Today, PurchaseArea? Purchases, InvoiceArea? Invoices, SiteShortage[]? Replenishment);
 
-public sealed class AreaIndicatorsService(IDbContextFactory<AppDbContext> factory, TimeProvider clock, TrackingDashboard tracking,
+public sealed class AreaIndicatorsService(IDbContextFactory<AppDbContext> factory, TimeProvider clock, CardTracking cards,
     ReplenishmentPlanService replenishment)
 {
     public async Task<AreaIndicators> ReadAsync(bool withPurchases, bool withInvoices, bool withReplenishment, CancellationToken token)
@@ -31,17 +31,12 @@ public sealed class AreaIndicatorsService(IDbContextFactory<AppDbContext> factor
         var today = ReportCalendar.Today(clock);
         await using var db = await factory.CreateDbContextAsync(token);
         return new(today, withPurchases ? Purchases(await OpenSolicitations.ReadAsync(db, today, token), today) : null,
-            withInvoices ? await InvoicesAsync(token) : null,
+            withInvoices ? Invoices(cards.Summary()) : null,
             withReplenishment ? (await replenishment.LevelsAsync(token)).Select(s => new SiteShortage(s.Site, s.Kinds.Sum(k => k.Empty + k.Critical))).ToArray() : null);
     }
 
     public static PurchaseArea Purchases(IReadOnlyList<OpenSolicitationLine> open, DateOnly today) =>
         new(open.Select(l => l.SolicitationId).Distinct().Count(), open.Count, open.Count(l => l.Late(today)), open.Count(l => l.Expected == null));
 
-    private async Task<InvoiceArea> InvoicesAsync(CancellationToken token)
-    {
-        var panel = await tracking.Query(new(), token);
-        int Read(string metric) => (int)panel.Metrics.Single(m => m.Id == metric).Value;
-        return new(Read("all"), Read("open"), panel.Success);
-    }
+    private static InvoiceArea Invoices((int Listed, int Pending, DateTimeOffset? At) last) => new(last.Listed, last.Pending, last.At);
 }

@@ -1,5 +1,5 @@
 import { filterTrail } from './lib/stockFilters'
-import type { Pendency } from './lib/trackingFilters'
+import type { CardStatus } from './lib/invoiceCards'
 import type { Feature, Session } from './api/client'
 
 export const trackingPath = '/NotasFiscais/Acompanhamento'
@@ -107,8 +107,8 @@ export const deliveriesHref = (filters: { sc?: string; prazo?: string; de?: stri
   return deliveriesPath + (query && '?' + query)
 }
 
-/** Acompanhamento de NFs já filtrado por uma pendência. */
-export const trackingHref = (pendency: Pendency) => trackingPath + '?pendencia=' + pendency
+/** Acompanhamento de NFs já filtrado por uma situação dos cartões. */
+export const trackingHref = (status: CardStatus) => trackingPath + '?situacao=' + status
 
 /** Catálogo de Configurações nos produtos da Reposição com tipo a confirmar ou sem tipo. */
 export const toClassifyHref = '/Configuracoes?situacao=confirmar&estoque=reposicao'

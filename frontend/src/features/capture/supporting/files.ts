@@ -22,10 +22,13 @@ export function safeName(value: string) {
 
 // Pasta da NF: a da captura ou, na retomada pela chave, a subpasta da nota dentro da pasta padrão (criada se faltar).
 export async function resolveFolder(result: Result): Promise<Destination | undefined> {
+  if (!result.name.trim() || result.name.startsWith(' ')) throw new Error('Informe o nome do fornecedor na etapa Nota fiscal.')
   const target = result.destination ?? result.root
   if (!target) return undefined
+  // Pastas com o mesmo número podem ser de outro fornecedor: quem escolhe é a pessoa.
+  if (!result.destination && result.choices?.length && result.selected === undefined) throw new Error('Escolha a pasta desta nota na etapa Nota fiscal.')
   if (!await permitted(target)) throw new Error('Autorize a gravação na pasta das notas e tente novamente.')
-  return result.destination ?? await target.getDirectoryHandle(result.selected ?? result.name, { create: true }) as Destination
+  return result.destination ?? await target.getDirectoryHandle(result.selected || result.name, { create: true }) as Destination
 }
 
 // Sem pasta (navegador sem acesso a pastas locais), o arquivo é baixado.

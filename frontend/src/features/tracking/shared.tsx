@@ -1,16 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ApiError } from '@/api/client'
-import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { Skeleton } from '@/components/ui/skeleton'
-import { money as formatMoney, stamp as formatStamp } from '@/lib/format'
+import { stamp as formatStamp } from '@/lib/format'
 
-export const money = (n?: number | null) => formatMoney(n, 'A conferir')
 export const date = (s?: string | null) => s ? s.slice(0,10).split('-').reverse().join('/') : '—'
 export const stamp = (s?: string | null) => formatStamp(s, 'Ainda não realizada')
 export const problem = (e: unknown) => e instanceof ApiError ? e.message : 'Aiiiim luiginho… o servidor não respondeu. Confere a conexão e tenta de novo.'
-export const priorities = ['Vencida','Crítica','Alta','Moderada','Normal','Indeterminada']
-export const kinds = ['Carta de correção','NF assinada','Contrato','Número da cotação','Cotação','Pagamento','Boleto','Checklist','Cartão','Identificação','Situação fiscal']
 
 export function Select({label,options,value,onChange,placeholder}: {
   label:string; options:string[]; value?:string|null; onChange:(v:string)=>void; placeholder?:string
@@ -34,22 +29,4 @@ export function Modal({title,description,close,children,busy=false}: {
       <div className="grid min-w-0 gap-4 overflow-auto p-5" aria-busy={busy}>{children}</div>
     </DialogContent>
   </Dialog>
-}
-
-export function Loading() {
-  return <div className="grid gap-3" role="status" aria-label="Juntando os cartões do Trello…">
-    <Skeleton className="h-10 w-1/2"/><div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-      {[1,2,3,4].map(i=><Skeleton key={i} className="h-24"/>)}</div>
-    <Skeleton className="h-60"/>
-  </div>
-}
-
-export function Share({text,close}:{text:string; close:()=>void}) {
-  const [feedback,setFeedback]=useState('')
-  return <Modal title="Lista do que falta" description="Pronta pra colar no Trello ou no grupo. Dá uma lida antes de mandar." close={close}>
-    {text ? <><textarea aria-label="Lista do que falta" readOnly rows={12} value={text}/>
-      <div className="flex flex-wrap items-center justify-end gap-3"><span role="status">{feedback}</span>
-        <Button onClick={async()=>{try { await navigator.clipboard.writeText(text); setFeedback('Copiado. Agora é com o Trello.') }
-          catch {setFeedback('O navegador não deixou copiar. Seleciona o texto e copia na mão.')} }}>Copiar texto</Button></div></> : 'Sem novidade: nada faltando nos filtros atuais.'}
-  </Modal>
 }

@@ -41,8 +41,8 @@ a.opme-row:hover > svg { translate: 3px 0; }
 .opme-day, .opme-count { font-variant-numeric: tabular-nums; }
 .opme-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 
-/* Cinco documentos do cartão */
-.opme-docs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+/* Um item por documento do cartão */
+.opme-docs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
 .opme-docs > * { display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 13px 16px; font-size: 13px; }
 .opme-docs > * + * { border-left: 1px solid var(--border); }
 .opme-docs svg { flex-shrink: 0; margin-top: 1px; color: var(--muted-foreground); }
@@ -127,7 +127,7 @@ a.opme-row:hover > svg { translate: 3px 0; }
 }
 @media (max-width: 850px) {
   .opme-columns, .opme-picks { grid-template-columns: minmax(0, 1fr); }
-  .opme-docs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .opme-docs { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .opme-docs > * + * { border-left: 0; }
   .opme-docs > *:nth-child(n + 3) { border-top: 1px solid var(--border); }
   .opme-docs > *:nth-child(even) { border-left: 1px solid var(--border); }

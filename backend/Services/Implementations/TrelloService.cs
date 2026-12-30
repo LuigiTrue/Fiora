@@ -281,6 +281,67 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
         { throw new TrelloException(422, "O Trello não permitiu remover o anexo anterior. Confira a permissão de escrita do token.", rejected: true); }
     }
 
+    /// <summary>
+    /// Baixa um anexo enviado ao cartão. O endereço da API exige o token no cabeçalho; se o Trello encaminhar para o armazenamento,
+    /// a segunda leitura segue sem o token.
+    /// </summary>
+    public async Task<byte[]> DownloadAsync(string cardId, TrelloAttachment file, int maxBytes, CancellationToken token)
+    {
+        if (!Id(cardId) || !Id(file.Id) || !file.IsUpload) throw Invalid();
+        var large = new TrelloException(413, "O anexo passa do tamanho aceito para leitura.");
+        if (file.Bytes > maxBytes) throw large;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            using var request = Authorized(HttpMethod.Get, $"cards/{cardId}/attachments/{file.Id}/download/{Uri.EscapeDataString(file.Name)}");
+            state.Reserve(false);
+            var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+            if ((int)response.StatusCode is >= 300 and < 400)
+            {
+                var target = response.Headers.Location;
+                response.Dispose();
+                if (target is not { IsAbsoluteUri: true, Scheme: "https", IsDefaultPort: true, UserInfo: "" } || !FileHost(target.Host)) throw Invalid();
+                response = await http.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+            }
+            using (response)
+            {
+                if (response.StatusCode == HttpStatusCode.TooManyRequests) throw state.Pause(response.Headers.RetryAfter?.Delta);
+                if (!response.IsSuccessStatusCode)
+                    throw new TrelloException((int)response.StatusCode >= 500 ? 503 : 404, "O Trello não entregou o anexo do cartão.");
+                using var data = new MemoryStream();
+                await using var body = await response.Content.ReadAsStreamAsync(limit.Token);
+                var buffer = new byte[81920];
+                for (int read; (read = await body.ReadAsync(buffer, limit.Token)) > 0;)
+                {
+                    if (data.Length + read > maxBytes) throw large;
+                    data.Write(buffer, 0, read);
+                }
+                return data.ToArray();
+            }
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw Timeout(); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        { throw new TrelloException(503, "Falha na comunicação com o Trello. Confira a conexão e tente novamente."); }
+    }
+
+    private static bool FileHost(string host) => host is "trello.com" or "s3.amazonaws.com" ||
+        host.EndsWith(".trello.com", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".amazonaws.com", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Marca ou desmarca um item do checklist do cartão.</summary>
+    public async Task CheckItemAsync(string cardId, string itemId, bool complete, CancellationToken token)
+    {
+        if (!Id(cardId) || !Id(itemId)) throw new TrelloException(400, "Item do checklist inválido.");
+        var status = complete ? "complete" : "incomplete";
+        try
+        {
+            await Send($"cards/{cardId}/checkItem/{itemId}", data => Text(data, "id") == itemId && Text(data, "state") == status ? true : throw Invalid(),
+                token, JsonContent.Create(new { state = status }), HttpMethod.Put);
+        }
+        catch (TrelloException ex) when (ex.Rejected)
+        { throw new TrelloException(422, "O Trello não aceitou a marcação. Confira se o item ainda existe e a permissão de escrita do token.", rejected: true); }
+    }
+
     public async Task UpdateDescriptionAsync(string cardId, string description, CancellationToken token)
     {
         if (!Id(cardId) || description.Length > 16384) throw Invalid();
@@ -294,8 +355,10 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
     private TrackingCard ReadTrackingCard(JsonElement c, string boardId)
     {
         var link = Link(c, boardId);
-        var tasks = c.GetProperty("checklists").EnumerateArray()
-            .SelectMany(list => list.GetProperty("checkItems").EnumerateArray().Select(item =>
+        // A ordem é a do cartão. Sem posição na resposta, vale a ordem recebida.
+        static double Position(JsonElement item) => item.TryGetProperty("pos",out var pos) && pos.ValueKind == JsonValueKind.Number ? pos.GetDouble() : 0;
+        var tasks = c.GetProperty("checklists").EnumerateArray().OrderBy(Position)
+            .SelectMany(list => list.GetProperty("checkItems").EnumerateArray().OrderBy(Position).Select(item =>
                 new CardTask(Text(item,"id"), Text(list,"name"), Text(item,"name"),
                     Text(item,"state") switch { "complete" => true, "incomplete" => false, _ => throw Invalid() }))).ToArray();
         return new(link.Id, Text(c,"name"), Text(c,"desc"), Text(c,"idList"), link.Url,
@@ -385,16 +448,23 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
     private string Text(JsonElement item, string property) => Optional(item, property) ?? throw Invalid();
     private static TrelloException Invalid() => new(502, "O Trello devolveu dados inesperados. Tente novamente.");
 
+    private HttpRequestMessage Authorized(HttpMethod method, string path)
+    {
+        if (!Configured) throw new TrelloException(503, "Configure as credenciais do Trello no servidor.");
+        var request = new HttpRequestMessage(method, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("OAuth",
+            $"oauth_consumer_key=\"{settings.ApiKey}\", oauth_token=\"{settings.ApiToken}\"");
+        return request;
+    }
+
     private Task<T> Get<T>(string path, Func<JsonElement, T> read, CancellationToken token) =>
         Send(path, read, token, null);
 
     private async Task<T> Send<T>(string path, Func<JsonElement, T> read, CancellationToken token, HttpContent? content, HttpMethod? method = null, bool probeCard = false)
     {
-        using var request = new HttpRequestMessage(method ?? (content == null ? HttpMethod.Get : HttpMethod.Post), path) { Content = content };
         token.ThrowIfCancellationRequested();
-        if (!Configured) throw new TrelloException(503, "Configure as credenciais do Trello no servidor.");
-        request.Headers.Authorization = new AuthenticationHeaderValue("OAuth",
-            $"oauth_consumer_key=\"{settings.ApiKey}\", oauth_token=\"{settings.ApiToken}\"");
+        using var request = Authorized(method ?? (content == null ? HttpMethod.Get : HttpMethod.Post), path);
+        request.Content = content;
         request.Headers.Accept.Add(new("application/json"));
         state.Reserve(path.StartsWith("members/", StringComparison.Ordinal));
         try

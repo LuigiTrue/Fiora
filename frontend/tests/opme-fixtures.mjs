@@ -149,7 +149,7 @@ export async function mockOpme(page, api, trees = {}) {
       open.onsuccess = () => resolve(open.result)
       open.onerror = reject
     })
-    for (const [kind, folder] of [['opme', 'OPME'], ['opme-relatorios', 'RELATORIOS']]) {
+    for (const [kind, folder] of [['opme', 'OPME'], ['opme-relatorios', 'RELATORIOS'], ['direta', 'NOTAS']]) {
       if (!files.some(([path]) => path.split('/')[0] === folder)) continue
       const handle = await root.getDirectoryHandle(folder)
       await new Promise((resolve) => { const tx = db.transaction('pastas', 'readwrite'); tx.objectStore('pastas').put(handle, kind + ':' + username); tx.oncomplete = resolve })

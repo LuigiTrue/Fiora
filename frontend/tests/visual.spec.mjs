@@ -271,12 +271,11 @@ test('Visão geral: indicadores das áreas, abas e atalhos', async ({ page }) =>
     await page.getByRole('tab', { name }).click()
     await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
   }
-  // A nota com pendência abre o acompanhamento já filtrado, e o filtro sai do endereço ao limpar.
-  const asked = page.waitForRequest((r) => r.url().endsWith('/api/acompanhamento/painel') && r.postDataJSON().metric === 'open')
-  await areas.getByRole('link', { name: /Notas com pendência/ }).click()
-  await asked
-  await expect(page).toHaveURL(/\/NotasFiscais\/Acompanhamento\?pendencia=pendentes$/)
-  await page.getByRole('button', { name: 'Limpar filtros' }).first().click()
+  // As notas a assinar abrem o acompanhamento já filtrado, e o filtro sai do endereço ao limpar.
+  await areas.getByRole('link', { name: /Notas a assinar/ }).click()
+  await expect(page).toHaveURL(/\/NotasFiscais\/Acompanhamento\?situacao=aguardando$/)
+  await expect(page.getByRole('list', { name: 'Cartões de nota fiscal' }).getByRole('listitem')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Limpar filtros' }).click()
   await expect(page).toHaveURL(/\/NotasFiscais\/Acompanhamento$/)
 })
 
@@ -769,20 +768,6 @@ test('Entregas: alteração de outra pessoa não é apagada', async ({ page }) =
   await expect(row.getByText('Salvo')).toBeVisible()
   await expect(row.getByLabel(/^Data prevista/)).toHaveValue('2026-02-25')
   await expect(row.getByLabel(/^Observação/)).toHaveValue('Da outra pessoa')
-})
-
-test('Indicadores e filtros no acompanhamento', async ({ page }) => {
-  await page.goto('/NotasFiscais/Acompanhamento')
-  await expect(page.getByText(/Sem novidade: nenhum cartão na lista/)).toBeVisible()
-  await expect(page.locator('.track-metric')).toHaveCount(4)
-  await page.getByRole('button', { name: 'Filtros', exact: true }).click()
-  await expect(page.getByLabel('Período por')).toBeVisible()
-  await expect(page.getByLabel('O que falta')).toBeVisible()
-  await page.getByRole('tab', { name: 'Análises' }).click()
-  await expect(page.locator('.track-stat')).toHaveCount(4)
-  await page.setViewportSize({ width: 390, height: 844 })
-  // O menu lateral recolhe logo após o redimensionamento; mede depois que o layout assenta.
-  await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
 })
 
 test('Configurações: da Ficha direto ao produto, busca e lista aos poucos', async ({ page }) => {

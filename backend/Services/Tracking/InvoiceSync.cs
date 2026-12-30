@@ -72,6 +72,13 @@ public sealed class InvoiceSync(IDbContextFactory<AppDbContext> factory, ITrello
         return options;
     }
 
+    public async Task<TrackingOptions> Options(CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var options = await db.Set<InvoiceSettings>().AsNoTracking().SingleOrDefaultAsync(ct) ?? new();
+        return new(options.Critical,options.High,options.Moderate,JsonSerializer.Deserialize<Dictionary<string,string>>(options.ListStages)!,options.Revision);
+    }
+
     public async Task Configure(TrackingOptions input, CancellationToken ct)
     {
         if (input.Critical < 0 || input.High <= input.Critical || input.Moderate <= input.High || input.Moderate > 365 ||

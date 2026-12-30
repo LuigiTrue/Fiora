@@ -112,6 +112,8 @@ public sealed class OpmeServiceTests : IDisposable
         public Task ApplyChecklistAsync(string boardId, string cardId, string marker, CardTask[] tasks, CancellationToken token)
         { Assert.EndsWith(marker, Cards[cardId].Description); Applied = tasks; return Task.CompletedTask; }
 
+        public Task<byte[]> DownloadAsync(string cardId, TrelloAttachment file, int maxBytes, CancellationToken token) => throw new NotSupportedException();
+        public Task CheckItemAsync(string cardId, string itemId, bool complete, CancellationToken token) => throw new NotSupportedException();
         public TrelloStatus Status() => throw new NotSupportedException();
         public Task<ListMove[]> MovesAsync(string boardId, string cardId, CancellationToken token) => throw new NotSupportedException();
         public Task<TrelloMember> AccountAsync(CancellationToken token) => throw new NotSupportedException();
@@ -132,6 +134,8 @@ public sealed class OpmeServiceTests : IDisposable
             Downloads++;
             return Task.FromResult<SignedVersion?>(new(state.Signed, state.Signers, System.Text.Encoding.ASCII.GetBytes($"%PDF-{kind}{state.Signed}%%EOF")));
         }
+        public Task<string[]> RefreshAsync(string[] ids, CancellationToken token) => throw new NotSupportedException();
+        public Task<SignedVersion?> SignedAsync(string id, CancellationToken token) => throw new NotSupportedException();
         public SigningSettings Settings() => throw new NotSupportedException();
         public Task<byte[]?> LatestAsync(string owner, string key, CancellationToken token) => throw new NotSupportedException();
         public void Configure(SigningDefaults defaults) => throw new NotSupportedException();

@@ -1,7 +1,8 @@
 import type { Invoice } from '@/api/capture'
 
 export type Format = 'pdf' | 'xml'
-export type Documents = Record<Format, Uint8Array<ArrayBuffer>>
+/** O XML falta quando a nota veio de um PDF escolhido pela pessoa. */
+export type Documents = { pdf: Uint8Array<ArrayBuffer>; xml?: Uint8Array<ArrayBuffer> }
 
 function bytes(value: string) {
   // O alvo ES2022 também inclui navegadores sem Uint8Array.fromBase64.
@@ -13,7 +14,7 @@ function bytes(value: string) {
   return result
 }
 
-export function decode(invoice: Pick<Invoice, 'pdf' | 'xml'>): Documents {
+export function decode(invoice: Pick<Invoice, 'pdf' | 'xml'>): Required<Documents> {
   return { pdf: bytes(invoice.pdf), xml: bytes(invoice.xml) }
 }
 
@@ -36,6 +37,6 @@ export function download(blob: Blob, filename: string) {
 export function invoiceFiles(name: string, files: Documents, processed?: Documents['pdf']) {
   return [
     new File([processed ?? files.pdf], name + '.pdf', { type: 'application/pdf' }),
-    new File([files.xml], name + '.xml', { type: 'application/xml' }),
+    ...files.xml ? [new File([files.xml], name + '.xml', { type: 'application/xml' })] : [],
   ]
 }

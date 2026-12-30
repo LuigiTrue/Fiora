@@ -6,7 +6,7 @@ import { supportingRegistered } from '@/api/supporting'
 import { SectionPanel } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { usePdfUrl } from '@/features/capture/CaptureResult'
+import { usePdfUrl } from '@/features/capture/usePdfUrl'
 import { attested } from '@/features/capture/resume'
 import { SigningDialog, type SigningTarget } from '@/features/capture/signing/SigningDialog'
 import { useDefaults } from '@/features/capture/signing/People'
@@ -126,7 +126,7 @@ export function SigningStep({ flow }: StepProps) {
         </section>
       </>}
     </div>
-    {target && <SigningDialog result={target} processedUrl={url} step="Etapa 4 de 4" finish="Fechar"
+    {target && <SigningDialog result={target} processedUrl={url} step="Etapa 4 de 4"
       update={(signing, _status, receipt, error, unsure = false) => {
         setTarget(old => old && { ...old, signing, receipt, uncertain: unsure, steps: { sign: { error } } })
         if (receipt) setReceipts(old => ({ ...old, nota: receipt }))

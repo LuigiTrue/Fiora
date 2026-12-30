@@ -8,6 +8,7 @@ import { AccessNotice } from '@/features/access/AccessNotice'
 import { can, captureTitle, deliveriesTitle, opens, opmeTitle, purchasingPath, trackingTitle } from '@/modules'
 import { DeliveriesSkeleton } from '@/features/purchasing/DeliveriesSkeleton'
 import { CaptureSkeleton } from '@/features/capture/CaptureSkeleton'
+import { TrackingSkeleton } from '@/features/tracking/cardParts'
 import { OpmeSkeleton } from '@/features/opme/OpmeSkeleton'
 
 const TrackingPage = lazy(() => import('@/features/tracking/TrackingPage'))
@@ -50,7 +51,7 @@ export function ModulePage({ name, path }: { name: string; path: string }) {
   if (!user || !opens(user, path)) return name === 'Pedidos de compras' ? <PurchasingClosed /> : <Navigate replace to="/acesso-negado" />
   // Atalho para um pedido, aberto por quem só tem as SCs.
   if (path === purchasingPath && new URLSearchParams(search).has('pedido') && !can(user, 'PurchasingView')) return <PurchasingClosed />
-  if (name === trackingTitle) return <Suspense fallback={<ImportSkeleton />}><TrackingPage key={user.username} username={user.username} admin={user.admin} edit={can(user, 'InvoicesEdit')} /></Suspense>
+  if (name === trackingTitle) return <Suspense fallback={<TrackingSkeleton />}><TrackingPage key={user.username} username={user.username} admin={user.admin} edit={can(user, 'InvoicesEdit')} /></Suspense>
   if (name === captureTitle) return <Suspense fallback={<CaptureSkeleton />}><CapturePage key={user.username} username={user.username} /></Suspense>
   if (name === opmeTitle) return <Suspense fallback={<OpmeSkeleton />}><OpmePage key={user.username} username={user.username} /></Suspense>
   return <Suspense fallback={name === 'Itens em estoque' ? <StockItemsSkeleton /> : name === deliveriesTitle ? <DeliveriesSkeleton /> : <ImportSkeleton />}><ModuleContent key={name} name={name} user={user} /></Suspense>

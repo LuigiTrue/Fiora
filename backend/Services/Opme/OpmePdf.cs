@@ -217,6 +217,9 @@ public sealed class OpmePdf(SupportingPdf supporting)
             PaymentDetails.Parse(text) is { Lines.Length: > 1 } details ? details.Block : null, doc.NumberOfPages, warning);
     });
 
+    /// <summary>Texto das informações complementares da nota, onde vêm a cotação e os dados de pagamento.</summary>
+    public string ReadInformation(byte[] pdf) => Open(pdf, doc => Complement(doc).Text);
+
     private static bool Valid(string key)
     {
         try { PortalDanfeService.ValidateKey(key); return true; }

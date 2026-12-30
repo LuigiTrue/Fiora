@@ -36,9 +36,9 @@ No modo **Testando**, o Google expira o refresh token em 7 dias. Quando isso aco
 
 Depois de cada índice, o Fiora lê aos poucos a solicitação de compra (`R_SOL_COM`) guardada em cada pasta de cotação e a armazena para conferir as NFs. Na criação do cartão, a conferência entra na descrição. Detalhes em [solicitações de compra](solicitacoes-compra.md).
 
-## Etapa 4 da captura: cotação e comprovante de entrada
+## Etapa 3 da captura: cotação e comprovante de entrada
 
-Depois do envio da NF ao Autentique, a captura abre **Cotação e comprovante de entrada** (Etapa 4 de 5). A etapa pode ser pulada e retomada pelo botão **Cotação e entrada** no resultado da captura.
+A etapa **3. Cotação e entrada** fica aberta desde o começo, antes ou depois do envio da NF. Cada documento é salvo e enviado por conta própria.
 
 **Cotação**
 
@@ -52,7 +52,7 @@ Sem Drive conectado, **Usar PDF do computador** lê o relatório de um arquivo l
 **Comprovante de entrada**
 
 1. Em **Configurações → Integrações documentais**, cada usuário escolhe a pasta onde o navegador salva os PDFs do Soul MV. No Cent Browser, ative **Fazer download de PDFs** em Configurações → Privacidade e segurança → Configurações do site → Configurações de conteúdo adicionais → Documentos PDF, e aponte os downloads para essa pasta.
-2. Na etapa 4, o Fiora procura primeiro os PDFs com o número da NF no nome e depois os mais recentes (até 12, últimos 90 dias). Cada um é lido no servidor até achar o comprovante com o número e o CNPJ da NF.
+2. Na etapa 3, o Fiora procura primeiro os PDFs com o número da NF no nome e depois os mais recentes (até 12, últimos 90 dias). Cada um é lido no servidor até achar o comprovante com o número e o CNPJ da NF.
 3. A assinatura vai na última página, acima de "Responsável pela entrada". Confira a área na prévia e corrija, se preciso.
 4. **Salvar e enviar para assinatura** grava `<fornecedor> <NF> - ENTRADA.pdf` na pasta da NF e envia ao Autentique.
 
@@ -60,14 +60,14 @@ Os recibos ficam no `SigningStore` com IDs `cotacao-…` e `entrada-…`, separa
 
 ## Anexos do cartão e substituição
 
-- Ao criar o cartão ou sincronizar, o Fiora anexa os arquivos da pasta da NF. Para a NF, a cotação e a entrada, a versão assinada disponível no Autentique é salva como `<base> - ASSINADA <hash>.pdf`.
+- Ao criar o cartão ou sincronizar, o Fiora anexa os arquivos da pasta da NF. Para a NF, a cotação e a entrada, a versão assinada por todos no Autentique é salva como `<base> - ASSINADA <hash>.pdf`.
 - Com a versão assinada anexada, `/api/acompanhamento/anexos/substituir` remove do cartão o PDF sem assinatura e as assinaturas anteriores do mesmo documento. Se o token do Trello não puder excluir anexos, os antigos ficam e o resumo avisa. Os sufixos de assinatura continuam identificando cada versão.
 - Na pasta local, as versões substituídas vão para a subpasta `Substituídos`. Nada é apagado. **Retomar da pasta** encontra o PDF da NF nessa subpasta.
 - A versão sem assinatura não sobe para o cartão quando a assinada já existe.
 
 ## Dados para pagamento
 
-As informações complementares da NF às vezes trazem banco, agência, conta, operação, favorecido ou Pix, sem padrão. `PaymentDetails.Parse` reconhece esses campos e devolve um bloco de texto. Na prévia do cartão, o bloco entra no fim da descrição entre `--- Dados para pagamento ---` e `--- Fim dos dados para pagamento ---`. O operador revisa antes de criar o cartão. Na Central, a aba **Dados do XML** da ficha permite revisar e gravar o bloco na descrição de um cartão já criado, sem mexer no restante. O texto é pista, não ordem de pagamento.
+As informações complementares da NF às vezes trazem banco, agência, conta, operação, favorecido ou Pix, sem padrão. `PaymentDetails.Parse` reconhece esses campos e devolve um bloco de texto. Na prévia do cartão, o bloco entra no fim da descrição entre `--- Dados para pagamento ---` e `--- Fim dos dados para pagamento ---`. O operador revisa antes de criar o cartão. Depois de criado, edite a descrição no Trello. O texto é pista, não ordem de pagamento.
 
 ## Limitações
 

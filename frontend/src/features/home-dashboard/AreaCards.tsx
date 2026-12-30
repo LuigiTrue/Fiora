@@ -3,7 +3,7 @@ import { readAreas } from '@/api/dashboard'
 import { useAccess } from '@/auth/SessionProvider'
 import { StatCard } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
-import { count } from '@/lib/format'
+import { count, stamp } from '@/lib/format'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { deliveriesHref, trackingHref } from '@/modules'
 import { CardsSkeleton } from './HomeSkeleton'
@@ -33,9 +33,9 @@ function Cards() {
     <StatCard href={deliveriesHref({ prazo: 'atrasada' })} icon={Truck} title="Entregas atrasadas" value={count(purchases.late)} unit={unit(purchases.late, 'item', 'itens')}
       tone={purchases.late ? 'warning' : 'regular'}
       description={purchases.withoutTerm ? `${count(purchases.withoutTerm)} sem data prevista` : purchases.items ? 'Todos com data prevista' : 'Nada a receber'} /></>}
-    {invoices && <StatCard href={trackingHref('pendentes')} icon={FileWarning} title="Notas com pendência" value={count(invoices.pending)}
-      unit={unit(invoices.pending, 'nota', 'notas')} tone={invoices.pending ? 'warning' : 'regular'}
-      description={invoices.listed ? `De ${count(invoices.listed)} na lista do Trello` : 'Nenhuma nota na lista do Trello'} />}
+    {invoices && <StatCard href={trackingHref('aguardando')} icon={FileWarning} title="Notas a assinar" value={invoices.readAt ? count(invoices.pending) : '—'}
+      unit={invoices.readAt ? unit(invoices.pending, 'nota', 'notas') : undefined} tone={!invoices.readAt ? undefined : invoices.pending ? 'warning' : 'regular'}
+      description={!invoices.readAt ? 'Assinaturas ainda não verificadas' : `De ${count(invoices.listed)} na lista, em ${stamp(invoices.readAt)}`} />}
     {replenishment && replenishment.length > 0 && <StatCard href="/Reposicao?aba=indicadores" icon={PackageMinus} title="Faltas na reposição" value={count(short)} unit={unit(short, 'produto', 'produtos')}
       tone={short ? 'critical' : 'regular'} description={replenishment.map(site => `${site.site}: ${count(site.products)}`).join(' · ')} />}
   </nav>

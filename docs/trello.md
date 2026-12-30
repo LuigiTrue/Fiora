@@ -43,7 +43,9 @@ O teste de conexão é somente leitura. A criação exige permissão de escrita 
 
 A prévia preenche a lista de origem, permite escolher a cotação de sete dígitos e sugere o vencimento pelo XML. Quando as informações complementares trazem dados bancários, a descrição recebe um bloco entre `--- Dados para pagamento ---` e `--- Fim dos dados para pagamento ---` para revisão. A sincronização anexa as versões assinadas e remove do cartão as versões sem assinatura; sem permissão de exclusão no token, os anexos antigos ficam e o resumo avisa ([detalhes](google-drive.md#anexos-do-cartão-e-substituição)). A criação exige confirmação. O servidor usa `idCardSource` e `keepFromSource=checklists`. Mantenha os itens do modelo desmarcados. Os usuários fazem a conferência no cartão.
 
-Uma reserva por NF e ambiente do Autentique usa os mesmos arquivos privados e chaves de Data Protection do recibo. Preserve o diretório e as chaves nos reinícios. Um identificador opaco na descrição permite reencontrar o cartão entre os mil mais recentes se a resposta se perder. Sem confirmação inequívoca, a reserva continua bloqueada. Confira o quadro com o administrador.
+O cartão não depende do envio ao Autentique: a etapa pode vir antes da assinatura. Se a nota já tem cartão ou registro, o Fiora avisa e pede confirmação, em vez de bloquear ([regras](captura-nfe.md#nota-que-já-tem-cartão)).
+
+Uma reserva por NF e ambiente do Autentique usa os mesmos arquivos privados e chaves de Data Protection do recibo. Preserve o diretório e as chaves nos reinícios. Um identificador opaco na descrição permite reencontrar o cartão entre os mil mais recentes se a resposta se perder. Sem essa confirmação, a tela pede para conferir o quadro, e criar outro cartão exige confirmar o aviso. A reserva guarda a chave da NF, cifrada, para ligar o cartão à nota que não tem ficha.
 
 ## Validação local
 
@@ -57,14 +59,14 @@ A retomada de uma NF enviada foi validada com dados fictícios pela chave em 136
 
 ## Acompanhamento das notas
 
-A [central de acompanhamento](acompanhamento.md) consulta o quadro, metadados de anexos e [ações de mudança de lista](https://developer.atlassian.com/cloud/trello/guides/rest-api/action-types/) com GET. O administrador escolhe uma única lista de origem na central. A saída inicia a análise, a perda posterior de acesso individual permite presumir a baixa e o retorno reabre a nota. Sincronizar nunca cria cartões nem marca itens. O navegador envia anexos faltantes. O fluxo preexistente de criação confirmada compartilha o ID retornado com a central.
+A [central de acompanhamento](acompanhamento.md) consulta o quadro, metadados de anexos e [ações de mudança de lista](https://developer.atlassian.com/cloud/trello/guides/rest-api/action-types/) com GET. O administrador escolhe uma única lista de origem na central. O grid lê a lista e o checklist. Marcar um item na página do cartão marca o mesmo item no Trello. A verificação de assinaturas baixa o XML ou o PDF anexado e troca a versão assinada, sem criar cartões. O fluxo preexistente de criação confirmada compartilha o ID retornado com a central.
 
 ## Pasta padrão e anexos
 
-Com acesso direto ao diretório, a captura cria a pasta FORNECEDOR NUMERO diretamente no destino autorizado. A sincronização também cria essa pasta para os cartões da lista que ainda não a têm, e lê o XML da pasta para completar as fichas criadas pelo cartão. O nome também deve constar no cartão. A lista acompanhada delimita o envio. Os vínculos com a NF e o cartão precisam existir no Fiora. A criação confirmada, a retomada de cartão e o botão **Sincronizar** verificam anexos. A central aberta e visível também pode acompanhar um novo lote concluído pelo servidor quando o navegador já tiver permissão. O servidor sozinho nunca acessa pastas locais.
+Com acesso direto ao diretório, a captura cria a pasta FORNECEDOR NUMERO diretamente no destino autorizado. O nome também deve constar no cartão. A lista acompanhada delimita o envio. O cartão precisa ter sido criado ou escolhido na Captura, ou estar vinculado à nota no acompanhamento. A criação, a escolha de um cartão existente e o botão **Sincronizar anexos** da etapa 4 copiam os arquivos. O servidor sozinho nunca acessa pastas locais.
 
 O navegador abre diretamente a pasta correspondente. Guarde nela apenas os documentos que o quadro pode receber. São aceitos PDF, XML da própria NF, JPEG, PNG, TXT, DOC, DOCX, XLS, XLSX, ODT e ODS. Limite de 20 MiB por arquivo e 8 MiB para o XML. O envio não percorre subpastas. Um XML incompatível impede o envio do conjunto. A comparação usa nome e tamanho. Em caso de tamanhos divergentes, revise o anexo e use outro nome para uma versão nova.
 
-A conta responsável pelo envio ao Autentique pode recuperar o PDF com as assinaturas disponíveis, inclusive parciais. A cópia local recebe o sufixo ASSINADA e um resumo do conteúdo. Apenas a versão corrente do lote de PDFs gerados entra na sincronização, preservando versões anteriores. Nenhuma assinatura é inferida pelo nome do arquivo.
+A versão do Autentique só é usada com todas as assinaturas. A cópia local recebe o sufixo ASSINADA e um resumo do conteúdo. Apenas a versão corrente do lote de PDFs gerados entra na sincronização, preservando versões anteriores. Nenhuma assinatura é inferida pelo nome do arquivo.
 
-No Firefox, ao criar o cartão, o navegador usa os arquivos disponíveis na captura em memória e a versão disponível do Autentique. Para um cartão existente, selecione **Sincronizar anexos** na prévia. Arquivos adicionais, como boletos, precisam ser anexados diretamente no Trello quando o navegador não permite ler a pasta local.
+No Firefox, ao criar o cartão, o navegador usa os arquivos disponíveis na captura em memória e a versão disponível do Autentique. Para um cartão existente, selecione **Sincronizar anexos** na etapa 4. Arquivos adicionais, como boletos, precisam ser anexados diretamente no Trello quando o navegador não permite ler a pasta local.
