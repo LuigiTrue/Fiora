@@ -115,7 +115,7 @@ function ReportSection({ kind, flow, reports }: { kind: 'entrada' | 'saida'; flo
   const report = item?.report
   const options = found?.slice(0, 12) ?? []
   return <DocumentSection kind={kind} flow={flow} busy={busy} problem={problem} open={open} setOpen={setOpen} adopt={file => void choose(file, true)}>
-    <p className="sd-caption">{kind === 'entrada' ? 'Relatório de entrada do Soul MV, com a assinatura de quem recebeu.' : 'Relatório de saída do produto para o setor, gerado no Soul MV.'}
+    <p className="sd-caption">{kind === 'entrada' ? 'Relatório de entrada do Soul MV, com a assinatura de quem recebeu.' : `Relatório de saída para o setor. O Fiora localiza o que traz “NF ${flow.number ?? '<número>'}” nas Observações do Soul MV.`}
       {reports.access === 'sem-pasta' && ' Escolha a pasta onde os relatórios são salvos ou aponte o PDF.'}
       {reports.access === 'bloqueada' && ` O navegador pede autorização para ler a pasta ${reports.folder?.name}.`}</p>
     <div className="opme-actions" data-align="start">
@@ -125,7 +125,7 @@ function ReportSection({ kind, flow, reports }: { kind: 'entrada' | 'saida'; flo
       <PickPdf pick={file => void choose(file)} disabled={!!busy} label={label} />
     </div>
     {reports.problem && <Progress problem={reports.problem} />}
-    {found && !item && !busy && <p className="sd-caption">{found.length ? 'Nenhum relatório confere com esta nota. Escolha um da lista ou outro PDF.' : 'Nenhum PDF dos últimos 90 dias na pasta dos relatórios.'}</p>}
+    {found && !item && !busy && <p className="sd-caption">{found.length ? (kind === 'saida' ? `Nenhum relatório de saída cita “NF ${flow.number}” nas Observações.` : 'Nenhum relatório confere com esta nota.') + ' Escolha um da lista ou outro PDF.' : 'Nenhum PDF dos últimos 90 dias na pasta dos relatórios.'}</p>}
     {item && report && <>
       <p className={report.matches ? 'sd-caption' : 'sd-caption sd-warning'}>{report.matches ? 'Confere com o processo: ' + (report.evidence.join(', ') || 'dados da nota') + '.'
         : report.kind !== kind ? 'O PDF não parece um ' + label + '. Confira antes de salvar.' : 'Os dados não conferem com esta nota. Confira antes de salvar.'}{report.warning && ' ' + report.warning}</p>
@@ -136,7 +136,7 @@ function ReportSection({ kind, flow, reports }: { kind: 'entrada' | 'saida'; flo
         <div>
           <dl className="sd-facts">
             <div><dt>Arquivo</dt><dd>{item.file.name}</dd></div>
-            {report.number && <div><dt>Documento</dt><dd>{report.number}</dd></div>}
+            {report.number && <div><dt>{kind === 'saida' ? 'NF nas observações' : 'Documento'}</dt><dd>{report.number}</dd></div>}
             {report.supplier && <div><dt>Fornecedor</dt><dd>{report.supplier}</dd></div>}
             {report.total && <div><dt>Total</dt><dd>R$ {report.total}</dd></div>}
             <div><dt>Páginas</dt><dd>{report.pages || doc?.numPages || '—'}</dd></div>
@@ -151,6 +151,6 @@ function ReportSection({ kind, flow, reports }: { kind: 'entrada' | 'saida'; flo
     </>}
     {(item ? options.length > 1 : options.length > 0) && <details className="opme-others" open={listing || !item} onToggle={e => { if (item) setListing(e.currentTarget.open) }}><summary>{item ? 'Outros relatórios da pasta' : 'Relatórios da pasta'}</summary>
       <ul className="sd-list">{options.map(o => <li key={o.file.name}><label className="sd-option"><input type="radio" name={'opme-' + kind + '-opcao'} checked={o.file === picked} disabled={!!busy} onChange={() => { setListing(true); void select(o) }} />
-        <span><strong>{o.file.name}</strong><small>{[{ entrada: 'Entrada', saida: 'Saída', outro: 'Outro documento' }[o.report.kind as 'entrada'], o.report.number && 'documento ' + o.report.number, o.report.supplier].filter(Boolean).join(' · ')}</small></span></label></li>)}</ul></details>}
+        <span><strong>{o.file.name}</strong><small>{[{ entrada: 'Entrada', saida: 'Saída', outro: 'Outro documento' }[o.report.kind as 'entrada'], o.report.number && (kind === 'saida' ? 'NF ' : 'documento ') + o.report.number, kind === 'saida' && o.report.evidence.includes('Nome do paciente') && 'mesmo paciente', o.report.supplier].filter(Boolean).join(' · ')}</small></span></label></li>)}</ul></details>}
   </DocumentSection>
 }

@@ -132,19 +132,58 @@ public sealed class OpmePdfTests
         Assert.Single(OpmeSlips.Match([Note(901, 39)], [Bill("PV", 1, 39), Bill("PV", 2, 39)]));
     }
 
+    // Mesma disposição do "Documento de Saída por Setor" do Soul MV: a Observação ocupa várias linhas.
+    private static byte[] ExitReport(params string[] notes) => Pdf([
+        (15, 820, "HOSPITAL DE TESTE"), (15, 811, "SOULMV - Sistema Controle de Estoque"), (15, 802, "Documento de Saida por Setor"),
+        (20, 770, "Codigo : 900001"), (20, 740, "Documento :"), (15, 712, "Cod. Paciente Integra:"),
+        (21.66, 700, "Observacao:"), .. notes.Select((line, i) => (72d, 700 - i * 9.2, line)),
+        (15, 664, "Aviso Cirurgia:"), (110, 664, "Sala:"), (15, 652, "Usuario Recebimento:"), (300, 652, "CPF:"),
+        (11, 637, "Produto"), (142, 637, "Lote"), (200, 637, "Validade"),
+        (11, 610, "99777 PLACA NF 24999"), (142, 610, "ABC12345"), (420, 610, "187,40"),
+    ]);
+
     [Fact]
-    public void ExitReportMatchesByPatientNoticeAttendanceOrLot()
+    public void ExitReportMatchesOnlyByTheInvoiceNumberInTheNotes()
     {
-        var pdf = Pdf((30, 800, "SAIDA DE PRODUTOS PARA SETOR"), (30, 780, "Paciente: PACIENTE DE TESTE UM"), (30, 760, "Aviso 0123456"), (30, 740, "PARAFUSO Lote ABC12345"));
-        OpmeReport Read(OpmeReportQuery q) => reader.ReadReport("saida.pdf", pdf, q);
-        var query = new OpmeReportQuery("saida", "900123", Cnpj, "Paciente de Teste Um", "123456", "999999", ["ABC12345"]);
-        Assert.Equal(["Nome do paciente", "Aviso de cirurgia", "Lote do produto"], Read(query).Evidence);
-        Assert.True(Read(query).Matches);
-        // Pedaço de nome, de número ou de lote não vale como evidência.
-        Assert.Empty(Read(query with { Patient = "PACIENTE DE TES", Notice = "12345", Lots = ["ABC1234"] }).Evidence);
-        Assert.False(Read(new("saida", null, null, "OUTRA PESSOA", "555555", null, ["ZZZ99999"])).Matches);
-        // Um relatório de entrada com o mesmo lote não serve de saída.
-        var entry = reader.ReadReport("e.pdf", Pdf((30, 800, "ENTRADA DE PRODUTOS"), (30, 780, "Lote ABC12345")), query);
+        var query = new OpmeReportQuery("saida", "24680", Cnpj, "Paciente de Teste Um", "123456", "7654321", ["ABC12345"]);
+        OpmeReport Read(params string[] notes) => reader.ReadReport("saida.pdf", ExitReport(notes), query);
+
+        var right = Read("NF 24680", "MATERIAL DE OPME UTILIZADO PELO PACIENTE: PACIENTE DE TESTE UM", "ATEND: 7654321", "DATA DA CIR: 01/10/2026");
+        Assert.Equal(("saida", true, "24680", null), (right.Kind, right.Matches, right.Number, right.Warning));
+        Assert.Equal(["NF nas observações", "Nome do paciente", "Atendimento", "Lote do produto"], right.Evidence);
+
+        // Mesmo paciente, atendimento e lote, mas de outra nota: é outro procedimento.
+        var other = Read("NF 24700", "PACIENTE: PACIENTE DE TESTE UM", "ATEND: 7654321");
+        Assert.Equal((false, "24700"), (other.Matches, other.Number));
+        Assert.Contains("citam a NF 24700", other.Warning);
+        var none = Read("PACIENTE: PACIENTE DE TESTE UM", "ATEND: 7654321");
+        Assert.Equal((false, null), (none.Matches, none.Number));
+        Assert.Contains("não citam", none.Warning);
+    }
+
+    [Theory]
+    [InlineData("NF 24680", true)]
+    [InlineData("NF24680", true)]
+    [InlineData("NF: 24.680 PACIENTE: TESTE", true)]
+    [InlineData("NF-e Nº 024680", true)]
+    [InlineData("NF 24679, 24680 E 24681", true)]
+    [InlineData("REF. NF 24680 - 01/10/2026", true)]
+    [InlineData("24680", false)]
+    [InlineData("PEDIDO 24680", false)]
+    [InlineData("NF 246800", false)]
+    [InlineData("NF 4680", false)]
+    [InlineData("CONF 24680", false)]
+    [InlineData("NF 1 - 24680", false)]
+    public void InvoiceNumberInTheNotesNeedsThePrefixAndTheWholeNumber(string notes, bool matches) =>
+        Assert.Equal(matches, reader.ReadReport("saida.pdf", ExitReport(notes), new("saida", "24680", null, null, null, null, null)).Matches);
+
+    [Fact]
+    public void NumbersOutsideTheNotesAndEntryReportsDoNotMatchAnExit()
+    {
+        // O produto cita "NF 24999" e tem o código 99777, fora da Observação.
+        Assert.False(reader.ReadReport("s.pdf", ExitReport("SEM NOTA"), new("saida", "24999", null, null, null, null, null)).Matches);
+        Assert.False(reader.ReadReport("s.pdf", ExitReport("NF 24680"), new("saida", null, null, null, null, null, null)).Matches);
+        var entry = reader.ReadReport("e.pdf", Pdf((30, 800, "ENTRADA DE PRODUTOS"), (30, 780, "Observacao: NF 24680")), new("saida", "24680", null, null, null, null, null));
         Assert.Equal(("entrada", false), (entry.Kind, entry.Matches));
         Assert.Contains("entrada", entry.Warning);
     }
@@ -178,8 +217,8 @@ public sealed class OpmeApiTests
 
         var report = await client.PostAsync("/api/opme/relatorios", new MultipartFormDataContent
         {
-            { File(OpmePdfTests.Pdf((30, 800, "SAIDA DE PRODUTOS"), (30, 780, "Aviso 123456"))), "Pdfs", "saida.pdf" },
-            { new StringContent("""{"kind":"saida","notice":"123456"}"""), "Metadata" },
+            { File(OpmePdfTests.Pdf((30, 800, "SAIDA DE PRODUTOS"), (30, 780, "Observacao: NF 900123"))), "Pdfs", "saida.pdf" },
+            { new StringContent("""{"kind":"saida","number":"900123"}"""), "Metadata" },
         });
         Assert.True(Assert.Single((await report.Content.ReadFromJsonAsync<OpmeReport[]>())!).Matches);
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/opme/registro", new { key = new string('1', 44) })).StatusCode);

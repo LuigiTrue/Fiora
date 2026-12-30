@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using Fiora.Models;
 using Fiora.Services.Interfaces;
+using Fiora.Services.Tracking;
 
 namespace Fiora.Services.Implementatios;
 
@@ -91,17 +92,23 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
 
     private const string WithChecklist = "?fields=idBoard,name,desc,closed,idLabels,isTemplate&checklists=all&checkItem_fields=name,state,pos";
 
-    private const int MaxTemplates = 20;
+    private const int MaxTemplates = 20, CardPage = 1000, MaxArchivedPages = 20;
 
-    // Lista os modelos ativos do quadro. O de “APROVAÇÃO DE PAGAMENTO” vem primeiro e serve de sugestão.
-    public async Task<PaymentTemplate[]> TemplatesAsync(string boardId, CancellationToken token)
+    private static bool Named(string name, string word) => InvoiceRules.Normalize(name).Contains(word, StringComparison.Ordinal);
+
+    // Lista os modelos do quadro. O de “APROVAÇÃO DE PAGAMENTO” vem primeiro e serve de sugestão. Com `word`, o modelo que traz
+    // essa palavra no nome passa à frente e, se não estiver à vista, é procurado entre os ocultos.
+    public async Task<PaymentTemplate[]> TemplatesAsync(string boardId, CancellationToken token, string? word = null)
     {
-        var ids = await Get($"boards/{boardId}/cards?filter=all&fields=isTemplate,name,closed&limit=1000", data =>
-            data.EnumerateArray()
-                .Where(c => c.GetProperty("isTemplate").GetBoolean() && !c.GetProperty("closed").GetBoolean())
-                .Select(c => (Id: Text(c, "id"), Name: Text(c, "name")))
-                .OrderBy(c => PaymentModel.IsMatch(c.Name) ? 0 : 1).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-                .Take(MaxTemplates).Select(c => c.Id).ToArray(), token);
+        var found = (await Get($"boards/{boardId}/cards?filter=open&fields=isTemplate,name&limit={CardPage}", Models, token)).Models;
+        if (word != null && !found.Any(c => Named(c.Name, word)))
+        {
+            // Sem os ocultos, os modelos à vista continuam disponíveis e a tela avisa que falta o esperado.
+            try { found = [.. await state.Hidden.GetAsync(() => HiddenAsync(boardId, word, token), token), .. found]; }
+            catch (TrelloException) { }
+        }
+        var ids = found.OrderBy(c => word != null && Named(c.Name, word) ? 0 : 1).ThenBy(c => PaymentModel.IsMatch(c.Name) ? 0 : 1)
+            .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Take(MaxTemplates).Select(c => c.Id).ToArray();
         if (ids.Length == 0) throw new TrelloException(409,
             "O quadro não tem modelos de cartão ativos. No Trello, abra o cartão base e escolha “Tornar modelo”.");
         var templates = new List<PaymentTemplate>();
@@ -109,10 +116,35 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
         {
             // Um modelo sem checklist válido não impede o uso dos demais.
             try { templates.Add(await TemplateAsync(boardId, id, token)); }
-            catch (TrelloException e) when (e.Status == 409) { }
+            catch (TrelloException e) when (e.Status is 404 or 409) { }
         }
         return templates.Count > 0 ? templates.ToArray() : throw new TrelloException(409,
             "Nenhum modelo do quadro tem um checklist com itens distintos. Confira os modelos no Trello.");
+    }
+
+    private (TrelloModel[] Models, int Count, string? Last) Models(JsonElement data)
+    {
+        var cards = data.EnumerateArray().ToArray();
+        return (cards.Where(c => c.GetProperty("isTemplate").GetBoolean()).Select(c => new TrelloModel(Text(c, "id"), Text(c, "name"))).ToArray(),
+            cards.Length, cards.Length > 0 ? Text(cards[^1], "id") : null);
+    }
+
+    // “Ocultar da lista” arquiva o modelo no Trello, mas ele continua valendo para criar cartões. O quadro guarda anos de
+    // cartões arquivados: lê do mais novo para o mais antigo e para na página em que o modelo aparece.
+    private async Task<TrelloModel[]> HiddenAsync(string boardId, string word, CancellationToken token)
+    {
+        string? before = null;
+        for (var page = 0; page < MaxArchivedPages; page++)
+        {
+            var (models, count, last) = await Get($"boards/{boardId}/cards?filter=closed&sort=-id&fields=isTemplate,name&limit={CardPage}" +
+                (before == null ? "" : "&before=" + before), Models, token);
+            var matches = models.Where(c => Named(c.Name, word)).ToArray();
+            if (matches.Length > 0) return matches;
+            if (count < CardPage) break;
+            if (last == null || !Id(last) || last == before) throw Invalid();
+            before = last;
+        }
+        throw new TrelloException(404, "O quadro não tem modelo com " + word + " no nome.");
     }
 
     public async Task<PaymentTemplate> TemplateAsync(string boardId, string templateId, CancellationToken token)
@@ -121,7 +153,7 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
         return await Get($"cards/{templateId}{WithChecklist}", card =>
         {
             if (Text(card, "id") != templateId || Text(card, "idBoard") != boardId ||
-                !card.GetProperty("isTemplate").GetBoolean() || card.GetProperty("closed").GetBoolean()) throw Invalid();
+                !card.GetProperty("isTemplate").GetBoolean()) throw Invalid();
             return new PaymentTemplate(templateId, Text(card, "name"), Text(card, "desc"),
                 card.GetProperty("idLabels").EnumerateArray().Select(l => l.GetString() ?? throw Invalid()).ToArray(), Tasks(card));
         }, token);
@@ -153,7 +185,7 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
         }
     }
 
-    public Task<TrelloCardLink> CreateCardAsync(string boardId, InvoiceCardRequest input, string marker, CancellationToken token)
+    public async Task<TrelloCardLink> CreateCardAsync(string boardId, InvoiceCardRequest input, string marker, CancellationToken token)
     {
         var payload = new Dictionary<string, object>
         {
@@ -164,7 +196,13 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
         if (input.LabelIds is { Length: > 0 }) payload["idLabels"] = input.LabelIds;
         payload["due"] = input.Due.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
             + "T23:59:00-03:00";
-        return Send("cards", card => Link(card, boardId), token, JsonContent.Create(payload));
+        var (link, archived) = await Send("cards", card => (Link(card, boardId), card.TryGetProperty("closed", out var closed) && closed.ValueKind == JsonValueKind.True),
+            token, JsonContent.Create(payload));
+        // O modelo pode estar arquivado (oculto). A cópia precisa aparecer na lista.
+        if (archived)
+            await Send($"cards/{link.Id}", card => Text(card, "id") == link.Id && !card.GetProperty("closed").GetBoolean() ? true : throw Invalid(),
+                token, JsonContent.Create(new { closed = false }), HttpMethod.Put);
+        return link;
     }
 
     public Task<TrelloCardLink?> FindCardAsync(string boardId, string marker, CancellationToken token) =>

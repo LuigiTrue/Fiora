@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cardTitle } from '@/features/capture/paymentTemplate'
 import { useRun } from '@/features/capture/supporting/shared'
 import { date, money } from '@/lib/format'
-import { kindNames } from './names'
+import { kindNames, plain } from './names'
 import { Progress } from './parts'
 import { NextStep, type StepProps } from './StepParts'
 import { attachPending } from './sync'
@@ -124,6 +124,8 @@ export function CardStep({ flow, next }: StepProps) {
       : plan && draft && process ? plan.templates.length ? <form id="opme-cartao" className="opme-stack" onSubmit={e => { e.preventDefault(); if (valid && !busy) void create() }}>
         {absent.length > 0 && <Alert role="status"><TriangleAlert aria-hidden="true" /><AlertTitle>Documentos pendentes</AlertTitle>
           <AlertDescription>Falta {absent.map(kind => kindNames[kind]).join(', ')}. O cartão pode ser criado agora; o que for salvo depois é anexado nele.</AlertDescription></Alert>}
+        {!plan.templates.some(t => plain(t.name).includes('OPME')) && <Alert role="status"><TriangleAlert aria-hidden="true" /><AlertTitle>Modelo do OPME não encontrado</AlertTitle>
+          <AlertDescription>O Fiora não achou no quadro um cartão modelo com OPME no nome, à vista ou oculto. Confira o modelo abaixo antes de criar o cartão.</AlertDescription></Alert>}
         <fieldset disabled={!!busy} className="opme-stack">
           <label className="opme-field">Modelo do cartão<select value={draft.templateId} onChange={e => pick(e.target.value)}>{plan.templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
           <div className="opme-fields">

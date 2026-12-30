@@ -92,6 +92,63 @@ public sealed class TrelloTests
         Assert.Equal(6, fake.Calls);
     }
 
+    private static string CardAt(int n) => n.ToString("x24");
+    private static object Model(string id, string name, bool closed = false) => new { id, idBoard = BoardId, name, desc = "", closed, isTemplate = true, idLabels = Array.Empty<string>(),
+        checklists = new[] { new { name = "Checklist", pos = 1, checkItems = new[] { new { id = CardAt(1), name = "BOLETO", state = "incomplete", pos = 1 } } } } };
+
+    [Fact]
+    public async Task HiddenTemplateIsFoundAmongArchivedCardsAndComesFirst()
+    {
+        const string opme = "PREPARAÇÃO PARA APROVAÇÃO DE PAGAMENTO OPME - NF - FORNECEDOR - VENCIMENTO /12/2026";
+        string open = CardAt(900001), hidden = CardAt(500), last = CardAt(1001);
+        var archived = new List<string>();
+        var fake = new Fake(uri => uri.AbsolutePath switch {
+            "/1/boards/" + BoardId + "/cards" when uri.Query.Contains("filter=open") => Json(new[] { Model(open, "PREPARAÇÃO PARA APROVAÇÃO DE PAGAMENTO - NF - FORNECEDOR") }),
+            "/1/boards/" + BoardId + "/cards" when uri.Query.Contains("filter=closed") => Archived(uri.Query),
+            var path when path == "/1/cards/" + open => Json(Model(open, "PREPARAÇÃO PARA APROVAÇÃO DE PAGAMENTO - NF - FORNECEDOR")),
+            var path when path == "/1/cards/" + hidden => Json(Model(hidden, opme, closed: true)),
+            _ => throw new Xunit.Sdk.XunitException("Consulta inesperada")
+        });
+        // Mais de mil cartões arquivados depois do modelo: ele só aparece na segunda página.
+        HttpResponseMessage Archived(string query)
+        {
+            archived.Add(query);
+            Assert.Contains("sort=-id", query);
+            return query.Contains("before=" + last) ? Json(new[] { new { id = hidden, name = opme, isTemplate = true }, new { id = CardAt(499), name = "OPME ANTIGO", isTemplate = false } })
+                : Json(Enumerable.Range(0, 1000).Select(i => new { id = CardAt(2000 - i), name = "NF OPME " + i, isTemplate = false }));
+        }
+        var service = Make(fake, BoardId);
+        // A Captura não procura os ocultos.
+        Assert.Equal(open, Assert.Single(await service.TemplatesAsync(BoardId, default)).Id);
+        Assert.Empty(archived);
+        var templates = await service.TemplatesAsync(BoardId, default, "OPME");
+        Assert.Equal([hidden, open], templates.Select(t => t.Id));
+        Assert.Equal(opme, templates[0].Name);
+        Assert.Equal(2, archived.Count);
+        // Nas próximas notas, o modelo já localizado não exige outra busca.
+        await service.TemplatesAsync(BoardId, default, "OPME");
+        Assert.Equal(2, archived.Count);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task WithoutTheHiddenTemplateTheVisibleOnesStayAvailable(HttpStatusCode archived)
+    {
+        var fake = new Fake(uri => uri.Query.Contains("filter=closed") ? archived == HttpStatusCode.OK ? Json(Array.Empty<object>()) : new(archived)
+            : uri.Query.Contains("filter=open") ? Json(new[] { Model(CardId, "APROVAÇÃO DE PAGAMENTO - NF") }) : Json(Model(CardId, "APROVAÇÃO DE PAGAMENTO - NF")));
+        Assert.Equal(CardId, Assert.Single(await Make(fake, BoardId).TemplatesAsync(BoardId, default, "OPME")).Id);
+    }
+
+    [Fact]
+    public async Task VisibleTemplateWithTheWordDispensesTheArchivedSearch()
+    {
+        var fake = new Fake(uri => uri.AbsolutePath.EndsWith("/cards") ? uri.Query.Contains("filter=open")
+                ? Json(new[] { Model(CardAt(7), "APROVAÇÃO DE PAGAMENTO - NF"), Model(CardAt(8), "Pagamento Opme") }) : throw new Xunit.Sdk.XunitException("Consulta inesperada")
+            : Json(Model(uri.Segments[^1], uri.Segments[^1] == CardAt(8) ? "Pagamento Opme" : "APROVAÇÃO DE PAGAMENTO - NF")));
+        Assert.Equal([CardAt(8), CardAt(7)], (await Make(fake, BoardId).TemplatesAsync(BoardId, default, "OPME")).Select(t => t.Id));
+    }
+
     [Fact]
     public async Task ReadsArchivedCardsAttachmentMetadataAndCommentsOnlyInConfiguredBoard()
     {

@@ -3,6 +3,8 @@ using Fiora.Services.Interfaces;
 
 namespace Fiora.Services.Implementatios;
 
+internal sealed record TrelloModel(string Id, string Name);
+
 // Uma credencial de serviço por processo, fixa até reiniciar o backend.
 public sealed class TrelloOptions
 {
@@ -17,6 +19,8 @@ public sealed class TrelloState(TimeProvider clock)
     internal readonly TrelloCache<TrelloBoard[]> Boards = new(clock);
     internal readonly TrelloCache<TrelloStructure> Structure = new(clock);
     internal readonly TrelloCache<TrelloConnection> Connection = new(clock);
+    // Modelos ocultos do quadro: a busca passa por todos os cartões arquivados.
+    internal readonly TrelloCache<TrelloModel[]> Hidden = new(clock);
     private readonly Queue<DateTimeOffset> requests = new();
     private readonly Queue<DateTimeOffset> members = new();
     private DateTimeOffset pausedUntil;
@@ -55,7 +59,7 @@ public sealed class TrelloState(TimeProvider clock)
     }
 }
 
-// Apenas quatro entradas estruturais. Agrupa leituras concorrentes e permite
+// Apenas cinco entradas estruturais. Agrupa leituras concorrentes e permite
 // retestar sem disparar uma nova consulta a cada clique.
 internal sealed class TrelloCache<T>(TimeProvider clock) where T : class
 {

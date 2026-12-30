@@ -13,7 +13,7 @@ import { readPdf, safeName } from '@/features/capture/supporting/files'
 import { useRun } from '@/features/capture/supporting/shared'
 import { date, money } from '@/lib/format'
 import { bytesOf, saveDocument } from './folders'
-import { plain } from './names'
+import { originalName, plain } from './names'
 import { OpenFile, Progress } from './parts'
 import { NextStep, type StepProps } from './StepParts'
 import { originals } from './rows'
@@ -86,9 +86,10 @@ export function InvoiceStep({ flow, username, next }: StepProps) {
     await run('Copiando a nota para a pasta…', async signal => {
       const data = await readPdf(file)
       if (!opened?.dir) throw new Error('A pasta do paciente não está aberta.')
-      await saveDocument(opened.dir, safeName(file.name), data, signal)
+      const name = flow.number ? originalName(flow.number) : safeName(file.name)
+      await saveDocument(opened.dir, name, data, signal)
       await flow.refresh()
-      setPicked(safeName(file.name))
+      setPicked(name)
       if (!key) flow.retry()
     })
   }

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Save, SquareCheck, SquarePlus } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Save, SquareMinus, SquarePlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePdf, useRun } from '@/features/capture/supporting/shared'
 import { plural } from '@/lib/format'
@@ -21,6 +22,9 @@ export function ChecklistSection({ flow }: { flow: ProcessState }) {
   const [sheet, setSheet] = useState<Sheet>()
   const [page, setPage] = useState(1)
   const [chosen, setChosen] = useState<number[]>([])
+  // Número em digitação; vazio, o campo mostra a página aberta.
+  const [typed, setTyped] = useState<string>()
+  const mark = useRef<HTMLButtonElement>(null)
   const { doc, error } = usePdf(sheet?.data)
   const month = flow.opened?.month
   const mine = folderId(flow.opened?.dir?.name ?? flow.patient)
@@ -45,12 +49,19 @@ export function ChecklistSection({ flow }: { flow: ProcessState }) {
       let first = 1
       while (used[first] && used[first] !== mine) first++
       setPage(pages[0] ?? first)
+      setTyped(undefined)
     }, 120, 'O PDF não abriu. Confira o arquivo e tente de novo.')
   }
 
   const current = Math.min(page, total || 1)
-  const move = (to: number) => { if (to >= 1 && to <= total) setPage(to) }
+  const inside = (n: number) => Number.isInteger(n) && n >= 1 && n <= total
+  const move = (to: number) => { if (inside(to)) { setPage(to); setTyped(undefined) } }
+  const wrong = !!typed && !inside(Number(typed))
+  // Sair do campo com um número que não existe volta para a página aberta.
+  const go = () => { if (typed && !wrong) move(Number(typed)); else setTyped(undefined) }
   const toggle = () => setChosen(old => old.includes(current) ? old.filter(n => n !== current) : [...old, current].sort((a, b) => a - b))
+  // O botão retirado some da lista: o foco vai para o de selecionar, que continua na tela.
+  const drop = (n: number) => { setChosen(old => old.filter(p => p !== n)); mark.current?.focus() }
   const marked = chosen.includes(current)
   const elsewhere = sheet?.used[current] && sheet.used[current] !== mine
 
@@ -82,18 +93,25 @@ export function ChecklistSection({ flow }: { flow: ProcessState }) {
         }}>
           <div className="opme-pager">
             <Button type="button" variant="ghost" size="icon" aria-label="Página anterior" disabled={current <= 1} onClick={() => move(current - 1)}><ChevronLeft aria-hidden="true" /></Button>
-            <span role="status">Página {current} de {total}{marked ? ' · selecionada' : elsewhere ? ' · já usada em outra pasta' : ''}</span>
+            <div className="opme-page">
+              <label>Página <Input inputMode="numeric" autoComplete="off" maxLength={4} aria-label="Ir para a página" aria-invalid={wrong || undefined} aria-describedby={wrong ? 'opme-pagina-erro' : undefined}
+                value={typed ?? current} onFocus={e => e.target.select()} onChange={e => setTyped(e.target.value.replace(/[^0-9]/g, ''))} onBlur={go}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!wrong) go() } if (e.key === 'Escape' && typed !== undefined) { e.stopPropagation(); setTyped(undefined) } }} /> de {total}</label>
+              {wrong ? <small id="opme-pagina-erro" role="alert">Digite de 1 a {total}</small> : (marked || elsewhere) && <small>{marked ? 'Selecionada' : 'Já usada em outra pasta'}</small>}
+              <span role="status" className="sr-only">Página {current} de {total}{marked ? ' · selecionada' : elsewhere ? ' · já usada em outra pasta' : ''}</span>
+            </div>
             <Button type="button" variant="ghost" size="icon" aria-label="Próxima página" disabled={current >= total} onClick={() => move(current + 1)}><ChevronRight aria-hidden="true" /></Button>
           </div>
           <div className="sd-stage" data-marked={marked || undefined}><PdfPage pdf={doc} page={current} label={'Página ' + current + ' do checklist digitalizado'} /></div>
         </div>
         <div>
-          <Button type="button" variant={marked ? 'secondary' : 'outline'} aria-pressed={marked} disabled={!!busy} onClick={toggle}>
-            {marked ? <SquareCheck aria-hidden="true" /> : <SquarePlus aria-hidden="true" />}{marked ? 'Página selecionada' : 'Selecionar página'}</Button>
+          <Button ref={mark} type="button" variant="outline" disabled={!!busy} onClick={toggle}>
+            {marked ? <SquareMinus aria-hidden="true" /> : <SquarePlus aria-hidden="true" />}{marked ? 'Retirar página ' + current : 'Selecionar página ' + current}</Button>
           {elsewhere && !marked && <p className="sd-caption">Esta página já foi para outra pasta neste computador.</p>}
           <strong>{chosen.length ? plural(chosen.length, 'página selecionada', 'páginas selecionadas') : 'Nenhuma página selecionada'}</strong>
-          {chosen.length > 0 && <div className="sd-pages" role="group" aria-label="Ir para uma página selecionada">{chosen.map(n =>
-            <Button key={n} type="button" size="sm" variant={n === current ? 'secondary' : 'outline'} onClick={() => setPage(n)}>{n}</Button>)}</div>}
+          {chosen.length > 0 && <ul className="opme-chosen" aria-label="Páginas selecionadas">{chosen.map(n => <li key={n}>
+            <Button type="button" size="sm" variant={n === current ? 'secondary' : 'outline'} aria-label={'Ver página ' + n} aria-current={n === current ? 'page' : undefined} onClick={() => move(n)}>{n}</Button>
+            <Button type="button" size="sm" variant="outline" aria-label={'Retirar página ' + n + ' da seleção'} title="Retirar da seleção" disabled={!!busy} onClick={() => drop(n)}><X aria-hidden="true" /></Button></li>)}</ul>}
           <dl className="sd-facts"><div><dt>Arquivo</dt><dd>{sheet.file.name}</dd></div><div><dt>Será salvo como</dt><dd>{flow.nameOf('checklist')}</dd></div></dl>
         </div>
       </div>

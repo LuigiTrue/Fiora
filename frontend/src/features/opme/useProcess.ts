@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { readInvoices, saveProcess, suppliers, trace, type OpmeInvoice, type OpmeKind, type OpmeProcess, type OpmeSave, type OpmeSupplier } from '@/api/opme'
 import { supplierName } from '@/features/capture/documents'
 import type { Destination } from '@/features/capture/destination'
-import { patientDirectory, patientFiles, saveDocument, type LocalFile, type MonthDir } from './folders'
+import { archiveFile, patientDirectory, patientFiles, saveDocument, type LocalFile, type MonthDir } from './folders'
 import { documentName, patientOf, plain } from './names'
 import { originals, type Row } from './rows'
 import { attachPending } from './sync'
@@ -93,7 +93,7 @@ export function useProcess({ root, year, month, row }: { root?: Destination; yea
     return files
   }, [opened?.dir])
 
-  /** Nome do documento na pasta, no padrão "<fornecedor> <NF>". */
+  /** Nome do documento na pasta: a nota começa com "NF <número>"; os demais, com "<fornecedor> <NF>". */
   const nameOf = (kind: OpmeKind) => documentName(kind, supplier || 'FORNECEDOR', number ?? '', patient)
 
   /** Grava o PDF na pasta, registra e, com o cartão já criado, anexa. Sem `data`, usa o arquivo que já está na pasta. */
@@ -102,7 +102,13 @@ export function useProcess({ root, year, month, row }: { root?: Destination; yea
     base()
     if (data) { progress('Gravando na pasta do paciente…'); await saveDocument(opened.dir, name, data, signal); await refresh() }
     progress('Registrando o documento…')
+    const prior = latest.current?.documents.find(d => d.kind === kind)?.name
     let next = await save({ ...patch, files: [{ kind, name }] }, signal)
+    // Nota refeita com outro nome: a versão antiga já tem atestos e não pode voltar como PDF original.
+    if (kind === 'nota' && data && prior && plain(prior) !== plain(name)) {
+      const old = (await patientFiles(opened.dir)).find(f => plain(f.name) === plain(prior))
+      if (old) { await archiveFile(opened.dir, old.name, signal); await refresh() }
+    }
     if (!next.card) return
     progress('Anexando ao cartão…')
     const result = await attachPending(next, opened.dir, signal)

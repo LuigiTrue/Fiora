@@ -104,6 +104,15 @@ a.opme-row:hover > svg { translate: 3px 0; }
 .opme-viewer:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 2px; }
 .opme-viewer .sd-stage[data-marked] { border-color: var(--primary); box-shadow: inset 0 0 0 2px var(--primary); }
 .opme-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.opme-page { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; min-width: 0; }
+.opme-page label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.opme-page input { width: 3.75rem; height: 32px; padding: 0 6px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.opme-page small { font-size: 12px; color: var(--muted-foreground); }
+.opme-page small[role=alert] { color: var(--destructive); }
+.opme-chosen { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.opme-chosen li { display: flex; }
+.opme-chosen li > :first-child { min-width: 38px; font-variant-numeric: tabular-nums; }
+.opme-chosen li > :last-child { margin-left: -2px; padding-inline: 7px; }
 .opme-others { font-size: 13px; }
 .opme-others summary { width: fit-content; min-height: 28px; cursor: pointer; color: var(--primary); }
 .opme-others summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

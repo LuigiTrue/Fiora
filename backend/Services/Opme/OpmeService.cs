@@ -274,8 +274,8 @@ public sealed class OpmeService(OpmeStore store, ITrelloService trello, IAutenti
         }
         var source = await Source(structure, token);
         var (existing, others) = await Existing(record, board.Id, source, token);
-        // O modelo do OPME vem primeiro; os demais continuam disponíveis.
-        var templates = (await trello.TemplatesAsync(board.Id, token)).OrderBy(t => InvoiceRules.Normalize(t.Name).Contains("OPME") ? 0 : 1).ToArray();
+        // O modelo do OPME vem primeiro, mesmo oculto no Trello; os demais continuam disponíveis.
+        var templates = await trello.TemplatesAsync(board.Id, token, "OPME");
         notices.AddRange(others);
         return new(existing != null ? "encontrado" : notices.Count > 0 ? "registro" : "pronto", board.Name,
             structure.Lists.Where(l => !l.Closed).ToArray(), source, structure.Labels, templates, existing,

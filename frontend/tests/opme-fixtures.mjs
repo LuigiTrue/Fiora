@@ -26,7 +26,7 @@ const receiptOf = (title, fields) => ({ title, sandbox: true, status: 'sent', se
   signers: fields.map((field) => ({ person: { field, name: 'Pessoa ' + field, email: field.toLowerCase() + '@exemplo.test', role: 'Responsável' }, link: 'https://autentique.exemplo.test/' + field })) })
 
 /** Guarda o estado como o servidor: registro por nota, cartão, anexos e recibos. `options` prepara cada cenário. */
-export function opmeApi({ invoices, slips = {}, reports = {}, existing, card = 'pronto', portal = true, saved = [] }) {
+export function opmeApi({ invoices, slips = {}, reports = {}, existing, card = 'pronto', portal = true, saved = [], noModel = false }) {
   const state = { records: new Map(saved.map((p) => [p.key, p])), receipts: {}, suppliers: [], calls: [] }
   const view = (p) => {
     const documents = p.documents.map((d) => ({ ...d, sent: !!state.receipts[p.key + d.kind] || d.sent, signers: d.signers || (state.receipts[p.key + d.kind]?.signers.length ?? 0) }))
@@ -78,7 +78,7 @@ export function opmeApi({ invoices, slips = {}, reports = {}, existing, card = '
       case '/api/opme/registro': return json({ process: record ? view(record) : null, notices: record ? [] : existing ?? [] })
       case '/api/opme/cartao/preparar': return json(record.card ? { status: 'criado', boardName: 'Quadro de teste', lists: [], labels: [], templates: [], card: record.card, process: view(record) }
         : { status: card, boardName: 'Quadro de teste', lists: [{ id: 'l1', name: 'DOCUMENTAÇÕES PENDENTES DE TESTE', closed: false }, { id: 'l2', name: 'OUTRA LISTA DE TESTE', closed: false }], listId: 'l1',
-          labels: [{ id: 'e1', name: 'OPME', color: 'orange' }], templates: [template, { ...template, id: 'm2', name: 'OUTRO MODELO - NF - FORNECEDOR' }],
+          labels: [{ id: 'e1', name: 'OPME', color: 'orange' }], templates: [...(noModel ? [] : [template]), { ...template, id: 'm2', name: 'OUTRO MODELO - NF - FORNECEDOR' }],
           card: card === 'encontrado' ? { id: 'c0', url: 'https://trello.exemplo.test/c0' } : null, notice: card === 'pronto' ? null : card === 'encontrado' ? 'Já existe um cartão aberto desta nota no Trello.' : 'O cartão deste processo foi arquivado ou excluído no Trello.',
           process: view(record) })
       case '/api/opme/cartao': {

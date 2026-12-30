@@ -70,7 +70,7 @@ test('OPME: os ZIPs do e-mail viram pastas do mês, com boleto e checklists', as
   await shot(page, 'novo-processo')
   await page.getByRole('button', { name: 'Criar 2 pastas' }).click()
   await expect(page.getByText('2 pastas criadas')).toBeVisible()
-  expect(await tree(page, 'OPME/2026/10 OUTUBRO')).toEqual([one + '/13001.pdf', one + '/FORNECEDOR DE TESTE LTDA 13001 - BOLETO.pdf', two + '/13002.pdf', 'BOLETOS/pv901-1.pdf', 'CHECKLISTS.pdf'].sort())
+  expect(await tree(page, 'OPME/2026/10 OUTUBRO')).toEqual([one + '/NF 13001.pdf', one + '/FORNECEDOR DE TESTE LTDA 13001 - BOLETO.pdf', two + '/NF 13002.pdf', 'BOLETOS/pv901-1.pdf', 'CHECKLISTS.pdf'].sort())
   // Repetir não duplica pasta.
   await page.getByRole('button', { name: 'Criar 2 pastas' }).click()
   await expect(page.getByText('2 pastas já existiam e foram completadas')).toBeVisible()
@@ -86,10 +86,11 @@ test('OPME: os ZIPs do e-mail viram pastas do mês, com boleto e checklists', as
 test('OPME: do PDF da nota às assinaturas', async ({ page }) => {
   test.setTimeout(50000)
   const api = opmeApi({ invoices, reports: { 'entrada 13001.pdf': { kind: 'entrada', matches: true, evidence: ['NF 13001', 'fornecedor'], number: '555', supplier: 'FORNECEDOR DE TESTE', total: '1.500,00', placement: box },
-    'saida.pdf': { kind: 'saida', matches: true, evidence: ['paciente'] } } })
+    'saida outra nota.pdf': { kind: 'saida', matches: false, evidence: ['Nome do paciente', 'Atendimento'], number: '13700', warning: 'As observações citam a NF 13700.' },
+    'saida.pdf': { kind: 'saida', matches: true, evidence: ['NF nas observações', 'Nome do paciente'], number: '13001' } } })
   const sheet = await pdf(['CHECKLIST DE TESTE PAGINA'], 4), any = await pdf(['DOCUMENTO DE TESTE'])
   await mockOpme(page, api, { ['OPME/2026/10 OUTUBRO/' + one + '/13001.pdf']: await pdf(['NOTA FISCAL DE TESTE 13001']), 'OPME/2026/10 OUTUBRO/CHECKLISTS.pdf': sheet,
-    'RELATORIOS/entrada 13001.pdf': any, 'RELATORIOS/saida.pdf': any })
+    'RELATORIOS/entrada 13001.pdf': any, 'RELATORIOS/saida.pdf': any, 'RELATORIOS/saida outra nota.pdf': any })
   await page.goto(month)
   await page.getByRole('link', { name: /PACIENTE UM/ }).click()
   await expect(page.getByRole('tab', { name: '1. Nota fiscal' })).toHaveAttribute('aria-selected', 'true')
@@ -104,7 +105,8 @@ test('OPME: do PDF da nota às assinaturas', async ({ page }) => {
 
   const entrada = page.getByRole('region', { name: /Entrada/ }), saida = page.getByRole('region', { name: /Saída/ }), checklist = page.getByRole('region', { name: /Checklist/ }), boleto = page.getByRole('region', { name: /Boleto/ })
   await expect(entrada.getByText(/Confere com o processo/)).toBeVisible()
-  await expect(saida.getByText(/Confere com o processo/)).toBeVisible()
+  await expect(saida.getByText(/Confere com o processo: NF nas observações/)).toBeVisible()
+  await expect(saida.getByText('saida.pdf', { exact: true }).first()).toBeVisible()
   await shot(page, 'etapa-2')
   await entrada.getByRole('button', { name: 'Salvar entrada' }).click()
   await expect(entrada.getByText('Na pasta', { exact: true })).toBeVisible()
@@ -112,17 +114,39 @@ test('OPME: do PDF da nota às assinaturas', async ({ page }) => {
   await expect(saida.getByText('Na pasta', { exact: true })).toBeVisible()
 
   await checklist.getByRole('button', { name: 'Ver páginas de CHECKLISTS.pdf' }).click()
-  await expect(checklist.getByText('Página 1 de 4')).toBeVisible()
+  const where = checklist.getByRole('status').filter({ hasText: /^Página/ }), go = checklist.getByRole('textbox', { name: 'Ir para a página' })
+  await expect(where).toHaveText('Página 1 de 4')
   await expect(checklist.getByRole('button', { name: 'Salvar checklist' })).toBeDisabled()
-  await checklist.getByRole('button', { name: 'Próxima página' }).click()
-  await checklist.getByRole('button', { name: 'Selecionar página' }).click()
+  // Digitar o número leva direto à página; um número que não existe avisa e não sai do lugar.
+  await go.fill('4')
+  await go.press('Enter')
+  await expect(where).toHaveText('Página 4 de 4')
+  await go.fill('9')
+  await expect(checklist.getByRole('alert')).toHaveText('Digite de 1 a 4')
+  await go.press('Escape')
+  await expect(go).toHaveValue('4')
+  // Página errada: dá para retirar pelo botão da página ou pela lista das selecionadas.
+  await checklist.getByRole('button', { name: 'Selecionar página 4' }).click()
+  await expect(where).toHaveText('Página 4 de 4 · selecionada')
+  await checklist.getByRole('button', { name: 'Retirar página 4', exact: true }).click()
+  await expect(checklist.getByText('Nenhuma página selecionada')).toBeVisible()
+  await checklist.getByRole('button', { name: 'Selecionar página 4' }).click()
+  await go.fill('2')
+  await go.blur()
+  await expect(where).toHaveText('Página 2 de 4')
+  await checklist.getByRole('button', { name: 'Selecionar página 2' }).click()
   await checklist.getByRole('group', { name: 'Páginas do checklist' }).focus()
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter')
+  await expect(checklist.getByText('3 páginas selecionadas')).toBeVisible()
+  await shot(page, 'etapa-2-selecao')
+  await checklist.getByRole('button', { name: 'Retirar página 4 da seleção' }).click()
   await expect(checklist.getByText('2 páginas selecionadas')).toBeVisible()
+  await expect(checklist.getByRole('list', { name: 'Páginas selecionadas' }).getByRole('listitem')).toHaveCount(2)
   await shot(page, 'etapa-2-checklist')
   await checklist.getByRole('button', { name: 'Salvar checklist' }).click()
   await expect(checklist.getByText('Na pasta', { exact: true })).toBeVisible()
+  expect(await tree(page, 'OPME/2026/10 OUTUBRO/' + one)).toEqual(['13001.pdf', 'FORNECEDOR DE TESTE LTDA 13001 - ENTRADA.pdf', 'FORNECEDOR DE TESTE LTDA 13001 - SAIDA.pdf', 'NF 13001 - FORNECEDOR DE TESTE LTDA.pdf', 'PACIENTE UM DE TESTE.pdf'])
 
   await boleto.getByRole('radio', { name: 'Sem boleto' }).check()
   await boleto.getByLabel('Dados para pagamento').fill('Banco de teste\nAgência 0000 Conta 00000-0')
@@ -173,6 +197,25 @@ test('OPME: registro anterior avisa e pergunta se deseja continuar', async ({ pa
   await page.getByRole('button', { name: 'Usar este cartão' }).click()
   await expect(page.getByText('Cartão criado')).toBeVisible()
   expect(api.state.calls.find((c) => c.path === '/api/opme/cartao').input.useCard).toBe('c0')
+})
+
+test('OPME: nota refeita ganha o nome com NF e o quadro sem o modelo do OPME avisa', async ({ page }) => {
+  // Processo começado antes do prefixo "NF": o registro e a pasta têm o nome antigo.
+  const old = 'FORNECEDOR DE TESTE 13001.pdf'
+  const api = opmeApi({ invoices, noModel: true, saved: [saved(13001, one, 'PACIENTE UM DE TESTE', { documents: [doc('nota', old)] })] })
+  await mockOpme(page, api, { ['OPME/2026/10 OUTUBRO/' + one + '/13001.pdf']: await pdf(['NOTA ORIGINAL']), ['OPME/2026/10 OUTUBRO/' + one + '/' + old]: await pdf(['NOTA COM ATESTOS']) })
+  await page.goto(month)
+  await page.getByRole('link', { name: /PACIENTE UM/ }).click()
+  await page.getByRole('tab', { name: '3. Cartão no Trello' }).click()
+  await expect(page.getByText('Modelo do OPME não encontrado')).toBeVisible()
+  await expect(page.getByLabel('Modelo do cartão')).toHaveValue('m2')
+  await shot(page, 'sem-modelo')
+  await page.getByRole('tab', { name: '1. Nota fiscal' }).click()
+  await page.getByRole('button', { name: /atestos/i }).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: /Confirmar|Gerar|Salvar/ }).last().click()
+  await expect.poll(() => tree(page, 'OPME/2026/10 OUTUBRO/' + one), { timeout: 30000 })
+    .toEqual(['13001.pdf', 'NF 13001 - FORNECEDOR DE TESTE.pdf', 'Substituídos/' + old])
+  await expect(page.getByText('Pronta para assinatura')).toBeVisible()
 })
 
 test('OPME: Sincronizar tudo guarda as versões assinadas e fecha o processo', async ({ page }) => {

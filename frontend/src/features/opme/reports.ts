@@ -18,7 +18,7 @@ export async function findReports(folder: Destination, query: OpmeReportQuery, s
     if (reports.some(r => r.matches)) break
   }
   const weight = ({ report }: Found) => report.matches ? 0 : report.kind === query.kind ? 1 : 2
-  return found.sort((a, b) => weight(a) - weight(b) || b.file.lastModified - a.file.lastModified)
+  return found.sort((a, b) => weight(a) - weight(b) || b.report.evidence.length - a.report.evidence.length || b.file.lastModified - a.file.lastModified)
 }
 
 /** Copia as páginas escolhidas do PDF digitalizado, na ordem em que aparecem. */

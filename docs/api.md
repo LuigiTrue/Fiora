@@ -127,11 +127,11 @@ Prefixo `/api/opme`, com `InvoicesEdit`, CSRF nos POST e respostas sem cache. A 
 | POST `/notas` | Lote de DANFEs. `OpmeInvoice[]`, na mesma ordem: chave, valores, vencimentos, paciente, cirurgia e `warning` |
 | POST `/boletos` | Lote de boletos. `OpmeSlip[]`: documento, valor, vencimento e beneficiário |
 | POST `/vinculos` | `invoices` e `slips` já lidos. `OpmeSlipLink[]` com `level`: `nota`, `unico` ou `ordem` |
-| POST `/relatorios` | Lote e `Metadata` com o tipo e os dados da nota. `OpmeReport[]` com `matches` e `evidence` |
+| POST `/relatorios` | Lote e `Metadata` com o tipo e os dados da nota. `OpmeReport[]` com `matches` e `evidence`. Na saída, `matches` exige `NF` e o número da nota nas Observações, e `number` traz as notas citadas |
 | GET `/processos?ano=` | Processos do ano, com documentos, o que falta e a situação |
 | POST `/processos` | Grava o andamento. Campo ausente mantém o valor; `payment` vazio apaga |
 | POST `/registro` | O que já existe da nota: processo e avisos |
-| POST `/cartao/preparar` | Quadro, listas, etiquetas e modelos, com `status` `pronto`, `registro`, `encontrado` ou `criado` |
+| POST `/cartao/preparar` | Quadro, listas, etiquetas e modelos (o do OPME primeiro, mesmo oculto), com `status` `pronto`, `registro`, `encontrado` ou `criado` |
 | POST `/cartao` | Cria o cartão. 202 com `registro` ou `encontrado` se faltar `confirmed`; `useCard` aproveita o cartão existente |
 | POST `/anexos` | Um PDF, com `Key`, `Kind` e `Name`. Troca o anexo anterior do mesmo tipo |
 | POST `/sincronizar` | Busca as versões assinadas e atualiza o cartão. Devolve o que gravar na pasta |
