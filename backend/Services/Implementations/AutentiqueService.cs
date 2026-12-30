@@ -72,6 +72,19 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         return entry.Receipt;
     }
 
+    // Só muda o registro do Fiora. O documento continua no Autentique, com as assinaturas que já recebeu.
+    public void Discard(string owner, string key, string? documentId)
+    {
+        var id = RegistrationId(key, Sandbox);
+        using var guard = store.Lock(id);
+        var entry = store.Read<SigningEntry>(id);
+        if (entry == null || entry.Receipt.Status == "rejected") return;
+        EnsureOwner(entry, owner);
+        if (entry.Receipt.DocumentId != documentId)
+            throw new SigningException(409, "O envio desta nota mudou. Atualize a tela e confira antes de reenviar.");
+        store.Write(id, entry with { Receipt = entry.Receipt with { Status = "rejected" }, Discarded = [.. entry.Discarded ?? [], entry.Receipt] });
+    }
+
     public async Task<byte[]?> LatestAsync(string owner, string key, CancellationToken token)
     {
         Check(key, Sandbox);
@@ -229,7 +242,7 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         token.ThrowIfCancellationRequested();
         var receipt = new SigningReceipt(title, sandbox, "unknown", clock.GetUtcNow(), null, null,
             signers.Select(s => new SignatureReceipt(s, null, null, "unknown")).ToArray());
-        var entry = new SigningEntry(key, digest, owner, regions, receipt, placements);
+        var entry = new SigningEntry(key, digest, owner, regions, receipt, placements, old?.Discarded);
         store.Write(id, entry);
         // Depois da reserva, a desconexão do navegador não deve descartar uma resposta válida.
         try
@@ -338,7 +351,9 @@ public sealed class AutentiqueService(HttpClient http, IConfiguration config, Si
         }
         var docs = Child(Child(data, "documents"), "data");
         if (docs.ValueKind != JsonValueKind.Array) return current;
-        var matches = docs.EnumerateArray().Where(doc =>
+        // Um reenvio logo em seguida tem o mesmo título e as mesmas posições: o documento desconsiderado não confirma o novo.
+        var discarded = (entry.Discarded ?? []).Select(r => r.DocumentId).OfType<string>().ToHashSet();
+        var matches = docs.EnumerateArray().Where(doc => !discarded.Contains(Value(doc, "id") ?? "") &&
                 DateTimeOffset.TryParse(Value(doc, "created_at"), out var time) &&
                 (time - current.SentAt).Duration() < TimeSpan.FromMinutes(5) && SamePositions(doc, entry))
             .Select(doc => Parse(doc, current)).Where(r => r.Status == "sent").ToList();

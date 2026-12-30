@@ -131,6 +131,7 @@ Prefixo `/api/opme`, com `InvoicesEdit`, CSRF nos POST e respostas sem cache. A 
 | GET `/processos?ano=` | Processos do ano, com documentos, o que falta e a situação |
 | POST `/processos` | Grava o andamento. Campo ausente mantém o valor; `payment` vazio apaga |
 | POST `/registro` | O que já existe da nota: processo e avisos |
+| POST `/reenvio` | `key` e `documentId` do envio mostrado no aviso. Desconsidera o envio da nota e devolve `process` e `warning`. 409 se o envio mudou ou é de outra conta |
 | POST `/cartao/preparar` | Quadro, listas, etiquetas e modelos (o do OPME primeiro, mesmo oculto), com `status` `pronto`, `registro`, `encontrado` ou `criado` |
 | POST `/cartao` | Cria o cartão. 202 com `registro` ou `encontrado` se faltar `confirmed`; `useCard` aproveita o cartão existente |
 | POST `/anexos` | Um PDF, com `Key`, `Kind` e `Name`. Troca o anexo anterior do mesmo tipo |
@@ -164,7 +165,7 @@ As rotas exigem `InvoicesEdit`, HTTPS, sessão Identity e respostas sem cache. T
 | POST `/api/autentique/registro` | Recebe `chave` da NF-e. Lê somente o registro local do autor no ambiente ativo. Retorna 204 sem reserva ativa, 200 com recibo ou 409 em caso de conflito. Somente `status=sent` permite avançar ao cartão. |
 | POST `/api/autentique/conferir` | Recebe key e sandbox. Consulta o registro do autor. Somente uma reserva inconclusiva permite consultar o provedor sob demanda. |
 
-O envio e a conferência retornam SigningReceipt, com 200 para solicitações registradas e 202 para resultado indeterminado. Um resultado indeterminado mantém o bloqueio de reenvio. A conferência retorna 404 se não houver reserva ativa. O envio retorna 422 se a NF já tiver registro para outro PDF. A API usa ProblemDetails para entradas inválidas, falta de autorização, conflitos e indisponibilidade. Os tipos gerados estão em `frontend/src/api/schema.d.ts`. Detalhes no [relatório do Autentique](autentique.md).
+O envio e a conferência retornam SigningReceipt, com 200 para solicitações registradas e 202 para resultado indeterminado. Um resultado indeterminado mantém o bloqueio de reenvio. A conferência retorna 404 se não houver reserva ativa. O envio retorna 422 se a NF já tiver registro para outro PDF, até que o envio anterior seja desconsiderado em `/api/opme/reenvio`. A API usa ProblemDetails para entradas inválidas, falta de autorização, conflitos e indisponibilidade. Os tipos gerados estão em `frontend/src/api/schema.d.ts`. Detalhes no [relatório do Autentique](autentique.md).
 
 ## Descoberta do Trello
 

@@ -8,6 +8,8 @@ public interface IAutentiqueService
     Task<byte[]?> LatestAsync(string owner, string key, CancellationToken token);
     void Configure(SigningDefaults defaults);
     SigningReceipt? Registered(string owner, string key);
+    /// <summary>Desconsidera o envio atual da NF para liberar outro. <paramref name="documentId"/> é o envio que a pessoa viu na tela.</summary>
+    void Discard(string owner, string key, string? documentId);
     Task<SigningReceipt> SendAsync(string owner, SigningRequest input, byte[] pdf, CancellationToken token);
     Task<SigningReceipt> CheckAsync(string owner, SigningLookup lookup, CancellationToken token);
     Task<SigningReceipt> SendSupportingAsync(string owner, SupportingSigningRequest input, byte[] pdf, StampRegion region, CancellationToken token);

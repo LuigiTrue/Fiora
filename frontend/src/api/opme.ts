@@ -77,6 +77,11 @@ export async function trace(key: string, signal?: AbortSignal): Promise<Omit<Opm
   return (await post('/api/opme/registro', { key }, signal)).json()
 }
 
+/** Desconsidera o envio da nota para assinatura e libera outro. `documentId` é o envio mostrado no aviso. */
+export async function discardSending(key: string, documentId: string | undefined, signal?: AbortSignal): Promise<{ process?: OpmeProcess; warning?: string | null }> {
+  return (await post('/api/opme/reenvio', { key, documentId }, signal)).json()
+}
+
 export async function prepareOpmeCard(key: string, signal?: AbortSignal): Promise<OpmeCardPlan> {
   return (await post('/api/opme/cartao/preparar', { key }, signal)).json()
 }

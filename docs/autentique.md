@@ -62,6 +62,10 @@ O build de produção do frontend e a checagem TypeScript passaram. Os 13 testes
 - Chromium com Playwright MCP nas rotas /NotasFiscais/Captura e /Configuracoes, em 1360 × 880 e 390 × 844. As respostas do navegador foram simuladas, separadas da validação real do serviço. Conferidos formulário, edição para uma nota, validação de e-mail, troca de função, cancelamento, retomada, bloqueio durante envio, resultado indeterminado, conferência, conclusão e cópia. Evidências sintéticas em artifacts/autentique/.
 - Testes automatizados exercitam a reserva persistente, falha de comunicação, proibição de reenvio, ordem dos signatários, PDF rotacionado com recorte, validação dos modelos e controle de acesso administrativo. Os testes de banco que exigem PostgreSQL ficaram desligados.
 
+## Reenvio
+
+No OPME, a pessoa que enviou a NF pode desconsiderar o envio e mandar outra versão, depois de um aviso. O recibo anterior continua no registro criptografado, em `Discarded`, e a conferência de um envio incerto ignora o documento desconsiderado. O Fiora não cancela nem exclui o documento anterior no Autentique. Detalhes em [Reenvio da nota](opme.md#reenvio-da-nota).
+
 ## Produção
 
 Mantenha [Sandbox](https://docs.autentique.com.br/api/2/integracao/sandbox-testes) ativo durante a homologação. Valide o encaixe visual com assinaturas autorizadas antes de liberar o ambiente real. A solução usa um backend com armazenamento durável e bloqueio exclusivo de arquivos. Garanta persistência do diretório privado e do chaveiro de Data Protection, com permissões restritas, cópia de segurança e identificação estável da aplicação. Não use sistema de arquivos efêmero. Em hospedagem sem volume persistente, defina primeiro um armazenamento durável. A perda do registro compromete a prevenção de duplicidades. A solução não foi validada em múltiplas réplicas.

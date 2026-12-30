@@ -76,6 +76,13 @@ export function opmeApi({ invoices, slips = {}, reports = {}, existing, card = '
         return json(view(next))
       }
       case '/api/opme/registro': return json({ process: record ? view(record) : null, notices: record ? [] : existing ?? [] })
+      case '/api/opme/reenvio': {
+        const id = input.key + 'nota', receipt = state.receipts[id]
+        if (receipt && receipt.documentId !== input.documentId) return json({ title: 'O envio desta nota mudou. Atualize a tela e confira antes de reenviar.', status: 409 }, 409)
+        delete state.receipts[id]
+        if (record) record.documents = record.documents.map((d) => d.kind !== 'nota' ? d : { ...d, sent: false, signed: 0, signers: 0, attached: d.attached && !/ASSINADA/.test(d.name), name: d.name.replace(/ - ASSINADA [0-9a-f]{16}/, '') })
+        return json({ process: record ? view(record) : null, warning: null })
+      }
       case '/api/opme/cartao/preparar': return json(record.card ? { status: 'criado', boardName: 'Quadro de teste', lists: [], labels: [], templates: [], card: record.card, process: view(record) }
         : { status: card, boardName: 'Quadro de teste', lists: [{ id: 'l1', name: 'DOCUMENTAÇÕES PENDENTES DE TESTE', closed: false }, { id: 'l2', name: 'OUTRA LISTA DE TESTE', closed: false }], listId: 'l1',
           labels: [{ id: 'e1', name: 'OPME', color: 'orange' }], templates: [...(noModel ? [] : [template]), { ...template, id: 'm2', name: 'OUTRO MODELO - NF - FORNECEDOR' }],

@@ -43,6 +43,10 @@ public sealed record OpmeProcess(
 /// <summary>O que já existe desta NF no Fiora, para avisar antes de continuar.</summary>
 public sealed record OpmeTrace(OpmeProcess? Process, [property: Required] string[] Notices);
 
+/// <param name="DocumentId">Envio mostrado no aviso, para não desconsiderar outro feito enquanto isso. Nulo quando ainda não confirmado.</param>
+public sealed record OpmeResendInput([Required, StringLength(44, MinimumLength = 44)] string Key, [StringLength(100)] string? DocumentId);
+public sealed record OpmeResend(OpmeProcess? Process, string? Warning);
+
 /// <summary>Local da assinatura da entrada, nas mesmas medidas de <see cref="SupportingBox"/>.</summary>
 public sealed record OpmeBox(int Page, double PageWidth, double PageHeight, double X, double Y, double Width, double Height);
 public sealed record OpmeFileInput([Required, StringLength(20)] string Kind, [Required, StringLength(240)] string Name);
@@ -160,6 +164,32 @@ public sealed class OpmeService(OpmeStore store, ITrelloService trello, IAutenti
         Validate(key);
         var record = store.Read(key);
         return new(record == null ? null : View(record), Registered(key, record?.Created).ToArray());
+    }
+
+    /// <summary>
+    /// Desconsidera o envio da nota para assinatura, depois que a pessoa confirmou o aviso. A nota volta a "pronta para assinatura",
+    /// e a versão assinada que estava no cartão sai quando a nova entrar.
+    /// </summary>
+    public async Task<OpmeResend> ResendAsync(string owner, OpmeResendInput input, CancellationToken token)
+    {
+        Validate(input.Key);
+        using var guard = store.Lock(input.Key);
+        autentique.Discard(owner, input.Key, input.DocumentId);
+        if (store.Read(input.Key) is not { } record) return new(null, null);
+        record = record with { Updated = clock.GetUtcNow(), Files = record.Files.Select(f => f.Kind != OpmeKinds.Invoice ? f
+            : f with { Current = null, Signed = 0, Signers = 0 }).ToArray() };
+        store.Write(record);
+        if (record.Card is not { Link: { } link, Marker: { } marker } card ||
+            card.Tasks.FirstOrDefault(t => t.Complete && OpmeKinds.OfTask(t.Name) == OpmeKinds.Invoice) is not { } done) return new(View(record), null);
+        try
+        {
+            var tasks = card.Tasks.Select(t => t.Id == done.Id ? t with { Complete = false } : t).ToArray();
+            await trello.ApplyChecklistAsync(card.BoardId, link.Id, marker, tasks, token, done.Id);
+            record = record with { Card = card with { Tasks = tasks } };
+            store.Write(record);
+            return new(View(record), null);
+        }
+        catch (TrelloException) { return new(View(record), $"O item “{done.Name}” continua marcado no cartão. Desmarque no Trello."); }
     }
 
     private static string Text(string? value, string fallback, int max)

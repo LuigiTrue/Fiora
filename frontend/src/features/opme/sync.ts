@@ -1,10 +1,10 @@
 import { ApiError } from '@/api/client'
 import { signedVersion } from '@/api/documents'
-import { attachDocument, syncProcess, type OpmeProcess } from '@/api/opme'
+import { attachDocument, syncProcess, type OpmeKind, type OpmeProcess } from '@/api/opme'
 import { supportingVersion } from '@/api/supporting'
 import { write } from '@/features/capture/storage'
-import { digest, supersede } from '@/features/capture/syncDocuments'
-import { pdfsIn } from './folders'
+import { digest } from '@/features/capture/syncDocuments'
+import { pdfsIn, retire } from './folders'
 import { plain } from './names'
 
 type Dir = FileSystemDirectoryHandle
@@ -25,13 +25,13 @@ async function patient<T>(work: () => Promise<T>, signal: AbortSignal) {
 }
 const reason = (error: unknown, fallback: string) => error instanceof ApiError || error instanceof Error && error.constructor === Error ? error.message : fallback
 
-/** Envia ao cartão os documentos do processo que estão na pasta e ainda não foram anexados. */
-export async function attachPending(process: OpmeProcess, dir: Dir, signal: AbortSignal, progress?: (name: string) => void) {
+/** Envia ao cartão os documentos do processo que estão na pasta e ainda não foram anexados, e o `rewritten` mesmo que já conste no cartão. */
+export async function attachPending(process: OpmeProcess, dir: Dir, signal: AbortSignal, progress?: (name: string) => void, rewritten?: OpmeKind) {
   const files = await pdfsIn(dir)
   const problems: string[] = []
   let current = process, attached = 0
   for (const doc of process.documents) {
-    if (doc.attached || !doc.name) continue
+    if (doc.attached && doc.kind !== rewritten || !doc.name) continue
     const file = files.find(f => plain(f.name) === plain(doc.name))
     if (!file) { problems.push('“' + doc.name + '” não está na pasta do paciente.'); continue }
     progress?.(doc.name)
@@ -66,7 +66,7 @@ export async function syncFolder(process: OpmeProcess, dir: Dir | undefined, sig
         if (!await write(dir, name, pdf, signal)) throw new Error('A versão assinada de “' + file.base + '” não foi gravada na pasta.')
         saved++
       }
-      await supersede(dir, [file.base], name, signal)
+      await retire(dir, file.base, name, signal)
     } catch (error) {
       signal.throwIfAborted()
       problems.push(reason(error, 'Confira a permissão da pasta para guardar a versão assinada.'))

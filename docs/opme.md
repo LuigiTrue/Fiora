@@ -42,7 +42,7 @@ Notas preparadas antes do prefixo `NF` continuam com o nome registrado no proces
 
 **Processo.** As quatro etapas são abas e podem ser feitas em qualquer ordem. Ao voltar, a tela abre na primeira pendência.
 
-1. **Nota fiscal.** Use o PDF original da pasta ou uma nota nova do Portal Danfe, consultada pela chave lida no PDF. Se o Portal falhar, o PDF da pasta entra no lugar, com aviso. Posicione os três atestos.
+1. **Nota fiscal.** Use o PDF original da pasta ou uma nota nova do Portal Danfe, consultada pela chave lida no PDF. Se o Portal falhar, o PDF da pasta entra no lugar, com aviso. Posicione os três atestos. Se a nota já foi enviada, **Reenviar para assinatura** libera outra versão ([detalhes](#reenvio-da-nota)).
 2. **Documentos.** Entrada e saída são procuradas na pasta dos relatórios. A saída só é escolhida sozinha quando as Observações citam `NF` e o número da nota. No checklist, passe as páginas ou digite o número e selecione as do paciente. **Retirar página**, ou o X na lista das selecionadas, desfaz a escolha. No boleto, confira o arquivo ou escolha **Sem boleto** e informe os dados para pagamento, que vão na descrição do cartão e podem ser guardados para o fornecedor.
 3. **Cartão no Trello.** Usa o modelo do quadro com OPME no nome, mesmo oculto da lista. Se não houver, a tela avisa e deixa escolher outro. Lista, título, descrição, vencimento e etiquetas podem ser alterados. O que já está na pasta é anexado; o que for salvo depois é anexado na hora.
 4. **Assinaturas.** A nota vai para os três responsáveis e a entrada, para quem recebeu.
@@ -59,6 +59,19 @@ Notas preparadas antes do prefixo `NF` continuam com o nome registrado no proces
 - **Entrada:** confere por número da NF e CNPJ, como na Captura.
 - **Saída:** só confere quando o campo **Observação** do Documento de Saída por Setor traz `NF` e o número da nota, porque o mesmo paciente pode ter notas de mais de um procedimento. Valem `NF 24680`, `NF24680`, `NF: 24.680`, `NF-e nº 024680` e listas (`NF 24679, 24680`). Número sem `NF` ou fora das Observações não vale. Paciente, aviso, atendimento e lote aparecem só como apoio para quem escolhe o arquivo à mão.
 - **Checklist:** é imagem. As páginas já usadas ficam lembradas neste navegador por código, sem nome de paciente.
+
+## Reenvio da nota
+
+Na etapa **Nota fiscal**, **Reenviar para assinatura** avisa que o documento já foi enviado, mostra a data e quantas pessoas assinaram, e pergunta se deseja continuar. Sem a confirmação, nada muda.
+
+Ao continuar:
+
+- O Fiora desconsidera o envio anterior, que fica só no histórico do registro criptografado. O processo volta a **Em andamento**.
+- A cópia assinada anterior vai para `Substituídos`. No cartão, ela sai quando a nova versão entra. Se o item da nota estava marcado no checklist, é desmarcado; se o Trello recusar, a tela pede para desmarcar por lá.
+- Se a pasta ainda tem a versão com os atestos sem assinatura, dá para enviá-la como está ou refazer os atestos. Se só havia a cópia assinada, posicione os atestos para gerar a nova versão.
+- A nova versão é enviada da própria etapa, em **Enviar para assinatura**, ou da etapa Assinaturas.
+
+O documento anterior **continua no Autentique**, com as assinaturas que recebeu. O Fiora não o exclui: faça isso no Autentique, para ninguém assinar a versão errada. Só a conta que enviou pode reenviar. Um envio que ficou sem confirmação também pode ser desconsiderado. O reenvio vale para a nota; a entrada continua com um envio só.
 
 ## Modelo do cartão
 

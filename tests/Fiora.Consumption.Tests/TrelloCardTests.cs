@@ -28,6 +28,7 @@ public sealed class TrelloCardTests : IDisposable
     private readonly InvoiceCardRequest input;
     private readonly Fake fake = new();
     private readonly InvoiceCardService service;
+    private readonly TrelloService trello;
 
     public TrelloCardTests()
     {
@@ -44,7 +45,8 @@ public sealed class TrelloCardTests : IDisposable
             new("NF 2849", true, "sent", DateTimeOffset.UtcNow, "doc", null, [])));
         var client = new HttpClient(fake) { BaseAddress = new("https://api.trello.com/1/") };
         var options = Options.Create(new TrelloOptions { BoardId = Board, ApiKey = "test-key", ApiToken = "test-token" });
-        service = new(new TrelloService(client, options, new TrelloState(TimeProvider.System), TimeProvider.System), store, config);
+        trello = new(client, options, new TrelloState(TimeProvider.System), TimeProvider.System);
+        service = new(trello, store, config);
     }
 
     private sealed class TestEnvironment : IWebHostEnvironment
@@ -67,6 +69,7 @@ public sealed class TrelloCardTests : IDisposable
         public bool Archived;
         public readonly List<string> Updates = [];
         private string description = "";
+        public string Marker => description.Split("\n\n").Last();
         private static HttpResponseMessage Json(object data) => new(HttpStatusCode.OK) { Content = JsonContent.Create(data) };
         private object Link => new { id = Card, idBoard = Board, desc = description, shortUrl = "https://trello.com/c/abcd1234", closed = Archived };
         private object Details(bool copy) => new {
@@ -118,7 +121,13 @@ public sealed class TrelloCardTests : IDisposable
             Assert.StartsWith("/1/cards/" + Card + "/checkItem/", uri.AbsolutePath);
             var id = uri.Segments.Last();
             Assert.Contains(id, new[] { Item(1,true), Item(2,true) });
-            Assert.Equal("complete", data.GetProperty("state").GetString());
+            var state = data.GetProperty("state").GetString();
+            if (state == "incomplete")
+            {
+                Assert.True(Updates.Remove(id));
+                return Json(new { id, state });
+            }
+            Assert.Equal("complete", state);
             if (FailLast && id == Item(2,true)) return new(HttpStatusCode.ServiceUnavailable);
             Updates.Add(id);
             return Json(new { id, state = "complete" });
@@ -146,6 +155,20 @@ public sealed class TrelloCardTests : IDisposable
         Assert.False(fake.Archived);
         Assert.Equal(1, fake.Creates);
         Assert.Equal(new[] { Item(1,true), Item(2,true) }, fake.Updates);
+    }
+
+    [Fact]
+    public async Task ReopeningUnchecksOnlyTheRequestedTask()
+    {
+        var tasks = (await service.PrepareAsync("user", lookup, default)).Template!.Tasks;
+        await service.CreateAsync("user", input, default);
+        // "NF assinada" foi marcada à mão no cartão: só o item pedido é desmarcado.
+        fake.Updates.Add(Item(0,true));
+        var wanted = tasks.Select(t => t with { Complete = t.Id == Item(2) }).ToArray();
+        await trello.ApplyChecklistAsync(Board, Card, fake.Marker, wanted, default);
+        Assert.Equal(3, fake.Updates.Count);
+        await trello.ApplyChecklistAsync(Board, Card, fake.Marker, wanted, default, Item(1));
+        Assert.Equal(new[] { Item(2,true), Item(0,true) }, fake.Updates);
     }
 
     [Fact]

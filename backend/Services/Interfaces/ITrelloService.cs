@@ -19,7 +19,8 @@ public interface ITrelloService
     /// <param name="word">Palavra, sem acento e em maiúsculas, que o modelo desejado traz no nome. Também procura entre os ocultos.</param>
     Task<PaymentTemplate[]> TemplatesAsync(string boardId, CancellationToken token, string? word = null);
     Task<PaymentTemplate> TemplateAsync(string boardId, string templateId, CancellationToken token);
-    Task ApplyChecklistAsync(string boardId, string cardId, string marker, CardTask[] tasks, CancellationToken token);
+    /// <param name="reopen">Item a desmarcar. Os demais itens incompletos ficam como estão no cartão, porque alguém pode tê-los marcado à mão.</param>
+    Task ApplyChecklistAsync(string boardId, string cardId, string marker, CardTask[] tasks, CancellationToken token, string? reopen = null);
     Task<TrelloCardLink> CreateCardAsync(string boardId, InvoiceCardRequest input, string marker, CancellationToken token);
     Task<TrelloCardLink?> FindCardAsync(string boardId, string marker, CancellationToken token);
     Task<TrelloPage<TrelloCard>> CardsAsync(string? before, CancellationToken token);

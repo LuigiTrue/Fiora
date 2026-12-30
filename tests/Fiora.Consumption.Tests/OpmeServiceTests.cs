@@ -65,6 +65,7 @@ public sealed class OpmeServiceTests : IDisposable
         public int Creates, Uploads, Reads;
         public bool Timeout, Denied, AttachFails;
         public CardTask[]? Applied;
+        public string? Reopened;
         private int next = 10;
         private string Id() => "1000000000000000000000" + next++;
         private static readonly TrelloStructure Structure = new(new(Board, "Quadro", "abcd1234", false),
@@ -109,8 +110,13 @@ public sealed class OpmeServiceTests : IDisposable
         }
         public Task UpdateDescriptionAsync(string cardId, string description, CancellationToken token)
         { Cards[cardId] = Cards[cardId] with { Description = description }; return Task.CompletedTask; }
-        public Task ApplyChecklistAsync(string boardId, string cardId, string marker, CardTask[] tasks, CancellationToken token)
-        { Assert.EndsWith(marker, Cards[cardId].Description); Applied = tasks; return Task.CompletedTask; }
+        public Task ApplyChecklistAsync(string boardId, string cardId, string marker, CardTask[] tasks, CancellationToken token, string? reopen = null)
+        {
+            Assert.EndsWith(marker, Cards[cardId].Description);
+            if (Denied) throw new TrelloException(503, "Trello indisponível");
+            (Applied, Reopened) = (tasks, reopen);
+            return Task.CompletedTask;
+        }
 
         public TrelloStatus Status() => throw new NotSupportedException();
         public Task<ListMove[]> MovesAsync(string boardId, string cardId, CancellationToken token) => throw new NotSupportedException();
@@ -125,6 +131,8 @@ public sealed class OpmeServiceTests : IDisposable
     {
         public readonly Dictionary<string, (int Signed, int Signers)> Documents = [];
         public int Downloads;
+        public Action<string, string, string?>? Discarding;
+        public void Discard(string owner, string key, string? documentId) => Discarding!(owner, key, documentId);
         public Task<SignedVersion?> VersionAsync(string owner, string? kind, string key, int known, CancellationToken token)
         {
             if (!Documents.TryGetValue(kind ?? "nota", out var state)) return Task.FromResult<SignedVersion?>(null);
@@ -206,6 +214,61 @@ public sealed class OpmeServiceTests : IDisposable
         var (uploads, downloads, reads) = (trello.Uploads, sign.Downloads, trello.Reads);
         await service.SyncAsync("user", key, default);
         Assert.Equal((uploads, downloads, reads), (trello.Uploads, sign.Downloads, trello.Reads));
+    }
+
+    [Fact]
+    public async Task ResendingTheInvoiceReplacesTheSignedVersionAndReopensTheChecklist()
+    {
+        var card = await CardWithEverything();
+        Receipt(null, DateTimeOffset.UtcNow, 3);
+        Receipt("entrada", DateTimeOffset.UtcNow);
+        sign.Documents["nota"] = (3, 3);
+        sign.Documents["entrada"] = (1, 1);
+        Assert.Equal("finalizado", (await service.SyncAsync("user", key, default)).Process.Status);
+        (string, string, string?)? asked = null;
+        sign.Discarding = (owner, number, document) => { asked = (owner, number, document); vault.Delete(SigningStore.Id(key, true)); };
+
+        var again = await service.ResendAsync("user", new(key, "doc"), default);
+        Assert.Equal(("user", key, "doc"), asked);
+        Assert.Null(again.Warning);
+        Assert.Equal("andamento", again.Process!.Status);
+        Assert.Equal(["nota"], again.Process.Missing);
+        var note = again.Process.Documents.Single(d => d.Kind == "nota");
+        Assert.Equal(("FORNECEDOR 900123.pdf", false, false, 0), (note.Name, note.Sent, note.Attached, note.Signed));
+        // A entrada continua assinada, e só o item da nota é desmarcado.
+        Assert.Equal(1, again.Process.Documents.Single(d => d.Kind == "entrada").Signed);
+        Assert.Equal(("t0", false, true), (trello.Reopened, trello.Applied![0].Complete, trello.Applied[2].Complete));
+
+        // A versão nova entra no cartão e tira a assinada anterior.
+        await service.AttachAsync(key, "nota", note.Name, Bytes, default);
+        Assert.Equal("FORNECEDOR 900123.pdf", Assert.Single(trello.Cards[card].Attachments, a => a.Name.StartsWith("FORNECEDOR 900123.") || a.Name.StartsWith("FORNECEDOR 900123 - ASSINADA")).Name);
+        Receipt(null, DateTimeOffset.UtcNow, 3);
+        sign.Documents["nota"] = (1, 3);
+        var partial = await service.SyncAsync("user", key, default);
+        Assert.Equal(("aguardando", 1), (partial.Process.Status, partial.Attached));
+        sign.Documents["nota"] = (3, 3);
+        Assert.Equal("finalizado", (await service.SyncAsync("user", key, default)).Process.Status);
+        Assert.True(trello.Applied[0].Complete);
+    }
+
+    [Fact]
+    public async Task ResendWarnsWhenTheChecklistCannotBeReopenedAndStopsWhenTheSendingChanged()
+    {
+        await CardWithEverything();
+        Receipt(null, DateTimeOffset.UtcNow, 3);
+        sign.Documents["nota"] = (3, 3);
+        await service.SyncAsync("user", key, default);
+        sign.Discarding = (_, _, _) => throw new SigningException(409, "O envio desta nota mudou.");
+        await Assert.ThrowsAsync<SigningException>(() => service.ResendAsync("user", new(key, "outro"), default));
+        Assert.Equal(3, Assert.Single(service.List(2026)).Documents.Single(d => d.Kind == "nota").Signed);
+
+        sign.Discarding = (_, _, _) => vault.Delete(SigningStore.Id(key, true));
+        trello.Denied = true;
+        var again = await service.ResendAsync("user", new(key, "doc"), default);
+        Assert.Contains("Desmarque no Trello", again.Warning);
+        Assert.Equal(0, again.Process!.Documents.Single(d => d.Kind == "nota").Signed);
+        // Envio feito pela Captura, sem processo do OPME: libera o reenvio e não cria processo.
+        Assert.Equal(new OpmeResend(null, null), await service.ResendAsync("user", new(OpmePdfTests.Key(900124), null), default));
     }
 
     [Fact]

@@ -159,7 +159,7 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
         }, token);
     }
 
-    public async Task ApplyChecklistAsync(string boardId, string cardId, string marker, CardTask[] tasks, CancellationToken token)
+    public async Task ApplyChecklistAsync(string boardId, string cardId, string marker, CardTask[] tasks, CancellationToken token, string? reopen = null)
     {
         // A cópia recebe IDs novos. Nunca use os IDs do modelo para gravar.
         var copied = await Get($"cards/{cardId}{WithChecklist}", card =>
@@ -175,7 +175,7 @@ public sealed class TrelloService(HttpClient http, IOptions<TrelloOptions> optio
         foreach (var task in tasks)
         {
             var copy = targets[(task.Checklist, task.Name)];
-            if (!task.Complete || copy.Complete) continue;
+            if (copy.Complete == task.Complete || !task.Complete && task.Id != reopen) continue;
             var status = task.Complete ? "complete" : "incomplete";
             await Send($"cards/{cardId}/checkItem/{copy.Id}", data =>
             {

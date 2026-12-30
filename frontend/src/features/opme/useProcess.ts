@@ -86,6 +86,12 @@ export function useProcess({ root, year, month, row }: { root?: Destination; yea
     return next
   }, [base])
 
+  /** Relê o andamento, calculado no servidor a partir dos envios registrados. */
+  const track = useCallback(async () => {
+    const found = key ? await trace(key).catch(() => undefined) : undefined
+    if (found?.process) { setProcess(found.process); latest.current = found.process }
+  }, [key])
+
   const refresh = useCallback(async () => {
     if (!opened?.dir) return []
     const files = await patientFiles(opened.dir)
@@ -111,13 +117,14 @@ export function useProcess({ root, year, month, row }: { root?: Destination; yea
     }
     if (!next.card) return
     progress('Anexando ao cartão…')
-    const result = await attachPending(next, opened.dir, signal)
+    // Regravado com o mesmo nome, o documento consta como anexado, mas o cartão ainda tem a versão antiga.
+    const result = await attachPending(next, opened.dir, signal, undefined, data ? kind : undefined)
     next = result.process
     setProcess(next)
     if (result.problems.length) throw new Error('O documento está na pasta, mas falta no cartão. ' + result.problems[0])
   }
 
   return { opened, process, setProcess, invoice, source, reading, problem, retry: () => setAttempt(n => n + 1), key, typedKey, setTypedKey, cnpj, number, supplier, setSupplier: setShort,
-    company, setKnown, patient, day, notices, elsewhere, save, refresh, nameOf, store }
+    company, setKnown, patient, day, notices, elsewhere, save, track, refresh, nameOf, store }
 }
 export type ProcessState = ReturnType<typeof useProcess>

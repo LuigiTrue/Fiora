@@ -88,6 +88,14 @@ export async function archiveFile(dir: Dir, name: string, signal: AbortSignal) {
   await dir.removeEntry(name)
 }
 
+/** Guarda em "Substituídos" as outras versões de um documento, assinadas ou não. Nenhuma versão já guardada é sobrescrita. */
+export async function retire(dir: Dir, base: string, keep: string, signal: AbortSignal) {
+  for (const { name } of await pdfsIn(dir)) {
+    signal.throwIfAborted()
+    if (plain(name) !== plain(keep) && plain(name.replace(/( - ASSINADA( [0-9a-f]{16})?)?\.pdf$/i, '')) === plain(base)) await archiveFile(dir, name, signal)
+  }
+}
+
 /** Grava o documento na pasta. Um arquivo diferente com o mesmo nome vai antes para "Substituídos". */
 export async function saveDocument(dir: Dir, name: string, data: Uint8Array<ArrayBuffer>, signal: AbortSignal) {
   const current = (await children(dir, 'file')).find(f => f.name === name) as FileSystemFileHandle | undefined

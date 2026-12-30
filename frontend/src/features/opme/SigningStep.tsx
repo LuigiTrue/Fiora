@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { FilePenLine, RefreshCw, Send } from 'lucide-react'
 import { registered, type Receipt } from '@/api/autentique'
-import { trace, type OpmeKind } from '@/api/opme'
+import type { OpmeKind } from '@/api/opme'
 import { supportingRegistered } from '@/api/supporting'
 import { SectionPanel } from '@/components/fiora/shared'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { usePdfUrl } from '@/features/capture/CaptureResult'
-import { attested } from '@/features/capture/resume'
-import { SigningDialog, type SigningTarget } from '@/features/capture/signing/SigningDialog'
 import { useDefaults } from '@/features/capture/signing/People'
 import { confirmDelivery, deliver, ReceiptLine, useRun } from '@/features/capture/supporting/shared'
 import { plural, stamp } from '@/lib/format'
 import { bytesOf } from './folders'
 import { plain } from './names'
+import { useNoteSigning } from './NoteSigning'
 import { Progress } from './parts'
 import type { StepProps } from './StepParts'
 import { syncFolder } from './sync'
@@ -25,12 +23,11 @@ export function SigningStep({ flow }: StepProps) {
   const { process, opened, key } = flow
   const [receipts, setReceipts] = useState<Receipts>()
   const [problem, setProblem] = useState('')
-  const [target, setTarget] = useState<SigningTarget>()
   const { data: settings, error: settingsError, retry } = useDefaults()
-  const nota = useRun(), entrada = useRun(), sync = useRun()
+  const nota = useNoteSigning(flow, 'Etapa 4 de 4', receipt => setReceipts(old => ({ ...old, nota: receipt })))
+  const entrada = useRun(), sync = useRun()
   const [uncertain, setUncertain] = useState(false)
   const [summary, setSummary] = useState('')
-  const url = usePdfUrl(target?.processed?.pdf)
 
   const load = useCallback(async (signal: AbortSignal) => {
     if (!key) return setReceipts({})
@@ -42,26 +39,9 @@ export function SigningStep({ flow }: StepProps) {
   }, [key])
   useEffect(() => { const c = new AbortController(); void load(c.signal); return () => c.abort() }, [load])
 
-  // O andamento é calculado no servidor a partir dos envios registrados.
-  const update = async () => { if (key) { const found = await trace(key).catch(() => undefined); if (found?.process) flow.setProcess(found.process) } }
   const file = (kind: OpmeKind) => { const name = process?.documents.find(d => d.kind === kind)?.name; return name ? opened?.files.find(f => plain(f.name) === plain(name)) : undefined }
   const blocked = settingsError ? '' : settings && (!settings.enabled ? 'A integração com o Autentique está desativada.' : !settings.configured ? 'A credencial do Autentique ainda não foi configurada no servidor.' : '')
   const sent = (r?: Receipt) => r?.status === 'sent' ? r : undefined
-
-  async function open() {
-    await nota.run('Abrindo a nota preparada…', async signal => {
-      if (!process || !key) throw new Error('Prepare a nota na etapa Nota fiscal.')
-      const base: SigningTarget = { key, name: (process.documents.find(d => d.kind === 'nota')?.name || flow.nameOf('nota')).slice(0, -4), documentTitle: (flow.supplier + ' ' + process.number + ' · OPME').slice(0, 150), steps: { sign: {} },
-        invoice: { numero: Number(process.number), fornecedor: process.supplier, valorTotal: process.total ?? 0 }, receipt: receipts?.nota, uncertain: !!receipts?.nota && receipts.nota.status !== 'sent' }
-      if (sent(receipts?.nota)) return setTarget(base)
-      const source = file('nota')
-      if (!source) throw new Error('A nota com os atestos não está na pasta. Prepare de novo na etapa Nota fiscal.')
-      const processed = await attested(await bytesOf(source.file))
-      signal.throwIfAborted()
-      if (!processed) throw new Error('O PDF da nota não tem os campos de atesto. Prepare de novo na etapa Nota fiscal.')
-      setTarget({ ...base, processed })
-    })
-  }
 
   async function sendEntry() {
     await entrada.run('Enviando a entrada para assinatura…', async signal => {
@@ -74,7 +54,7 @@ export function SigningStep({ flow }: StepProps) {
       const outcome = await deliver('entrada', await bytesOf(source.file), { key, sandbox: settings.sandbox, signer, title }, process.entryBox, signal)
       setUncertain(!!outcome.uncertain)
       if (outcome.receipt) setReceipts(old => ({ ...old, entrada: outcome.receipt }))
-      await update()
+      await flow.track()
       if (outcome.error) throw new Error(outcome.error)
     }, 120, 'A entrada não foi enviada. Tente de novo.')
   }
@@ -84,7 +64,7 @@ export function SigningStep({ flow }: StepProps) {
       const outcome = await confirmDelivery('entrada', key!, receipts?.entrada?.sandbox ?? settings?.sandbox ?? true, signal)
       setUncertain(!!outcome.uncertain)
       setReceipts(old => ({ ...old, entrada: outcome.receipt }))
-      await update()
+      await flow.track()
       if (outcome.error) throw new Error(outcome.error)
     })
   }
@@ -112,9 +92,9 @@ export function SigningStep({ flow }: StepProps) {
       {!receipts ? !problem && <><Skeleton className="opme-sk-block" /><Skeleton className="opme-sk-block" /></> : <>
         <section className="sd-section" aria-labelledby="opme-assina-nota" aria-busy={!!nota.busy}>
           <h3 id="opme-assina-nota">Nota fiscal<small data-state={states.nota ? 'done' : undefined}>{states.nota ? progress('nota') : 'Não enviada'}</small></h3>
-          <p className="sd-caption">{states.nota ? 'Enviada em ' + stamp(states.nota.sentAt) + (states.nota.sandbox ? ' · Sandbox' : '') : file('nota') ? 'Dois atestos e um recebimento, com convite por e-mail.' : 'Prepare a nota na etapa Nota fiscal para enviar.'}</p>
+          <p className="sd-caption">{states.nota ? 'Enviada em ' + stamp(states.nota.sentAt) + (states.nota.sandbox ? ' · Sandbox' : '') + '. Para reenviar, abra a etapa Nota fiscal.' : file('nota') ? 'Dois atestos e um recebimento, com convite por e-mail.' : 'Prepare a nota na etapa Nota fiscal para enviar.'}</p>
           <Progress busy={nota.busy} problem={nota.problem} />
-          <div className="opme-actions"><Button variant={states.nota ? 'outline' : 'default'} disabled={!!nota.busy || (!states.nota && (!file('nota') || !!blocked))} onClick={() => void open()}>
+          <div className="opme-actions"><Button variant={states.nota ? 'outline' : 'default'} disabled={!!nota.busy || (!states.nota && (!file('nota') || !!blocked))} onClick={() => void nota.open(receipts.nota)}>
             {states.nota ? <FilePenLine aria-hidden="true" /> : <Send aria-hidden="true" />}{states.nota ? 'Ver envio' : receipts.nota ? 'Conferir envio' : 'Enviar nota'}</Button></div>
         </section>
         <section className="sd-section" aria-labelledby="opme-assina-entrada" aria-busy={!!entrada.busy}>
@@ -126,10 +106,6 @@ export function SigningStep({ flow }: StepProps) {
         </section>
       </>}
     </div>
-    {target && <SigningDialog result={target} processedUrl={url} step="Etapa 4 de 4" finish="Fechar"
-      update={(signing, _status, receipt, error, unsure = false) => {
-        setTarget(old => old && { ...old, signing, receipt, uncertain: unsure, steps: { sign: { error } } })
-        if (receipt) setReceipts(old => ({ ...old, nota: receipt }))
-      }} close={() => { setTarget(undefined); void update() }} />}
+    {nota.dialog}
   </SectionPanel>
 }

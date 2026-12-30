@@ -52,6 +52,7 @@ public sealed class AutentiqueTests : IDisposable
         public int Downloads;
         public byte[]? Uploaded;
         public JsonElement Operations;
+        public object[] Found = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             if (request.Method == HttpMethod.Get)
@@ -89,7 +90,7 @@ public sealed class AutentiqueTests : IDisposable
             }
             Assert.Contains("onlySandbox: true", body);
             Checks++;
-            return Response(new { documents = new { data = Array.Empty<object>() } });
+            return Response(new { documents = new { data = Found } });
         }
         private static HttpResponseMessage Response(object data) =>
             new(HttpStatusCode.OK) { Content = JsonContent.Create(new { data }) };
@@ -259,6 +260,40 @@ public sealed class AutentiqueTests : IDisposable
         }
         Assert.Throws<SigningException>(() => SignaturePlacement.Positions(fields[0] with {
             Signature = new(x,y,96,35) }, config));
+    }
+
+    [Fact]
+    public async Task DiscardedSendingAllowsAnotherVersionAndIsNeverMistakenForIt()
+    {
+        var transport = new Transport();
+        var service = Make(transport);
+        var input = new SigningRequest(Key(), "BEE 2849", true, People, fields);
+        var other = pdf.Concat("\n%nova versao"u8.ToArray()).ToArray();
+        service.Discard("user", Key(), null);
+        await service.SendAsync("user", input, pdf, default);
+        Assert.Equal(422, (await Assert.ThrowsAsync<SigningException>(() => service.SendAsync("user", input, other, default))).Status);
+        // Só quem enviou desconsidera, e só o envio que estava na tela.
+        Assert.Equal(409, Assert.Throws<SigningException>(() => service.Discard("other", Key(), "doc")).Status);
+        Assert.Equal(409, Assert.Throws<SigningException>(() => service.Discard("user", Key(), "antigo")).Status);
+        Assert.Equal("sent", service.Registered("user", Key())!.Status);
+
+        service.Discard("user", Key(), "doc");
+        Assert.Null(service.Registered("user", Key()));
+        Assert.Null(await service.LatestAsync("user", Key(), default));
+        service.Discard("user", Key(), "doc");
+        transport.Timeout = true;
+        Assert.Equal("unknown", (await service.SendAsync("user", input, other, default)).Status);
+        Assert.Equal(2, transport.Created);
+        // O Autentique só lista o documento desconsiderado: ele não confirma o envio novo.
+        var positions = transport.Operations.GetProperty("variables").GetProperty("signers").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("email").GetString()!, s => s.GetProperty("positions"));
+        object Document(string id) => new { id, name = "BEE 2849", created_at = DateTimeOffset.UtcNow, files = new { original = "https://storage.googleapis.com/example.invalid/test.pdf" },
+            signatures = People.Select(p => new { public_id = p.Field, email = p.Email, action = new { name = "SIGN" }, link = new { short_link = "https://assina.ae/teste" }, positions = positions[p.Email] }) };
+        transport.Found = [Document("doc")];
+        Assert.Equal("unknown", (await service.CheckAsync("user", new() { Key = Key(), Sandbox = true }, default)).Status);
+        transport.Found = [Document("doc"), Document("novo")];
+        var confirmed = await service.CheckAsync("user", new() { Key = Key(), Sandbox = true }, default);
+        Assert.Equal(("sent", "novo"), (confirmed.Status, confirmed.DocumentId));
     }
 
     [Fact]

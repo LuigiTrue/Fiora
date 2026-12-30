@@ -109,6 +109,14 @@ public sealed class OpmeController(OpmePdf reader, OpmeService service, Tracking
     [HttpPost("registro"), ProducesResponseType<OpmeTrace>(200)]
     public Task<IActionResult> Trace(OpmeKeyInput input) => Handle(() => Task.FromResult<IActionResult>(Ok(service.Trace(input.Key))));
 
+    /// <summary>Desconsidera o envio da nota para assinatura e libera outro. O documento anterior continua no Autentique.</summary>
+    [HttpPost("reenvio"), ProducesResponseType<OpmeResend>(200)]
+    public Task<IActionResult> Resend(OpmeResendInput input, CancellationToken token) => Handle(async () =>
+    {
+        RequireHttps();
+        return Ok(await service.ResendAsync(Owner, input, token));
+    });
+
     [HttpPost("cartao/preparar"), ProducesResponseType<OpmeCardPlan>(200)]
     public Task<IActionResult> Prepare(OpmeKeyInput input, CancellationToken token) => Card(input.Key, () => service.PrepareAsync(input.Key, token));
 

@@ -223,5 +223,9 @@ public sealed class OpmeApiTests
         Assert.True(Assert.Single((await report.Content.ReadFromJsonAsync<OpmeReport[]>())!).Matches);
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/opme/registro", new { key = new string('1', 44) })).StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await client.GetAsync("/api/opme/processos?ano=1")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/opme/reenvio", new { key = new string('1', 44), documentId = "doc" })).StatusCode);
+        await ApiTestApp.UserAsync(app, "leitura");
+        using var reader = await ApiTestApp.SignInAsync(app, "leitura");
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync("/api/opme/reenvio", new { key = new string('1', 44) })).StatusCode);
     }
 }

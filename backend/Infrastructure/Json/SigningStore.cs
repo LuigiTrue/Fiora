@@ -6,8 +6,9 @@ using Fiora.Models;
 
 namespace Fiora.Infrastructure.Json;
 
+/// <param name="Discarded">Envios anteriores que a pessoa desconsiderou para enviar outra versão. Servem de histórico.</param>
 public sealed record SigningEntry(string Key, string Digest, string Owner, StampRegion[] Regions, SigningReceipt Receipt,
-    Dictionary<string, SignaturePosition[]>? Positions = null);
+    Dictionary<string, SignaturePosition[]>? Positions = null, SigningReceipt[]? Discarded = null);
 
 // Uma reserva durável precede a chamada externa. Um processo interrompido deixa o envio em conferência.
 public sealed class SigningStore(IConfiguration config, IDataProtectionProvider protection, IWebHostEnvironment environment)

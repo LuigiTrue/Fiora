@@ -9459,6 +9459,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/opme/reenvio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Token obtido em GET /api/auth/csrf com o mesmo cookie. */
+                    "X-CSRF-TOKEN": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["OpmeResendInput"];
+                    "text/json": components["schemas"]["OpmeResendInput"];
+                    "application/*+json": components["schemas"]["OpmeResendInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OpmeResend"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Sessão ausente ou inválida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Perfil sem permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/opme/cartao/preparar": {
         parameters: {
             query?: never;
@@ -13556,6 +13641,15 @@ export interface components {
             /** Format: int32 */
             attached: number;
             problems: string[];
+        };
+        OpmeResend: {
+            process?: components["schemas"]["OpmeProcess"];
+            warning?: string | null;
+        };
+        OpmeResendInput: {
+            key: string;
+            /** @description Envio mostrado no aviso, para não desconsiderar outro feito enquanto isso. Nulo quando ainda não confirmado. */
+            documentId?: string | null;
         };
         OpmeTrace: {
             process?: components["schemas"]["OpmeProcess"];
