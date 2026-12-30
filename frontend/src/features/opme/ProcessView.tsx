@@ -16,7 +16,7 @@ import { InvoiceStep } from './InvoiceStep'
 import { SigningStep } from './SigningStep'
 import { ProcessSkeleton } from './OpmeSkeleton'
 import { kindLabels, kinds, monthKey, monthLabel } from './names'
-import { BackLink, FolderNotice, Progress, StatusTag } from './parts'
+import { BackLink, FolderNotice, Progress, StageList, StatusTag, type Stage } from './parts'
 import { firstPending, rowsOf, type Row } from './rows'
 import type { FolderState } from './useFolder'
 import { useProcess } from './useProcess'
@@ -84,7 +84,7 @@ function Process({ username, root, row, year, month, back }: { username: string;
 
 /** Os cinco anexos do cartão, com o ponto em que cada um está. */
 function Documents({ process }: { process?: OpmeProcess }) {
-  function stateOf(kind: OpmeKind) {
+  function stateOf(kind: OpmeKind): Omit<Stage, 'id' | 'label'> {
     const doc = process?.documents.find(d => d.kind === kind)
     if (kind === 'boleto' && !doc?.name && process?.payment) return { text: 'Dados na descrição', tone: 'done', Icon: Landmark }
     if (doc?.sent && doc.signers > 0 && doc.signed >= doc.signers) return { text: doc.attached ? 'Assinado, no cartão' : 'Assinado, falta anexar', tone: doc.attached ? 'done' : 'part', Icon: doc.attached ? CircleCheck : FileCheck2 }
@@ -93,8 +93,5 @@ function Documents({ process }: { process?: OpmeProcess }) {
     if (doc?.name) return { text: doc.attached ? 'No cartão' : 'Na pasta', tone: doc.attached ? 'done' : 'part', Icon: doc.attached ? CircleCheck : FileCheck2 }
     return { text: 'Pendente', tone: 'none', Icon: CircleDashed }
   }
-  return <ul className="opme-docs" aria-label="Documentos do cartão">{kinds.map(kind => {
-    const { text, tone, Icon } = stateOf(kind)
-    return <li key={kind} data-tone={tone}><Icon size={16} aria-hidden="true" /><span><strong>{kindLabels[kind]}</strong><small>{text}</small></span></li>
-  })}</ul>
+  return <StageList label="Documentos do cartão" stages={kinds.map(kind => ({ id: kind, label: kindLabels[kind], ...stateOf(kind) }))} />
 }

@@ -116,6 +116,7 @@ public sealed class InvoiceTrackingTests : IDisposable
     private readonly Transport transport = new();
     private readonly InvoiceSync sync;
     private readonly InvoiceDocuments documents;
+    private readonly SigningStore vault;
     public InvoiceTrackingTests()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
@@ -127,7 +128,8 @@ public sealed class InvoiceTrackingTests : IDisposable
         var trello = new TrelloService(new HttpClient(transport){BaseAddress=new("https://api.trello.com/1/")},
             Options.Create(new TrelloOptions{BoardId=Board,ApiKey="test-key",ApiToken="test-token"}),new TrelloState(TimeProvider.System),TimeProvider.System);
         config["Tracking:SourceListId"]=Source;
-        documents = new(db,trello,new SigningStore(config,protection,new Env()),config);
+        vault = new(config,protection,new Env());
+        documents = new(db,trello,vault,config);
         sync = new(db,trello,clock,register,rules,new SyncGate(),config);
     }
 
@@ -371,8 +373,31 @@ public sealed class InvoiceTrackingTests : IDisposable
         Assert.True(await documents.Upload("operator",Id,folder.Key,"Nota.pdf",data,default));
         transport.Away=true;
         await Assert.ThrowsAsync<TrelloException>(()=>documents.Upload("operator",Id,folder.Key,"Nota.pdf",data,default));
-        await Assert.ThrowsAsync<TrelloException>(()=>documents.Prior(folder.Key,default));
+        // O cartão saiu da lista, mas continua aberto no quadro: criar outro é escolha da pessoa, com o aviso.
+        var existing = await documents.Existing(folder.Key!,default);
+        Assert.Equal(Id,existing.Card?.Id);
+        Assert.Contains("Já existe um cartão",existing.Notices[0]);
         Assert.Equal(1,transport.Uploads);
+    }
+
+    [Fact]
+    public async Task CardChosenInCaptureReplacesTheLinkOnlyOfTheCardItCameFrom()
+    {
+        var invoice = Input();
+        await register.Import(invoice,"operator","XML",default);
+        await sync.Run(null,default);
+        var record = "card-"+SigningStore.Id(invoice.Key!,true);
+        object Card(string? replaces) => new { DocumentId = (string?)null, BoardId = Board, Card = new TrelloCardLink(NewId,"https://trello.com/c/efgh5678"), Rejected = false, Replaces = replaces };
+        async Task<Danfe> Note() { await using var context = db.CreateDbContext(); return await context.Danfes.Include(n=>n.Events).SingleAsync(); }
+        vault.Write(record,Card(null));
+        await register.Refresh(invoice.Key!,null,default);
+        Assert.Equal(Id,(await Note()).TrelloId);
+        vault.Write(record,Card(Id));
+        await register.Refresh(invoice.Key!,null,default);
+        var note = await Note();
+        Assert.Equal((NewId,"https://trello.com/c/efgh5678"),(note.TrelloId,note.TrelloUrl));
+        Assert.Null(note.TrelloStage);
+        Assert.Contains(note.Events,e=>e.Kind=="Vínculo refeito");
     }
 
     [Fact]

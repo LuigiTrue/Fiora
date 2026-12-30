@@ -8,6 +8,8 @@ public sealed class TrackingBridge(InvoiceRegister register, TrackingCache cache
     public Task<bool> Capture(CapturedInvoice invoice, string actor, CancellationToken ct) =>
         Try(async () => await register.Import(InvoiceXml.Read(invoice.Xml,invoice),actor,"Portal Danfe",ct));
 
+    public Task<bool> Register(InvoiceInput invoice, string actor, CancellationToken ct) => Try(() => register.Import(invoice,actor,"PDF da nota",ct));
+
     public Task<bool> Refresh(string key, DateOnly? due = null, string? quotation = null) => Try(() => register.Refresh(key,null,CancellationToken.None,due,quotation));
 
     private async Task<bool> Try(Func<Task> action)

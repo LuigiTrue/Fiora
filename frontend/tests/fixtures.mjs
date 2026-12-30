@@ -795,12 +795,13 @@ export async function mockServices(page) {
         today: '2026-01-31', purchases: { open: 12, items: 38, late: 5, withoutTerm: 9 }, invoices: { listed: 32, pending: 14, readAt: '2026-01-31T14:00:00Z' },
         replenishment: [{ site: '997', products: 4 }, { site: '998', products: 2 }],
       },
-      '/api/acompanhamento/painel': {
-        metrics: ['all', 'open', 'late', 'urgent', 'sent', 'sentValue', 'openValue', 'review', 'slip', 'contract', 'correction'].map(
-          (id) => ({ id, label: id, value: 0, currency: id.endsWith('Value') }),
-        ),
-        rows: [], count: 0, page: 1, pages: 1, stale: 0, categories: [], priorities: [], suppliers: [], timeline: [],
-        options: { critical: 3, high: 7, moderate: 15, lists: {}, revision: 1 },
+      '/api/acompanhamento/cartoes': {
+        opme: 0, others: 0, today: '2026-01-31', readAt: '2026-01-31T14:00:00Z', verifiedAt: '2026-01-31T14:00:00Z', verifiedBy: 'teste', failure: null,
+        cards: [['a', 'aguardando', false], ['b', 'assinado', true]].map(([id, status, signed]) => ({
+          id: id.repeat(24), title: 'NF 1 TESTE', number: '1', supplier: 'FORNECEDOR DE TESTE ' + id, quote: null, total: 10, due: '2026-02-10', url: 'https://trello.exemplo.test/' + id, status,
+          documents: [{ kind: 'nota', status, title: 'NF 1', sentAt: null, signers: [{ id: 'ana', name: 'Ana Teste', role: 'Atesto', signed, turn: !signed }] }],
+          tasksDone: 0, tasks: 0, checkedAt: '2026-01-31T14:00:00Z', problems: [],
+        })),
       },
       '/api/auth/me': adminSession,
       '/api/estoque/indicadores': {

@@ -48,7 +48,10 @@ public sealed class AutentiqueTests : IDisposable
         public int Links;
         public int Checks;
         public bool Timeout;
-        public bool Signed;
+        public int Signed;
+        public string[] SignedFields = [];
+        public int Refreshes;
+        public bool Broken;
         public int Downloads;
         public byte[]? Uploaded;
         public JsonElement Operations;
@@ -81,11 +84,18 @@ public sealed class AutentiqueTests : IDisposable
             if (body.Contains("files { signed }"))
                 return Response(new {document = new {id="doc", sandbox=true,
                     files = new { signed="https://api.autentique.com.br/signed.pdf" },
-                    signatures=People.Select((p,i)=> new { action=new {name="SIGN"},signed=Signed && i==0 ? new {created_at="2026-12-12"} : null }) }});
+                    signatures=People.Select((p,i)=> new { action=new {name="SIGN"},signed=i<Signed ? new {created_at="2026-12-12"} : null }) }});
             if (body.Contains("createLinkToSignature"))
             {
                 Links++;
                 return Response(new { s0 = new { short_link = "https://assina.ae/teste" } });
+            }
+            if (body.Contains("d0: document"))
+            {
+                Refreshes++;
+                return Broken ? new(HttpStatusCode.TooManyRequests) : Response(new { d0 = new { id = "doc", sandbox = true, signatures = People.Reverse().Select(p => new {
+                    public_id = p.Field, email = p.Email, action = new { name = "SIGN" }, link = new { short_link = "https://assina.ae/novo" },
+                    signed = SignedFields.Contains(p.Field) ? new { created_at = "2026-12-12" } : null }) } });
             }
             Assert.Contains("onlySandbox: true", body);
             Checks++;
@@ -107,17 +117,50 @@ public sealed class AutentiqueTests : IDisposable
     }
 
     [Fact]
-    public async Task OnlyOwnerCanDownloadLatestPartialPdfWithoutForwardingBearer()
+    public async Task OnlyOwnerCanDownloadPdfSignedByEveryoneWithoutForwardingBearer()
     {
         var transport=new Transport();
         var service=Make(transport);
         await service.SendAsync("user",new SigningRequest(Key(),"BEE 2849",true,People,fields),pdf,default);
         Assert.Null(await service.LatestAsync("user",Key(),default));
-        transport.Signed=true;
+        // Falta uma assinatura: o PDF parcial não é baixado nem passa por assinado.
+        transport.Signed=People.Length-1;
+        Assert.Null(await service.LatestAsync("user",Key(),default));
+        Assert.Equal(0,transport.Downloads);
+        transport.Signed=People.Length;
         await Assert.ThrowsAsync<SigningException>(()=>service.LatestAsync("other",Key(),default));
         Assert.Equal("%PDF-%%EOF"u8.ToArray(),await service.LatestAsync("user",Key(),default));
         Assert.Equal(1,transport.Downloads);
         Assert.Equal(1,transport.Created);
+    }
+
+    [Fact]
+    public async Task RefreshRecordsWhoSignedForAnyAccountAndNeverUnsigns()
+    {
+        var transport = new Transport();
+        var service = Make(transport);
+        await service.SendAsync("user", new SigningRequest(Key(), "BEE 2849", true, People, fields), pdf, default);
+        var id = SigningStore.Id(Key(), true);
+        string[] Status() => service.Registered("user", Key())!.Signers.Select(s => s.Status).ToArray();
+
+        transport.SignedFields = ["RECEBIMENTO"];
+        Assert.Empty(await service.RefreshAsync([id, "entrada-" + id, id], default));
+        Assert.Equal(["signed", "pending", "pending"], Status());
+        // O link que faltava entra; o que já foi compartilhado não muda.
+        Assert.Equal(["https://assina.ae/teste", "https://assina.ae/novo"], service.Registered("user", Key())!.Signers.Take(2).Select(s => s.Link));
+        Assert.Equal((1, 1), (transport.Refreshes, transport.Links));
+
+        // Sem resposta, vale o que já se sabia. Uma assinatura registrada não volta a ficar pendente.
+        transport.Broken = true;
+        Assert.Equal(429, (await Assert.ThrowsAsync<SigningException>(() => service.RefreshAsync([id], default))).Status);
+        transport.Broken = false;
+        transport.SignedFields = ["ATESTO_1", "ATESTO_2"];
+        await service.RefreshAsync([id], default);
+        Assert.Equal(["signed", "signed", "signed"], Status());
+        var calls = transport.Refreshes;
+        await service.RefreshAsync([id], default);
+        Assert.Equal(calls, transport.Refreshes);
+        Assert.Equal(1, transport.Created);
     }
 
     [Fact]

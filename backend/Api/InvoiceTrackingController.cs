@@ -28,7 +28,7 @@ public sealed class InvoiceFile { public required IFormFile Xml { get; init; } p
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(409), ProducesResponseType<ProblemDetails>(503)]
 public sealed class InvoiceTrackingController(InvoiceRegister register, TrackingDashboard dashboard, InvoiceSync sync,
-    TrackingCache cache, InvoiceDocuments documents, InvoiceProducts products) : ControllerBase
+    TrackingCache cache, InvoiceDocuments documents, InvoiceProducts products, CardTracking cards, CardBoard board) : ControllerBase
 {
     private string Actor => User.Identity!.Name!;
 
@@ -68,6 +68,26 @@ public sealed class InvoiceTrackingController(InvoiceRegister register, Tracking
     [HttpPost("{id:int}/pagamento"), Requires(Feature.InvoicesEdit), ProducesResponseType<CardPayment>(200)]
     public Task<IActionResult> SavePayment(int id, PaymentBlock input, CancellationToken ct) =>
         Handle(async () => Ok(await documents.SavePayment(id,input.Block,ct)));
+
+    /// <summary>Cartões de nota fiscal da lista acompanhada, com o andamento das assinaturas guardado na última verificação.</summary>
+    [HttpGet("cartoes"), ProducesResponseType<CardPanel>(200)]
+    public Task<IActionResult> Cards(CancellationToken ct) => Handle(async () => Ok(await cards.PanelAsync(ct)));
+
+    [HttpGet("cartoes/{cardId}"), ProducesResponseType<InvoiceCardPage>(200), ProducesResponseType<ProblemDetails>(404)]
+    public Task<IActionResult> Card(string cardId, CancellationToken ct) => Handle(async () => Ok(await cards.CardAsync(cardId,ct)));
+
+    /// <summary>Marca ou desmarca um item do checklist do cartão no Trello.</summary>
+    [HttpPost("cartoes/{cardId}/checklist"), Requires(Feature.InvoicesEdit), ProducesResponseType<InvoiceCardPage>(200), ProducesResponseType<ProblemDetails>(404)]
+    public Task<IActionResult> CheckTask(string cardId, CardTaskInput input, CancellationToken ct) =>
+        Handle(async () => Ok(await cards.CheckTaskAsync(cardId,input.ItemId,input.Complete,ct)));
+
+    /// <summary>Identifica a NF de cada cartão pelo XML ou PDF anexado e atualiza quem já assinou. Roda só quando pedida, em lotes.</summary>
+    [HttpPost("cartoes/verificar"), Requires(Feature.InvoicesEdit), ProducesResponseType<CardCheck>(200), ProducesResponseType<ProblemDetails>(404)]
+    public Task<IActionResult> Verify(CardCheckInput input, CancellationToken ct) => Handle(async () => Ok(await cards.VerifyAsync(input,Actor,ct)), true);
+
+    /// <summary>Links de assinatura pendentes dos cartões informados. Só para quem altera notas: o link permite abrir o documento.</summary>
+    [HttpPost("cartoes/links"), Requires(Feature.InvoicesEdit), ProducesResponseType<PendingLinks>(200)]
+    public Task<IActionResult> SignatureLinks(CardLinksInput input, CancellationToken ct) => Handle(async () => Ok(await cards.LinksAsync(input,ct)));
 
     [HttpPost("painel"), ProducesResponseType<TrackingResult>(200)]
     public Task<IActionResult> Panel(TrackingFilter filter, CancellationToken ct) => Handle(async () => Ok(await dashboard.Query(filter,ct)));
@@ -135,10 +155,14 @@ public sealed class InvoiceTrackingController(InvoiceRegister register, Tracking
     [AdminOnly, HttpGet("listas"), ProducesResponseType<TrelloList[]>(200)]
     public Task<IActionResult> Lists(CancellationToken ct) => Handle(async () => Ok(await sync.Lists(ct)));
 
+    [AdminOnly, HttpGet("opcoes"), ProducesResponseType<TrackingOptions>(200)]
+    public Task<IActionResult> Options(CancellationToken ct) => Handle(async () => Ok(await sync.Options(ct)));
+
     [AdminOnly, HttpPost("opcoes"), ProducesResponseType(204)]
     public Task<IActionResult> Configure(TrackingOptions input, CancellationToken ct) => Handle(async () =>
     {
         await sync.Configure(input,ct);
+        board.Invalidate();
         return NoContent();
     }, true);
 
@@ -159,7 +183,7 @@ public sealed class InvoiceTrackingController(InvoiceRegister register, Tracking
         { return Problem(statusCode:409,title:"Registro ou vínculo duplicado. Confira a nota existente."); }
         catch (Exception e) when (e is XmlException or RegexMatchTimeoutException or FormatException)
         { return Problem(statusCode:400,title:"Não foi possível interpretar os dados da nota."); }
-        catch (Exception e) when (e is Npgsql.NpgsqlException or DbUpdateException or CryptographicException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is Npgsql.NpgsqlException or DbUpdateException or CryptographicException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         { return Problem(statusCode:503,title:"Registro de notas indisponível. Confira a migração e as chaves de proteção."); }
     }
 }

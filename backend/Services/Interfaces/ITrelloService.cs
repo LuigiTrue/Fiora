@@ -7,6 +7,8 @@ public interface ITrelloService
     TrelloStatus Status();
     Task<TrelloAttachment> AttachAsync(string cardId, string name, byte[] bytes, string mime, CancellationToken token);
     Task DeleteAttachmentAsync(string cardId, string attachmentId, CancellationToken token);
+    Task<byte[]> DownloadAsync(string cardId, TrelloAttachment file, int maxBytes, CancellationToken token);
+    Task CheckItemAsync(string cardId, string itemId, bool complete, CancellationToken token);
     Task UpdateDescriptionAsync(string cardId, string description, CancellationToken token);
     Task<TrackingCard[]> TrackingCardsAsync(string boardId, string listId, CancellationToken token);
     Task<TrackingCard?> TrackedCardAsync(string boardId, string cardId, CancellationToken token);
@@ -28,9 +30,11 @@ public interface ITrelloService
 
 public interface IInvoiceCardService
 {
-    Task<InvoiceCardPlan> PrepareAsync(string owner, SigningLookup lookup, CancellationToken token);
-    Task<InvoiceCardPlan> CompleteAsync(string owner, SigningLookup lookup, CancellationToken token);
-    Task<InvoiceCardPlan> CreateAsync(string owner, InvoiceCardRequest input, CancellationToken token);
+    Task<InvoiceCardPlan> PrepareAsync(SigningLookup lookup, CancellationToken token);
+    Task<InvoiceCardPlan> CompleteAsync(SigningLookup lookup, CancellationToken token);
+    Task<InvoiceCardPlan> CreateAsync(InvoiceCardRequest input, CancellationToken token);
+    /// <summary>Usa o cartão que a tela mostrou em vez de criar outro.</summary>
+    Task<InvoiceCardPlan> UseAsync(InvoiceCardUse input, CancellationToken token);
 }
 
 public sealed class TrelloException(int status, string message, int? retryAfter = null, bool rejected = false) : Exception(message)

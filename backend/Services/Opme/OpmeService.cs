@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
@@ -339,8 +338,6 @@ public sealed class OpmeService(OpmeStore store, ITrelloService trello, IAutenti
         catch (TrelloException) { return Plan("registro", "O Trello não confirmou o cartão. Confira o quadro antes de continuar."); }
     }
 
-    private static readonly Regex SignedName = new(@"^(?<base>.+?) - ASSINADA(?: [0-9a-f]{16})?\.pdf$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    private static bool Same(string a, string b) => a.Normalize().Equals(b.Normalize(), StringComparison.OrdinalIgnoreCase);
     private static string Base(string name) => name[..^4];
 
     private async Task<TrackingCard> Card(OpmeRecord record, CancellationToken token)
@@ -350,21 +347,10 @@ public sealed class OpmeService(OpmeStore store, ITrelloService trello, IAutenti
             : throw new TrelloException(409, "O cartão deste processo foi arquivado ou excluído no Trello.");
     }
 
-    /// <summary>Anexa a versão mais recente do documento e só então retira do cartão as versões que ela substitui.</summary>
     private async Task<(OpmeFile File, bool Added)> Attach(TrackingCard card, OpmeFile file, string name, byte[] pdf, CancellationToken token)
     {
-        var uploads = card.Attachments.Where(a => a.IsUpload).ToArray();
-        var same = uploads.FirstOrDefault(a => Same(a.Name, name) && a.Bytes == pdf.LongLength);
-        var current = same ?? await trello.AttachAsync(card.Id, name, pdf, "application/pdf", token);
-        var stem = Base(file.Name);
-        foreach (var old in uploads.Where(a => a.Id != current.Id && (a.Id == file.AttachmentId || Same(a.Name, stem + ".pdf") || Same(a.Name, name) ||
-            SignedName.Match(a.Name) is { Success: true } m && Same(m.Groups["base"].Value, stem))))
-        {
-            // Sem permissão para excluir, o cartão fica com as duas versões. A nova já está lá.
-            try { await trello.DeleteAttachmentAsync(card.Id, old.Id, token); }
-            catch (TrelloException e) when (e.Rejected) { break; }
-        }
-        return (file with { AttachmentId = current.Id, Attached = name }, same == null);
+        var (current, added) = await SignedAttachment.ReplaceAsync(trello, card, Base(file.Name), name, pdf, file.AttachmentId, token);
+        return (file with { AttachmentId = current.Id, Attached = name }, added);
     }
 
     public async Task<OpmeProcess> AttachAsync(string key, string kind, string name, byte[] pdf, CancellationToken token)
@@ -375,7 +361,7 @@ public sealed class OpmeService(OpmeStore store, ITrelloService trello, IAutenti
         using var guard = store.Lock(key);
         var record = store.Read(key)!;
         var index = Array.FindIndex(record.Files, f => f.Kind == kind);
-        if (index < 0 || !Same(record.Files[index].Latest, name)) throw new TrelloException(409, "Este documento não é a versão atual do processo. Atualize a tela.");
+        if (index < 0 || !SignedAttachment.Same(record.Files[index].Latest, name)) throw new TrelloException(409, "Este documento não é a versão atual do processo. Atualize a tela.");
         var files = record.Files.ToArray();
         (files[index], _) = await Attach(await Card(record, token), files[index], files[index].Latest, pdf, token);
         record = record with { Files = files, Updated = clock.GetUtcNow() };
@@ -413,7 +399,7 @@ public sealed class OpmeService(OpmeStore store, ITrelloService trello, IAutenti
                     if (version?.Pdf is { } pdf)
                     {
                         file = file with { Signed = version.Signed,
-                            Current = Base(file.Name) + " - ASSINADA " + Convert.ToHexString(SHA256.HashData(pdf))[..16].ToLowerInvariant() + ".pdf" };
+                            Current = SignedAttachment.NameOf(Base(file.Name), pdf) };
                         Update(file);
                         if (linked)
                         {

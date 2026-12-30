@@ -1,6 +1,6 @@
 # Atestos e recebimento no Fiora
 
-A etapa 2 funciona em **Operações → Captura de Notas Fiscais**, na rota `/NotasFiscais/Captura`. O [guia do operador](guia.md#atestos-e-recebimento) descreve a sequência. Não houve mudança de API, banco, configuração do Portal Danfe ou hospedagem nesta etapa.
+Os atestos ficam na etapa 1 de **Operações → Captura de Notas Fiscais**, na rota `/NotasFiscais/Captura`. O [guia do operador](guia.md#atestos-e-recebimento) descreve a sequência. Não houve mudança de API, banco, configuração do Portal Danfe ou hospedagem nesta etapa.
 
 ## Arquivos da implementação
 
@@ -40,9 +40,9 @@ A geração depende da confirmação, dos três campos válidos, sem sobreposiç
 
 ## Gravação, interrupção e próximas etapas
 
-O editor abre com os documentos em memória, após a escolha de pasta e a revisão quando aplicáveis. O modal de operação bloqueia repetição, Escape e clique externo, indica a tarefa real e libera os controles após erro ou tempo limite. O prazo do fluxo é de 60 segundos por operação. O desenho da página tem prazo próprio de 30 segundos e opção de tentar novamente.
+O editor abre pelo botão **Posicionar atestos** da etapa 1, com os documentos em memória. Funciona com o PDF do Portal ou com o arquivo escolhido pela pessoa. Depois do envio, os atestos não mudam mais. O modal de operação bloqueia repetição, Escape e clique externo, indica a tarefa real e libera os controles após erro ou tempo limite. O prazo do fluxo é de 60 segundos por operação. O desenho da página tem prazo próprio de 30 segundos e opção de tentar novamente.
 
-Na confirmação, o Fiora confere a permissão, verifica o XML existente e grava `FORNECEDOR NUMERO.pdf` com atestos e `FORNECEDOR NUMERO.xml` na pasta escolhida. Arquivos idênticos são reaproveitados e a substituição de conteúdo diferente exige autorização. O sucesso depende da releitura do arquivo. Após a etapa 3, o diálogo de envio abre automaticamente e a prévia fica disponível por botão. As preferências do navegador podem bloquear a aba ou forçar download. **Visualizar atestos** permanece disponível.
+Na confirmação, o Fiora confere a permissão, verifica o XML existente e grava `FORNECEDOR NUMERO.pdf` com atestos e `FORNECEDOR NUMERO.xml` na pasta escolhida. Arquivos idênticos são reaproveitados e a substituição de conteúdo diferente exige autorização. O sucesso depende da releitura do arquivo. O envio fica na etapa 2 e a prévia, no botão **Ver PDF**. As preferências do navegador podem bloquear a aba ou forçar download. **Visualizar atestos** permanece disponível.
 
 Cancelar mantém o rascunho em memória até trocar o resultado ou sair. A retomada pela pasta exige acesso direto e um único par de arquivos de mesmo nome, PDF legível e XML de NF-e com metadados compatíveis. Ela não consulta a situação atual nem autentica o vínculo entre os arquivos locais. Ao reabrir, o Fiora recupera e valida as posições armazenadas no PDF com atestos. PDFs antigos sem essas posições abrem no editor. A opção de última disposição utiliza apenas geometria relativa por usuário no armazenamento local, para páginas originais compatíveis. O IndexedDB mantém a referência de destino da captura. Não há persistência adicional de documentos ou chaves fiscais no servidor ou no armazenamento de preferências.
 

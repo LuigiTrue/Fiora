@@ -1,9 +1,8 @@
-import type { CardPlan, CardDraft } from '@/api/trello'
+import type { CardPlan } from '@/api/trello'
 import type { Result } from './workflow'
 import { money } from '@/lib/format'
 
 type Template = NonNullable<CardPlan['template']>
-export type PaymentDraft = CardDraft & { quotation: string }
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const date = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
 
@@ -16,7 +15,12 @@ export function quotationNumber(text = '') {
   return options.length === 1 ? options[0] : ''
 }
 
-export function dueDates(result: Result) {
+/** Cotação da nota: a informada pela pessoa ou a única das informações complementares. */
+export const quotationOf = (result: Pick<Result, 'quotationNumber' | 'additionalInfo'>) => result.quotationNumber ?? quotationNumber(result.additionalInfo)
+
+/** Vencimentos do XML ou, na nota aberta por PDF, os lidos do documento. */
+export function dueDates(result: Pick<Result, 'files' | 'due'>) {
+  if (!result.files.xml) return result.due ?? []
   const xml = new DOMParser().parseFromString(new TextDecoder().decode(result.files.xml), 'application/xml')
   const dates = Array.from(xml.getElementsByTagNameNS('*', 'dup'), dup =>
     dup.getElementsByTagNameNS('*', 'dVenc')[0]?.textContent?.trim() ?? '')
@@ -45,20 +49,23 @@ export function cardTitle(model: string, result: CardSubject, quotation: string,
   }).join(' - ')
 }
 
-export function preview(result: Result, template: Template, dates: string[]): PaymentDraft {
+/** Descrição automática do cartão. Um dado que a nota não trouxe fica de fora, sem valor inventado. */
+export function cardDescription(result: Pick<Result, 'name' | 'invoice' | 'receipt'>, template: Template) {
   const { invoice, receipt } = result
-  const quotation = result.quotationNumber ?? quotationNumber(result.additionalInfo)
-  const due = dates.length === 1 ? dates[0] : ''
-  return {
-    quotation, due, listId: '', labelIds: template.labelIds, templateId: template.id,
-    taskIds: template.tasks.map(t => t.id), checkedIds: [],
-    title: cardTitle(template.name, result, quotation, due),
-    description: [
-      template.description.trim(), 'Fornecedor: ' + supplier(result),
-      'NF-e ' + invoice.numero + ' · Série ' + invoice.serie,
-      'Emissão: ' + date(invoice.emissao),
-      'Total: ' + money(invoice.valorTotal),
-      'Enviada para assinatura pelo Autentique' + (receipt!.sandbox ? ' (Sandbox).' : '.'),
-    ].filter(Boolean).join('\n'),
-  }
+  return [
+    template.description.trim(), 'Fornecedor: ' + supplier(result),
+    'NF-e ' + invoice.numero + ' · Série ' + invoice.serie,
+    invoice.emissao && 'Emissão: ' + date(invoice.emissao),
+    invoice.valorTotal != null && 'Total: ' + money(invoice.valorTotal),
+    receipt?.status === 'sent' && 'Enviada para assinatura pelo Autentique' + (receipt.sandbox ? ' (Sandbox).' : '.'),
+  ].filter(Boolean).join('\n')
+}
+
+/** Troca o bloco entre os marcadores, ou acrescenta no fim. Devolve nulo se não couber na descrição do cartão. */
+export function withSection(description: string, { start, end }: { start: string; end: string }, block?: string | null) {
+  const from = description.indexOf(start)
+  const to = from < 0 ? -1 : description.indexOf(end, from)
+  const base = from >= 0 && to >= 0 ? (description.slice(0, from) + description.slice(to + end.length)).replace(/\n{3,}/g, '\n\n').trimEnd() : description
+  const next = block ? base + '\n\n' + start + '\n' + block + '\n' + end : base
+  return next.length <= 3000 ? next : null
 }

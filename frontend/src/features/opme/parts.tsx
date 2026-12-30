@@ -27,6 +27,13 @@ export function BackLink({ to, children }: { to: string; children: ReactNode }) 
   return <Link className="opme-back" to={to}><ArrowLeft size={15} aria-hidden="true" />{children}</Link>
 }
 
+export type Stage = { id: string; label: string; text: string; tone: 'done' | 'part' | 'none'; Icon: LucideIcon }
+/** Faixa com o ponto em que está cada documento da nota, no OPME e na Captura. */
+export function StageList({ label, stages }: { label: string; stages: Stage[] }) {
+  return <ul className="opme-docs" aria-label={label}>{stages.map(({ id, label, text, tone, Icon }) =>
+    <li key={id} data-tone={tone}><Icon size={16} aria-hidden="true" /><span><strong>{label}</strong><small>{text}</small></span></li>)}</ul>
+}
+
 /** Mensagem de andamento ou de problema de uma seção; o leitor de tela anuncia as duas. */
 export function Progress({ busy, problem, note }: { busy?: string; problem?: string; note?: ReactNode }) {
   if (!busy && !problem && !note) return null

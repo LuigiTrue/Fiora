@@ -1,6 +1,6 @@
 # Envio de notas para assinatura pelo Autentique
 
-O Fiora abre **Enviar para assinatura** depois que o usuário confirma os atestos. A prévia do PDF continua disponível por botão. O envio depende de nova confirmação. Consulte o [guia do operador](guia.md#envio-para-assinatura) e os [contratos HTTP](api.md#assinaturas-no-autentique).
+Na Captura, **Enviar nota** fica na etapa 2 e abre **Enviar para assinatura**. O envio depende dessa confirmação e trava depois de feito. Consulte o [guia do operador](guia.md#envio-para-assinatura) e os [contratos HTTP](api.md#assinaturas-no-autentique).
 
 ## Configuração do backend
 
@@ -49,7 +49,7 @@ A referência da operação é a chave fiscal por ambiente. O nome do arquivo de
 
 O serviço obtém acesso exclusivo ao registro, grava uma reserva antes da mutation e substitui o arquivo atomicamente. Em caso de interrupção, falha ambígua ou resposta incompleta, a reserva permanece indeterminada. Para o mesmo arquivo, o autor recupera o registro em vez de repetir a criação. Uma versão diferente da mesma nota gera conflito. Outros usuários não podem recuperar os links do autor. O botão **Conferir envio** consulta o registro local e, se necessário, faz uma [consulta pontual](https://docs.autentique.com.br/api/2/queries/resgatando-documentos). Com ID conhecido, consulta-se o documento diretamente. Sem ID, a conferência usa até 60 documentos do ambiente, título, proximidade do horário, participantes e posições. Só uma correspondência única confirma a criação. A ausência de uma correspondência não libera outro envio. Em casos inconclusivos, cabe à administração reconciliar com o painel antes de intervir no registro. Não há consulta periódica.
 
-A etapa concluída significa solicitações registradas. O contexto preserva arquivos, dados locais, cotação quando disponível, responsáveis e recibo para a próxima transição. Cancelar preserva o rascunho enquanto a nota continuar na tela. O envio confirmado abre a [prévia do cartão de pagamento](trello.md#cartao-de-pagamento). Antes do cartão, a etapa 4 envia a página do fornecedor no relatório da cotação e o comprovante de entrada, cada um com a assinatura só do responsável pelo recebimento ([detalhes](google-drive.md#etapa-4-da-captura-cotação-e-comprovante-de-entrada)). Não há monitoramento nem assinatura em nome de terceiros.
+A etapa concluída significa solicitações registradas. O contexto preserva arquivos, dados locais, cotação quando disponível, responsáveis e recibo para a próxima transição. Cancelar preserva o rascunho enquanto a nota continuar na tela. O [cartão de pagamento](trello.md#cartao-de-pagamento) pode ser criado antes ou depois do envio. A etapa 3 envia a página do fornecedor no relatório da cotação e o comprovante de entrada, cada um com a assinatura só do responsável pelo recebimento ([detalhes](google-drive.md#etapa-3-da-captura-cotação-e-comprovante-de-entrada)). A situação das assinaturas é consultada só quando alguém pede, no [acompanhamento](acompanhamento.md#verificar-assinaturas) ou ao levar anexos para o cartão. `/api/autentique/versao` só devolve o PDF assinado por todos. Não há assinatura em nome de terceiros.
 
 ## Verificações
 

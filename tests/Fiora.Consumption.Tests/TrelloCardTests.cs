@@ -28,18 +28,24 @@ public sealed class TrelloCardTests : IDisposable
     private readonly InvoiceCardRequest input;
     private readonly Fake fake = new();
     private readonly InvoiceCardService service;
+    private readonly SigningStore store;
+
+    private static string PortalKey(int number)
+    {
+        var prefix = "3526111234567800019555001" + number.ToString("D9") + "112345678";
+        var sum = prefix.Reverse().Select((ch,i) => (ch - '0') * (i % 8 + 2)).Sum();
+        return prefix + ((11 - sum % 11) % 11 % 10);
+    }
 
     public TrelloCardTests()
     {
-        const string prefix = "3526111234567800019555001000002849112345678";
-        var sum = prefix.Reverse().Select((ch,i) => (ch - '0') * (i % 8 + 2)).Sum();
-        var key = prefix + ((11 - sum % 11) % 11 % 10);
+        var key = PortalKey(2849);
         lookup = new() { Key = key, Sandbox = true };
         input = new() { Key = key, Sandbox = true, TemplateId = Model, ListId = List, TaskIds = [Item(0), Item(1), Item(2)],
             CheckedIds = [Item(1), Item(2)], Due = new(2027, 1, 5), Title = "NF 2849", Description = "Teste" };
         var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
         config["Autentique:StoragePath"] = folder;
-        var store = new SigningStore(config, new EphemeralDataProtectionProvider(), new TestEnvironment());
+        store = new SigningStore(config, new EphemeralDataProtectionProvider(), new TestEnvironment());
         store.Write(SigningStore.Id(key, true), new SigningEntry(key, "digest", "user", [],
             new("NF 2849", true, "sent", DateTimeOffset.UtcNow, "doc", null, [])));
         var client = new HttpClient(fake) { BaseAddress = new("https://api.trello.com/1/") };
@@ -71,7 +77,8 @@ public sealed class TrelloCardTests : IDisposable
         private object Link => new { id = Card, idBoard = Board, desc = description, shortUrl = "https://trello.com/c/abcd1234", closed = Archived };
         private object Details(bool copy) => new {
             id = copy ? Card : Model, idBoard = WrongBoard ? "other" : Board, isTemplate = !copy, closed = Archived,
-            name = Name, desc = copy ? description : "", idLabels = Array.Empty<string>(),
+            name = Name, desc = copy ? description : "", idLabels = Array.Empty<string>(), idList = List,
+            shortUrl = "https://trello.com/c/abcd1234", attachments = Array.Empty<object>(),
             checklists = new[] { new { name = "Checklist", pos = 1, checkItems = Items.Select((name,i) =>
                 new { name, pos = i, id = Item(i,copy), state = copy && Updates.Contains(Item(i,true)) ? "complete" : "incomplete" }) } }
         };
@@ -128,21 +135,64 @@ public sealed class TrelloCardTests : IDisposable
     [Fact]
     public async Task PreviewDoesNotWriteAndConfirmationOnlyUpdatesTheCopyOnce()
     {
-        var plan = await service.PrepareAsync("user", lookup, default);
+        var plan = await service.PrepareAsync(lookup, default);
         Assert.Equal(Items, plan.Template!.Tasks.Select(t => t.Name));
         Assert.Equal(Model, Assert.Single(plan.Templates!).Id);
         Assert.Equal(0, fake.Creates);
-        Assert.Equal("created", (await service.CreateAsync("user", input, default)).Status);
-        Assert.Equal(Card, (await service.CreateAsync("user", input, default)).Card!.Id);
+        Assert.Equal("created", (await service.CreateAsync(input, default)).Status);
+        var repeated = await service.CreateAsync(input, default);
+        Assert.Equal(("existing", Card), (repeated.Status, repeated.Card!.Id));
         Assert.Equal(1, fake.Creates);
+        // A chave fica com o cartão, para a nota que não tem ficha no banco também receber os anexos.
+        Assert.Equal(lookup.Key, Fiora.Services.Tracking.CapturedCards.Keys(store, true)[Card]);
         Assert.Equal(new[] { Item(1,true), Item(2,true) }, fake.Updates);
+    }
+
+    [Fact]
+    public async Task ExistingCardWarnsAndOnlyAConfirmationCreatesAnother()
+    {
+        await service.CreateAsync(input, default);
+        var plan = await service.PrepareAsync(lookup, default);
+        Assert.Equal(("existing", Card), (plan.Status, plan.Card!.Id));
+        Assert.Contains("Já existe um cartão", plan.Notice);
+        // O modelo e as listas já vêm: a pessoa pode seguir direto para outro cartão.
+        Assert.NotNull(plan.Template);
+        Assert.Single(plan.Lists);
+        Assert.Equal(Card, (await service.UseAsync(new() { Key = input.Key, Sandbox = true, CardId = Card }, default)).Card!.Id);
+        Assert.Equal(409, (await Assert.ThrowsAsync<TrelloException>(() => service.UseAsync(new() { Key = input.Key, Sandbox = true, CardId = Model }, default))).Status);
+        Assert.Equal(1, fake.Creates);
+        Assert.Equal("created", (await service.CreateAsync(input with { Confirmed = true }, default)).Status);
+        Assert.Equal(2, fake.Creates);
+    }
+
+    [Fact]
+    public async Task ArchivedCardIsMentionedButDoesNotStopTheNextOne()
+    {
+        await service.CreateAsync(input, default);
+        fake.Archived = true;
+        var plan = await service.PrepareAsync(lookup, default);
+        Assert.Equal("registered", plan.Status);
+        Assert.Null(plan.Card);
+        Assert.Contains("arquivado", plan.Notice);
+        Assert.Equal("registered", (await service.CreateAsync(input, default)).Status);
+        Assert.Equal(1, fake.Creates);
+    }
+
+    [Fact]
+    public async Task CardDoesNotDependOnTheSignatureRequest()
+    {
+        var other = PortalKey(2850);
+        var plan = await service.PrepareAsync(new() { Key = other, Sandbox = true }, default);
+        Assert.Equal("ready", plan.Status);
+        Assert.Equal("created", (await service.CreateAsync(input with { Key = other, Title = "NF 2850" }, default)).Status);
+        Assert.Equal(1, fake.Creates);
     }
 
     [Fact]
     public async Task CopyOfAnArchivedTemplateGoesBackToTheList()
     {
         fake.Archived = true;
-        Assert.Equal("created", (await service.CreateAsync("user", input, default)).Status);
+        Assert.Equal("created", (await service.CreateAsync(input, default)).Status);
         Assert.False(fake.Archived);
         Assert.Equal(1, fake.Creates);
         Assert.Equal(new[] { Item(1,true), Item(2,true) }, fake.Updates);
@@ -152,10 +202,10 @@ public sealed class TrelloCardTests : IDisposable
     public async Task PartialChecklistCanResumeWithoutRepeatingEarlierWrites()
     {
         fake.FailLast = true;
-        Assert.Equal("partial", (await service.CreateAsync("user", input, default)).Status);
+        Assert.Equal("partial", (await service.CreateAsync(input, default)).Status);
         fake.FailLast = false;
-        Assert.Equal("partial", (await service.PrepareAsync("user", lookup, default)).Status);
-        Assert.Equal("created", (await service.CompleteAsync("user", lookup, default)).Status);
+        Assert.Equal("partial", (await service.PrepareAsync(lookup, default)).Status);
+        Assert.Equal("created", (await service.CompleteAsync(lookup, default)).Status);
         Assert.Equal(1, fake.Creates);
         Assert.Equal(new[] { Item(1,true), Item(2,true) }, fake.Updates);
     }
@@ -164,23 +214,23 @@ public sealed class TrelloCardTests : IDisposable
     public async Task TimeoutRequiresReconciliationBeforeFinishingTheChecklist()
     {
         fake.Timeout = true;
-        Assert.Equal("unknown", (await service.CreateAsync("user", input, default)).Status);
-        Assert.Equal("unknown", (await service.CreateAsync("user", input, default)).Status);
-        Assert.Equal(Card, (await service.PrepareAsync("user", lookup, default)).Card!.Id);
-        Assert.Equal("created", (await service.CompleteAsync("user", lookup, default)).Status);
+        Assert.Equal("unknown", (await service.CreateAsync(input, default)).Status);
+        Assert.Equal("unknown", (await service.CreateAsync(input, default)).Status);
+        Assert.Equal(Card, (await service.PrepareAsync(lookup, default)).Card!.Id);
+        Assert.Equal("created", (await service.CompleteAsync(lookup, default)).Status);
         Assert.Equal(1, fake.Creates);
     }
 
     [Fact]
-    public async Task RequiresReceiptOwnerBoardListAndTemplateAndRejectsSecretInDescription()
+    public async Task RequiresKeyBoardListAndTemplateAndRejectsSecretInDescription()
     {
-        await Assert.ThrowsAsync<TrelloException>(() => service.PrepareAsync("other", lookup, default));
-        await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync("user", input with { Sandbox = false }, default));
-        await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync("user", input with { ListId = Card }, default));
-        await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync("user", input with { TemplateId = Card }, default));
-        await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync("user", input with { Description = input.Key }, default));
+        await Assert.ThrowsAsync<TrelloException>(() => service.PrepareAsync(lookup with { Key = new string('1', 44) }, default));
+        await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync(input with { Sandbox = false }, default));
+        await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync(input with { ListId = Card }, default));
+        await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync(input with { TemplateId = Card }, default));
+        await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync(input with { Description = input.Key }, default));
         fake.WrongBoard = true;
-        await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync("user", input, default));
+        await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync(input, default));
         Assert.Equal(0, fake.Creates);
     }
 
@@ -188,10 +238,10 @@ public sealed class TrelloCardTests : IDisposable
     public async Task ExplicitDenialAllowsManualRetry()
     {
         fake.Denied = true;
-        var error = await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync("user", input, default));
+        var error = await Assert.ThrowsAsync<TrelloException>(() => service.CreateAsync(input, default));
         Assert.Equal(422, error.Status);
         fake.Denied = false;
-        Assert.Equal("created", (await service.CreateAsync("user", input, default)).Status);
+        Assert.Equal("created", (await service.CreateAsync(input, default)).Status);
     }
 
     public void Dispose() => Directory.Delete(folder, true);

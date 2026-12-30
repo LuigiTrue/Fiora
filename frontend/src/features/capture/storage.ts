@@ -3,7 +3,6 @@ import type { Documents } from './documents'
 export const formats = ['pdf', 'xml'] as const
 
 export type Saved = { folder: string; pdf: boolean; xml: boolean }
-export const complete = (saved: Saved) => saved.pdf && saved.xml
 
 async function find<T>(open: () => Promise<T>) {
   try { return await open() }
@@ -73,7 +72,7 @@ export async function saveAttestation(directory: FileSystemDirectoryHandle, name
       signal.throwIfAborted()
       if (entry.kind !== 'file' || !/\.xml$/i.test(entry.name)) continue
       const handle = entry as FileSystemFileHandle
-      if (await matches(handle, files.xml)) continue
+      if (files.xml && await matches(handle, files.xml)) continue
       const file = await handle.getFile()
       if (file.size > 8388608) throw new Error('Confira o tamanho do XML existente.')
       const doc = new DOMParser().parseFromString(await file.text(), 'application/xml')
@@ -82,7 +81,8 @@ export async function saveAttestation(directory: FileSystemDirectoryHandle, name
         throw new Error('A pasta contém outro XML. Cancele e escolha a pasta desta nota.')
     }
     for (const format of ['xml', 'pdf'] as const) {
-      if (!await write(directory, name + '.' + format, files[format], signal))
+      const data = files[format]
+      if (data && !await write(directory, name + '.' + format, data, signal))
         throw new Error('O arquivo ' + format.toUpperCase() + ' não foi gravado. Confira o destino.')
     }
   }

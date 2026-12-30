@@ -14,12 +14,12 @@ type Props = {
   pdf: PDFDocumentProxy; pages: Page[]; username: string
   result: Pick<Result, 'draft'> & { invoice: Pick<Result['invoice'], 'numero' | 'fornecedor' | 'serie'> }
   /** Posição do editor no fluxo de quem o abriu. */
-  step?: string
+  step: string
   operation: string; problem: string
   cancel: (layout: Layout) => void; confirm: (layout: Layout) => void
 }
 
-export default function Editor({ pdf, pages: original, result, username, step = 'Etapa 2 de 5', operation, problem, cancel, confirm }: Props) {
+export default function Editor({ pdf, pages: original, result, username, step, operation, problem, cancel, confirm }: Props) {
   const last = original.length
   const initial = (): Layout => ({ extra: false, fields: preset('pair', last, original[last - 1]) })
   const [layout, setLayout] = useState(() => result.draft ?? initial())

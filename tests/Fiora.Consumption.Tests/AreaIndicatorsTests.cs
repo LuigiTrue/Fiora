@@ -1,9 +1,13 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
 using Fiora.Data;
 using Fiora.Domain.Entities;
+using Fiora.Infrastructure.Json;
 using Fiora.Services.Intelligence;
+using Fiora.Services.Opme;
 using Fiora.Services.Purchasing;
 using Fiora.Services.Replenishment;
 using Fiora.Services.Tracking;
@@ -12,7 +16,7 @@ using Xunit;
 namespace Fiora.Consumption.Tests;
 
 /// <summary>Indicadores das áreas na Visão geral. SCs, notas e fornecedores inventados.</summary>
-public class AreaIndicatorsTests
+public sealed class AreaIndicatorsTests : IDisposable
 {
     private static readonly DateOnly Today = new(2026, 12, 21);
     private sealed class Clock : TimeProvider
@@ -29,8 +33,28 @@ public class AreaIndicatorsTests
     private readonly Factory db = new();
     private readonly Clock clock = new();
     private AreaIndicatorsService Service() => new(db, clock,
-        new TrackingDashboard(db, new TrackingClock(clock, new ConfigurationBuilder().Build()), new MemoryCache(new MemoryCacheOptions()), new TrackingCache()),
+        new CardTracking(null!, null!, null!, vault, new OpmeStore(vault, config), null!, null!, db, new CardBoard(clock), new TrackingClock(clock, config)),
         new ReplenishmentPlanService(db, clock));
+
+    private sealed class Env : IWebHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Testing";
+        public string WebRootPath { get; set; } = "";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public string ApplicationName { get; set; } = "Test";
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    private readonly string folder = Directory.CreateTempSubdirectory().FullName;
+    private readonly IConfiguration config;
+    private readonly SigningStore vault;
+    public AreaIndicatorsTests()
+    {
+        config = new ConfigurationBuilder().AddInMemoryCollection([new("Autentique:StoragePath", folder)]).Build();
+        vault = new(config, new EphemeralDataProtectionProvider(), new Env());
+    }
+    public void Dispose() => Directory.Delete(folder, true);
 
     private static PurchaseSolicitation Solicitation(string number, DateOnly issued, DateOnly? deadline, params string[] codes) => new()
     {
@@ -64,6 +88,7 @@ public class AreaIndicatorsTests
         Assert.Null(none.Invoices);
         Assert.Null(none.Replenishment);
         var invoices = await Service().ReadAsync(false, true, false, default);
+        // Sem nenhuma verificação de assinaturas, não há data: a tela diz que falta verificar.
         Assert.Equal(new InvoiceArea(0, 0, null), invoices.Invoices);
         Assert.Null(invoices.Purchases);
     }

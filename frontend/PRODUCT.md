@@ -12,7 +12,7 @@ As equipes de Almoxarifado e Farmácia usam o Fiora durante o expediente para ac
 
 ## Product Purpose
 
-A captura de NF-e deve permitir leituras em sequência, com teclado ou leitor USB, e manter o PDF e o XML no computador do operador. O nome do fornecedor vem da nota e a revisão antes da gravação é opcional.
+A captura de NF-e deve permitir leituras em sequência, com teclado ou leitor USB, e manter o PDF e o XML no computador do operador. A nota vem do Portal Danfe ou de um PDF escolhido pela pessoa. O nome do fornecedor vem da nota e pode ser editado antes da gravação. As etapas ficam abertas; só trava o que já terminou.
 
 ## Constraints
 

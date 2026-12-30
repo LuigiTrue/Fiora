@@ -226,15 +226,20 @@ Em `/DataUpdates` ou `/DateUpdates`, escolha o ano e use **Anexar arquivo** ou *
 
 ### Visão geral
 
-A **Visão geral** abre com os indicadores de todas as áreas. Os cartões do estoque abrem a aba do assunto; **SCs em aberto**, **Entregas atrasadas**, **Notas com pendência** e **Faltas na reposição** abrem a tela da área já filtrada. As abas respondem, em ordem de urgência: que produtos têm estoque crítico (uso recorrente com menos de 15 dias pela maior média entre 30 dias e 3 meses, inclusive os zerados), o que pode faltar nos próximos 3 meses, o que está parado ocupando estoque e o que está guardado no lugar errado. O servidor calcula tudo, somando os filhos no produto mestre. O topo informa a hora do espelho de estoque, até quando vai o consumo diário e o período do consumo por setor; **Sobre os dados** explica as regras. Cada aba mostra até 8 linhas e um gráfico que filtra a lista; **Ver tudo** leva à busca, aos filtros e à exportação. Clique no nome de um produto para abrir a ficha. As regras, os limites e os estados estão em [Visão geral](dashboard-bi.md).
+A **Visão geral** abre com os indicadores de todas as áreas. Os cartões do estoque abrem a aba do assunto; **SCs em aberto**, **Entregas atrasadas**, **Notas a assinar** e **Faltas na reposição** abrem a tela da área já filtrada. As abas respondem, em ordem de urgência: que produtos têm estoque crítico (uso recorrente com menos de 15 dias pela maior média entre 30 dias e 3 meses, inclusive os zerados), o que pode faltar nos próximos 3 meses, o que está parado ocupando estoque e o que está guardado no lugar errado. O servidor calcula tudo, somando os filhos no produto mestre. O topo informa a hora do espelho de estoque, até quando vai o consumo diário e o período do consumo por setor; **Sobre os dados** explica as regras. Cada aba mostra até 8 linhas e um gráfico que filtra a lista; **Ver tudo** leva à busca, aos filtros e à exportação. Clique no nome de um produto para abrir a ficha. As regras, os limites e os estados estão em [Visão geral](dashboard-bi.md).
 
 O consumo de cada produto fica na [Ficha](ficha-produto.md), e a acurácia, na **Análise de estoque**, aba **Acurácia**. Os limites dos alertas de estoque alto e de preço mudam em **Configurações → Alertas**.
 
 ### Acompanhamento de Notas Fiscais
 
-Abra **Operações → Acompanhamento de Notas Fiscais** em `/NotasFiscais/Acompanhamento`. A fila inicial mostra primeiro o vencimento pendente mais próximo, incluindo vencidos. Clique em um indicador para filtrar as notas ou em **Análises** para ver o histórico.
+Abra **Operações → Acompanhamento de Notas Fiscais** em `/NotasFiscais/Acompanhamento`. A tela mostra os cartões de nota fiscal da lista do Trello, do vencimento mais próximo ao mais distante. Os cartões do OPME ficam na tela deles.
 
-Use **Registrar nota** para importar um XML ou cadastrar sem chave. A fila mostra o que falta em cada nota e leva direto ao cartão; a correção é feita no Trello. Abra uma nota para ver **O que falta**, **Registro de Produtos** e **Dados do XML**. Em **Registro de Produtos**, busque o produto pelo código ou nome, informe a quantidade recebida, a data e o número da SC, se houver (as SCs do produto aparecem para escolher). Esses registros alimentam o **Acompanhamento de Entregas**. O andamento vem do Trello. O cartão que sai da lista entra em análise e, se ficar inacessível depois, tem baixa presumida. A volta à lista reabre a nota. O botão **Lista do que falta** prepara o texto filtrado para revisão e cópia. Veja [regras, implantação e permissões](acompanhamento.md).
+1. Combine os filtros: quem ainda não assinou, situação e vencimento. Exemplo: **Pendente: Beatriz** com vencimento de hoje até 10/01.
+2. **Copiar links pendentes** copia os links dos cartões mostrados. Com um signatário escolhido, só os dele; sem escolha, separados por pessoa. Cada um recebe só o que já está na vez de assinar.
+3. **Verificar assinaturas** confere todos os cartões pelo XML ou PDF anexado e atualiza a situação. A tela não faz isso sozinha: a data e a hora da última verificação ficam abaixo do botão.
+4. Clique no cartão para ver o andamento da NF, da entrada e da cotação, marcar o checklist (que também muda no Trello), registrar os produtos recebidos, abrir o cartão no Trello ou sincronizar só as assinaturas dele.
+
+Em **Registro de Produtos**, busque o produto pelo código ou nome, informe a quantidade recebida, a data e o número da SC, se houver. Esses registros alimentam o **Acompanhamento de Entregas**. Veja [regras, implantação e permissões](acompanhamento.md).
 
 ### Captura de Notas Fiscais
 
@@ -255,12 +260,17 @@ Se o navegador rejeitar o certificado, verifique com `dotnet dev-certs https --c
 #### Uso da captura
 
 1. Entre com um usuário que tenha **Notas fiscais: Alterar** e abra **Operações → Captura de Notas Fiscais**.
-2. No Firefox, prossiga diretamente à leitura da chave. No Chrome ou Edge, selecione a pasta do ano em **Configurações → Integrações documentais → Pasta padrão das notas fiscais** ou na captura. Conceda acesso de leitura e gravação. A escolha vale para sua conta neste navegador.
-3. Ative **Revisar nome antes de salvar** quando quiser editar o nome usado na pasta. A gravação ocorre ao confirmar os atestos. Notas irregulares sempre aguardam revisão.
+2. Escolha **Gerar no Portal Danfe** ou **Usar um arquivo PDF**. Com o arquivo, o Fiora lê a chave do PDF e só pede para digitar se ele for digitalizado. Clique em **Abrir nota**.
+   No Firefox, não é preciso escolher pasta. No Chrome ou Edge, selecione a pasta do ano em **Configurações → Integrações documentais → Pasta padrão das notas fiscais** ou na captura. Conceda acesso de leitura e gravação. A escolha vale para sua conta neste navegador.
+3. O nome do fornecedor usado na pasta pode ser editado na etapa 1, até a confirmação dos atestos, que é quando os arquivos são gravados. Notas irregulares mostram um aviso.
 4. Leia o código de barras com um leitor USB que emita Enter, ou cole a chave e pressione Enter ou **Buscar NF**. Confira o contador de 44 dígitos.
    No celular ou em um computador com câmera, toque em **Câmera** e alinhe o código de barras do DANFE na faixa, com o celular a uns 20 cm. Quando o aparelho permite, o Fiora aplica zoom de 2× e foco contínuo, porque de muito perto a câmera não foca. A chave preenche o campo e a consulta começa sozinha. O navegador pede permissão para a câmera na primeira vez, e a página precisa estar em HTTPS. A imagem é lida no próprio aparelho, sem envio nem gravação. Antes de consultar, o Fiora confere os 44 dígitos, o modelo 55 e o dígito verificador. O Chrome no Android usa o leitor nativo; o Safari e os demais navegadores usam o ZXing, carregado só quando a câmera é aberta.
-5. Se houver subpastas com o número completo da nota, escolha o destino e clique em **Preparar atestos**. Por exemplo, para a NF 1234, aparecem `BEE 1234` e `HOSPMED 1234`. Confira o fornecedor e o conteúdo da pasta antes de sincronizar com o Trello.
+5. Se houver subpastas com o número completo da nota, escolha o destino na etapa 1 e clique em **Posicionar atestos**. Por exemplo, para a NF 1234, aparecem `BEE 1234` e `HOSPMED 1234`. Confira o fornecedor e o conteúdo da pasta antes de sincronizar com o Trello.
 6. Se não houver correspondência, o Fiora usa o nome do fornecedor e o número para criar a subpasta na confirmação. Sem acesso direto às pastas, o navegador inicia os downloads após a confirmação.
+
+A nota abre em quatro etapas: **1. Nota fiscal**, **2. Assinatura**, **3. Cotação e entrada** e **4. Cartão no Trello**. Passe de uma para outra quando quiser. Só trava o botão do que já terminou, como **Nota enviada** ou **Cartão criado**.
+
+Se a nota já tiver cartão, o Fiora avisa e pergunta se você deseja continuar. **Usar este cartão** segue com o que existe. **Criar outro cartão** leva para o novo só os documentos com todas as assinaturas e os demais arquivos da pasta escolhida.
 
 O XML é uma cópia para consulta. O Fiora não verifica a assinatura digital nem o protocolo de autorização. Veja [limitações e testes](captura-nfe.md).
 
@@ -270,43 +280,43 @@ O XML é uma cópia para consulta. O Fiora não verifica a assinatura digital ne
 2. Arraste os carimbos e ajuste o tamanho pelos cantos ou pelo controle de largura. As setas movem o campo em foco. Use Shift com as setas para deslocamentos maiores.
 3. Para mudar um campo de página, altere **Pág.** ao lado dele. Os botões **Em par**, **Pilha** e **Em linha** reposicionam os três na página visível. Use **Desfazer** ou **Refazer** se precisar.
 4. Confira todas as páginas utilizadas. É possível cobrir linhas vazias da tabela. Deixe os dados fiscais visíveis. Use **Adicionar folha de atesto** somente se faltar espaço. Remova a folha se ela ficar vazia.
-5. Clique em **Confirmar e gerar atestos**. O Fiora abre **Enviar para assinatura**. Use **Visualizar documento** para revisar o PDF em outra aba. Confira o PDF com atestos e o XML, por exemplo `BEE 2849.pdf` e `BEE 2849.xml`. O PDF sem atestos fica apenas em memória.
-6. Para interromper, escolha **Cancelar**. **Retomar atestos** recupera a disposição enquanto o resultado estiver na tela. Depois de sair, use **Retomar da pasta** e selecione a subpasta da nota com o PDF e o XML de mesmo nome. Confira a situação fiscal separadamente, pois a retomada é local.
+5. Clique em **Confirmar e gerar atestos**. Use **Ver PDF** para revisar o documento em outra aba e **Ir para assinatura** para seguir. Confira o PDF com atestos e o XML, por exemplo `BEE 2849.pdf` e `BEE 2849.xml`. O PDF sem atestos fica apenas em memória.
+6. Para interromper, escolha **Cancelar**. **Posicionar atestos** recupera a disposição enquanto o resultado estiver na tela. Depois de sair, use **Retomar da pasta** e selecione a subpasta da nota com o PDF e o XML de mesmo nome. Confira a situação fiscal separadamente, pois a retomada é local.
 
 No Firefox, confira o PDF e o XML em Downloads. A confirmação dos atestos baixa um terceiro PDF. Use os botões de download individuais da nota se o navegador bloquear algum arquivo. Para gravar em subpastas e retomar pela pasta, use o Chrome ou Edge em HTTPS.
 
 #### Envio para assinatura
 
 1. Um administrador pode abrir **Configurações → Integrações documentais** para associar os responsáveis a Recebimento, Atesto 1 e Atesto 2. Informe função, nome e e-mail para cada campo. Escolha **Salvar signatários**.
-2. Ao concluir os atestos, confira o ambiente, a nota, o título e o PDF em **Visualizar documento**. Confira especialmente a situação fiscal, o conteúdo visível e a área de assinatura de cada carimbo.
-3. Revise os três e-mails distintos. As alterações desta janela afetam apenas a nota atual. **Cancelar** mantém o PDF e a edição na tela. Use **Enviar para assinatura** no resultado para retomar.
+2. Na etapa 2, clique em **Enviar nota** e confira o ambiente, a nota, o título e o PDF em **Visualizar documento**. Confira especialmente a situação fiscal, o conteúdo visível e a área de assinatura de cada carimbo.
+3. Revise os três e-mails distintos. As alterações desta janela afetam apenas a nota atual. **Cancelar** mantém o PDF e a edição na tela.
 4. Confirme pelo botão **Enviar para assinatura** no diálogo. Mesmo no Sandbox use apenas documentos fictícios ou autorizados e destinatários de teste. O Fiora solicitará as três assinaturas simultaneamente por e-mail. Cada carimbo reserva espaço para a assinatura e, logo abaixo, para a data em que o responsável assinar. Se o editor avisar que falta espaço, amplie o carimbo indicado.
-5. Na prévia do cartão, clique em **Ver envio** para conferir o identificador e os destinatários. Os links de assinatura são individuais e sigilosos. Compartilhe cada um apenas com seu titular. **Finalizar processamento** encerra esta etapa. O envio não comprova a assinatura.
+5. Na etapa 2, clique em **Ver envio** para conferir o identificador e os destinatários. Os links de assinatura são individuais e sigilosos. Compartilhe cada um apenas com seu titular. O envio não comprova a assinatura.
 6. Se houver dúvida sobre o resultado, escolha **Conferir envio**. Se persistir a dúvida, confira o painel do Autentique com o administrador. Evite recriar o documento ou apagar o registro.
 
 Veja [configuração segura e validação do Sandbox](autentique.md).
 
 #### Cotação e comprovante de entrada
 
-Depois do envio, a captura abre **Cotação e comprovante de entrada** (Etapa 4 de 5). Os documentos vão para a pasta da NF e para o cartão; no Autentique, cada um recebe só a assinatura do responsável pelo recebimento.
+Ficam na etapa 3, antes ou depois do envio da nota. Os documentos vão para a pasta da NF e para o cartão; no Autentique, cada um recebe só a assinatura do responsável pelo recebimento.
 
 1. Confira o número da cotação e clique em **Buscar no Drive**. Com uma só pasta compatível, ela abre sozinha; com várias, escolha a certa.
 2. Revise os documentos marcados (Diário Oficial, pedido, ata, banco de preços, relatório). O Fiora sugere a página do fornecedor da NF pelo CNPJ. Marque outras páginas, se o fornecedor ocupar mais de uma, e ajuste a área da assinatura abaixo do subtotal.
 3. Clique em **Salvar e enviar para assinatura**, ou em **Só salvar na pasta**.
 4. No comprovante de entrada, o Fiora procura o PDF na pasta das entradas definida em **Configurações → Integrações documentais**. Se o navegador pedir, clique em **Autorizar e procurar**. Confira os dados e a área acima de "Responsável pela entrada" e envie.
-5. **Continuar para o cartão** segue para a etapa 5. **Pular etapa** também segue, e o botão **Cotação e entrada** no resultado reabre a etapa depois.
+5. Se o cartão já existir, use **Sincronizar anexos** na etapa 4 para levar os documentos salvos depois.
 
 Configuração do Drive e detalhes em [Google Drive](google-drive.md).
 
 #### Criar cartão de pagamento
 
-**Nota já enviada** — informe a chave de acesso ou clique em **Retomar da pasta** e selecione a subpasta da NF. Com um envio confirmado no Fiora pela mesma conta e no ambiente atual, a prévia do cartão abre diretamente. Pela chave, o sistema abre diretamente a subpasta memorizada e compara a chave do XML. Se os originais estiverem indisponíveis, o fluxo de captura permite obtê-los novamente. **Ver envio** recupera o recibo. Se a situação estiver incerta, use **Conferir envio**. Um cartão já criado é exibido sem criar uma segunda cópia.
+**Nota já enviada** — informe a chave de acesso ou clique em **Retomar da pasta** e selecione a subpasta da NF. A nota abre na primeira etapa que falta. Pela chave, o sistema abre diretamente a subpasta memorizada e compara a chave do XML. Se os originais estiverem indisponíveis, o fluxo de captura permite obtê-los novamente. **Ver envio** recupera o recibo. Se a situação estiver incerta, use **Conferir envio**. Se a nota já tiver cartão, o aviso pergunta como continuar.
 
-1. Após a confirmação do Autentique, escolha o **Modelo do cartão** entre os modelos ativos do quadro e revise a prévia. Trocar o modelo refaz o título, a descrição, as etiquetas e o checklist. **Mesmo com Autentique em Sandbox, a criação no quadro é real.** Confira a lista de origem definida no acompanhamento.
+1. Na etapa 4, escolha o **Modelo do cartão** entre os modelos ativos do quadro e revise os campos. Trocar o modelo refaz o título, a descrição, as etiquetas e o checklist. **Mesmo com Autentique em Sandbox, a criação no quadro é real.** Confira a lista de origem definida no acompanhamento.
 2. Confira o número da cotação e o vencimento do boleto. Uma única data de duplicata do XML entra como sugestão. Para várias parcelas, escolha a data correta ou digite outra. Esse vencimento preenche VENCIMENTO no título e a data do cartão. Se editar o título manualmente, use **Restaurar título do modelo** para voltar ao preenchimento automático.
 3. A cotação deve ter sete dígitos. O Fiora sugere o único número identificado em informações adicionais. Havendo mais de um, escolha uma opção ou digite outro número.
-4. Revise os documentos que podem ser compartilhados, o título, a descrição e as etiquetas. Clique em **Criar cartão**. O Fiora anexa os arquivos da subpasta e a versão disponível do Autentique. Preencha o checklist no Trello após conferir os documentos. Use **Sincronizar** no acompanhamento para verificar novos arquivos e assinaturas.
-5. Se a resposta ficar incerta, escolha **Conferir cartão**. Se faltar completar o checklist, escolha **Concluir checklist**. Ambas as ações preservam o cartão existente. Use **Abrir no Trello** para conferir o resultado.
+4. Revise os documentos que podem ser compartilhados, o título, a descrição e as etiquetas. Clique em **Criar cartão**. O Fiora anexa os arquivos da subpasta e as versões assinadas por todos. Preencha o checklist no Trello ou na página do cartão, no acompanhamento. Use **Sincronizar anexos** para levar arquivos novos.
+5. Se a resposta ficar incerta, escolha **Conferir cartão**. Se faltar completar o checklist, escolha **Concluir checklist**. Ambas as ações preservam o cartão existente. Use **Abrir cartão** para conferir o resultado.
 
 ### Notas Fiscais de OPME
 

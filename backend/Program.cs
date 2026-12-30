@@ -114,6 +114,8 @@ builder.Services.AddScoped<InvoiceProducts>();
 builder.Services.AddScoped<TrackingBridge>();
 builder.Services.AddScoped<InvoiceDocuments>();
 builder.Services.AddScoped<TrackingDashboard>();
+builder.Services.AddSingleton<CardBoard>();
+builder.Services.AddScoped<CardTracking>();
 builder.Services.AddScoped<InvoiceSync>();
 builder.Services.AddHostedService<InvoiceWorker>();
 builder.Services.AddScoped<IPurchaseRequestService, Fiora.Services.Purchasing.PurchaseRequestService>();

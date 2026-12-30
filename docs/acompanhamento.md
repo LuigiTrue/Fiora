@@ -2,17 +2,62 @@
 
 ## Uso diário
 
-Abra **Operações → Acompanhamento de Notas Fiscais** em `/NotasFiscais/Acompanhamento`. A tela indica problemas; a correção acontece no Trello. A primeira aba mostra a fila por vencimento, com as vencidas primeiro. Cada linha traz só a NF, o fornecedor, o vencimento, o valor, **O que falta** em etiquetas curtas (vermelho quando falta, amarelo quando o Fiora não conseguiu conferir) e o botão **Cartão**, que abre o cartão no Trello. Os quatro indicadores (Na lista, Faltando algo, Vencidas, Vencendo) e as etiquetas de **O que mais falta** filtram a tabela. O filtro escolhido fica no endereço (`?pendencia=pendentes`, `?pendencia=carta-de-correcao`…), e o cartão **Notas com pendência** da Visão geral abre a tela com ele aplicado. Os totais financeiros ficam em **Análises**, com as séries temporais, categorias, prioridades e fornecedores. No celular, as notas viram uma lista empilhada.
+Abra **Operações → Acompanhamento de Notas Fiscais** em `/NotasFiscais/Acompanhamento`. A tela mostra os cartões da lista do Trello escolhida em **Configurar lista** (administrador). A lista é o único parâmetro: o que não está nela não aparece, e nada é cadastrado aqui.
 
-1. A captura pelo Portal Danfe registra a nota. Para notas anteriores ou para recuperar um registro que falhou, use **Registrar nota → Importar XML**. Os arquivos permanecem no computador. A central não varre pastas locais.
-2. Sem chave, escolha **Cadastrar sem chave**. Confira as possíveis duplicidades pesquisando o número.
-3. Abra **O que falta** na ficha da nota e use **Abrir no Trello** para corrigir. Quando a correção não muda o XML, registre **Já resolvido** ou, para contrato e número da cotação, **Carta de correção**, com a justificativa ou a referência.
-4. **Registro de Produtos** guarda o que chegou na nota: produto (busca por código ou nome), quantidade recebida, data do recebimento e número da SC do Soul MV, se houver. Um registro por produto e SC. As SCs do produto aparecem com o que falta e a entrega prevista; um clique preenche o número. A remoção pede confirmação. É uma das fontes do [Acompanhamento de Entregas](acompanhamento-entregas.md). Enquanto o item de entrada no sistema está desmarcado no checklist do cartão, esses produtos também saem no [PDF de críticos](analise-estoque.md#pdf) como já recebidos.
-5. **Dados do XML** mostra só o que veio da nota: número, CNPJ, emissão, valor, contrato, cotação, pagamento, dados bancários lidos, chave, parcelas e informações complementares. Campos vazios ficam ocultos. Use **Ler de novo** em O que falta para consultar o cartão.
-6. O painel é uma cópia da lista de origem do Trello (decisão de 19/12/2026). Na sincronização, a nota cujo cartão não está mais na lista, seja porque foi movido para outra lista, arquivado ou excluído, sai do painel com **Pago por inferência do Trello** e a data da detecção. Use o filtro **Situação → Pago por inferência do Trello** para rever as baixas. A volta do mesmo cartão à origem reabre a nota como **Devolvida**. Se a NF tiver outro cartão na lista de origem, sem outra ficha (cartão recriado), o Fiora refaz o vínculo com o evento **Vínculo refeito** em vez de dar baixa. Se a lista vier vazia na leitura, nenhuma baixa é feita e o aviso fica em cada nota.
-7. Selecione o período e demais filtros antes de abrir **Lista do que falta**. O texto cobre todas as páginas da seleção e omite chaves, dados bancários, links e observações livres. Confira os destinatários antes de copiar e compartilhar por conta própria.
+### Grid de cartões
+
+- Só entram cartões de nota fiscal: os que trazem o número de uma NF ou o item do checklist que pede a nota assinada. Os do OPME ficam de fora. O Trello não informa de qual modelo um cartão nasceu, então o Fiora trata como OPME o cartão que ele mesmo registrou no [módulo de OPME](opme.md), o que cita OPME no título, nas etiquetas ou no checklist e o que tem o item da saída de produtos. A linha acima do grid diz quantos ficaram de fora.
+- Cada linha traz fornecedor, NF, cotação, valor, vencimento e o que falta assinar. Clicar em qualquer ponto dela abre a página do cartão.
+- Os filtros se combinam e ficam no endereço: busca (`?busca=`), **Assinatura pendente** por signatário (`?signatario=`), **Situação** (`?situacao=aguardando`, `enviar`, `verificar` ou `assinado`) e **Vencimento** (`?de=` e `?ate=`, uma data só já filtra). Com período, o cartão sem vencimento fica de fora.
+- **Assinatura pendente** inclui quem ainda não assinou, mesmo que antes falte outra pessoa.
+
+| Situação | Quando |
+| --- | --- |
+| Verificar | A NF do cartão ainda não foi identificada. |
+| Enviar | Nada espera assinatura, mas a NF, a entrada ou a cotação ainda não foi para o Autentique. |
+| Aguardando | Um documento enviado ainda não tem todas as assinaturas, ou o envio não foi confirmado. |
+| Assinado | NF, entrada e cotação assinadas por todos. |
+
+### Verificar assinaturas
+
+Abrir a tela não verifica nada: ela lê a lista do Trello (no máximo uma vez por minuto) e a situação guardada. **Verificar assinaturas** primeiro atualiza as fichas pela lista, e o cartão novo ganha a dele. Depois identifica a NF de cada cartão pelo XML ou, sem ele, pelo PDF anexado, consulta o Autentique e atualiza os registros. A data e a hora da última verificação da lista inteira ficam abaixo do botão. A verificação segue em lotes de 10 cartões; um cartão com problema vira aviso e não impede os outros.
+
+Um documento só conta como assinado com **todas** as assinaturas. Só então a versão assinada vai para o cartão, no lugar da anterior que o Fiora anexou. Arquivos com nome dado por alguém no Trello não são retirados.
+
+### Copiar links pendentes
+
+**Copiar links pendentes** vale para todos os cartões que passam pelos filtros, em todas as páginas. Com um signatário escolhido, copia os documentos dele. Sem signatário, o texto vem dividido por pessoa:
+
+```text
+Primeiro signatário:
+
+NOME DO DOCUMENTO
+link de assinatura
+
+Segundo signatário:
+
+NOME DO DOCUMENTO 2
+link de assinatura
+```
+
+Cada documento aparece só para quem está na vez de assinar. Enquanto o segundo não assina, o terceiro não recebe o link; a mensagem conta quantos documentos ainda esperam uma assinatura anterior. O link abre o documento, por isso o botão exige **Notas fiscais: Alterar**. Confira o destinatário antes de enviar.
+
+### Página do cartão
+
+Abre no lugar do grid (`?cartao=`) e volta com os mesmos filtros. Traz:
+
+- **Abrir no Trello** e **Sincronizar assinaturas**, que verifica só este cartão.
+- O andamento da NF, da entrada e da cotação, com quem já assinou e de quem é a vez.
+- O **checklist** do cartão. Marcar aqui marca no Trello, e o que foi marcado lá aparece ao abrir a página, ao voltar para a aba do navegador ou ao sincronizar.
+- O **Registro de Produtos**: produto (busca por código ou nome), quantidade recebida, data do recebimento e número da SC do Soul MV, se houver. Um registro por produto e SC. As SCs do produto aparecem com o que falta e a entrega prevista. A remoção pede confirmação. É uma das fontes do [Acompanhamento de Entregas](acompanhamento-entregas.md). Enquanto o item de entrada no sistema está desmarcado no checklist, esses produtos também saem no [PDF de críticos](analise-estoque.md#pdf) como já recebidos. Se a nota ainda não tem ficha, **Sincronizar assinaturas** cria.
+
+### O que saiu da tela
+
+Os indicadores, a aba **Análises**, o cadastro manual, a importação de XML, **Carta de correção**, **Já resolvido**, a edição dos dados de pagamento e a atualização automática a cada minuto saíram da interface. As regras abaixo e os endpoints correspondentes continuam no servidor, porque alimentam a Visão geral, a reposição e as entregas.
 
 ## Arquitetura e fontes
+
+`CardTracking` monta o grid, a página do cartão, a verificação, os links e o checklist. `CardBoard` guarda a última leitura da lista por um minuto. `SignedAttachment` troca no cartão a versão assinada. O que a verificação descobre (chave da NF, origem, anexo lido e avisos) fica cifrado no mesmo cofre dos recibos (`SigningStore`), sem link, e-mail ou conteúdo de documento e sem mudança de banco. Quando a nota foi aberta na Captura por um PDF incompleto e não tem ficha, `CapturedCards` acha a chave pelo cartão que a Captura criou ou escolheu.
 
 O controlador `backend/Api/InvoiceTrackingController.cs` usa os serviços de `backend/Services/Tracking/`. `TrackingBridge` observa a captura, o envio ao Autentique e a criação confirmada de cartão sem repetir essas operações se a central estiver indisponível. `InvoiceXml` extrai os dados, `InvoiceRegister` grava e audita, `InvoiceRules` classifica, `InvoiceSync` lê integrações e `TrackingDashboard` agrega os dados locais. A interface fica em `frontend/src/features/tracking/`, usa o cliente tipado `frontend/src/api/tracking.ts` e o padrão de abas do Fiora. Consulte os [contratos HTTP](api.md#acompanhamento-de-notas-fiscais).
 
@@ -21,7 +66,7 @@ O controlador `backend/Api/InvoiceTrackingController.cs` usa os serviços de `ba
 | Portal Danfe e XML local | A integração de captura encontrada no projeto é o Portal Danfe. Usa emitente, chave, série, número, emissão, total e situação informada. O XML fornece informações complementares, cobrança, número da fatura, meios de pagamento, datas e valores de duplicatas. Validação estrutural e da chave sem atestar autenticidade fiscal. |
 | Operador | Entrada, correções, cotações, conferência de documentos, referências de cartas e associação inicial de cartão. Guarda usuário, data, origem e justificativa. |
 | Navegador | Após gravar localmente, informa o nome do PDF. O nome não garante que o arquivo ainda exista. O registro fiscal pode existir antes da gravação local. |
-| Autentique | Recupera o identificador e o ambiente do recibo local do envio confirmado. Quando disponível, o link do documento é restrito ao titular do recibo. Não consulta assinaturas nem presume conclusão. |
+| Autentique | Recupera o identificador e o ambiente do recibo local do envio confirmado. Consulta as assinaturas só quando alguém pede a verificação. |
 | Trello | ID da lista de origem, cartão, etiquetas, movimentos, checklist, anexos, data de vencimento e dados da descrição estruturada do Fiora quando disponíveis. O navegador também sincroniza documentos da pasta autorizada. |
 | Cotações | Várias notas podem compartilhar uma cotação. A situação do documento é conferida por nota. Quando a pasta da cotação é encontrada no Google Drive (vínculo automático ou escolhido na captura), a situação passa a Localizada e a ficha mostra o link da pasta. Veja [Google Drive](google-drive.md). |
 
@@ -104,6 +149,6 @@ A execução da solução com o fluxo do Trello aprovou 164 testes, incluindo 27
 
 ## Limites e evolução
 
-A identificação de boleto por metadados pode falhar com nomes genéricos. O XML pode não conter todos os dizeres, dados bancários ou vencimentos. A central não comprova pagamento por extrato, não verifica a assinatura fiscal, não busca cotações no Drive e não monitora a assinatura do Autentique. Os vínculos passados dependem do XML, do registro local e da conferência do operador. O fluxo anterior de demonstração do navegador permanece separado.
+A identificação de boleto por metadados pode falhar com nomes genéricos. O XML pode não conter todos os dizeres, dados bancários ou vencimentos. A central não comprova pagamento por extrato, não verifica a assinatura fiscal, não busca cotações no Drive e só confere as assinaturas do Autentique quando alguém pede. Os vínculos passados dependem do XML, do registro local e da conferência do operador. O fluxo anterior de demonstração do navegador permanece separado.
 
 Antes de ampliar o volume, avaliar agregações SQL e consultas de movimentos por cursor. Hoje a seleção de notas é incremental, mas cada lote relê os cartões da lista e o histórico dos vínculos ativos. Uma instalação com várias réplicas precisaria de coordenação distribuída do agendador. Outras melhorias incluem busca autorizada de cotações, validação de conteúdo de boletos e homologação das regras com amostras autorizadas do hospital.

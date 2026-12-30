@@ -33,7 +33,8 @@ O Fiora-Design usa TanStack Start/Router, Vite 8.1.7, React ^19.2, TypeScript ^5
 | Link conforme o acesso | components/shared/AccessLink | Vira texto quando o usuário não abre o destino; botão some |
 | Campo de senha | components/shared/PasswordField | Senha com o botão de mostrar |
 | Filtro geral por tipo e espécie | components/shared/ProductScope, lib/productScope e lib/useProductScope | Uma barra por tela, acima das abas; as tabelas leem com `useScoped` e o vazio usa `ScopedEmpty` |
-| Filtro de período | components/shared/PeriodFilter e lib/period | Duas datas nativas, limite de 3 meses e aviso na hora; só avisa a tela quando o período vale |
+| Filtro de período | components/shared/PeriodFilter e lib/period | Duas datas nativas, limite de 3 meses e aviso na hora; só avisa a tela quando o período vale. Com `check`, a regra muda: o vencimento aceita uma data só e não tem limite |
+| Andamento dos documentos | `StageList` em features/opme/parts | Situação de cada documento da nota, com ícone e texto, no OPME e na Captura |
 | Tabelas e estados | features/stock/presentation, features/tracking e inventory-dashboard | Mantém ordenação, rolagem, exportações e classificação do serviço. `ItemName` leva o nome do produto à ficha (`link={false}` para código fora do cadastro) |
 | EmptyState e DataNotice | Estados de vazio e falha de cada módulo | Mensagens reais de serviço substituem os avisos da integração pendente do protótipo |
 

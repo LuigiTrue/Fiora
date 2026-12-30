@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Boxes, CalendarDays, Activity, Clock3, Coins, PackageSearch, ShoppingCart, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
 import { readStockItems, type StockItemRow, type StockItemsPage as Data } from '@/api/stockItems'
@@ -18,6 +18,7 @@ import { useLatest } from '@/lib/useLatest'
 import { isScoped, keepScope, readScope } from '@/lib/productScope'
 import { useProductScope } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
+import { useTyped } from '@/lib/useTyped'
 import { unitLabel } from '@/lib/units'
 import { StockItemsSkeleton } from './StockItemsSkeleton'
 import './stock-items.css'
@@ -26,29 +27,6 @@ type Change = (key: string, value: string) => void
 const choices = (map: Record<string, string>, all: string) => [{ value: '', label: all }, ...Object.entries(map).map(([value, label]) => ({ value, label }))]
 /** Filtros atrás de "Mais filtros": abrem sozinhos quando o endereço já traz algum ligado. */
 const extra = ['local', 'saldo', 'abc', 'xyz', 'coberturaMin', 'coberturaMax', 'validade', 'fornecedor']
-
-/** Campo de texto que espera a digitação parar antes de mudar o endereço, e acompanha a limpeza feita por fora. */
-function useTyped(value: string, commit: (value: string) => void) {
-  const [text, setText] = useState(value)
-  const sent = useRef(value)
-  const latest = useRef(commit)
-  useEffect(() => { latest.current = commit })
-  useEffect(() => {
-    if (value === sent.current) return
-    sent.current = value
-    setText(value)
-  }, [value])
-  useEffect(() => {
-    const next = text.trim()
-    if (next === sent.current) return
-    const timer = window.setTimeout(() => {
-      sent.current = next
-      latest.current(next)
-    }, 300)
-    return () => window.clearTimeout(timer)
-  }, [text])
-  return [text, setText] as const
-}
 
 function SituationFilter({ data, filters, toggle }: { data: Data; filters: URLSearchParams; toggle: (value: Situation) => void }) {
   const selected = filters.getAll('situacao')

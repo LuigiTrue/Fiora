@@ -2,11 +2,42 @@
 
 Após a consulta, o Fiora registra os dados estruturados na [central de acompanhamento](acompanhamento.md). Se a persistência falhar, a captura continua e o operador recebe orientação para importar o XML local. A configuração inicial desativa chamadas externas. Para usar, veja [ativação e passo a passo](guia.md#captura-de-notas-fiscais).
 
+## Abrir a nota
+
+**PDF da nota** oferece dois caminhos:
+
+- **Gerar no Portal Danfe:** a chave é lida, digitada ou colada, e o Fiora busca o PDF e o XML.
+- **Usar um arquivo PDF:** a pessoa escolhe o arquivo. O Fiora lê a chave, o fornecedor, a emissão, o total e os vencimentos do PDF, sem consultar o Portal. Num PDF digitalizado, sem texto, ele pede a chave impressa na nota. Uma chave digitada diferente da que está no PDF é recusada.
+
+O que o PDF não traz aparece como **Não identificado** e não entra na descrição do cartão. Sem fornecedor, emissão ou total, a nota não é registrada nesse momento, mas segue pelas quatro etapas, e o cartão dela recebe os anexos e as assinaturas do mesmo jeito. A ficha nasce depois, com os dados do cartão, na primeira verificação do [acompanhamento](acompanhamento.md#verificar-assinaturas), e o XML completa o que faltar. Sem XML, a NF não é conferida com a solicitação de compra.
+
+A pasta padrão é opcional. Sem ela, os arquivos são baixados pelo navegador. **Retomar da pasta** abre uma nota salva antes.
+
+## Etapas
+
+| Etapa | O que faz | O que bloqueia o botão |
+| --- | --- | --- |
+| 1. Nota fiscal | Confere os dados, escolhe a pasta e posiciona os atestos. Permite trocar o PDF ou gerar no Portal | Nota já enviada |
+| 2. Assinatura | Envia a nota aos três responsáveis | Nota já enviada |
+| 3. Cotação e entrada | Salva e envia cada documento por conta própria | Documento já enviado |
+| 4. Cartão no Trello | Cria o cartão pelo modelo e leva os anexos | Cartão já criado ou escolhido |
+
+As etapas ficam abertas o tempo todo, como no OPME. Só o botão que conclui uma etapa trava, e só depois que ela terminou. Uma etapa visitada continua montada: trocar de aba não perde o preenchimento nem interrompe um envio. O endereço guarda a etapa (`?etapa=`), nunca a chave da nota.
+
+## Nota que já tem cartão
+
+Ao abrir a nota, o Fiora procura um cartão dela. Se houver, um aviso pergunta se a pessoa deseja continuar, sem travar nada:
+
+- **Usar este cartão** vincula o cartão encontrado e leva os anexos para ele.
+- **Criar outro cartão** abre a etapa 4. No cartão novo só entram a NF, a cotação e a entrada com todas as assinaturas no Autentique. Os demais arquivos da pasta escolhida, como o boleto e o XML, também são copiados.
+
+O servidor confere de novo na criação: sem a confirmação do aviso, uma repetição do pedido não cria um segundo cartão.
+
 ## Integração e privacidade
 
 O navegador remove a formatação da chave. O backend valida comprimento, dígitos, mês, modelo 55, número e dígito verificador por módulo 11. Com a integração habilitada, faz um único POST JSON para `https://portaldanfe.com/api/v1/consulta`, apenas com a chave. Não há credencial paga nem retentativa automática. A [documentação do Portal Danfe](https://portaldanfe.com/api-danfe) descreve as cotas e o contrato.
 
-O serviço confere a chave do JSON, o CNPJ, o número, a série, o identificador do XML e a chave do protocolo, quando presente. Lê o XML com DTD proibido e resolução externa desativada. Prioriza o nome fantasia do emitente e usa a razão social como alternativa. O PDF precisa ter cabeçalho, marcador de fim e páginas reconhecidas pelo PdfPig. A verificação do PDF é estrutural. O serviço não extrai a chave da imagem do DANFE. A situação da nota vem do Portal, com sinalização adicional de códigos irregulares do protocolo.
+O serviço confere a chave do JSON, o CNPJ, o número, a série, o identificador do XML e a chave do protocolo, quando presente. Lê o XML com DTD proibido e resolução externa desativada. Prioriza o nome fantasia do emitente e usa a razão social como alternativa. O PDF precisa ter cabeçalho, marcador de fim e páginas reconhecidas pelo PdfPig. A verificação do PDF é estrutural. O serviço não extrai a chave da imagem do DANFE. No PDF escolhido pela pessoa, a chave vem só do texto. A situação da nota vem do Portal, com sinalização adicional de códigos irregulares do protocolo.
 
 Os documentos passam pela memória do servidor e ficam disponíveis na tela enquanto o resultado está aberto. A captura não persiste documentos no Fiora nem registra corpos ou chaves completas em logs. O controle de acesso reutiliza Identity e a política das operações de edição. A resposta usa `no-store`. A pasta local continua sujeita às permissões do computador. Em postos compartilhados, use uma pasta restrita e feche as abas de PDF ao sair.
 
@@ -27,6 +58,10 @@ A tela só informa sucesso após fechar os dois arquivos e comparar os bytes rel
 | Frontend, sob `frontend/` | `scripts/dev-https.mjs`, `scripts/capture.test.mjs`, `PRODUCT.md`, `.impeccable/surfaces/src-features-capture-capturepage-tsx.md` | `package.json` e `package-lock.json`, com dependência direta de `fflate` para ZIP |
 | Testes, sob `tests/Fiora.Consumption.Tests/` | `PortalDanfeTests.cs` | `ApiSessionTests.cs` |
 | Documentação, sob `docs/` | `captura-nfe.md` | `api.md`, `arquitetura.md`, `guia.md` |
+
+As etapas ficam em `NoteView.tsx`, `InvoiceStep.tsx`, `SigningStep.tsx`, `supporting/SupportingStep.tsx` e `CardStep.tsx`, com o estado em `useNote.ts` e `useCard.ts`. `CaptureResult.tsx`, `TrelloCardDialog.tsx` e `supporting/SupportingDialog.tsx` deixaram de existir. `frontend/tests/capture.spec.mjs` roda o fluxo no navegador com a API interceptada e pastas de teste. Com `CAPTURE_SHOTS=<pasta>`, guarda capturas de cada tela.
+
+As validações abaixo são das versões anteriores, com editor e diálogos em sequência.
 
 ## Verificações
 
@@ -52,7 +87,7 @@ Com a API local em execução, use `npm --prefix frontend run dev:https` e abra 
 
 ## Etapa seguinte
 
-Antes de gravar os arquivos, o Fiora abre o [editor de atestos e recebimento](atestos.md). O editor utiliza a cópia já disponível no navegador.
+O botão **Posicionar atestos** da etapa 1 abre o [editor de atestos e recebimento](atestos.md). O editor utiliza a cópia já disponível no navegador.
 
 ## Validação da captura sem seletor de pasta
 

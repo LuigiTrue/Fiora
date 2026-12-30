@@ -1,7 +1,7 @@
 import type { Destination } from './destination'
-import type { Result } from './workflow'
 import { containsInvoiceNumber, entries } from './storage'
 import { coordinates, validate, type Field } from './attestation/layout'
+import { start, type Result } from './workflow'
 
 // Subpasta da NF que recebe as versões substituídas pelas assinadas (sem exclusão de arquivos).
 export const archiveFolder = 'Substituídos'
@@ -28,7 +28,6 @@ export async function attested(pdf: Uint8Array<ArrayBuffer>): Promise<Result['pr
 
 // Retomada explícita após fechar a tela. Não mantém XML, chave ou PDF no IndexedDB.
 export async function resumeFolder(directory: Destination): Promise<Result> {
-  const { start } = await import('./workflow')
   const names = new Set<string>()
   for await (const entry of entries(directory)) if (entry.kind === 'file') names.add(entry.name)
   // Depois da assinatura, o PDF sem assinatura fica em "Substituídos". O par continua válido.
@@ -63,10 +62,10 @@ export async function resumeFolder(directory: Destination): Promise<Result> {
   const code = document.querySelector('protNFe > infProt > cStat')?.textContent
   const situacao = code && ['101','151','155'].includes(code) ? 'Cancelada' : 'Sem nova consulta'
   const item = start(key, { fornecedor, numero, serie, cnpj, emissao, valorTotal: Number(total),
-    situacao, irregular: true, originalFiscalVerificado: false }, { pdf, xml }, name)
+    situacao, irregular: true, originalFiscalVerificado: false }, { pdf, xml }, name, 'pasta')
   const documentTitle = name.split(' - ' + cnpj + ' S' + serie)[0]
   item.processed = await attested(pdf).catch(() => { throw invalid })
-  return { ...item, documentTitle, saved: { folder: directory.name, pdf: true, xml: true }, destination: directory, fromFolder: true }
+  return { ...item, documentTitle, saved: { folder: directory.name, pdf: true, xml: true }, destination: directory }
 }
 
 // Guardamos apenas a referência pelo resumo da chave, sem enumerar a pasta anual.

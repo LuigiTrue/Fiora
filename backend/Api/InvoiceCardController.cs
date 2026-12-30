@@ -1,5 +1,4 @@
 using Fiora.Services.Tracking;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Fiora.Domain.Entities;
@@ -16,28 +15,36 @@ namespace Fiora.Api;
 [ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(409)]
 [ProducesResponseType<ProblemDetails>(422), ProducesResponseType<ProblemDetails>(429)]
 [ProducesResponseType<ProblemDetails>(502), ProducesResponseType<ProblemDetails>(503), ProducesResponseType<ProblemDetails>(504)]
-public sealed class InvoiceCardController(IInvoiceCardService service, TrackingBridge tracking) : ControllerBase
+public sealed class InvoiceCardController(IInvoiceCardService service, TrackingBridge tracking, CardBoard board) : ControllerBase
 {
     [HttpPost("preparar")]
     public Task<IActionResult> Prepare(SigningLookup lookup, CancellationToken token) =>
-        Handle(lookup.Key, owner => service.PrepareAsync(owner, lookup, token));
+        Handle(lookup.Key, () => service.PrepareAsync(lookup, token));
 
     [HttpPost("checklist")]
     public Task<IActionResult> Complete(SigningLookup lookup, CancellationToken token) =>
-        Handle(lookup.Key, owner => service.CompleteAsync(owner, lookup, token));
+        Handle(lookup.Key, () => service.CompleteAsync(lookup, token));
 
     [HttpPost("cartao")]
     public Task<IActionResult> Create(InvoiceCardRequest input, CancellationToken token) =>
-        Handle(input.Key, owner => service.CreateAsync(owner, input, token), input);
+        Handle(input.Key, () => service.CreateAsync(input, token), input);
 
-    private async Task<IActionResult> Handle(string key, Func<string, Task<InvoiceCardPlan>> work, InvoiceCardRequest? input = null)
+    [HttpPost("cartao/existente")]
+    public Task<IActionResult> Use(InvoiceCardUse input, CancellationToken token) =>
+        Handle(input.Key, () => service.UseAsync(input, token));
+
+    private async Task<IActionResult> Handle(string key, Func<Task<InvoiceCardPlan>> work, InvoiceCardRequest? input = null)
     {
         if (!Request.IsHttps) return Problem(statusCode: 400, title: "Abra o Fiora por HTTPS para consultar o Trello.");
-        if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } owner) return Forbid();
         try
         {
-            var plan = await work(owner);
-            if (plan.Card != null) await tracking.Refresh(key,input?.Due,input?.Quotation);
+            var plan = await work();
+            // Um cartão apenas encontrado não muda o vínculo da nota: a pessoa ainda vai escolher.
+            if (plan is { Card: not null, Status: "created" or "partial" })
+            {
+                board.Invalidate();
+                await tracking.Refresh(key,input?.Due,input?.Quotation);
+            }
             return plan.Status is "unknown" or "partial" ? Accepted(plan) : Ok(plan);
         }
         catch (TrelloException ex)

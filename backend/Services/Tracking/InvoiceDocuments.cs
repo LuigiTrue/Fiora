@@ -35,27 +35,32 @@ public sealed class InvoiceDocuments(IDbContextFactory<AppDbContext> factory, IT
             ?? throw new TrelloException(409,"Selecione a lista acompanhada antes de criar cartões.");
     }
 
-    public async Task<TrelloCardLink?> Prior(string key, CancellationToken ct)
+    /// <summary>
+    /// Cartão aberto desta NF, vinculado no acompanhamento ou identificado na lista pelo número e fornecedor, com o que a pessoa
+    /// precisa saber antes de criar outro. <c>Linked</c> é o vínculo registrado, mesmo que o cartão não exista mais.
+    /// </summary>
+    public async Task<(TrelloCardLink? Card, string? Linked, string[] Notices)> Existing(string key, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var n = await db.Danfes.AsNoTracking().Include(n=>n.Supplier).SingleOrDefaultAsync(n=>n.AccessKey==key,ct);
-        if (n == null) return null;
+        if (n == null) return (null,null,[]);
+        const string found = "Já existe um cartão cadastrado para esta nota no Trello.";
+        var notices = new List<string>();
         if (n.TrelloStage is TrelloFlow.Analysis or TrelloFlow.Paid || n.Paid != null)
-            throw new TrelloException(409,"Nota já encaminhada ou baixada. Confira o acompanhamento antes de prosseguir.");
+            notices.Add("O acompanhamento mostra esta nota como já encaminhada ou paga.");
         var board = await trello.BoardAsync(ct);
-        var source = await Source(ct);
-        if (n.TrelloId == null)
+        var linked = n.TrelloId;
+        if (linked != null)
         {
-            var cards = await trello.TrackingCardsAsync(board.Board.Id,source,ct);
-            var match = new InvoiceSync.BoardIndex(cards).Match(n);
-            if (match.Ambiguous || match.Card != null || n.TrelloStage == "Ambíguo")
-                throw new TrelloException(409,"Existe um possível cartão para esta NF. Sincronize o acompanhamento e confira o vínculo antes de criar outro.");
-            return null;
+            if (await trello.TrackedCardAsync(board.Board.Id,linked,ct) is { Closed: false } card)
+                return (new(card.Id,card.Url),linked,[found,.. notices]);
+            notices.Insert(0,"O cartão registrado para esta nota não está mais aberto no quadro.");
         }
-        var card = await trello.TrackedCardAsync(board.Board.Id,n.TrelloId,ct);
-        if (card == null || card.Closed || card.ListId != source)
-            throw new TrelloException(409,"Cartão vinculado fora da lista ou inacessível. Confira o pagamento. Nenhum cartão foi recriado.");
-        return new(card.Id,card.Url);
+        n.TrelloId = null;
+        var match = new InvoiceSync.BoardIndex(await trello.TrackingCardsAsync(board.Board.Id,await Source(ct),ct)).Match(n);
+        if (match.Card is { } other) return (new(other.Id,other.Url),linked,[found,.. notices]);
+        if (match.Ambiguous) notices.Add("Há mais de um possível cartão desta nota na lista acompanhada.");
+        return (null,linked,notices.ToArray());
     }
 
     public static string? FolderSupplier(TrackingCard card,string number)
@@ -95,12 +100,23 @@ public sealed class InvoiceDocuments(IDbContextFactory<AppDbContext> factory, IT
                 n.TrelloId!=null && ids.Contains(n.TrelloId))
             .Select(n=>new {n.TrelloId,n.DanfeNumber,n.AccessKey,n.SigningId,n.SigningSandbox,n.LocalPdf,n.Supplier.Name}).ToListAsync(ct);
         var result = new List<CardFolder>();
+        var sandboxed = config.GetValue("Autentique:Sandbox",true);
+        var captured = ids.Except(notes.Where(n=>n.AccessKey!=null).Select(n=>n.TrelloId!)).Any() ? CapturedCards.Keys(store,sandboxed) : [];
+        bool Sent(string key) => store.Read<SigningEntry>(SigningStore.Id(key,sandboxed)) is { } entry && entry.Owner == owner && entry.Receipt.Status == "sent";
+        string? Supplier(TrackingCard card, string number) => FolderSupplier(card,number) ??
+            (CardAdoption.Read(card) is { } data && data.Number == number ? data.Supplier : null);
+        foreach (var card in available.Values.Where(c=>captured.ContainsKey(c.Id) && notes.All(n=>n.TrelloId != c.Id)))
+        {
+            // Nota sem ficha no banco: a chave vem do cartão feito na Captura e só vale para o mesmo número.
+            var key = captured[card.Id];
+            var number = int.Parse(key[25..34]).ToString();
+            if (Supplier(card,number) is { Length: > 0 } name) result.Add(new(card.Id,key,name,number,card.Attachments,Sent(key)));
+        }
         foreach (var note in notes)
         {
             var card = available[note.TrelloId!];
             // Cartões sem a descrição do Fiora usam o fornecedor do título, como na criação da ficha.
-            var supplier = FolderSupplier(card,note.DanfeNumber) ??
-                (CardAdoption.Read(card) is { } data && data.Number == note.DanfeNumber ? data.Supplier : null);
+            var supplier = Supplier(card,note.DanfeNumber);
             if (string.IsNullOrWhiteSpace(supplier)) continue;
             // Uma edição da descrição do cartão não pode redirecionar a leitura para outra pasta.
             if (!CardAdoption.SameSupplier(note.Name, supplier)
@@ -108,11 +124,12 @@ public sealed class InvoiceDocuments(IDbContextFactory<AppDbContext> factory, IT
                 continue;
             if (note.AccessKey == null)
             {
-                result.Add(new(card.Id,null,supplier,note.DanfeNumber,card.Attachments,false));
+                var key = captured.GetValueOrDefault(card.Id) is { } own && int.Parse(own[25..34]).ToString() == note.DanfeNumber ? own : null;
+                result.Add(new(card.Id,key,supplier,note.DanfeNumber,card.Attachments,key != null && Sent(key)));
                 continue;
             }
             var signed = false;
-            if (note.SigningSandbox is bool sandbox && sandbox == config.GetValue("Autentique:Sandbox",true))
+            if (note.SigningSandbox is bool sandbox && sandbox == sandboxed)
             {
                 var entry = store.Read<SigningEntry>(SigningStore.Id(note.AccessKey!,sandbox));
                 signed = entry?.Owner == owner && entry.Receipt.DocumentId == note.SigningId && entry.Receipt.Status == "sent";
