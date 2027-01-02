@@ -6,11 +6,11 @@ import { Quantity } from '@/components/shared/Quantity'
 import { patternLabel } from '@/api/intelligence'
 import { adjust, classify, orderItem, verify, type Calculation, type Order, type OrderLine, type Receipt } from '@/api/purchasing'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { date, expiry, period, qty, StockName, Table } from '@/features/stock/presentation'
+import { useLatest } from '@/lib/useLatest'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { useAccess, useSession } from '@/auth/SessionProvider'
 import { readDraft, useDraft } from '@/lib/drafts'
@@ -19,8 +19,6 @@ import type { Run } from './OrderReview'
 import { withReturn } from '@/modules'
 import { unitPrice, stamp } from '@/lib/format'
 import { unitLabel } from '@/lib/units'
-
-
 
 function Facts({ calc, unit }: { calc: Calculation; unit: string }) {
   const u = (n: number | null | undefined) => qty(n, unit)
@@ -171,42 +169,40 @@ function Move({ order, line, run }: { order: Order; line: OrderLine; run: Run })
   </form>
 }
 
-export function ItemReview({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
+const draftedForm = (username: string, order: Order, line: OrderLine) => !order.canEdit || !username ? null
+  : readDraft(username, draftName(order, line, 'conferencia')) ? 'check' : readDraft(username, draftName(order, line, 'decisao')) ? 'decision' : null
+/** O produto tem conferência ou decisão digitada e não salva: o diálogo abre direto nela. */
+export const hasDraft = (username: string, order: Order, line: OrderLine) => draftedForm(username, order, line) != null
+
+/** Memória do cálculo do produto, conferência, decisão e tipo. */
+export function ItemCalculation({ order, line, run }: { order: Order; line: OrderLine; run: Run }) {
   const username = useSession().user?.username ?? ''
-  const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState('calc')
   const read = useCallback((signal: AbortSignal) => orderItem(order.id, line.itemId, order.version, signal), [order.id, order.version, line.itemId])
-  const detail = useServiceRead(read, open)
+  const detail = useServiceRead(read)
   // Quando o pedido muda de versão com o diálogo aberto (quantidades salvas sozinhas), a memória anterior fica na tela
   // até a nova chegar: os formulários não desmontam e o que está sendo digitado continua.
-  const [shown, setShown] = useState<Calculation>()
-  if (open && detail.data && detail.data !== shown) setShown(detail.data)
-  const calc = detail.data ?? shown
+  const calc = useLatest(detail.data)
   const edit = order.canEdit
   // O tipo fica no cadastro do produto: mudar daqui exige também a permissão de cadastro.
   const movable = edit && order.canClassify && order.types.some(t => t.active && t.id !== line.section)
   const tabs = [{ id: 'calc', label: 'Cálculo' }, { id: 'projection', label: 'Projeção' }, { id: 'lots', label: 'Lotes' },
     ...(edit ? [{ id: 'check', label: 'Conferência' }, ...((line.suggested ?? 0) > 0 || line.reason ? [{ id: 'decision', label: 'Decisão' }] : []),
       ...(movable ? [{ id: 'move', label: 'Tipo' }] : [])] : [])]
-  const done: Run = async action => { const ok = await run(action); if (ok) setOpen(false); return ok }
-  // Abre direto no formulário que ficou em rascunho.
-  const drafted = () => !edit || !username ? 'calc' : readDraft(username, draftName(order, line, 'conferencia')) ? 'check'
-    : tabs.some(t => t.id === 'decision') && readDraft(username, draftName(order, line, 'decisao')) ? 'decision' : 'calc'
-  return <Dialog open={open} onOpenChange={next => { setOpen(next); if (next) setTab(drafted()); else setShown(undefined) }}>
-    <DialogTrigger asChild><Button size="sm" variant="outline" aria-label={'Conferir ' + line.name}>Conferir</Button></DialogTrigger>
-    <DialogContent className="po-item-dialog">
-      <DialogTitle>{line.name}</DialogTitle>
-      <DialogDescription>{line.code} · {unitLabel(line.unit)} · {order.stages.find(s => s.section === line.section)?.name ?? 'Sem tipo'} · {line.status}</DialogDescription>
-      {!calc ? detail.error ? <p role="alert">{detail.error}</p> : <p role="status" className="stk-caption">Fazendo a conta que antes era na calculadora…</p>
-        : <Tabs.Root value={tab} onValueChange={setTab}>
-          <PageTabList label="Detalhes do produto" tabs={tabs} />
-          <Tabs.Content value="calc"><Facts calc={calc} unit={line.unit} /></Tabs.Content>
-          <Tabs.Content value="projection"><Projection calc={calc} /></Tabs.Content>
-          <Tabs.Content value="lots"><Lots calc={calc} /></Tabs.Content>
-          {edit && <Tabs.Content value="check"><Check calc={calc} order={order} line={line} run={done} /></Tabs.Content>}
-          {edit && <Tabs.Content value="decision"><Decision order={order} line={line} run={done} /></Tabs.Content>}
-          {movable && <Tabs.Content value="move"><Move order={order} line={line} run={done} /></Tabs.Content>}
-        </Tabs.Root>}
-    </DialogContent>
-  </Dialog>
+  const [tab, setTab] = useState(() => { const form = draftedForm(username, order, line); return form && tabs.some(t => t.id === form) ? form : 'calc' })
+  // Salvo, volta para o cálculo refeito.
+  const done: Run = async action => { const ok = await run(action); if (ok) setTab('calc'); return ok }
+  return <>
+    <p className="po-caption">{order.stages.find(s => s.section === line.section)?.name ?? 'Sem tipo'} · {line.status}</p>
+    {!calc ? detail.error ? <><p role="alert">{detail.error}</p><Button variant="outline" size="sm" onClick={detail.retry}>Tentar de novo</Button></>
+      : <p role="status" className="stk-caption">Fazendo a conta que antes era na calculadora…</p>
+      : <Tabs.Root value={tab} onValueChange={setTab}>
+        <PageTabList label="Cálculo e conferência" tabs={tabs} />
+        <Tabs.Content value="calc"><Facts calc={calc} unit={line.unit} /></Tabs.Content>
+        <Tabs.Content value="projection"><Projection calc={calc} /></Tabs.Content>
+        <Tabs.Content value="lots"><Lots calc={calc} /></Tabs.Content>
+        {edit && <Tabs.Content value="check"><Check calc={calc} order={order} line={line} run={done} /></Tabs.Content>}
+        {edit && <Tabs.Content value="decision"><Decision order={order} line={line} run={done} /></Tabs.Content>}
+        {movable && <Tabs.Content value="move"><Move order={order} line={line} run={done} /></Tabs.Content>}
+      </Tabs.Root>}
+  </>
 }

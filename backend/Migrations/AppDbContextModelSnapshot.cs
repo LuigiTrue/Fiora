@@ -797,6 +797,46 @@ namespace Fiora.Migrations
                     b.ToTable("inventory_positions", (string)null);
                 });
 
+            modelBuilder.Entity("Fiora.Domain.Entities.InvoiceEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccessKey")
+                        .IsRequired()
+                        .HasMaxLength(44)
+                        .HasColumnType("character varying(44)");
+
+                    b.Property<string>("EntryCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("InvoiceNumber")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)");
+
+                    b.Property<string>("RegisteredBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("SolicitationNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SolicitationNumber");
+
+                    b.HasIndex("AccessKey", "SolicitationNumber")
+                        .IsUnique();
+
+                    b.ToTable("invoice_entries", (string)null);
+                });
+
             modelBuilder.Entity("Fiora.Domain.Entities.InvoiceEvent", b =>
                 {
                     b.Property<long>("Id")
@@ -1693,6 +1733,21 @@ namespace Fiora.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("purchase_requests", (string)null);
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseRequestSolicitation", b =>
+                {
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SolicitationId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("RequestId", "SolicitationId");
+
+                    b.HasIndex("SolicitationId");
+
+                    b.ToTable("purchase_request_solicitations", (string)null);
                 });
 
             modelBuilder.Entity("Fiora.Domain.Entities.PurchaseSolicitation", b =>
@@ -3240,6 +3295,21 @@ namespace Fiora.Migrations
                     b.HasOne("Fiora.Domain.Entities.Item", null)
                         .WithOne()
                         .HasForeignKey("Fiora.Domain.Entities.PurchaseProduct", "ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fiora.Domain.Entities.PurchaseRequestSolicitation", b =>
+                {
+                    b.HasOne("Fiora.Domain.Entities.PurchaseRequest", null)
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fiora.Domain.Entities.PurchaseSolicitation", null)
+                        .WithMany()
+                        .HasForeignKey("SolicitationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

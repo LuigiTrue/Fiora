@@ -36,6 +36,8 @@ A memória de cada produto guarda apenas os dias registrados; os zeros são reco
 
 ## Fluxo na tela
 
+O fluxo mudou em 02/01/2027. Ver [Sugestões e vínculo de SC](#sugestões-e-vínculo-de-sc-02012027).
+
 1. **Pedidos de compras:** pedidos em revisão e aprovados, com etapas concluídas e valor.
 2. **Novo pedido:** nome, data de referência (até hoje) e observações. Ao criar, o Fiora calcula as quatro etapas. O GUID do formulário torna a criação idempotente (duplo clique não duplica). Ao lado ficam a situação do espelho e do consumo.
 3. **Revisão:**
@@ -110,6 +112,18 @@ Decisão do usuário: a maneira antiga de definir os grupos saiu do projeto, e o
 - **Transferências.** A sugestão de levar material de esterilização para a CME só pela categoria antiga saiu. Continuam o consumo concentrado e, pela espécie do Soul MV, hemodiálise e dieta enteral.
 
 Testes: `PurchaseSectorScopeTests`, `PurchaseRequestFlowTests`, `ProductTypeMigrationTests` e, na tela, "Pedido de compras separado por tipo" em `visual.spec.mjs`.
+
+## Sugestões e vínculo de SC (02/01/2027)
+
+O pedido do Fiora é uma **sugestão**. Quem aprova é a gestora, no Soul MV, e a prova da aprovação é a SC.
+
+- **Aba Sugestões.** Junta os antigos "Em revisão" e "Aprovados". A situação vem dos produtos com quantidade maior que zero: todos numa SC vinculada, **Aprovado**; faltando produto há mais de 2 dias da criação, **Produtos pendentes de aprovação**; até 2 dias, **Aguardando vínculo de SC**.
+- **Vincular SC.** Fica ao lado de **Recalcular pedido** e lê o PDF da SC como na aba de SCs. Uma sugestão aceita várias SCs e o vínculo continua possível com a revisão concluída. O produto é comparado pelo código sem zeros à esquerda, com a família; a quantidade não entra na comparação. Tabela `purchase_request_solicitations`, migration `RecordInvoiceEntries`.
+- **Apagar.** Quem cria e ajusta pedidos pode apagar qualquer sugestão. SCs e entregas não mudam, e a sugestão nunca entrou no acompanhamento.
+- **Concluir revisão** é o antigo **Aprovar pedido completo**: trava as quantidades, sem dizer que a compra foi aprovada.
+- **Quantidade sugerida arredondada.** A coluna Aprovada já vem com o valor inteiro (uma casa quando é menor que 1), sem o texto abaixo do campo.
+- **Detalhes do produto.** A linha abre um diálogo com consumo, saldo por estoque, entradas e SCs em aberto, e as setas passam pelos produtos da grade. O antigo **Conferir** virou **Cálculo e conferência**, dentro dele.
+- O filtro geral de tipo e espécie saiu desta tela. Ficam os da grade, com **Confirmados na SC** e **Pendentes de SC**.
 
 ## Próximos passos
 

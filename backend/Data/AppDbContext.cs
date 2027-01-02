@@ -52,6 +52,13 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options) : Iden
             e.Property(r => r.TransfersCheckedBy).HasMaxLength(256);
             e.HasMany(r => r.Stages).WithOne().HasForeignKey(s => s.RequestId);
         });
+        modelBuilder.Entity<PurchaseRequestSolicitation>(e =>
+        {
+            e.ToTable("purchase_request_solicitations");
+            e.HasKey(s => new { s.RequestId, s.SolicitationId });
+            e.HasOne<PurchaseRequest>().WithMany().HasForeignKey(s => s.RequestId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<PurchaseSolicitation>().WithMany().HasForeignKey(s => s.SolicitationId).OnDelete(DeleteBehavior.Cascade);
+        });
         modelBuilder.Entity<PurchaseStage>(e =>
         {
             e.ToTable("purchase_stages");

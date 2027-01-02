@@ -30,7 +30,8 @@ public sealed record LineProgress(decimal Received, decimal? Value, DateOnly? La
 /// com nota), as NFs conferidas na criação do cartão e o Registro de Produtos do card. A ligação com a SC é pelo código do
 /// produto e, quando se conhece, pelo fornecedor: o mesmo produto comprado de outro fornecedor não abate a SC. A mesma nota em
 /// duas fontes conta uma vez: vale a entrada do Soul MV, que é o lançamento oficial; a NF conferida, ou o número da SC no
-/// registro, diz a que SC ela pertence. O resto é distribuído por ordem de chegada, só depois da emissão e até a quantidade
+/// registro, diz a que SC ela pertence. Acima de tudo vale o comprovante de entrada salvo na Captura: a nota vai para as SCs que
+/// ele cita, seja qual for o fornecedor, e a entrada sem solicitação de compras não abate nenhuma. O resto é distribuído por ordem de chegada, só depois da emissão e até a quantidade
 /// solicitada: primeiro as SCs do mesmo fornecedor, depois as sem fornecedor conhecido, da mais antiga para a mais nova.
 /// </summary>
 public static class SolicitationProgress
@@ -43,9 +44,12 @@ public static class SolicitationProgress
     /// </summary>
     public sealed record Demand(int LineId, string Code, DateOnly Start, DateOnly? End, string Number, decimal Quantity,
         IReadOnlyList<string>? Suppliers = null, bool Quoted = false, DateOnly? IgnoreUntil = null);
-    /// <summary><c>LineId</c>: item apontado pela NF conferida ou pelo número da SC no Registro de Produtos.</summary>
+    /// <summary>
+    /// <c>LineId</c>: item apontado pela NF conferida ou pelo número da SC no Registro de Produtos. <c>Declared</c>: SCs da nota no
+    /// comprovante de entrada; vazio é entrada sem SC, e nulo, nota sem comprovante registrado.
+    /// </summary>
     public sealed record Arrival(string Code, DateOnly Date, string? Invoice, string Supplier, decimal Quantity, decimal? Value, string Origin,
-        int? LineId = null);
+        int? LineId = null, IReadOnlyCollection<string>? Declared = null);
 
     /// <summary>Código sem zeros à esquerda, só para comparar: o cadastro e o relatório guardam o código como vieram.</summary>
     public static string CodeKey(string code) => code.Trim().TrimStart('0') is { Length: > 0 } c ? c : "0";
@@ -67,11 +71,26 @@ public static class SolicitationProgress
         var others = demands.ToDictionary(d => d.LineId, _ => new List<SolicitationArrival>());
         var byId = demands.ToDictionary(d => d.LineId);
         var byCode = demands.ToLookup(d => CodeKey(d.Code));
-        foreach (var group in arrivals.Where(a => a.Quantity > 0).GroupBy(a => CodeKey(a.Code)))
+        foreach (var all in arrivals.Where(a => a.Quantity > 0).GroupBy(a => CodeKey(a.Code)))
         {
-            var lines = byCode[group.Key].OrderBy(d => d.Start).ThenBy(d => d.Number.Length).ThenBy(d => d.Number, StringComparer.Ordinal)
+            var lines = byCode[all.Key].OrderBy(d => d.Start).ThenBy(d => d.Number.Length).ThenBy(d => d.Number, StringComparer.Ordinal)
                 .ThenBy(d => d.LineId).ToList();
             if (lines.Count == 0) continue;
+            decimal Room(Demand line) => line.Quantity - parts[line.LineId].Sum(p => p.Quantity);
+            // Comprovante de entrada: a nota vai para as SCs que ele cita. O que passar do pedido fica na última, porque chegou por ela.
+            foreach (var a in all.Where(a => a.Declared != null).GroupBy(a => InvoiceKey(a.Invoice)).SelectMany(OneSource).OrderBy(a => a.Date))
+            {
+                var targets = lines.Where(l => a.Declared!.Contains(l.Number) && !(l.IgnoreUntil >= a.Date)).ToList();
+                var left = a.Quantity;
+                foreach (var line in targets)
+                {
+                    var take = line == targets[^1] ? left : Math.Min(Math.Max(0, Room(line)), left);
+                    if (take <= 0) continue;
+                    parts[line.LineId].Add(Part(a, take, true));
+                    left -= take;
+                }
+            }
+            var group = all.Where(a => a.Declared == null).ToList();
             var entries = group.Where(a => a.Origin == FromEntry).ToList();
             var checks = group.Where(a => a.Origin == FromCheck && a.LineId is int id && parts.ContainsKey(id)).ToList();
             var checkNotes = checks.Select(a => InvoiceKey(a.Invoice)).OfType<string>().ToHashSet();
@@ -100,7 +119,6 @@ public static class SolicitationProgress
             foreach (var a in pool)
             {
                 var left = a.Quantity;
-                decimal Room(Demand line) => line.Quantity - parts[line.LineId].Sum(p => p.Quantity);
                 var waiting = lines.Where(l => l.Start <= a.Date && !(l.End < a.Date) && !(l.IgnoreUntil >= a.Date))
                     .Select(l => (Line: l, Same: Same(l, a.Supplier))).ToList();
                 foreach (var (line, same) in waiting.Where(w => w.Same != false).OrderBy(w => w.Same == true ? 0 : 1))
@@ -121,6 +139,10 @@ public static class SolicitationProgress
                 p.Value.Count == 0 ? null : p.Value.Max(a => a.Date), p.Value.OrderBy(a => a.Date).ToArray(),
                 others[p.Key].OrderBy(a => a.Date).ToArray()));
     }
+
+    /// <summary>A mesma nota em mais de uma fonte conta uma vez: a entrada do Soul MV, depois a NF conferida e o Registro de Produtos.</summary>
+    private static IEnumerable<Arrival> OneSource(IEnumerable<Arrival> note) =>
+        note.GroupBy(a => a.Origin).OrderBy(g => g.Key == FromEntry ? 0 : g.Key == FromCheck ? 1 : 2).First();
 
     private static SolicitationArrival Part(Arrival a, decimal quantity, bool confirmed) => new(a.Origin, a.Date, a.Invoice?.Trim(), a.Supplier.Trim(),
         quantity, a.Value is decimal v && a.Quantity != 0 ? decimal.Round(v * quantity / a.Quantity, 2) : null, confirmed);

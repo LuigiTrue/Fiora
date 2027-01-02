@@ -392,11 +392,14 @@ public class PurchaseSolicitationTests
     }
 
     [Fact]
-    public async Task SoulMvUploadNeedsTheQuotationAndKeepsTheLastPurchase()
+    public async Task SoulMvUploadIsStoredWithoutTheQuotationAndKeepsTheLastPurchase()
     {
         var factory = new Factory();
         var service = Service(factory);
-        await Assert.ThrowsAsync<SupportingPdfException>(() => service.ImportFileAsync(MvReport(), "R_SOL_COM_ANA_900001.pdf", null, "teste", CancellationToken.None));
+        // A SC sai do Soul MV antes de ter cotação: é guardada sem ela, e um envio posterior completa.
+        await service.ImportFileAsync(MvReport(), "R_SOL_COM_ANA_900001.pdf", null, "teste", CancellationToken.None);
+        var first = Assert.Single((await service.ReadAsync(null, null, false, true, CancellationToken.None)).Solicitations);
+        Assert.Equal(("900001", null), (first.Number, first.Quotation));
         await service.ImportFileAsync(MvReport(), "R_SOL_COM_ANA_900001.pdf", "7654321", "teste", CancellationToken.None);
         var stored = Assert.Single((await service.ReadAsync(null, null, false, true, CancellationToken.None)).Solicitations);
         Assert.Equal("7654321", stored.Quotation);
@@ -473,6 +476,78 @@ public class PurchaseSolicitationTests
         Assert.Equal(60m, result[2].Value);
         Assert.All(result[2].Arrivals, a => Assert.Equal(SolicitationProgress.FromEntry, a.Origin));
         Assert.Equal(0m, result[3].Received);
+    }
+
+    [Fact]
+    public void TheReceiptDecidesTheSolicitationOfTheWholeInvoice()
+    {
+        var demands = new[]
+        {
+            new SolicitationProgress.Demand(1, "4567", new DateOnly(2026, 12, 1), null, "900001", 100),
+            // Emitida depois da chegada e com outro fornecedor: sem o comprovante, a nota nunca chegaria nela.
+            new SolicitationProgress.Demand(2, "4567", new DateOnly(2026, 12, 10), null, "900002", 50, ["OUTRO LTDA"]),
+            new SolicitationProgress.Demand(3, "4567", new DateOnly(2026, 12, 10), null, "900003", 50, IgnoreUntil: new DateOnly(2026, 12, 31)),
+        };
+        var result = SolicitationProgress.Allocate(demands, [
+            Entry("4567", 5, 40, "000071", 40) with { Declared = ["900002"] },
+            // A mesma nota no Registro de Produtos não soma de novo.
+            new("4567", new DateOnly(2026, 12, 5), "71", "FORNECEDOR DE TESTE", 40, null, SolicitationProgress.FromRegister, null, ["900002"]),
+            // Duas SCs: completa a mais antiga e o que passa do pedido fica na última.
+            Entry("4567", 6, 130, "72", 130) with { Declared = ["900002", "900001"] },
+            // Sem SC, SC que o Fiora não tem e entrega cancelada não abatem nenhuma.
+            Entry("4567", 7, 10, "73") with { Declared = [] },
+            Entry("4567", 7, 10, "74") with { Declared = ["999999"] },
+            Entry("4567", 7, 10, "75") with { Declared = ["900003"] },
+        ]);
+        Assert.Equal(100m, result[1].Received);
+        Assert.Equal(70m, result[2].Received);
+        Assert.Equal(0m, result[3].Received);
+        Assert.All(result[1].Arrivals.Concat(result[2].Arrivals), a => Assert.True(a.Confirmed));
+    }
+
+    [Fact]
+    public async Task RegisteredEntryNeedsAnAnswerListsTheMissingSolicitationAndThenConfirmsTheDelivery()
+    {
+        var factory = new Factory();
+        var service = Service(factory);
+        var entries = new InvoiceEntryService(factory);
+        string key = Key("5001"), loose = Key("5002");
+        InvoiceEntryInput Input(string key, string[] numbers, bool without = false) => new(key, numbers, without, " 778899 ", "MARIA.TESTE");
+
+        foreach (var wrong in new[] { Input(key, []), Input(key, [" "]), Input(key, ["900001"], true), Input(key, ["SC 90A"]) })
+            Assert.Equal(400, (await Assert.ThrowsAsync<SupportingPdfException>(() => entries.SaveAsync(wrong, CancellationToken.None))).Status);
+        await Assert.ThrowsAsync<Fiora.Services.Interfaces.CaptureException>(() => entries.SaveAsync(Input(key[..43] + (key[43] == '0' ? '1' : '0'), ["1"]), CancellationToken.None));
+        Assert.Null(await entries.FindAsync(key, CancellationToken.None));
+
+        await entries.SaveAsync(Input(key, ["111"]), CancellationToken.None);
+        // Salvar de novo corrige: a SC errada sai.
+        var saved = await entries.SaveAsync(Input(key, ["000900001", "900001"]), CancellationToken.None);
+        Assert.Equal(("5001", "778899", "MARIA.TESTE", false), (saved.InvoiceNumber, saved.EntryCode, saved.RegisteredBy, saved.WithoutSolicitation));
+        Assert.Equal(["900001"], saved.Solicitations);
+        Assert.True((await entries.SaveAsync(Input(loose, [], true), CancellationToken.None)).WithoutSolicitation);
+
+        var missing = Assert.Single((await service.ReadAsync(null, null, false, true, CancellationToken.None)).Missing);
+        Assert.Equal("900001", missing.Number);
+        Assert.Equal(("5001", "778899"), (Assert.Single(missing.Invoices).Number, missing.Invoices[0].EntryCode));
+
+        await service.ImportFileAsync(MvReport(), "R_SOL_COM_ANA_900001.pdf", null, "teste", CancellationToken.None);
+        await SeedEntries(factory, ("123", 4, 1000, "5001", 4600), ("4567", 5, 300, "5002", 75));
+        var overview = await service.ReadAsync(null, null, true, true, CancellationToken.None);
+        Assert.Empty(overview.Missing);
+        // O soro veio pela SC; o comprimido entrou sem solicitação e continua pendente.
+        Assert.Equal(new[] { DeliveryStatus.Recebido, DeliveryStatus.Pendente, DeliveryStatus.Pendente },
+            Assert.Single(overview.Solicitations).Lines.Select(l => l.State));
+
+        await using var db = factory.CreateDbContext();
+        var item = await db.Items.SingleAsync(i => i.Code == "123");
+        var context = await PurchaseRequestService.ContextAsync(db, item.Id, new DateOnly(2026, 12, 21), CancellationToken.None);
+        var entry = Assert.Single(context.Entries);
+        Assert.Equal(("778899", "5001", 1000m), (entry.EntryCode, entry.Invoice, entry.Quantity));
+        Assert.Equal(["900001"], entry.Solicitations);
+        Assert.Empty(context.Solicitations);
+        var pending = await PurchaseRequestService.ContextAsync(db, (await db.Items.SingleAsync(i => i.Code == "4567")).Id, new DateOnly(2026, 12, 21), CancellationToken.None);
+        Assert.Empty(Assert.Single(pending.Entries).Solicitations);
+        Assert.Equal(("900001", 300m), (Assert.Single(pending.Solicitations).Number, pending.Pending));
     }
 
     private static async Task SeedEntries(Factory factory, params (string Code, int Day, decimal Qty, string Note, decimal Value)[] entries)

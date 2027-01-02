@@ -3,11 +3,12 @@ import { FileUp, FolderSearch, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
-import { analyzeEntry, type EntryAnalysis, type SupportingBox } from '@/api/supporting'
+import { analyzeEntry, findEntry, saveEntry, type EntryAnalysis, type InvoiceEntry, type SupportingBox } from '@/api/supporting'
 import type { Receipt } from '@/api/autentique'
 import { destination, permitted, type Destination } from '../destination'
 import type { Result } from '../workflow'
 import { SignatureArea } from './SignatureArea'
+import { answered, blankEntry, EntryFields, fromReceipt, fromStored, toInput, type EntryForm } from './EntryRecord'
 import { confirmDelivery, deliver, ReceiptLine, usePdf, useRun, type Delivery, type Sending } from './shared'
 import { entryCandidates, readPdf, saveToFolder, supportingName } from './files'
 import type { SectionState } from './QuotationSection'
@@ -40,6 +41,11 @@ export function EntrySection({ result, username, sending, unavailable, registere
   const [box, setBox] = useState<SupportingBox>()
   const [delivery, setDelivery] = useState<Delivery>({ receipt: registered })
   const [saved, setSaved] = useState(false)
+  // Entrada já gravada desta NF; indefinida enquanto a consulta não responde.
+  const [stored, setStored] = useState<InvoiceEntry | null>()
+  const [form, setForm] = useState<EntryForm>(blankEntry)
+  const [invalid, setInvalid] = useState(false)
+  const [editing, setEditing] = useState(false)
   const upload = useRef<HTMLInputElement>(null)
   const { doc, error: previewError } = usePdf(entry?.data)
   const receipt = delivery.receipt?.status === 'sent' ? delivery.receipt : registered?.status === 'sent' ? registered : undefined
@@ -47,6 +53,13 @@ export function EntrySection({ result, username, sending, unavailable, registere
 
   useEffect(() => { if (registered && !delivery.receipt) setDelivery({ receipt: registered }) }, [registered])
   useEffect(() => { report({ saved, sent: !!receipt, busy: !!busy }) }, [saved, receipt, busy])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    findEntry(result.key, controller.signal).then(found => { setStored(found ?? null); if (found) setForm(fromStored(found)) })
+      .catch(() => { if (!controller.signal.aborted) setStored(null) })
+    return () => controller.abort()
+  }, [result.key])
 
   useEffect(() => {
     let active = true
@@ -76,6 +89,27 @@ export function EntrySection({ result, username, sending, unavailable, registere
   function select(item: Entry) {
     setEntry(item)
     setBox(item.analysis.placement ?? undefined)
+    // O que já foi gravado, conferido por alguém, vale mais que a leitura do PDF.
+    if (!stored) setForm(fromReceipt(item.analysis))
+  }
+
+  /** Sem a SC, ou a escolha de entrada sem solicitação, nada é salvo. */
+  function ready() {
+    if (answered(form)) return true
+    setInvalid(true)
+    document.getElementById('sd-entry-sc')?.focus()
+    return false
+  }
+
+  async function record(signal: AbortSignal) {
+    const saved = await saveEntry(toInput(result.key, form), signal)
+    setStored(saved)
+    setForm(fromStored(saved))
+    setInvalid(false)
+  }
+
+  async function saveRecord() {
+    if (ready() && await run('Salvando os dados da entrada…', record, 60, 'Os dados da entrada não foram salvos. Tente de novo.')) setEditing(false)
   }
 
   async function scan(handle: Destination) {
@@ -117,8 +151,10 @@ export function EntrySection({ result, username, sending, unavailable, registere
   }
 
   async function submit(send: boolean) {
-    if (!entry || !box) return
-    await run('Salvando o comprovante na pasta da NF…', async signal => {
+    if (!entry || !box || !ready()) return
+    await run('Salvando os dados da entrada…', async signal => {
+      await record(signal)
+      setBusy('Salvando o comprovante na pasta da NF…')
       await saveToFolder(await nfFolder(), supportingName(result, 'entrada'), entry.data, signal)
       setSaved(true)
       if (!send || !sending) return
@@ -142,7 +178,16 @@ export function EntrySection({ result, username, sending, unavailable, registere
   const analysis = entry?.analysis
   return <section className="sd-section" aria-labelledby="sd-entry" aria-busy={!!busy}>
     <h3 id="sd-entry">Comprovante de entrada<small data-state={receipt ? 'done' : undefined}>{receipt ? 'Enviado' : saved ? 'Salvo na pasta' : 'Pendente'}</small></h3>
-    {receipt ? <ReceiptLine receipt={receipt} /> : <>
+    {receipt ? <>
+      <ReceiptLine receipt={receipt} />
+      {stored === undefined ? <Skeleton className="h-5 w-72" aria-label="Consultando a entrada" /> : stored && !editing ? <div className="flex flex-wrap items-center gap-2">
+        <p className="sd-caption">{stored.withoutSolicitation ? 'Entrada sem solicitação de compras' : (stored.solicitations.length > 1 ? 'SCs ' : 'SC ') + stored.solicitations.join(', ')}
+          {stored.entryCode && ' · entrada ' + stored.entryCode}{stored.registeredBy && ' · registrada por ' + stored.registeredBy}</p>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>Corrigir</Button></div>
+        : <><EntryFields form={form} change={setForm} invalid={invalid} disabled={!!busy} />
+          {(busy || problem) && <p role={problem ? 'alert' : 'status'} className={'sd-caption' + (problem ? ' sd-warning' : '')}>{busy || problem}</p>}
+          <div className="flex justify-end"><Button type="button" variant="outline" disabled={!!busy} onClick={() => void saveRecord()}>Salvar dados da entrada</Button></div></>}
+    </> : <>
       {folder === undefined ? <Skeleton className="h-5 w-72" aria-label="Verificando a pasta das entradas" />
         : folder === null ? <p className="sd-caption">Configure a pasta onde o navegador salva os comprovantes em Configurações → Integrações documentais, ou escolha o PDF do computador.</p>
         : access !== 'granted' && <p className="sd-caption">O navegador pede autorização para ler a pasta {folder.name}.</p>}
@@ -185,6 +230,7 @@ export function EntrySection({ result, username, sending, unavailable, registere
             <p className="sd-caption">A assinatura vai na última página, acima de “Responsável pela entrada”. Arraste ou use as setas para corrigir.</p>
           </div>
         </div>
+        <EntryFields form={form} change={setForm} invalid={invalid} disabled={!!busy} />
       </div>}
 
       {(busy || problem || delivery.error || unavailable) && <p role={problem || delivery.error ? 'alert' : 'status'}

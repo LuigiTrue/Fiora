@@ -130,7 +130,9 @@ public sealed record SolicitationOverview(
     [property: Required] SolicitationScanStatus Scan,
     [property: Required] bool Editable,
     [property: Required] DateOnly From,
-    [property: Required] DateOnly To);
+    [property: Required] DateOnly To,
+    /// <summary>SCs citadas nos comprovantes de entrada e ainda não importadas, de qualquer período.</summary>
+    [property: Required] MissingSolicitation[] Missing);
 
 public sealed record SolicitationImport(
     [property: Required] int Read,
@@ -283,19 +285,23 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         link.FileName = Cut(fileName, 255) ?? link.FileName;
     }
 
-    /// <summary>PDF enviado pela tela, para quando o Drive não está conectado ou o arquivo está fora da pasta.</summary>
-    public async Task<SolicitationImport> ImportFileAsync(byte[] data, string fileName, string? quotation, string actor, CancellationToken ct)
+    /// <summary>
+    /// PDF enviado pela tela. A SC sem cotação também é guardada: as entradas a encontram pelo comprovante, pelo produto ou pelo
+    /// fornecedor, e a cotação se liga a ela depois, pelo Drive ou por outro envio. Com <paramref name="onlySolicitation"/>, o
+    /// relatório de cotação é recusado.
+    /// </summary>
+    public async Task<SolicitationImport> ImportFileAsync(byte[] data, string fileName, string? quotation, string actor, CancellationToken ct,
+        bool onlySolicitation = false)
     {
         if (quotation != null && !Regex.IsMatch(quotation, "^[0-9]{7}$")) throw new SupportingPdfException(400, "Informe a cotação com sete dígitos.");
         var read = SolicitationPdf.Read(data);
         if (read.Length == 0)
         {
             // O mesmo envio aceita o relatório de produtos confirmados da cotação, de onde sai o prazo de entrega.
-            if (QuotationReportPdf.Read(data) is { } report) return await quotations.ImportAsync(report, quotation, Path.GetFileName(fileName), ct);
-            throw new SupportingPdfException(422, "Não reconheci uma SC nem um relatório de cotação neste PDF. Confira se é o arquivo com os itens.");
+            if (!onlySolicitation && QuotationReportPdf.Read(data) is { } report) return await quotations.ImportAsync(report, quotation, Path.GetFileName(fileName), ct);
+            throw new SupportingPdfException(422, onlySolicitation ? "Não reconheci uma SC neste PDF. Gere o relatório da solicitação no Soul MV e envie de novo."
+                : "Não reconheci uma SC nem um relatório de cotação neste PDF. Confira se é o arquivo com os itens.");
         }
-        if (quotation == null && read.Any(r => r.Quotation == null))
-            throw new SupportingPdfException(400, "Informe a cotação: o relatório do Soul MV não a traz, e é por ela que a NF encontra a solicitação.");
         var name = Path.GetFileName(fileName);
         var numbers = new List<string>();
         foreach (var s in read)
@@ -551,7 +557,7 @@ public sealed class PurchaseSolicitationService(IDbContextFactory<AppDbContext> 
         var scans = await db.Set<SolicitationFolderScan>().AsNoTracking().Select(s => s.ScannedAt).ToListAsync(ct);
         var folders = index.Current?.Numbers.Values.SelectMany(v => v).Where(f => f.Strong).Select(f => f.FolderId).Distinct().Count() ?? 0;
         return new(shown, views.Count, new(drive.Ready && index.Current != null, folders, scans.Count, scans.Count > 0 ? scans.Max() : null), editable,
-            start, end);
+            start, end, await InvoiceEntryService.MissingAsync(db, ct));
     }
 
     /// <summary>Período das telas de SC: sem datas, os últimos 3 meses; com datas, no máximo 3 meses corridos.</summary>

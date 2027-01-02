@@ -14,20 +14,29 @@ namespace Fiora.Services.Purchasing;
 
 public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContext> factory, TimeProvider clock) : IPurchaseRequestService
 {
-    public async Task<List<RequestSummary>> ListAsync(bool completed)
+    public async Task<List<RequestSummary>> ListAsync(bool? completed = null)
     {
         await using var db = await factory.CreateDbContextAsync();
-        var totals = from l in db.Set<PurchaseLine>()
-                     where l.Approved > 0
-                     group l by l.RequestId into g
-                     select new { Id = g.Key, Priced = g.Count(l => l.Price.HasValue), Count = g.Count(), Cost = g.Sum(l => l.Price * l.Approved) };
-        return await (from r in db.Set<PurchaseRequest>() where r.Complete == completed
-                      join t in totals on r.Id equals t.Id into costs
-                      from t in costs.DefaultIfEmpty()
-                      orderby r.Created descending
-                      select new RequestSummary(r.Id, r.Description, r.Created, r.Owner, r.Complete,
-                          r.Stages.Count(s => s.Complete), ((int?)t.Priced ?? 0) > 0 ? t.Cost : null, ((int?)t.Priced ?? 0) > 0 && t.Count > t.Priced,
-                          r.Stages.Count)).ToListAsync();
+        var requests = await db.Set<PurchaseRequest>().AsNoTracking().Where(r => completed == null || r.Complete == completed)
+            .OrderByDescending(r => r.Created).Select(r => new { r.Id, r.Description, r.Created, r.Owner, r.Complete,
+                Finished = r.Stages.Count(s => s.Complete), Stages = r.Stages.Count }).ToListAsync();
+        var ids = requests.Select(r => r.Id).ToArray();
+        var buying = (await db.Set<PurchaseLine>().AsNoTracking().Where(l => ids.Contains(l.RequestId) && l.Approved > 0)
+            .Select(l => new { l.RequestId, l.Code, l.Price, l.Suggested, l.Approved, l.Reason }).ToListAsync()).ToLookup(l => l.RequestId);
+        var keys = await ApprovedKeysAsync(db, null);
+        var families = await ProductFamilies.LoadAsync(db, default);
+        var now = clock.GetUtcNow();
+        return requests.Select(r =>
+        {
+            var lines = buying[r.Id].ToList();
+            var priced = lines.Where(l => l.Price.HasValue).ToList();
+            var codes = keys[r.Id].ToHashSet();
+            var approved = lines.Count(l => SuggestionApproval.Approved(l.Code, codes, families));
+            return new RequestSummary(r.Id, r.Description, r.Created, r.Owner, r.Complete, r.Finished, priced.Count == 0 ? null
+                    : priced.Sum(l => l.Price * (r.Complete ? l.Approved : SuggestionApproval.Quantity(l.Suggested, l.Approved, l.Reason))),
+                priced.Count > 0 && lines.Count > priced.Count, r.Stages, SuggestionApproval.Status(approved, lines.Count - approved, r.Created, now),
+                approved, lines.Count - approved);
+        }).ToList();
     }
 
     public async Task<RequestView> OpenAsync(Guid id)
@@ -36,6 +45,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
         var header = await db.Set<PurchaseRequest>().AsNoTracking().Include(r => r.Stages).SingleAsync(r => r.Id == id);
         var lines = await db.Set<PurchaseLine>().AsNoTracking().Where(l => l.RequestId == id).OrderBy(l => l.Name).ThenBy(l => l.Code).ToListAsync();
+        if (!header.Complete) foreach (var line in lines) line.Approved = SuggestionApproval.Quantity(line.Suggested, line.Approved, line.Reason);
         var referenceMonth = new DateOnly(header.Reference.Year, header.Reference.Month, 1);
         DateOnly[] months = [referenceMonth.AddMonths(-3), referenceMonth.AddMonths(-2), referenceMonth.AddMonths(-1)];
         var visibleItems = lines.Where(l => header.Complete ? l.Approved > 0 : Reviewable(l)).Select(l => l.ItemId).ToArray();
@@ -74,10 +84,21 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         var pendingStocks = (await db.Locations.AsNoTracking().Where(l => l.StockBalances.Any(b => b.Quantity > 0))
                 .Select(l => new { l.Code, l.Name, l.PurchaseRole }).ToListAsync())
             .Where(l => scope.Pending(l.Code)).OrderBy(l => l.Code, StringComparer.Ordinal).Select(l => new PendingStock(l.Code, l.Name)).ToList();
+        var linked = await (from r in db.Set<PurchaseRequestSolicitation>().AsNoTracking()
+                            join s in db.Set<PurchaseSolicitation>() on r.SolicitationId equals s.Id
+                            where r.RequestId == id
+                            orderby s.IssuedOn, s.Id
+                            select new LinkedSolicitation(s.Id, s.Number, s.IssuedOn)).ToListAsync();
+        var keys = (await ApprovedKeysAsync(db, id))[id].ToHashSet();
+        var families = await ProductFamilies.LoadAsync(db, default);
         await tx.CommitAsync();
+        var approved = lines.Where(l => SuggestionApproval.Approved(l.Code, keys, families)).Select(l => l.ItemId).ToHashSet();
+        var buying = lines.Where(l => l.Approved > 0).ToList();
+        var confirmed = buying.Count(l => approved.Contains(l.ItemId));
         return new(header, lines, months, consumption.ToDictionary(m => (m.ItemId, m.Month))) { PendingStocks = pendingStocks,
             Types = types.Where(t => t.Active).Select(t => new PurchaseType(t.Id, t.Name)).ToList(), TypeNames = types.ToDictionary(t => t.Id, t => t.Name),
-            ConfigChanges = changes, StockNames = stockNames,
+            ConfigChanges = changes, StockNames = stockNames, Solicitations = linked, ApprovedItems = approved,
+            Status = SuggestionApproval.Status(confirmed, buying.Count - confirmed, header.Created, clock.GetUtcNow()),
             MirrorImportedAt = mirror is DateTime at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null };
     }
 
@@ -346,7 +367,7 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
                 await db.Set<PurchaseLine>().Where(l => l.RequestId == id && l.Recheck)
                     .ExecuteUpdateAsync(set => set.SetProperty(l => l.Recheck, false));
                 foreach (var stage in request.Stages) stage.Complete = true;
-                request.Complete = true;
+                await CloseAsync(db, request);
             }
         });
 
@@ -362,9 +383,17 @@ public sealed partial class PurchaseRequestService(IDbContextFactory<AppDbContex
         {
             if (await db.Set<PurchaseLine>().AnyAsync(l => l.RequestId == id && l.Section == Sections.Unclassified))
                 throw new InvalidOperationException("Defina o tipo dos produtos pendentes antes de finalizar o pedido.");
-            r.Complete = true;
+            await CloseAsync(db, r);
         }
     });
+
+    /// <summary>Conclui a revisão com as quantidades que a tela mostra.</summary>
+    private static async Task CloseAsync(AppDbContext db, PurchaseRequest request)
+    {
+        foreach (var line in await db.Set<PurchaseLine>().Where(l => l.RequestId == request.Id && l.Reason == null && l.Approved > 0).ToListAsync())
+            line.Approved = SuggestionApproval.Quantity(line.Suggested, line.Approved, line.Reason);
+        request.Complete = true;
+    }
 
     /// <summary>Linhas que pedem revisão: necessidade positiva, pendência de cálculo, risco de ruptura ou decisão registrada.</summary>
     public static bool Reviewable(PurchaseLine line) =>

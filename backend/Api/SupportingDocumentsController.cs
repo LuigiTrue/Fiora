@@ -8,6 +8,7 @@ using Fiora.Infrastructure.Identity;
 using Fiora.Models;
 using Fiora.Services.Documents;
 using Fiora.Services.Interfaces;
+using Fiora.Services.Purchasing;
 
 namespace Fiora.Api;
 
@@ -19,6 +20,7 @@ public sealed class SupportingUpload
 
 public sealed record QuotationAnalysisInput(string? Cnpj, string? Supplier, string? Quotation);
 public sealed record EntryAnalysisInput(string? Number, string? Cnpj);
+public sealed record InvoiceEntryKey([Required, StringLength(44, MinimumLength = 44)] string Key);
 public sealed record PageSelection(int[] Pages);
 public sealed record SupportingSend(string Kind, string Key, string Title, bool? Sandbox, Responsible Signer, SupportingBox Box);
 public sealed record SupportingKey([Required] string Kind, [Required] string Key);
@@ -31,7 +33,7 @@ public sealed record SupportingLookup([Required] string Kind, [Required] string 
 [ApiController, Requires(Feature.InvoicesEdit), Route("api/documentos-apoio")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(409), ProducesResponseType<ProblemDetails>(503)]
-public sealed class SupportingDocumentsController(SupportingPdf reader, IAutentiqueService autentique) : ControllerBase
+public sealed class SupportingDocumentsController(SupportingPdf reader, IAutentiqueService autentique, InvoiceEntryService entries) : ControllerBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private string Owner => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new SigningException(403, "Sessão inválida.");
@@ -61,6 +63,18 @@ public sealed class SupportingDocumentsController(SupportingPdf reader, IAutenti
         var (pdf, input) = await Read<EntryAnalysisInput>(upload, token);
         return Ok(reader.AnalyzeEntry(pdf, input.Number, input.Cnpj));
     });
+
+    /// <summary>
+    /// Grava a entrada da NF no Soul MV: código, usuário e as SCs, ou "entrada sem solicitação de compras". 400 sem uma das duas
+    /// respostas. Salvar de novo substitui a entrada da mesma chave.
+    /// </summary>
+    [HttpPost("entrada"), ProducesResponseType<InvoiceEntryView>(200)]
+    public Task<IActionResult> SaveEntry(InvoiceEntryInput input, CancellationToken token) => Handle(async () => Ok(await entries.SaveAsync(input, token)));
+
+    /// <summary>Entrada já gravada da NF; 204 quando não há.</summary>
+    [HttpPost("entrada/consulta"), ProducesResponseType<InvoiceEntryView>(200), ProducesResponseType(204)]
+    public Task<IActionResult> FindEntry(InvoiceEntryKey input, CancellationToken token) => Handle(async () =>
+        await entries.FindAsync(input.Key, token) is { } entry ? Ok(entry) : NoContent());
 
     /// <summary>Devolve um PDF só com as páginas escolhidas (a página do fornecedor da NF).</summary>
     [HttpPost("paginas"), Consumes("multipart/form-data"), RequestSizeLimit(21 * 1024 * 1024)]
@@ -122,6 +136,7 @@ public sealed class SupportingDocumentsController(SupportingPdf reader, IAutenti
         try { return await action(); }
         catch (SupportingPdfException e) { return Problem(statusCode: e.Status, title: e.Message); }
         catch (SigningException e) { return Problem(statusCode: e.Status, title: e.Message); }
+        catch (CaptureException e) { return Problem(statusCode: e.Status, title: e.Message); }
         catch (JsonException) { return Problem(statusCode: 400, title: "Não foi possível ler os dados enviados."); }
         catch (Exception ex) when (signing && ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException
             or HttpRequestException or OperationCanceledException)

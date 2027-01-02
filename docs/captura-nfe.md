@@ -19,7 +19,7 @@ A pasta padrão é opcional. Sem ela, os arquivos são baixados pelo navegador. 
 | --- | --- | --- |
 | 1. Nota fiscal | Confere os dados, escolhe a pasta e posiciona os atestos. Permite trocar o PDF ou gerar no Portal | Nota já enviada |
 | 2. Assinatura | Envia a nota aos três responsáveis | Nota já enviada |
-| 3. Cotação e entrada | Salva e envia cada documento por conta própria | Documento já enviado |
+| 3. Cotação e entrada | Salva e envia cada documento por conta própria. O comprovante de entrada só é salvo com o código da SC ou com **Entrada sem solicitação de compras**; código da entrada, SC e usuário do Soul MV vêm preenchidos quando são lidos do PDF ([regras](solicitacoes-compra.md#sc-da-entrada-e-scs-não-importadas)) | Documento já enviado |
 | 4. Cartão no Trello | Cria o cartão pelo modelo e leva os anexos | Cartão já criado ou escolhido |
 
 As etapas ficam abertas o tempo todo, como no OPME. Só o botão que conclui uma etapa trava, e só depois que ela terminou. Uma etapa visitada continua montada: trocar de aba não perde o preenchimento nem interrompe um envio. O endereço guarda a etapa (`?etapa=`), nunca a chave da nota.

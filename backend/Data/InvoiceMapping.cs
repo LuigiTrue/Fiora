@@ -112,6 +112,14 @@ internal static class InvoiceMapping
         file.Property(x => x.Numbers).HasMaxLength(200);
         file.Property(x => x.Error).HasMaxLength(300);
         file.HasIndex(x => x.FolderId);
+        var entry = model.Entity<InvoiceEntry>().ToTable("invoice_entries");
+        entry.Property(x => x.AccessKey).HasMaxLength(44).IsRequired();
+        entry.Property(x => x.InvoiceNumber).HasMaxLength(9).IsRequired();
+        entry.Property(x => x.EntryCode).HasMaxLength(20);
+        entry.Property(x => x.SolicitationNumber).HasMaxLength(20);
+        entry.Property(x => x.RegisteredBy).HasMaxLength(120);
+        entry.HasIndex(x => new { x.AccessKey, x.SolicitationNumber }).IsUnique();
+        entry.HasIndex(x => x.SolicitationNumber);
         var options = model.Entity<InvoiceSettings>().ToTable("invoice_settings");
         options.Property(x => x.Id).ValueGeneratedNever();
         options.Property(x => x.Revision).IsConcurrencyToken();

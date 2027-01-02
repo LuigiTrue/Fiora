@@ -5,6 +5,8 @@ import type { components } from './schema'
 type Schema = components['schemas']
 export type SolicitationOverview = Schema['SolicitationOverview']
 export type Solicitation = Schema['SolicitationView']
+/** SC citada no comprovante de entrada de uma NF e ainda não importada. */
+export type MissingSolicitation = Schema['MissingSolicitation']
 export type SolicitationImport = Schema['SolicitationImport']
 export type SolicitationCheck = Schema['SolicitationCheckResult']
 export type SolicitationLine = Schema['SolicitationLineView']

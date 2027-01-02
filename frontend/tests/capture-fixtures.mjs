@@ -14,8 +14,8 @@ const template = { id: 'm1', name: 'PREPARAÇÃO PARA APROVAÇÃO DE PAGAMENTO -
   tasks: ['NF ASSINADA', 'BOLETO'].map((name, i) => ({ id: 't' + i, checklist: 'DOCUMENTOS', name, complete: false })) }
 
 /** `card`: ready, existing ou registered. `signed`: documentos com todas as assinaturas. `read`: o que o PDF escolhido traz. */
-export function captureApi({ card = 'ready', portal = true, sent = false, signed = false, read, fail } = {}) {
-  const state = { calls: [], receipt: sent ? receipt : null, attachments: [], card: null }
+export function captureApi({ card = 'ready', portal = true, sent = false, signed = false, read, fail, receiptRead } = {}) {
+  const state = { calls: [], receipt: sent ? receipt : null, attachments: [], card: null, entry: null }
   const old = { id: 'a'.repeat(24), url: 'https://trello.exemplo.test/antigo' }, fresh = { id: 'b'.repeat(24), url: 'https://trello.exemplo.test/novo' }
   const plan = (status, more = {}) => ({ status, boardName: 'Quadro de teste', lists: [], labels: [], templates: null, ...more })
   return { state, handle(route, path) {
@@ -35,6 +35,10 @@ export function captureApi({ card = 'ready', portal = true, sent = false, signed
       case '/api/autentique/registro': return state.receipt ? json(state.receipt) : none()
       case '/api/autentique/envios': return json(state.receipt = receipt)
       case '/api/autentique/versao': return signed ? pdf(['VERSÃO ASSINADA DE TESTE']).then((data) => route.fulfill({ body: data, contentType: 'application/pdf' })).then(() => true) : none()
+      case '/api/documentos-apoio/entrada/analise': return json({ pages: 1, number: String(number), numberMatches: true, supplier, cnpj, cnpjMatches: true, total: '1.500,00', placement: null, warning: null,
+        entryCode: null, solicitations: [], registeredBy: null, ...receiptRead })
+      case '/api/documentos-apoio/entrada/consulta': return state.entry ? json(state.entry) : none()
+      case '/api/documentos-apoio/entrada': return json(state.entry = { invoiceNumber: String(number), solicitations: input.solicitations, withoutSolicitation: input.withoutSolicitation, entryCode: input.entryCode, registeredBy: input.registeredBy })
       case '/api/documentos-apoio/registro': case '/api/documentos-apoio/versao': return none()
       case '/api/google-drive/status': return json({ clientConfigured: false, rootConfigured: false, connected: false, redirectUri: '', index: { folders: 0, building: false } })
       case '/api/trello/notas/preparar': return fail === 'trello' ? json({ title: 'O Trello não respondeu. Tente de novo em alguns segundos.', status: 503 }, 503)

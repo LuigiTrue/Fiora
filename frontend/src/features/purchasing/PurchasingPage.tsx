@@ -1,19 +1,23 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Tabs } from 'radix-ui'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Plus } from 'lucide-react'
-import { createOrder, listOrders, type Order } from '@/api/purchasing'
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Plus, Trash2 } from 'lucide-react'
+import { createOrder, deleteOrder, listOrders, type Order, type OrderSummary } from '@/api/purchasing'
 import { registrations } from '@/api/imports'
 import { useAccess } from '@/auth/SessionProvider'
 import { readIndicators } from '@/api/indicators'
 import { PageActions } from '@/components/layout/PageActions'
+import { useNotifications } from '@/components/layout/Notifications'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { ProductScope } from '@/components/shared/ProductScope'
 import { PageTabList } from '@/components/ui/PageTabList'
 import { Skeleton } from '@/components/ui/skeleton'
 import { brasiliaDay, monthStatus } from '@/features/imports/model'
 import { brl, date } from '@/features/stock/presentation'
+import { plural } from '@/lib/format'
+import { useLatest } from '@/lib/useLatest'
 import { useServiceRead } from '@/lib/useServiceRead'
 import '@/features/stock/kits.css'
 import { useDraft } from '@/lib/drafts'
@@ -22,6 +26,7 @@ import { OrderReview } from './OrderReview'
 import { keepScope } from '@/lib/productScope'
 import { deliveriesHref } from '@/modules'
 import { Solicitations } from './Solicitations'
+import { SuggestionTag } from './SuggestionTag'
 import './purchasing.css'
 
 function Sources() {
@@ -76,7 +81,7 @@ function CreateOrder({ back, created }: { back: () => void; created: (order: Ord
     catch (error) { setState({ saving: false, error: error instanceof Error ? error.message : 'O pedido não foi criado. Confere a conexão e tenta de novo.' }) }
   }
   return <>
-    <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
+    <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todas as sugestões</Button>
     <div className="po-create"><form className="stk-panel cfg-form" onSubmit={submit}>
       <h2>Dados do pedido</h2>
       <p className="po-caption">O Fiora calcula a necessidade dos próximos 30 dias e separa o pedido por <strong>Tipo</strong> de produto, como em Configurações → Classificação. Usa o consumo diário, o saldo do último espelho, as perdas por validade e os preços importados. Ficam fora só os produtos marcados como <strong>Pedido pelo setor</strong> em Configurações → Estoques.</p>
@@ -101,26 +106,45 @@ function CreateOrder({ back, created }: { back: () => void; created: (order: Ord
 
 const money = (n: number | null | undefined) => n == null ? 'Indisponível' : brl(n)
 
-type Situation = 'open' | 'done' | 'sc'
-// Valor de ?aba= de cada aba da lista; Em revisão é a aba sem parâmetro. `ocs` é o endereço antigo da aba de SCs.
-const situations: Record<Situation, string | null> = { open: null, done: 'aprovados', sc: 'sc' }
-/** Só valem as abas liberadas: sem os pedidos, a lista abre nas SCs; sem as SCs, em Em revisão. */
+type Situation = 'open' | 'sc'
+// Valor de ?aba= de cada aba da lista; Sugestões é a aba sem parâmetro. `ocs` é o endereço antigo da aba de SCs e `aprovados`, o da
+// lista que se juntou a Sugestões.
+const situations: Record<Situation, string | null> = { open: null, sc: 'sc' }
+/** Só valem as abas liberadas: sem os pedidos, a lista abre nas SCs; sem as SCs, em Sugestões. */
 const situationOf = (aba: string | null, orders: boolean, requests: boolean): Situation =>
-  requests && (!orders || aba === 'sc' || aba === 'ocs') ? 'sc' : aba === 'aprovados' ? 'done' : 'open'
+  requests && (!orders || aba === 'sc' || aba === 'ocs') ? 'sc' : 'open'
 
-function Requests({ done, open }: { done: boolean; open: (id: string) => void }) {
-  const canCreate = useAccess().can('PurchasingEdit')
-  const read = useCallback((signal: AbortSignal) => listOrders(done, signal), [done])
-  const { data, loading, error, retry } = useServiceRead(read)
-  return loading ? <div className="po-orders" role="status"><span className="sr-only">Abrindo os pedidos…</span>{[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
-    : error ? <><p role="alert">Falha ao consultar os pedidos. {error}</p><Button onClick={retry}>Tentar novamente</Button></>
-    : data!.length === 0 ? <p className="po-caption po-empty" role="status">{done ? 'Nenhum pedido aprovado.' : 'Nenhum pedido em revisão. Sem novidade, por enquanto.' + (canCreate ? ' Crie um pedido pra gerar as sugestões.' : '')}</p>
-    : <ul className="po-orders">{data!.map(order => <li key={order.id}><button type="button" onClick={() => open(order.id)}>
-      <div><strong>{order.description}</strong><small>{order.owner} · criado em {date(order.created)}</small></div>
-      <span>{order.complete ? 'Aprovado' : `${order.finishedStages} de ${order.stages} tipos concluídos`}</span>
+function Delete({ order, done }: { order: OrderSummary; done: () => void }) {
+  const { notify } = useNotifications()
+  async function remove() {
+    try {
+      await deleteOrder(order.id)
+      notify(`Sugestão “${order.description}” apagada.`)
+      done()
+    } catch (e) { notify(e instanceof Error ? e.message : 'A sugestão não foi apagada. Tente de novo.') }
+  }
+  return <Dialog><DialogTrigger asChild><Button variant="ghost" size="icon" aria-label={'Apagar a sugestão ' + order.description}><Trash2 aria-hidden="true" /></Button></DialogTrigger>
+    <DialogContent><DialogTitle>Apagar a sugestão “{order.description}”?</DialogTitle>
+      <DialogDescription>Os produtos, cálculos e ajustes dela são apagados e não voltam. As SCs vinculadas e o acompanhamento das entregas continuam como estão.</DialogDescription>
+      <footer className="po-confirm"><DialogClose asChild><Button variant="outline">Manter sugestão</Button></DialogClose>
+        <DialogClose asChild><Button variant="destructive" onClick={() => void remove()}>Apagar sugestão</Button></DialogClose></footer>
+    </DialogContent></Dialog>
+}
+
+function Requests({ open }: { open: (id: string) => void }) {
+  const canEdit = useAccess().can('PurchasingEdit')
+  const { data: first, loading, error, retry } = useServiceRead(listOrders)
+  // Apagar relê a lista sem trocar tudo pelo Skeleton.
+  const data = useLatest(first)
+  return !data && loading ? <div className="po-orders" role="status"><span className="sr-only">Abrindo as sugestões…</span>{[1, 2, 3].map(i => <Skeleton key={i} className="po-sk-row" />)}</div>
+    : error ? <><p role="alert">Falha ao consultar as sugestões. {error}</p><Button onClick={retry}>Tentar novamente</Button></>
+    : data!.length === 0 ? <p className="po-caption po-empty" role="status">{'Nenhuma sugestão por aqui.' + (canEdit ? ' Crie um pedido pra gerar a primeira.' : '')}</p>
+    : <ul className="po-orders">{data!.map(order => <li key={order.id}><button type="button" className="po-order-row" onClick={() => open(order.id)}>
+      <span><strong>{order.description}</strong><small>{order.owner} · criada em {date(order.created)} · {order.complete ? 'revisão concluída' : `${order.finishedStages} de ${order.stages} tipos concluídos`}</small></span>
+      <span><SuggestionTag status={order.status} />{order.approved + order.pending > 0 && <small>{order.approved} de {plural(order.approved + order.pending, 'produto')} na SC</small>}</span>
       <span>{money(order.cost)}{order.partial && <small>parcial: há itens sem preço</small>}</span>
       <ArrowRight size={16} aria-hidden="true" />
-    </button></li>)}</ul>
+    </button>{canEdit && <Delete order={order} done={retry} />}</li>)}</ul>
 }
 
 function Orders({ start, open, tab, setTab }: { start: () => void; open: (id: string) => void; tab: Situation; setTab: (tab: Situation) => void }) {
@@ -131,10 +155,9 @@ function Orders({ start, open, tab, setTab }: { start: () => void; open: (id: st
   return <Tabs.Root value={tab} onValueChange={v => setTab(v as Situation)}>
     {can('PurchasingEdit') && <PageActions><Button onClick={start}><Plus size={16} aria-hidden="true" />Novo pedido</Button></PageActions>}
     <section className="stk-panel">
-      <PageTabList label="Pedidos e solicitações" tabs={[{ id: 'open', label: 'Em revisão' }, { id: 'done', label: 'Aprovados' },
+      <PageTabList label="Sugestões e solicitações" tabs={[{ id: 'open', label: 'Sugestões' },
         ...(can('SolicitationsView') ? [{ id: 'sc', label: 'Solicitações de Compras (SC)' }] : [])]} />
-      <Tabs.Content value="open"><Requests done={false} open={open} /></Tabs.Content>
-      <Tabs.Content value="done"><Requests done open={open} /></Tabs.Content>
+      <Tabs.Content value="open"><Requests open={open} /></Tabs.Content>
       <Tabs.Content value="sc"><ProductScope><Solicitations /></ProductScope></Tabs.Content>
     </section>
   </Tabs.Root>
@@ -165,8 +188,8 @@ export default function PurchasingPage() {
   // Endereço da antiga aba Acompanhamento, que virou tela própria.
   if (!id && params.get('aba') === 'acompanhamento') return <Navigate replace to={deliveriesHref()} />
   return <div className="stk-page po-page">
-    {id ? <ProductScope note="Vale para as tabelas de produtos. O resumo, os totais e a aprovação continuam com o pedido inteiro."><OrderReview key={id} id={id} initial={created?.id === id ? created : undefined} back={list}
-      tab={params.get('aba') ?? undefined} onTab={aba => setParams(keepScope(params, { pedido: id, aba }), { replace: true })} /></ProductScope>
+    {id ? <OrderReview key={id} id={id} initial={created?.id === id ? created : undefined} back={list}
+      tab={params.get('aba') ?? undefined} onTab={aba => setParams(keepScope(params, { pedido: id, aba }), { replace: true })} />
       : creating ? <CreateOrder back={() => setCreating(false)} created={order => open(order.id, order)} />
       : <Orders tab={tab} setTab={next => setParams(keepScope(params, listParams(next)), { replace: true })} start={() => setCreating(true)} open={order => open(order)} />}
   </div>

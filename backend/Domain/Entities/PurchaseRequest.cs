@@ -19,6 +19,13 @@ public class PurchaseRequest
     public List<PurchaseStage> Stages { get; set; } = [];
 }
 
+/// <summary>SC do Soul MV feita a partir da sugestão. Produto da sugestão que está na SC conta como aprovado.</summary>
+public class PurchaseRequestSolicitation
+{
+    public Guid RequestId { get; set; }
+    public int SolicitationId { get; set; }
+}
+
 /// <summary>Produtos de um tipo no pedido, com os parâmetros do cálculo deles.</summary>
 public class PurchaseStage
 {

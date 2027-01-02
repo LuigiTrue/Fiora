@@ -111,5 +111,27 @@ public class PurchaseRequestFlowTests(ConsumptionDatabase database) : IClassFixt
         Assert.False(total.Partial);
         Assert.Equal(20, total.Cost);
         Assert.Equal(7, (await service.DetailAsync(request.Id, second.Id, version)).Projection[1].Simulated);
+
+        // A SC vinculada aprova só o que traz, mesmo com a revisão concluída. O item zerado não conta na situação.
+        Assert.Equal((SuggestionStatus.AguardandoSc, 0, 1), (total.Status, total.Approved, total.Pending));
+        var solicitation = new PurchaseSolicitation { Number = "900001", Source = PurchaseSolicitationService.FromFile, FileName = "sc.pdf",
+            ReadAt = DateTimeOffset.UtcNow, Lines = [new() { Position = 1, Code = "00" + second.Code, Description = second.Name, Unit = "UN", Quantity = 8 }] };
+        db.Add(solicitation);
+        await db.SaveChangesAsync();
+        for (var i = 0; i < 2; i++) await service.LinkAsync(request.Id, ["900001"], default);
+        var linked = await service.OpenAsync(request.Id);
+        Assert.Equal("900001", Assert.Single(linked.Solicitations).Number);
+        Assert.Equal([second.Id], linked.ApprovedItems);
+        Assert.Equal(SuggestionStatus.Aprovado, linked.Status);
+        Assert.Equal(SuggestionStatus.Aprovado, (await service.ListAsync()).Single(r => r.Id == request.Id).Status);
+        await service.UnlinkAsync(request.Id, solicitation.Id, default);
+        Assert.Empty((await service.OpenAsync(request.Id)).ApprovedItems);
+
+        await service.LinkAsync(request.Id, ["900001"], default);
+        Assert.True(await service.DeleteAsync(request.Id, default));
+        Assert.False(await service.DeleteAsync(request.Id, default));
+        Assert.DoesNotContain(await service.ListAsync(), r => r.Id == request.Id);
+        Assert.False(await db.Set<PurchaseRequestSolicitation>().AnyAsync(s => s.RequestId == request.Id));
+        Assert.True(await db.Set<PurchaseSolicitation>().AnyAsync(s => s.Number == "900001"));
     }
 }
