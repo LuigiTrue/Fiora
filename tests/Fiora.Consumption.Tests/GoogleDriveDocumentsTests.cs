@@ -158,6 +158,22 @@ public class GoogleDriveDocumentsTests
     }
 
     [Fact]
+    public void EntryReceiptSuggestsTheEntryTheSolicitationsAndTheSoulMvUser()
+    {
+        EntryAnalysis Read(params string[] lines) => new SupportingPdf().AnalyzeEntry(Pdf(false, lines), "456789", "44555666000199");
+        var full = Read("COMPROVANTE DE ENTRADA DE PRODUTOS", "COD. ENTRADA: 0778899   DATA ENTRADA: 21/12/2026", "NR. DOC: 456789",
+            "SOLICITACAO DE COMPRA: 0900001", "SOLICITACAO DE COMPRA: 900002   ORDEM DE COMPRA: 555", "USUARIO: MARIA.TESTE   DATA: 21/12/2026");
+        Assert.Equal("778899", full.EntryCode);
+        Assert.Equal(["900001", "900002"], full.Solicitations);
+        Assert.Equal("MARIA.TESTE", full.RegisteredBy);
+        // Data não é código, e o que não está escrito fica em branco para a pessoa preencher.
+        var bare = Read("COMPROVANTE DE ENTRADA DE PRODUTOS", "ENTRADA: 21/12/2026", "NR. DOC: 456789", "DATA SOLICITACAO: 20/12/2026");
+        Assert.Null(bare.EntryCode);
+        Assert.Empty(bare.Solicitations);
+        Assert.Null(bare.RegisteredBy);
+    }
+
+    [Fact]
     public void ExtractedPagesKeepOrderAndAcceptTheSignatureRegion()
     {
         var reader = new SupportingPdf();

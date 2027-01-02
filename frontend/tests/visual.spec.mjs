@@ -107,7 +107,7 @@ test('Acesso: menu, abas e botões seguem o que foi liberado', async ({ page }) 
   // Compras só com as SCs: sem abas de pedido e sem "Novo pedido".
   await page.goto('/PedidoCompras')
   await expect(page.getByRole('heading', { level: 1, name: 'Solicitações de Compras (SC)' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Em revisão' })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Sugestões' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Novo pedido' })).toHaveCount(0)
   // Configurações fica só com a própria conta.
   await page.goto('/Configuracoes?aba=users')
@@ -489,8 +489,8 @@ test('Tipo e espécie: compras mostram a SC com item do filtro e as entregas del
   const first = page.getByRole('article', { name: /^SC 7001/ })
   await expect(first.locator('tbody tr')).toHaveCount(1)
   await expect(first).toContainText('Mostrando 1 de 2 itens')
-  await page.getByRole('tab', { name: 'Aprovados' }).click()
-  await expect(page).toHaveURL(/aba=aprovados&tipoProduto=3$/)
+  await page.getByRole('tab', { name: 'Sugestões' }).click()
+  await expect(page).toHaveURL(/\/PedidoCompras\?tipoProduto=3$/)
   await page.goto('/PedidoCompras/Entregas?tipoProduto=3')
   const rows = page.getByRole('region', { name: 'Entregas por item da SC' }).locator('tbody tr')
   await expect(rows).toHaveCount(3)
@@ -498,15 +498,16 @@ test('Tipo e espécie: compras mostram a SC com item do filtro e as entregas del
   await expect(rows).toHaveCount(5)
 })
 
-test('Tipo e espécie: curva ABC, criticidade, carrinhos, posição mensal e pedido aberto', async ({ page }) => {
+test('Tipo e espécie: curva ABC, criticidade, carrinhos e posição mensal; a sugestão aberta só tem os filtros da grade', async ({ page }) => {
   const products = [['000123', 'Ampola de teste 10 mg/2 mL (M)', 'AMP'], ['001030', 'Comprimido de teste 500 mg', 'CP'], ['000789', 'Luva de teste tamanho M', 'UN']]
   const each = (more) => products.map(([code, name, unit], i) => ({ itemId: i + 1, code, name, unit, ...more(i) }))
   const line = (i) => ({ section: 1, demand: 30, stock: 10, incoming: 0, suggested: 20, approved: 20, price: 2, shortage: null, critical: false, limited: false, recheck: false, reason: null,
-    beforeAdjustment: null, status: 'Calculado', history: [null, null, { total: 10 + i, partial: false, days: 30 }] })
+    beforeAdjustment: null, status: 'Calculado', confirmed: false, history: [null, null, { total: 10 + i, partial: false, days: 30 }] })
   const order = { id: 'p1', description: 'Pedido de teste', owner: 'teste', notes: '', reference: '2026-01-31', created: '2026-01-31', complete: false, version: 1, currentProjection: true, canEdit: true,
     historyMonths: ['2025-11-01', '2025-12-01', '2026-01-01'], stages: [{ section: 1, name: 'Medicamento', generated: null, complete: false, lead: 10, safety: 5, percent: false, lag: 0, pending: 0, serviceLevel: false }],
     lines: each(line), unclassified: each(() => ({})), withoutNeed: 0, sectors: [{ code: '997', name: 'Farmácia de teste' }],
-    sectorItems: each(() => ({ section: -5, sector: 'Farmácia de teste', stocks: ['997'] })), transfersCheckedAt: null, transfersCheckedBy: null, mirrorImportedAt: null, mirrorBeforeTransfers: false, pendingStocks: [], configChanges: [], types: [{ id: 1, name: 'Medicamento', active: true }], canClassify: false }
+    sectorItems: each(() => ({ section: -5, sector: 'Farmácia de teste', stocks: ['997'] })), transfersCheckedAt: null, transfersCheckedBy: null, mirrorImportedAt: null, mirrorBeforeTransfers: false, pendingStocks: [], configChanges: [], types: [{ id: 1, name: 'Medicamento', active: true }], canClassify: false,
+    status: 'AguardandoSc', solicitations: [] }
   const answers = {
     '/api/inteligencia/abc-xyz': { from: '2026-01-01', to: '2026-01-01', months: [{ month: '2026-01-01', complete: true }], emptyMonths: [], total: 300, canEditCriticality: false,
       classes: [{ class: 'A', count: 3, value: 300, share: 100 }], items: each((i) => ({ active: true, class: 'A', rank: i + 1, value: 100, share: 33.3, cumulative: 33.3 * (i + 1), quantity: 10,
@@ -531,21 +532,20 @@ test('Tipo e espécie: curva ABC, criticidade, carrinhos, posição mensal e ped
   await page.goto('/DataUpdates?aba=Posicao&tipoProduto=1')
   await expect(rows('Diferenças entre a posição e o espelho')).toHaveCount(2)
   await expect(rows('Mínimos e máximos do CAF')).toHaveCount(2)
+  // O recorte trazido de outra tela não esconde produto da sugestão.
   await page.goto('/PedidoCompras?pedido=p1&tipoProduto=1')
-  await expect(rows('Produtos do tipo Medicamento')).toHaveCount(2)
-  // O filtro só esconde a linha: o valor do tipo e a quantidade digitada ficam.
+  await expect(rows('Produtos do tipo Medicamento')).toHaveCount(3)
+  await expect(page.getByRole('combobox', { name: 'Espécie' })).toHaveCount(0)
   const foot = page.locator('.po-review-foot').first()
-  await expect(foot).toContainText('Valor previsto do tipo inteiro')
   await expect(foot).toContainText('120,00')
   await page.getByRole('spinbutton', { name: 'Quantidade aprovada de Ampola de teste 10 mg/2 mL (M)' }).fill('30')
-  await chooseType(page, 'Material')
-  await expect(rows('Produtos do tipo Medicamento')).toHaveCount(1)
   await expect(foot).toContainText('140,00')
+  await page.getByRole('searchbox', { name: 'Nome ou código do produto' }).fill('ampola')
+  await expect(rows('Produtos do tipo Medicamento')).toHaveCount(1)
   await page.getByRole('tab', { name: 'Sem tipo (3)' }).click()
-  await expect(page).toHaveURL(/pedido=p1&aba=sem-tipo&tipoProduto=3$/)
-  await expect(rows('Produtos sem tipo')).toHaveCount(1)
+  await expect(rows('Produtos sem tipo')).toHaveCount(3)
   await page.getByRole('tab', { name: 'Pedido dos setores (3)' }).click()
-  await expect(rows('Produtos pedidos pelos setores')).toHaveCount(1)
+  await expect(rows('Produtos pedidos pelos setores')).toHaveCount(3)
   await page.setViewportSize({ width: 390, height: 844 })
   await noOverflow(page, 390)
 })
@@ -553,13 +553,13 @@ test('Tipo e espécie: curva ABC, criticidade, carrinhos, posição mensal e ped
 test('Pedido de compras separado por tipo: mudar o tipo do produto e aplicar o cadastro novo', async ({ page }) => {
   const item = (itemId, name) => ({ itemId, code: '00000' + itemId, name, unit: 'UN' })
   const line = (itemId, section, name) => ({ ...item(itemId, name), section, demand: 30, stock: 10, incoming: 0, suggested: 20, approved: 20, price: 2, shortage: null, critical: false, limited: false,
-    recheck: false, reason: null, beforeAdjustment: null, status: 'Calculado', history: [null, null, null] })
+    recheck: false, reason: null, beforeAdjustment: null, status: 'Calculado', confirmed: false, history: [null, null, null] })
   const stage = (section, name) => ({ section, name, generated: null, complete: false, lead: 10, safety: 5, percent: false, lag: 0, pending: 0, serviceLevel: false })
   const types = [{ id: 1, name: 'Medicamento', active: true }, { id: 3, name: 'Material', active: true }, { id: 5, name: 'Higienização', active: true }, { id: 6, name: 'Tipo antigo', active: false }]
   let order = { id: 'p2', description: 'Pedido por tipo', owner: 'teste', notes: '', reference: '2026-01-31', created: '2026-01-31', complete: false, version: 1, currentProjection: true, canEdit: true,
     historyMonths: ['2025-11-01', '2025-12-01', '2026-01-01'], stages: [stage(1, 'Medicamento'), stage(3, 'Material')], lines: [line(1, 1, 'Ampola de teste'), line(2, 3, 'Luva de teste')],
     unclassified: [item(3, 'Dieta de teste')], withoutNeed: 0, sectors: [], sectorItems: [], transfersCheckedAt: null, transfersCheckedBy: null, mirrorImportedAt: null, mirrorBeforeTransfers: false,
-    pendingStocks: [], configChanges: [{ ...item(1, 'Ampola de teste'), from: 1, to: 5, stocks: [] }], types, canClassify: true }
+    pendingStocks: [], configChanges: [{ ...item(1, 'Ampola de teste'), from: 1, to: 5, stocks: [] }], types, canClassify: true, status: 'AguardandoSc', solicitations: [] }
   const sent = []
   await page.route((url) => url.pathname.startsWith('/api/compras/pedidos/p2'), (route) => {
     const request = route.request(), path = new URL(request.url()).pathname
@@ -696,7 +696,7 @@ test('Análise de estoque: críticos retirados e ocorrências de atenção', asy
 test('Compras: botão no cabeçalho, SCs por período e entregas preenchidas na linha', async ({ page }) => {
   await page.goto('/PedidoCompras')
   await expect(page.locator('.page-heading').getByRole('button', { name: 'Novo pedido' })).toBeVisible()
-  await expect(page.getByRole('tab')).toHaveText(['Em revisão', 'Aprovados', 'Solicitações de Compras (SC)'])
+  await expect(page.getByRole('tab')).toHaveText(['Sugestões', 'Solicitações de Compras (SC)'])
   await page.getByRole('tab', { name: 'Solicitações de Compras (SC)' }).click()
   await expect(page.getByRole('heading', { name: /^SC 7001/ })).toBeVisible()
   // Mais de 3 meses: avisa e mantém a lista do período que estava valendo.
@@ -752,6 +752,108 @@ test('Compras: botão no cabeçalho, SCs por período e entregas preenchidas na 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(rows.first()).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
+})
+
+test('Sugestões: situação na lista, exclusão, SC vinculada e detalhes do produto em carrossel', async ({ page }) => {
+  const summary = (id, description, status, approved, pending) => ({ id, description, owner: 'teste', reference: '2026-01-01', created: '2026-01-30', complete: false, cost: 120, partial: false, finishedStages: 0, stages: 1, status, approved, pending })
+  let list = [summary('s1', 'Sugestão nova', 'AguardandoSc', 1, 2), summary('s2', 'Sugestão antiga', 'ProdutosPendentes', 1, 29), summary('s3', 'Sugestão aprovada', 'Aprovado', 30, 0)]
+  const line = (itemId, name, confirmed) => ({ itemId, code: '00010' + itemId, name, unit: 'UN', section: 1, demand: 30, stock: 10, incoming: 0, suggested: 20, approved: 20, price: 2, shortage: null, critical: false,
+    limited: false, recheck: false, reason: null, beforeAdjustment: null, status: 'Calculado', confirmed, history: [40, 90, 60].map((total) => ({ total, partial: false, days: 30 })) })
+  let order = { id: 's1', description: 'Sugestão nova', owner: 'teste', notes: '', reference: '2026-01-01', created: '2026-01-30', complete: false, version: 1, currentProjection: true, canEdit: true,
+    historyMonths: ['2025-10-01', '2025-11-01', '2025-12-01'], stages: [{ section: 1, name: 'Material', generated: null, complete: false, lead: 10, safety: 5, percent: false, lag: 0, pending: 0, serviceLevel: false }],
+    lines: [line(1, 'Agulha de teste', true), line(2, 'Luva de teste', false), line(3, 'Seringa de teste', false)], unclassified: [], withoutNeed: 0, sectors: [], sectorItems: [], transfersCheckedAt: null, transfersCheckedBy: null,
+    mirrorImportedAt: null, mirrorBeforeTransfers: false, pendingStocks: [], configChanges: [], types: [{ id: 1, name: 'Material', active: true }], canClassify: false, status: 'AguardandoSc', solicitations: [{ id: 7, number: '900001', issuedOn: '2026-01-30' }] }
+  const sent = []
+  await page.route((url) => url.pathname.startsWith('/api/compras/pedidos'), (route) => {
+    const request = route.request(), path = new URL(request.url()).pathname.slice('/api/compras/pedidos'.length)
+    if (request.method() === 'POST') sent.push(path)
+    if (path === '') return route.fulfill({ json: list })
+    if (path === '/s2/exclusao') { list = list.filter((s) => s.id !== 's2'); return route.fulfill({ status: 204, body: '' }) }
+    if (path === '/s1/solicitacoes') order = { ...order, status: 'Aprovado', lines: order.lines.map((l) => ({ ...l, confirmed: true })), solicitations: [...order.solicitations, { id: 8, number: '900002', issuedOn: '2026-01-31' }] }
+    if (path.endsWith('/contexto')) return path.includes('/3/') ? route.fulfill({ status: 503, json: { title: 'O banco não respondeu.', status: 503 } })
+      : route.fulfill({ json: { stock: 30, stocks: [{ code: '1', name: 'Almoxarifado de teste', quantity: 20, counts: true }, { code: '2', name: 'Posto de teste', quantity: 10, counts: false }], pending: 15, solicitations: [{ number: '900001', pending: 15, expected: null }],
+        entries: [{ entryCode: '778001', invoice: '5010', date: '2025-12-21', quantity: 40, unit: 'UN', solicitations: ['900001'] }, { entryCode: null, invoice: '5011', date: '2025-11-02', quantity: 12, unit: 'UN', solicitations: [] }] } })
+    return route.fulfill({ json: order })
+  })
+  await page.goto('/PedidoCompras')
+  const items = page.getByRole('tabpanel').getByRole('listitem')
+  await expect(items).toHaveCount(3)
+  await expect(items.nth(0)).toContainText('Aguardando vínculo de SC')
+  await expect(items.nth(1)).toContainText('Produtos pendentes de aprovação')
+  await expect(items.nth(2)).toContainText('Aprovado')
+  await page.getByRole('button', { name: 'Apagar a sugestão Sugestão antiga' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Apagar sugestão' }).click()
+  await expect(items).toHaveCount(2)
+  await page.getByRole('button', { name: /^Sugestão nova/ }).click()
+
+  const rows = page.getByRole('region', { name: 'Produtos do tipo Material' }).locator('tbody tr')
+  await expect(page.getByRole('columnheader')).toHaveText(['Produto', 'Últimos 3 meses', 'Saldo', 'Necessidade (30 dias)', 'Aprovada', 'Detalhes'])
+  await expect(rows.nth(0)).toContainText('Aprovado')
+  await expect(rows.nth(1)).not.toContainText('Aprovado')
+  const filter = async (name) => { await page.getByRole('combobox', { name: 'Filtrar produtos do tipo' }).click(); await page.getByRole('option', { name }).click() }
+  await filter('Confirmados na SC')
+  await expect(rows).toHaveCount(1)
+  await filter('Pendentes de SC')
+  await expect(rows).toHaveCount(2)
+  await filter('Todos os produtos')
+
+  // A linha abre os detalhes; as setas passam pelos produtos da grade e param nas pontas.
+  await rows.nth(0).getByRole('cell').nth(1).click()
+  const dialog = page.getByRole('dialog'), next = dialog.getByRole('button', { name: 'Próximo produto' })
+  await expect(dialog.getByRole('heading', { name: 'Agulha de teste' })).toBeVisible()
+  await expect(dialog.getByRole('region', { name: 'Quantidade por estoque' })).toContainText('Fora do saldo da sugestão')
+  await expect(dialog.getByRole('region', { name: 'Últimas entradas registradas' }).locator('tbody tr')).toHaveText([/778001.*900001/, /NF 5011.*Sem solicitação vinculada/])
+  await page.keyboard.press('ArrowRight')
+  await expect(dialog.getByRole('heading', { name: 'Luva de teste' })).toBeVisible()
+  await next.click()
+  await expect(dialog.getByRole('heading', { name: 'Seringa de teste' })).toBeVisible()
+  await expect(dialog.getByRole('alert')).toContainText('O banco não respondeu.')
+  await expect(dialog.getByText('Consumo nos últimos 3 meses')).toBeVisible()
+  await expect(next).toHaveAttribute('aria-disabled', 'true')
+  await page.keyboard.press('ArrowRight')
+  await expect(dialog.getByRole('heading', { name: 'Seringa de teste' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(rows.nth(2).getByRole('button')).toBeFocused()
+  // No campo da quantidade, a seta e o clique são dele.
+  await rows.nth(1).getByRole('spinbutton').click()
+  await expect(dialog).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Vincular SC' }).click()
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'sc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+  await dialog.getByRole('button', { name: 'Ler e vincular' }).click()
+  await expect(page.getByText('SC 900002 vinculada. 3 de 3 produtos com aprovação.')).toBeVisible()
+  await expect(page.locator('.po-approval')).toContainText('Aprovado3 de 3 produtos na SC')
+  expect(sent).toEqual(['/s2/exclusao', '/s1/solicitacoes'])
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(390)
+  await rows.nth(0).getByRole('button').click()
+  await expect(dialog.getByRole('button', { name: 'Próximo produto' })).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => dialog.locator('.pid-body').evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
+})
+
+test('SCs não importadas: citadas na entrada da NF, com a importação na linha', async ({ page }) => {
+  let missing = [{ number: '900777', invoices: [{ number: '5010', supplier: 'Fornecedor de teste', entryCode: '778001', registeredBy: 'USUARIO.TESTE' }] }]
+  let numbers = ['900778']
+  await page.route((url) => url.pathname === '/api/compras/solicitacoes', (route) => route.fulfill({ json: { today: '2026-01-31', from: '2025-12-01', to: '2026-01-31', editable: true, total: 0, solicitations: [], missing,
+    scan: { driveReady: false, folders: 0, scanned: 0, lastScan: null } } }))
+  await page.route('**/api/compras/solicitacoes/arquivo', (route) => { if (numbers[0] === '900777') missing = []; return route.fulfill({ json: { numbers, message: 'SC ' + numbers[0] + ' importada.' } }) })
+  await page.goto('/PedidoCompras?aba=sc')
+  const grid = page.getByRole('region', { name: 'SCs não importadas', exact: true }).last()
+  await expect(grid).toContainText('900777')
+  await expect(grid).toContainText('Entrada 778001 · USUARIO.TESTE')
+  const send = async () => {
+    await page.getByRole('button', { name: 'Importar PDF da SC 900777' }).click()
+    await page.getByRole('dialog').locator('input[type=file]').setInputFiles({ name: 'sc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+    await page.getByRole('dialog').getByRole('button', { name: 'Ler e guardar' }).click()
+  }
+  // O PDF de outra SC é guardado, mas a esperada continua na lista.
+  await send()
+  await expect(page.getByText(/A SC 900777 continua fora/).first()).toBeVisible()
+  await expect(grid).toContainText('900777')
+  numbers = ['900777']
+  await send()
+  await expect(page.getByRole('heading', { name: 'SCs não importadas' })).toHaveCount(0)
 })
 
 test('Entregas: alteração de outra pessoa não é apagada', async ({ page }) => {

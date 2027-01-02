@@ -122,7 +122,9 @@ public static class SolicitationDelivery
                 .Select(r => new { LineId = r.LineId!.Value, r.CheckedAt, r.InvoiceNumber, r.Supplier, r.Counted, r.Value }).ToListAsync(ct))
             .Select(r => new SolicitationProgress.Arrival(lines[r.LineId], SolicitationProgress.Day(r.CheckedAt), r.InvoiceNumber, r.Supplier, r.Counted,
                 r.Value, SolicitationProgress.FromCheck, r.LineId)));
-        return arrivals;
+        var declared = await InvoiceEntryService.ByInvoiceAsync(db, ct);
+        return declared.Count == 0 ? arrivals : arrivals.Select(a => SolicitationProgress.InvoiceKey(a.Invoice) is { } note
+            && declared.TryGetValue(note, out var numbers) ? a with { Declared = numbers } : a).ToList();
     }
 
     /// <summary>Item da SC cujo número foi digitado no Registro de Produtos do card da NF.</summary>

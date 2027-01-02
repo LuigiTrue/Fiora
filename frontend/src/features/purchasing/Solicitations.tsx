@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CalendarRange, ExternalLink, FileUp, FolderSync, Truck } from 'lucide-react'
-import { closeSolicitation, quotationsLabel, solicitationStatus, readSolicitations, searchSolicitations, sweepPeriod, sweepSolicitations, uploadSolicitation, type Solicitation,
+import { closeSolicitation, quotationsLabel, solicitationStatus, readSolicitations, searchSolicitations, sweepPeriod, sweepSolicitations, uploadSolicitation, type MissingSolicitation, type Solicitation,
   type SolicitationOverview, type SolicitationProductSearch } from '@/api/solicitations'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -21,45 +21,48 @@ import { deliveriesHref } from '@/modules'
 import { money, unitPrice, plural, stamp } from '@/lib/format'
 import { Quantity } from '@/components/shared/Quantity'
 import { MatchTable } from './SolicitationParts'
+import { SolicitationUpload } from './SolicitationUpload'
 import '@/features/home-dashboard/home.css'
 
 type View = 'open' | 'all'
 const statusNames = solicitationStatus
 
 function Upload({ done }: { done: () => Promise<void> }) {
-  const [open, setOpen] = useState(false)
-  const [file, setFile] = useState<File>()
-  const [quotation, setQuotation] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
   const { notify } = useNotifications()
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (!file) return
-    setBusy(true)
-    setError('')
-    try {
-      const result = await uploadSolicitation(file, quotation)
-      setOpen(false)
-      notify(result.message)
-      await done()
-    } catch (e) { setError(e instanceof Error ? e.message : 'O PDF não foi lido. Tente de novo.') }
-    finally { setBusy(false) }
+  return <SolicitationUpload trigger={<Button variant="outline" size="sm"><FileUp />Enviar PDF</Button>} title="Enviar PDF da SC ou da cotação"
+    description="Use quando o arquivo não estiver na pasta da cotação no Drive. O relatório da cotação traz o prazo de entrega."
+    send={async (file, quotation) => { notify((await uploadSolicitation(file, quotation)).message); await done() }} />
+}
+
+const missingShown = 10
+const notesShown = 3
+
+/** SCs citadas nos comprovantes de entrada da Captura que o Fiora ainda não tem: sem elas, a entrega fica sem acompanhamento. */
+function Missing({ items, editable, done }: { items: MissingSolicitation[]; editable: boolean; done: () => Promise<void> }) {
+  const [all, setAll] = useState(false)
+  const { notify } = useNotifications()
+  if (items.length === 0) return null
+  const send = (expected: string) => async (file: File, quotation: string) => {
+    const result = await uploadSolicitation(file, quotation)
+    notify(result.numbers.includes(expected) ? result.message : `${result.message} A SC ${expected} continua fora: o PDF era de outra.`)
+    await done()
   }
-  return <Dialog open={open} onOpenChange={next => { setOpen(next); if (next) { setFile(undefined); setQuotation(''); setError('') } }}>
-    <DialogTrigger asChild><Button variant="outline" size="sm"><FileUp />Enviar PDF</Button></DialogTrigger>
-    <DialogContent className="kit-dialog"><DialogTitle>Enviar PDF da SC ou da cotação</DialogTitle>
-      <DialogDescription>Use quando o arquivo não estiver na pasta da cotação no Drive.</DialogDescription>
-      <form className="kit-form" onSubmit={submit}><fieldset disabled={busy} className="poc-form">
-        <label className="kit-field">Arquivo PDF<Input required type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0])} /></label>
-        <label className="kit-field">Cotação<Input required inputMode="numeric" maxLength={7} pattern="[0-9]{7}" placeholder="7 dígitos" value={quotation}
-          onChange={e => setQuotation(e.target.value.replace(/[^0-9]/g, ''))} aria-describedby="sol-quote-help" />
-          <small id="sol-quote-help" className="po-caption">É por este número que a NF encontra a SC. O relatório da cotação traz o prazo de entrega.</small></label>
-        {error && <p role="alert" className="kit-error">{error}</p>}
-        <footer className="kit-actions"><DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>
-          <Button type="submit" disabled={!file}>{busy ? 'Lendo o PDF…' : 'Ler e guardar'}</Button></footer>
-      </fieldset></form>
-    </DialogContent></Dialog>
+  return <section className="sol-missing" aria-labelledby="sol-missing">
+    <header className="po-panel-head"><div><h3 id="sol-missing">SCs não importadas</h3>
+      <p className="po-caption">Citadas em entradas de NF e ainda fora do Fiora. Gere o PDF no Soul MV pelo código e importe aqui.</p></div>
+      <strong>{plural(items.length, 'SC', 'SCs')}</strong></header>
+    <Table title="SCs não importadas" columns={['Código da SC', 'Entradas que citam a SC', <span className="sr-only">Importar</span>]}>
+      {(all ? items : items.slice(0, missingShown)).map(s => <tr key={s.number}>
+        <th scope="row" className="font-mono">{s.number}</th>
+        <td data-label="Entradas que citam a SC">{s.invoices.slice(0, notesShown).map(n => <span key={n.number + n.entryCode} className="sol-missing-note">NF {n.number}{n.supplier && ' · ' + n.supplier}
+          {(n.entryCode || n.registeredBy) && <small className="stk-code">{[n.entryCode && 'Entrada ' + n.entryCode, n.registeredBy].filter(Boolean).join(' · ')}</small>}</span>)}
+          {s.invoices.length > notesShown && <small className="stk-code">e mais {plural(s.invoices.length - notesShown, 'nota', 'notas')}</small>}</td>
+        <td className="sol-missing-go">{editable && <SolicitationUpload trigger={<Button variant="outline" size="sm" aria-label={'Importar PDF da SC ' + s.number}><FileUp />Importar PDF</Button>}
+          title={'Importar a SC ' + s.number} description={`Gere o relatório da SC ${s.number} no Soul MV e envie o PDF.`} send={send(s.number)} />}</td>
+      </tr>)}
+    </Table>
+    {!all && items.length > missingShown && <Button variant="outline" size="sm" onClick={() => setAll(true)}>Mostrar mais {items.length - missingShown}</Button>}
+  </section>
 }
 
 /** Lê do Drive as solicitações salvas num período: para buscar as antigas ou repor o que a varredura ainda não alcançou. */
@@ -256,6 +259,7 @@ export function Solicitations() {
       {!search && <SegmentedChoice legend="Mostrar" hideLegend size="sm" value={view} onChange={setView}
         options={[{ value: 'open', label: 'Em aberto' }, { value: 'all', label: active ? 'Todas' : `Todas (${data.total})` }]} />}
     </div>
+    {!search && <Missing items={data.missing} editable={data.editable} done={reload} />}
     {error && <p role="alert" className="po-notice">O período não carregou. {error} As SCs abaixo são da última leitura. <Button variant="outline" size="sm" onClick={retry}>Tentar de novo</Button></p>}
     {search ? <SearchResults search={search} /> : data.solicitations.length > 0 && shown.length === 0 ? <p className="stk-empty">Nenhuma SC {view === 'open' && 'em aberto '}com esse tipo e espécie neste período.</p>
       : data.solicitations.length === 0

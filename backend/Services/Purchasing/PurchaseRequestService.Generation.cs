@@ -156,7 +156,7 @@ public sealed partial class PurchaseRequestService
                 line.BeforeAdjustment = null;
                 line.Recheck = false;
             }
-            if (line.Reason == null) line.Approved = calc.Suggested;
+            if (line.Reason == null) line.Approved = SuggestionApproval.Shown(calc.Suggested);
             else
             {
                 line.Recheck = true;

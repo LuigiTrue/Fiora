@@ -1,10 +1,12 @@
 using Fiora.Domain.Entities;
 using Fiora.Models.Purchasing;
+using Fiora.Services.Purchasing;
 
 namespace Fiora.Services.Interfaces;
 
+/// <summary><c>Approved</c> e <c>Pending</c>: produtos com compra dentro e fora das SCs vinculadas.</summary>
 public record RequestSummary(Guid Id, string Description, DateTimeOffset Created, string Owner, bool Complete,
-    int Finished, decimal? Cost, bool Partial, int Stages);
+    int Finished, decimal? Cost, bool Partial, int Stages, SuggestionStatus Status, int Approved, int Pending);
 public record PendingStock(string Code, string Name);
 /// <summary>
 /// Produto cujo tipo ou configuração de estoque mudou depois da criação do pedido: <c>To</c> −5 quando passou a ser pedido
@@ -31,6 +33,11 @@ public record RequestView(PurchaseRequest Header, List<PurchaseLine> Lines, Date
     public IReadOnlyList<ConfigChange> ConfigChanges { get; init; } = [];
     /// <summary>Nome atual dos estoques das linhas pedidas pelo setor.</summary>
     public IReadOnlyDictionary<string, string> StockNames { get; init; } = new Dictionary<string, string>();
+    /// <summary>SCs vinculadas, da mais antiga para a mais nova.</summary>
+    public IReadOnlyList<LinkedSolicitation> Solicitations { get; init; } = [];
+    /// <summary>Produtos da sugestão que estão nas SCs vinculadas.</summary>
+    public IReadOnlySet<int> ApprovedItems { get; init; } = new HashSet<int>();
+    public SuggestionStatus Status { get; init; } = SuggestionStatus.AguardandoSc;
     /// <summary>Última importação do espelho de estoque.</summary>
     public DateTimeOffset? MirrorImportedAt { get; init; }
     /// <summary>O espelho foi importado antes da conferência das transferências: o saldo pode não incluir as recebidas.</summary>
@@ -41,7 +48,8 @@ public record RequestView(PurchaseRequest Header, List<PurchaseLine> Lines, Date
 
 public interface IPurchaseRequestService
 {
-    Task<List<RequestSummary>> ListAsync(bool completed);
+    /// <summary>Sugestões, da mais nova para a mais antiga. <paramref name="completed"/> nulo traz todas.</summary>
+    Task<List<RequestSummary>> ListAsync(bool? completed = null);
     Task<RequestView> OpenAsync(Guid id);
     Task CreateAsync(PurchaseRequest request, Coverage policy);
     Task ApplyConfigurationAsync(Guid id, int version, int? item = null);
@@ -51,4 +59,8 @@ public interface IPurchaseRequestService
     Task AdjustAsync(Guid id, int version, int item, decimal approved, string reason);
     Task SaveReviewAsync(Guid id, int version, IReadOnlyDictionary<int, decimal> quantities, bool approve);
     Task FinishAsync(Guid id, int version, int section);
+    Task LinkAsync(Guid id, IReadOnlyCollection<string> numbers, CancellationToken ct);
+    Task UnlinkAsync(Guid id, int solicitation, CancellationToken ct);
+    Task<bool> DeleteAsync(Guid id, CancellationToken ct);
+    Task<ItemContext?> ContextAsync(Guid id, int item, CancellationToken ct);
 }

@@ -42,7 +42,7 @@ Em transferências e na Reposição, o estoque não liberado pode aparecer só p
 | Criticidade XYZ | `CriticalityView` | `CriticalityEdit` |
 | Reposição | `ReplenishmentView` | `ReplenishmentEdit`: registrar separações |
 | Contagens | `CountsView` | `CountsEdit` |
-| Pedidos de compras (acesso completo) | `PurchasingView` | `PurchasingEdit`: criar e ajustar · `PurchasingApprove`: aprovar |
+| Pedidos de compras (acesso completo) | `PurchasingView` | `PurchasingEdit`: criar, ajustar, apagar e desvincular SC (vincular pede também `SolicitationsEdit`) · `PurchasingApprove`: concluir a revisão |
 | Solicitações e entregas | `SolicitationsView` | `SolicitationsEdit` |
 | Notas fiscais | `InvoicesView` | `InvoicesEdit`: captura, OPME, assinaturas, documentos, produtos e pagamento |
 | Atualização de dados | `ImportsView` | `ImportsEdit` |

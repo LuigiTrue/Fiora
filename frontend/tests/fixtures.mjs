@@ -620,7 +620,7 @@ function solicitations(rows, params) {
     return { id: Number(number), number, quotation: quotations[0] ?? null, quotations, issuedOn, destination, requester: destination, reason: null, mvStatus: null, deadline, total: null,
       source: 'Arquivo', fileName: 'sc-de-teste.pdf', fileUrl: null, folderName: null, warning: null, readAt: '2026-01-31T15:00:00Z', status, closed: false, invoices: [], lines: lines.map(solicitationLine) }
   })
-  return { today: '2026-01-31', from: params.get('de'), to: params.get('ate'), editable: true, total: list.length,
+  return { today: '2026-01-31', from: params.get('de'), to: params.get('ate'), editable: true, total: list.length, missing: [],
     solicitations: list.filter((s) => params.get('todas') || s.status !== 'Entregue'), scan: { driveReady: true, folders: 40, scanned: 40, lastScan: '2026-01-31T15:00:00Z' } }
 }
 

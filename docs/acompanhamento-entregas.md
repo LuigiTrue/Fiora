@@ -22,13 +22,16 @@ O prazo sai só do campo **Prazo de entrega** de "Dados da cotação" ("2 dias a
 | --- | --- |
 | Pendente | Nada chegou |
 | Entrega parcial | Chegou parte |
-| A confirmar | A quantidade chegou, mas falta a ligação com a cotação ou o fornecedor da SC. Só o sistema usa |
-| Recebido | Chegou tudo, a SC tem cotação e o fornecedor da entrada é o da SC |
+| A confirmar | A quantidade chegou, mas a SC não está no comprovante de entrada e falta a ligação com a cotação ou o fornecedor. Só o sistema usa |
+| Recebido | Chegou tudo e a SC está no comprovante de entrada, ou tem cotação e o mesmo fornecedor da entrada |
 | Cancelado, não será fornecido | Marcado à mão, ou saldo de SC encerrada |
 
 - **Cancelado** e **Recebido** marcados à mão são definitivos: o saldo do item vira zero. O cancelamento vale desde o dia em que foi marcado; o que chegar depois vai para outra SC.
 - **Pendente** marcado à mão diz que o que chegou até aquele dia não é deste item.
+- **A SC do comprovante vem primeiro.** Nota com a entrada registrada na Captura abate só as SCs que o comprovante cita, sem olhar fornecedor nem emissão. Entrada sem SC não abate nenhuma ([detalhes](solicitacoes-compra.md#sc-da-entrada-e-scs-não-importadas)). As regras abaixo valem para as notas sem esse registro.
 - **Entrada de outro fornecedor não abate a SC.** O mesmo produto pode ter vários fornecedores, então a entrada procura primeiro a SC do mesmo fornecedor, depois as que ainda não têm fornecedor, da mais antiga para a mais nova. Se só houver SC de outro fornecedor, ela aparece como aviso "Chegou de outro fornecedor" e não conta.
+
+As sugestões de **Compras → Sugestões** não entram no acompanhamento: só as SCs.
 
 **Incerteza documentada.** A entrada do Soul MV não traz o CNPJ, então o fornecedor é comparado pelo nome (`SupplierNames`): sem acento, tipo de sociedade nem termos do ramo (distribuidora, hospitalar), 60% dos termos próprios do nome mais curto precisam aparecer no outro. Nome muito diferente do cadastro exige digitar o fornecedor como ele vem na nota.
 

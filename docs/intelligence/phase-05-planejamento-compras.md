@@ -223,7 +223,7 @@ Itens Z mantêm alto nível em qualquer classe ABC. Em hospital, o custo de falt
 - **Itens esporádicos** (menos de 2 semanas com saída no ano): sem previsão estatística. Os críticos recebem um **mínimo fixo** aprovado pela Farmácia. Os demais são comprados sob demanda, com alerta de reativação (S1).
 - **Mínimo operacional** (já existe) continua prevalecendo para os itens Z e de uso eventual mas obrigatório, como os antídotos. Para os itens de carrinhos e maletas, o mínimo do estoque central deve cobrir ao menos uma recomposição completa (ver P3b).
 - A segurança em dias ou em percentual, da Fase 4, continua disponível como **substituição manual justificada** na etapa. Ela deixa de ser o padrão.
-- **O "maior mês" continua visível.** A grade do pedido mostra o maior mês recente ao lado da sugestão, para o comprador comparar com o hábito atual. Quando a quantidade aprovada ficar acima da sugestão, a justificativa já exigida na Fase 4 registra o motivo. Isso permite medir depois, pelo painel de acurácia, se o ajuste manual evitou faltas.
+- **O "maior mês" continua visível.** A grade do pedido mostra o maior mês recente em vermelho, ao lado da sugestão, para o comprador comparar com o hábito atual. Quando a quantidade aprovada ficar acima da sugestão, a justificativa já exigida na Fase 4 registra o motivo. Isso permite medir depois, pelo painel de acurácia, se o ajuste manual evitou faltas.
 
 ### Saldo utilizável
 

@@ -1,0 +1,105 @@
+/* Detalhes do produto da sugestão. O quadro rola por dentro: as setas do carrossel ficam do lado de fora dele. */
+.pid { width: min(64.5rem, calc(100vw - 9rem)); max-width: none; max-height: none; padding: 0; gap: 0; overflow: visible; }
+.pid-frame { display: flex; flex-direction: column; min-width: 0; max-height: calc(100dvh - 3rem); }
+.pid-head { flex: none; padding: 20px 56px 20px 29px; }
+.pid-head .eyebrow { margin: 0 0 6px; }
+.pid-head h2 { font-size: clamp(21px, 2.4vw, 29px); line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
+.pid-head > p:not(.eyebrow) { margin: 8px 0 0; font-size: 15px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.pid-head > .pd-status { margin-top: 10px; }
+.pid-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--border); padding-bottom: 24px; }
+.pid-body > .po-notice { margin: 16px 29px; }
+.pid-calculation { padding: 8px 29px 0; }
+
+.pid-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; background: var(--muted); border-bottom: 1px solid var(--border); }
+.pid-figures > div { padding: 16px 20px 15px 29px; }
+.pid-figures > div + div { padding-left: 22px; border-left: 1px solid var(--border); }
+.pid-figures dt { font-size: 12px; color: var(--muted-foreground); }
+.pid-figures dd { margin: 4px 0 0; font-size: 28px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pid-figures .unit { margin-left: 2px; font-size: 13px; font-weight: 400; color: var(--muted-foreground); }
+
+.pid-grid { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 17px; margin: 22px 29px 0; }
+.pid-grid[data-row=second] { grid-template-columns: minmax(0, 2.07fr) minmax(0, 1fr); margin-top: 17px; }
+.pid-panel { min-width: 0; padding: 18px 20px; border: 1px solid var(--input); background: var(--card); }
+.pid-panel > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.pid-panel > header > svg { flex: none; color: var(--primary); }
+.pid-panel .eyebrow { margin: 0 0 6px; }
+.pid-panel h3 { margin: 0; font-size: 18px; line-height: 1.25; font-weight: 700; }
+.pid-total { font-size: 14px; color: var(--primary); white-space: nowrap; }
+.pid-empty { margin: 0; font-size: 13px; color: var(--muted-foreground); }
+.pid-note { margin: 20px 0 0; font-size: 12px; color: var(--muted-foreground); }
+.pid-code { font-family: var(--font-mono); font-size: 13px; }
+
+.pid-chart { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 19px; margin: 0; padding: 0 6px; list-style: none; text-align: center; font-size: 13px; }
+.pid-chart > li { display: grid; gap: 12px; min-width: 0; }
+.pid-value { font-variant-numeric: tabular-nums; }
+.pid-plot { display: flex; align-items: flex-end; justify-content: center; height: 160px; border-bottom: 2px solid var(--foreground);
+  background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 25%); }
+.pid-plot i { width: 36%; max-width: 54px; min-height: 3px; background: var(--chart-1); border: 2px solid var(--foreground); border-bottom: 0; }
+.pid-chart > li[data-partial] .pid-plot i { background: color-mix(in srgb, var(--chart-1) 28%, var(--card)); border-style: dashed; }
+.pid-month { color: var(--muted-foreground); text-transform: capitalize; }
+
+.pid-stocks { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.pid-stocks li { display: grid; grid-template-columns: 17px minmax(0, 1fr) auto; align-items: center; gap: 8px 9px; }
+.pid-stocks li > svg { color: var(--primary); }
+.pid-stocks li > span:not(.pid-track) { overflow-wrap: anywhere; }
+.pid-stocks small { display: block; font-size: 11px; color: var(--muted-foreground); }
+.pid-stocks strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pid-track { grid-column: 1 / -1; height: 10px; background: var(--muted); border: 1px solid var(--border); }
+.pid-track i { display: block; height: 100%; background: var(--accent); border-right: 1px solid var(--foreground); }
+
+.pid-entries { padding: 0; }
+.pid-entries > header { padding: 18px 20px 0; margin-bottom: 12px; }
+.pid-entries > :is(.pid-empty, .pid-sk-list) { padding: 0 20px 18px; }
+.pid-scroll { overflow-x: auto; }
+.pid-panel table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; font-variant-numeric: tabular-nums; }
+.pid-panel table :is(th, td) { padding: 12px 13px; font-weight: 400; }
+.pid-panel table .numeric { text-align: right; white-space: nowrap; }
+.pid-panel thead th { font-size: 12px; color: var(--muted-foreground); }
+.pid-entries thead { background: var(--muted); }
+.pid-entries td { white-space: nowrap; }
+.pid-entries tbody tr + tr { border-top: 1px solid var(--border); }
+.pid-open { border-top: 1px solid var(--border); }
+.pid-panel .pid-open :is(th, td) { padding: 12px 0 0; }
+.pid-panel .pid-open td { font-weight: 700; }
+.pid-unlinked { display: inline-flex; align-items: center; gap: 6px; padding: 5px 7px; border: 1px solid var(--border); background: var(--muted); color: var(--primary); font-size: 12px; }
+
+.pid-foot { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 29px; border-top: 1px solid var(--border); background: var(--background); }
+.pid-position { margin-right: auto; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+/* Setas do carrossel: discretas sobre o fundo escurecido, nítidas quando vão ser usadas. */
+.pid-nav { display: contents; }
+.pid-nav > span { display: none; }
+.pid-arrow { position: absolute; top: calc(50% - 24px); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 2px solid var(--foreground); border-radius: 2px;
+  background: var(--card); color: var(--foreground); cursor: pointer; touch-action: manipulation; opacity: .55; transition: opacity var(--transition-fast); }
+.pid-arrow[data-side=previous] { left: -62px; }
+.pid-arrow[data-side=next] { right: -62px; }
+.pid-arrow:is(:hover, :focus-visible):not([aria-disabled]) { opacity: 1; }
+.pid-arrow:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.pid-arrow[aria-disabled] { opacity: .2; cursor: default; }
+
+.pid-sk-row { height: 2.1rem; margin-top: 10px; }
+.pid-sk-figure { display: block; height: 1.9rem; width: 6rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .pid-body { animation: pid-in var(--transition-fast); }
+  @keyframes pid-in { from { opacity: 0; } }
+}
+@media (max-width: 850px) {
+  .pid { width: calc(100vw - 1.5rem); }
+  .pid-frame { max-height: calc(100dvh - 6.5rem); }
+  .pid-head { padding: 18px 48px 16px 18px; }
+  .pid-calculation { padding-inline: 18px; }
+  .pid-figures > div, .pid-figures > div + div { padding: 12px 10px 12px 18px; }
+  .pid-figures dd { font-size: 20px; }
+  .pid-grid, .pid-grid[data-row=second] { grid-template-columns: minmax(0, 1fr); margin-inline: 18px; }
+  .pid-foot { padding: 12px 18px; }
+  .pid-position { display: none; }
+  /* O X do topo já fecha: no celular o espaço vai para os dados. */
+  .pid-foot { justify-content: space-between; gap: 4px; }
+  .pid-foot > :last-child { display: none; }
+  .pid-foot > .inline-flex { padding-inline: 8px; }
+  /* Sem espaço dos lados, as setas vão para o pé do diálogo, com a posição entre elas. */
+  .pid-nav { display: flex; align-items: center; justify-content: space-between; padding: 8px 18px; border-top: 1px solid var(--border); background: var(--background); }
+  .pid-nav > span { display: inline; font-size: 13px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .pid-arrow { position: static; width: 44px; height: 44px; opacity: .8; }
+}

@@ -146,6 +146,7 @@ builder.Services.AddHttpClient<Fiora.Services.Drive.GoogleDriveService>(client =
 builder.Services.AddScoped<Fiora.Services.Drive.DriveIndex>();
 builder.Services.AddScoped<Fiora.Services.Drive.QuotationLocator>();
 builder.Services.AddScoped<Fiora.Services.Purchasing.PurchaseSolicitationService>();
+builder.Services.AddScoped<Fiora.Services.Purchasing.InvoiceEntryService>();
 builder.Services.AddHostedService<Fiora.Services.Drive.DriveIndexWorker>();
 builder.Services.AddHttpClient<Fiora.Services.Intelligence.IpcaService>(client =>
 {

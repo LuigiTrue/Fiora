@@ -118,6 +118,11 @@ export const plural = (n: number, one: string, many = one + 's') => `${count(n)}
 const moment = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
 /** Data ISO (aaaa-mm-dd) em dd/mm/aaaa, sem fuso. */
 export const date = (iso: string) => new Date(iso.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+const monthShort = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' })
+/** Mês abreviado, sem ponto: "dez". */
+export const monthLabel = (iso: string) => monthShort.format(new Date(iso.slice(0, 10) + 'T00:00:00Z')).replace('.', '')
+/** Data com o mês por extenso abreviado, para lista curta de leitura: "21 dez. 2026". */
+export const dateShort = (iso: string) => `${iso.slice(8, 10)} ${monthShort.format(new Date(iso.slice(0, 10) + 'T00:00:00Z'))} ${iso.slice(0, 4)}`
 /** Instante (data e hora) no horário de Brasília: "21/12/2026, 16:35". */
 export const stamp = (iso: string | null | undefined, empty = '—') => iso ? moment.format(new Date(iso)) : empty
 

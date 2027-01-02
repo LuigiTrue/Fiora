@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { Tabs } from 'radix-ui'
-import { ArrowLeft, ArrowRight, Search, Truck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronRight, Search, Truck, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { applyConfiguration, classify, finishStage, openOrder, recalculate, recalculateStage, saveReview, type Order, type OrderLine, type Stage } from '@/api/purchasing'
+import { applyConfiguration, classify, finishStage, linkSolicitation, openOrder, recalculate, recalculateStage, saveReview, unlinkSolicitation, type LinkedSolicitation, type Order, type OrderLine, type Stage } from '@/api/purchasing'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -12,19 +12,22 @@ import { brl, date, ItemName, qty, Table } from '@/features/stock/presentation'
 import { StockSelect } from '@/features/stock/StockSelect'
 import { useAccess, useSession } from '@/auth/SessionProvider'
 import { AccessLink } from '@/components/shared/AccessLink'
+import { Unit } from '@/components/shared/Quantity'
 import { clearDraft, readDraft, useDraft, writeDraft } from '@/lib/drafts'
-import { useProductScope, useScoped } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { deliveriesHref, withReturn } from '@/modules'
-import { stamp as moment } from '@/lib/format'
+import { monthLabel, plural, stamp as moment } from '@/lib/format'
 import { DraftNote } from './DraftNote'
-import { ItemReview } from './ItemReview'
+import { ItemDialog } from './ItemDialog'
+import { hasDraft } from './ItemReview'
+import { SolicitationUpload } from './SolicitationUpload'
+import { SuggestionTag } from './SuggestionTag'
 
 const pageSize = 25
 const filters = [
-  { value: 'all', label: 'Todos os produtos' }, { value: 'buy', label: 'Compra sugerida' }, { value: 'risk', label: 'Risco de ruptura' },
-  { value: 'z', label: 'Criticidade Z' }, { value: 'limited', label: 'Dados insuficientes' }, { value: 'pending', label: 'Pendências' },
-  { value: 'adjusted', label: 'Ajustados' },
+  { value: 'all', label: 'Todos os produtos' }, { value: 'confirmed', label: 'Confirmados na SC' }, { value: 'unconfirmed', label: 'Pendentes de SC' },
+  { value: 'buy', label: 'Compra sugerida' }, { value: 'risk', label: 'Risco de ruptura' }, { value: 'z', label: 'Criticidade Z' },
+  { value: 'limited', label: 'Dados insuficientes' }, { value: 'pending', label: 'Pendências de cálculo' }, { value: 'adjusted', label: 'Ajustados' },
 ]
 // Tipos ativos do cadastro. Quem pede pelo setor se marca em Configurações → Estoques.
 const typeOptions = (order: Order) => order.types.filter(t => t.active).map(t => ({ value: String(t.id), label: t.name }))
@@ -35,8 +38,6 @@ const sectionName = (order: Order, section: number) => section === -5 ? 'Pedido 
 const here = () => window.location.pathname + window.location.search
 const storesHref = (code?: string) => withReturn('/Configuracoes?aba=stores' + (code ? '&estoque=' + encodeURIComponent(code) : ''), here())
 export const isPending = (l: OrderLine) => l.recheck || (l.reason == null && (l.limited || l.shortage != null || l.suggested == null))
-const short = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' })
-const monthLabel = (iso: string) => short.format(new Date(iso.slice(0, 10) + 'T00:00:00Z')).replace('.', '')
 /** Ações do pedido rodam em fila, depois das quantidades pendentes, com a versão mais recente do pedido. */
 export type Run = (action: (version: number) => Promise<Order>) => Promise<boolean>
 
@@ -44,6 +45,8 @@ function matches(line: OrderLine, filter: string, search: string, quantity: numb
   const term = search.trim().toLocaleLowerCase('pt-BR')
   if (term && !line.name.toLocaleLowerCase('pt-BR').includes(term) && !line.code.toLocaleLowerCase('pt-BR').includes(term)) return false
   switch (filter) {
+    case 'confirmed': return line.confirmed
+    case 'unconfirmed': return !line.confirmed && (quantity ?? 0) > 0
     case 'buy': return (quantity ?? 0) > 0
     case 'risk': return line.shortage != null
     case 'z': return line.critical
@@ -55,7 +58,7 @@ function matches(line: OrderLine, filter: string, search: string, quantity: numb
 }
 
 function Months({ line, months }: { line: OrderLine; months: string[] }) {
-  // O maior mês recente fica marcado para comparar com o hábito da planilha (Fase 5, P5).
+  // O maior mês recente sai em vermelho, para comparar com o hábito da planilha (Fase 5, P5).
   const top = Math.max(...line.history.map(m => m?.total ?? -Infinity))
   return <ol className="po-months" aria-label="Consumo dos últimos 3 meses">{months.map((month, i) => {
     const m = line.history[i]
@@ -96,23 +99,36 @@ function Parameters({ stage, order, run }: { stage: Stage; order: Order; run: Ru
   </details>
 }
 
-function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage: Stage; edits: Record<number, string>; setEdit: (id: number, v: string) => void; run: Run }) {
+function StagePanel({ order, stage, edits, setEdit, run, error }: { order: Order; stage: Stage; edits: Record<number, string>; setEdit: (id: number, v: string) => void; run: Run; error?: string }) {
   const canApprove = useAccess().can('PurchasingApprove') && order.canEdit
+  const username = useSession().user?.username ?? ''
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [page, setPage] = useState({ n: 1, key: '' })
+  // Produto aberto e a sequência da grade naquele momento: salvar uma quantidade não muda a ordem do carrossel.
+  const [viewing, setViewing] = useState<{ id: number; ids: number[]; drafted: boolean }>()
   const quantity = (l: OrderLine) => edits[l.itemId] !== undefined && edits[l.itemId] !== '' ? Number(edits[l.itemId]) : l.approved
-  const scope = useProductScope()
   const lines = order.lines.filter(l => l.section === stage.section)
-  // O filtro geral só esconde linhas: o valor e a conclusão são do tipo inteiro.
-  const rows = lines.filter(l => scope.has(l.code) && matches(l, filter, search, quantity(l)))
-  const key = filter + search + stage.section + scope.key
+  const rows = lines.filter(l => matches(l, filter, search, quantity(l)))
+  const key = filter + search + stage.section
   const pages = Math.max(1, Math.ceil(rows.length / pageSize))
   const current = Math.min(page.key === key ? page.n : 1, pages)
   const total = lines.reduce((sum, l) => sum + ((quantity(l) ?? 0) > 0 && l.price != null ? quantity(l)! * l.price : 0), 0)
+  const viewed = viewing && order.lines.find(l => l.itemId === viewing.id)
+  function open(line: OrderLine) { setViewing({ id: line.itemId, ids: rows.map(l => l.itemId), drafted: hasDraft(username, order, line) }) }
+  function move(id: number) {
+    setViewing(v => v && { ...v, id })
+    // A grade acompanha, para o foco voltar à linha do último produto visto.
+    const at = rows.findIndex(l => l.itemId === id)
+    if (at >= 0) setPage({ n: Math.floor(at / pageSize) + 1, key })
+  }
+  function onRow(event: MouseEvent, line: OrderLine) {
+    if ((event.target as HTMLElement).closest('a, button, input, label') || window.getSelection()?.toString()) return
+    open(line)
+  }
   return <>
     <div className="stk-panel-title"><h3 className="po-stage-title">{stage.name}</h3>
-      <span>{stage.complete ? 'Tipo concluído' : stage.pending > 0 ? `${qty(stage.pending)} ${stage.pending === 1 ? 'pendência' : 'pendências'}` : 'Sem pendências'}
+      <span>{stage.complete ? 'Tipo concluído' : stage.pending > 0 ? `${qty(stage.pending)} ${stage.pending === 1 ? 'pendência' : 'pendências'} de cálculo` : 'Sem pendências de cálculo'}
         {stage.generated && ' · calculado em ' + moment(stage.generated)}</span></div>
     {order.canEdit && <Parameters key={stage.section} stage={stage} order={order} run={run} />}
     <div className="stk-tools">
@@ -120,34 +136,32 @@ function StagePanel({ order, stage, edits, setEdit, run }: { order: Order; stage
         aria-label="Nome ou código do produto" placeholder="Nome ou código do produto" onChange={e => setSearch(e.target.value)} /></label>
       <StockSelect label="Filtrar produtos do tipo" value={filter} onChange={setFilter} options={filters} />
     </div>
-    <Table title={'Produtos do tipo ' + stage.name} columns={['Produto', 'Últimos 3 meses', 'Saldo', 'Necessidade (30 dias)', 'Aprovada', 'Situação', 'Ação']}>
-      {rows.slice((current - 1) * pageSize, current * pageSize).map(line => {
-        const value = quantity(line)
-        return <tr key={line.itemId}>
-          <th scope="row"><ItemName name={line.name} code={line.code} unit={line.unit} />
-            {(line.critical || line.shortage) && <span className="po-flags">{line.critical && <span className="stk-tag" data-tone="critical">Criticidade Z</span>}
-              {line.shortage && <span className="stk-tag" data-tone="risk">Ruptura em {date(line.shortage)}</span>}</span>}</th>
-          <td data-label="Últimos 3 meses"><Months line={line} months={order.historyMonths} /></td>
-          <td data-label="Saldo">{qty(line.stock)}{(line.incoming ?? 0) > 0 && <small className="stk-code">+{qty(line.incoming)} em trânsito</small>}</td>
-          <td data-label="Necessidade (30 dias)">{line.demand == null ? 'Sem base' : qty(line.demand)}</td>
-          <td data-label="Aprovada">{order.canEdit && (line.suggested ?? 0) > 0
-            ? <Input className="po-qty" type="number" min={0} step="any" inputMode="decimal" aria-label={'Quantidade aprovada de ' + line.name}
-              value={edits[line.itemId] ?? line.approved?.toString() ?? ''} onChange={e => setEdit(line.itemId, e.target.value)} />
-            : qty(line.approved)}
-            <small className="stk-code">{line.suggested == null ? 'Sem sugestão' : 'Sugerida ' + qty(line.suggested)}
-              {line.price != null && (value ?? 0) > 0 && ' · ' + brl(value! * line.price)}</small></td>
-          <td data-label="Situação">{line.status}{edits[line.itemId] !== undefined && edits[line.itemId].trim() !== '' && <small className="stk-code">Ainda não salva</small>}</td>
-          <td data-label="Ação"><ItemReview order={order} line={line} run={run} /></td>
-        </tr>
-      })}
+    <Table title={'Produtos do tipo ' + stage.name} columns={['Produto', 'Últimos 3 meses', 'Saldo', 'Necessidade (30 dias)', 'Aprovada', <span className="sr-only">Detalhes</span>]}>
+      {rows.slice((current - 1) * pageSize, current * pageSize).map(line => <tr key={line.itemId} className="po-line" data-confirmed={line.confirmed || undefined} onClick={e => onRow(e, line)}>
+        <th scope="row"><button type="button" id={'po-item-' + line.itemId} className="po-open" aria-haspopup="dialog" onClick={() => open(line)}>{line.name}</button>
+          <small className="stk-code">{line.code}{line.unit.trim() && <> · <Unit unit={line.unit} /></>}</small>
+          {(line.confirmed || line.critical || line.shortage) && <span className="po-flags">{line.confirmed && <SuggestionTag status="Aprovado" />}
+            {line.critical && <span className="stk-tag" data-tone="critical">Criticidade Z</span>}
+            {line.shortage && <span className="stk-tag" data-tone="risk">Ruptura em {date(line.shortage)}</span>}</span>}</th>
+        <td data-label="Últimos 3 meses"><Months line={line} months={order.historyMonths} /></td>
+        <td data-label="Saldo">{qty(line.stock)}{(line.incoming ?? 0) > 0 && <small className="stk-code">+{qty(line.incoming)} em trânsito</small>}</td>
+        <td data-label="Necessidade (30 dias)">{line.demand == null ? 'Sem base' : qty(line.demand)}</td>
+        <td data-label="Aprovada">{order.canEdit && (line.suggested ?? 0) > 0
+          ? <Input className="po-qty" type="number" min={0} step="any" inputMode="decimal" aria-label={'Quantidade aprovada de ' + line.name}
+            value={edits[line.itemId] ?? line.approved?.toString() ?? ''} onChange={e => setEdit(line.itemId, e.target.value)} />
+          : line.approved == null ? 'Sem sugestão' : qty(line.approved)}</td>
+        <td className="po-go"><ChevronRight size={18} aria-hidden="true" /></td>
+      </tr>)}
     </Table>
     {rows.length === 0 ? <p role="status" className="stk-empty">{lines.length === 0 ? 'Sem novidade: nada deste tipo precisa de revisão.' : 'Nenhum produto com esses filtros. Tenta tirar algum.'}</p>
       : <div className="stk-tools"><span>{qty(rows.length)} {rows.length === 1 ? 'produto' : 'produtos'} · Página {current} de {pages}</span>
         <Button variant="outline" disabled={current <= 1} onClick={() => setPage({ n: current - 1, key })}>Anterior</Button>
         <Button variant="outline" disabled={current >= pages} onClick={() => setPage({ n: current + 1, key })}>Próxima</Button></div>}
-    <footer className="po-review-foot"><div><small>Valor previsto do tipo{scope.active && ' inteiro'}</small><strong>{brl(total)}</strong></div>
+    <footer className="po-review-foot"><div><small>Valor previsto do tipo</small><strong>{brl(total)}</strong></div>
       {canApprove && !stage.complete && <Button variant="outline" onClick={() => void run(version => finishStage(order.id, stage.section, version))}>Concluir tipo</Button>}
     </footer>
+    {viewing && viewed && <ItemDialog order={order} line={viewed} ids={viewing.ids} quantity={quantity(viewed)} error={error} drafted={viewing.drafted}
+      run={run} move={move} close={() => setViewing(undefined)} />}
   </>
 }
 
@@ -156,8 +170,7 @@ function Unclassified({ order, run }: { order: Order; run: Run }) {
   const editable = order.canEdit && order.canClassify
   const [search, setSearch] = useState('')
   const term = search.trim().toLocaleLowerCase('pt-BR')
-  const shown = useScoped(order.unclassified)
-  const rows = shown.filter(i => !term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term))
+  const rows = order.unclassified.filter(i => !term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term))
   return <>
     <div className="stk-panel-title"><h3 className="po-stage-title">Produtos sem tipo</h3><span>{qty(order.unclassified.length)} {order.unclassified.length === 1 ? 'produto' : 'produtos'}</span></div>
     <p className="stk-caption">{editable ? 'Escolha o tipo: ele fica gravado no cadastro do produto e vale para o sistema inteiro. '
@@ -184,8 +197,7 @@ function SectorOrders({ order }: { order: Order }) {
   const groups = [...order.sectors.map(s => ({ key: s.code, name: s.name, code: s.code as string | null, count: order.sectorItems.filter(i => i.stocks.includes(s.code)).length })),
     ...legacy.map(name => ({ key: 'setor:' + name, name, code: null, count: order.sectorItems.filter(i => !i.stocks.length && i.sector === name).length }))]
   const inGroup = (i: Order['sectorItems'][number], key: string) => key.startsWith('setor:') ? !i.stocks.length && i.sector === key.slice(6) : i.stocks.includes(key)
-  const shown = useScoped(order.sectorItems), { active } = useProductScope()
-  const rows = shown.filter(i => (stock === 'all' || inGroup(i, stock)) &&
+  const rows = order.sectorItems.filter(i => (stock === 'all' || inGroup(i, stock)) &&
     (!term || i.name.toLocaleLowerCase('pt-BR').includes(term) || i.code.toLocaleLowerCase('pt-BR').includes(term)))
   return <>
     <div className="stk-panel-title"><h3 className="po-stage-title">Pedido dos setores</h3><span>{qty(order.sectorItems.length)} {order.sectorItems.length === 1 ? 'produto' : 'produtos'}</span></div>
@@ -206,7 +218,7 @@ function SectorOrders({ order }: { order: Order }) {
     {order.sectorItems.length === 0
       ? <p role="status" className="stk-empty">Nenhum produto marcado como pedido pelo setor. Todos os produtos entram no cálculo.
         Se algum setor faz o próprio pedido, marque os produtos dele em Configurações → Estoques.</p>
-      : rows.length === 0 ? <p role="status" className="stk-empty">{active ? 'Nenhum produto com esses filtros. Tenta tirar algum.' : 'Nenhum produto com esse nome ou código neste estoque.'}</p>
+      : rows.length === 0 ? <p role="status" className="stk-empty">Nenhum produto com esse nome ou código neste estoque.</p>
       : <Table title="Produtos pedidos pelos setores" columns={['Produto', 'Pedido por']}>
         {rows.slice(0, 50).map(item => <tr key={item.itemId}><th scope="row"><ItemName name={item.name} code={item.code} unit={item.unit} /></th>
           <td data-label="Pedido por">{item.sector}</td></tr>)}
@@ -245,8 +257,18 @@ function Summary({ order, edits }: { order: Order; edits: Record<number, string>
       {unpriced > 0 && <small>{qty(unpriced)} {unpriced === 1 ? 'produto sem preço' : 'produtos sem preço'}</small>}</div>
     <div><dt>Produtos com compra</dt><dd>{qty(buying.length)}</dd></div>
     <div><dt>Risco de ruptura</dt><dd>{qty(order.lines.filter(l => l.shortage).length)}</dd></div>
-    <div><dt>Pendências</dt><dd>{qty(pending)}</dd></div>
+    <div><dt>Pendências de cálculo</dt><dd>{qty(pending)}</dd></div>
   </dl>
+}
+
+/** Desfaz o vínculo feito com a SC errada. Refazer exige o PDF de novo, então confirma antes. */
+function Unlink({ solicitation, run }: { solicitation: LinkedSolicitation; run: (id: number) => void }) {
+  return <Dialog><DialogTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={'Desvincular a SC ' + solicitation.number}><X aria-hidden="true" /></Button></DialogTrigger>
+    <DialogContent><DialogTitle>Desvincular a SC {solicitation.number}?</DialogTitle>
+      <DialogDescription>Os produtos dela voltam a ficar pendentes nesta sugestão. A SC continua guardada e no acompanhamento das entregas.</DialogDescription>
+      <footer className="po-confirm"><DialogClose asChild><Button variant="outline">Manter vínculo</Button></DialogClose>
+        <DialogClose asChild><Button variant="destructive" onClick={() => run(solicitation.id)}>Desvincular</Button></DialogClose></footer>
+    </DialogContent></Dialog>
 }
 
 // Gravações de um pedido, uma de cada vez. A fila fica fora do componente porque a gravação feita ao sair da tela
@@ -264,6 +286,11 @@ const numeric = (edits: Record<number, string>) => Object.fromEntries(Object.ent
 const without = (edits: Record<number, string>, saved: Record<number, number>) =>
   Object.fromEntries(Object.entries(edits).filter(([k, v]) => !(k in saved) || Number(v) !== saved[Number(k)])) as Record<number, string>
 const failure = (error: unknown) => error instanceof Error ? error.message : 'O pedido não foi atualizado. Confere a conexão e tenta de novo.'
+/** Produtos com compra que já estão numa SC vinculada, sobre o total com compra. */
+function approval(order: Order) {
+  const buying = order.lines.filter(l => (l.approved ?? 0) > 0)
+  return { confirmed: buying.filter(l => l.confirmed).length, total: buying.length }
+}
 const autosaveDelay = 2000
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
@@ -363,6 +390,19 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
     }
   }, [flush])
 
+  // O vínculo não muda a versão do pedido e vale também com a revisão concluída. O erro aparece no próprio envio.
+  const link = (file: File, quotation: string) => enqueue(id, async () => {
+    await persist()
+    const before = new Set(latest.current!.solicitations.map(s => s.id))
+    const next = await linkSolicitation(id, file, quotation)
+    latest.current = next
+    setCurrent(next)
+    const added = next.solicitations.filter(s => !before.has(s.id)).map(s => s.number)
+    const { confirmed, total } = approval(next)
+    setState({ busy: false, notice: added.length === 0 ? 'Esta SC já estava vinculada. Os itens dela foram lidos de novo.'
+      : `SC ${added.join(', ')} vinculada. ${confirmed === 0 ? 'Nenhum produto desta sugestão está nela: confira se é a SC certa.' : `${confirmed} de ${plural(total, 'produto')} com aprovação.`}` })
+  })
+
   // Recarrega sem perder o que foi digitado: as quantidades voltam a ser gravadas na versão nova.
   function reload() {
     latest.current = undefined
@@ -376,7 +416,7 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
   async function approve() {
     if (await run(version => saveReview(id, version, numeric(pending.current), true))) {
       setEdits({})
-      setState({ busy: false, notice: 'Pedido aprovado. Use as quantidades aprovadas na solicitação do SOULMV.' })
+      setState({ busy: false, notice: 'Revisão concluída. Use as quantidades na SC do Soul MV e vincule o PDF dela aqui.' })
     }
   }
   const tabs = useMemo(() => order ? [...order.stages.map(s => ({ id: String(s.section), label: s.pending > 0 && !s.complete ? `${s.name} (${s.pending})` : s.name })),
@@ -384,7 +424,7 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
     { id: 'setores', label: order.sectorItems.length ? `Pedido dos setores (${order.sectorItems.length})` : 'Pedido dos setores' }] : [], [order])
 
   if (!order) return <>
-    <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
+    <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todas as sugestões</Button>
     {fetched.error ? <section className="stk-panel"><p role="alert">Falha ao abrir o pedido. {fetched.error}</p><Button onClick={fetched.retry}>Tentar novamente</Button></section>
       : <div role="status" className="po-loading"><span className="sr-only">Abrindo o pedido…</span><Skeleton className="po-sk-title" /><Skeleton className="po-sk-summary" /><Skeleton className="po-sk-table" /></div>}
   </>
@@ -392,14 +432,22 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
   // Quando a lista da aba esvazia (último produto classificado ou movido), volta para o primeiro tipo.
   const active = tabs.some(t => t.id === tab) ? tab : tabs[0]?.id ?? tab
   const stage = order.stages.find(s => String(s.section) === active)
+  const { confirmed, total } = approval(order)
   return <div className="po-order" aria-busy={state.busy}>
-    <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todos os pedidos</Button>
+    <Button type="button" variant="ghost" className="po-back" onClick={back}><ArrowLeft size={16} />Todas as sugestões</Button>
     <header className="po-order-head"><div><h2 className="po-order-title">{order.description}</h2>
-      <small>Referência {date(order.reference)} · {order.owner} · criado em {date(order.created)}{order.complete && ' · Aprovado'}</small>
+      <small>Referência {date(order.reference)} · {order.owner} · criado em {date(order.created)}{order.complete && ' · revisão concluída'}</small>
       {order.transfersCheckedAt && <small>Transferências conferidas{order.transfersCheckedBy && ' por ' + order.transfersCheckedBy} em {moment(order.transfersCheckedAt)}</small>}
-      {order.notes && <p className="po-caption">{order.notes}</p>}</div>
-      {order.complete && can('SolicitationsView') && <Button asChild variant="outline"><Link to={deliveriesHref()}><Truck size={16} aria-hidden="true" />Acompanhar entregas</Link></Button>}
-      {order.canEdit && <Button variant="outline" disabled={state.busy} onClick={() => void run(version => recalculate(order.id, version))}>Recalcular pedido</Button>}
+      {order.notes && <p className="po-caption">{order.notes}</p>}
+      <div className="po-approval"><SuggestionTag status={order.status} />{total > 0 && <span>{confirmed} de {plural(total, 'produto')} na SC</span>}
+        {order.solicitations.length > 0 && <ul aria-label="SCs vinculadas">{order.solicitations.map(s => <li key={s.id}>SC {s.number}
+          {can('PurchasingEdit') && <Unlink solicitation={s} run={sc => void run(() => unlinkSolicitation(order.id, sc))} />}</li>)}</ul>}</div></div>
+      <div className="po-order-actions">
+        {order.solicitations.length > 0 && can('SolicitationsView') && <Button asChild variant="outline"><Link to={deliveriesHref()}><Truck size={16} aria-hidden="true" />Acompanhar entregas</Link></Button>}
+        {can('PurchasingEdit') && can('SolicitationsEdit') && <SolicitationUpload trigger={<Button variant="outline" disabled={state.busy}>Vincular SC</Button>} title="Vincular SC à sugestão"
+          description="Envie o PDF da SC feita no Soul MV com esta sugestão. Os produtos que estão nela ficam aprovados." submit="Ler e vincular" send={link} />}
+        {order.canEdit && <Button variant="outline" disabled={state.busy} onClick={() => void run(version => recalculate(order.id, version))}>Recalcular pedido</Button>}
+      </div>
     </header>
     <Summary order={order} edits={edits} />
     {order.mirrorBeforeTransfers && !order.complete && <p role="status" className="po-notice">O espelho em uso foi importado
@@ -417,11 +465,11 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
     {restored > 0 && dirty > 0 && <p role="status" className="po-notice">{restored === 1
       ? 'Voltou 1 quantidade digitada antes de sair desta tela. ' + (saving.status === 'failed' ? 'Ela continua guardada neste navegador.' : 'Ela é salva no pedido em instantes.')
       : `Voltaram ${restored} quantidades digitadas antes de sair desta tela. ` + (saving.status === 'failed' ? 'Elas continuam guardadas neste navegador.' : 'Elas são salvas no pedido em instantes.')}</p>}
-    <p role="status" className="po-caption">{state.busy ? 'Salvando e recalculando…' : state.notice}</p>
+    <p role="status" className="po-caption po-state">{state.busy ? 'Salvando e recalculando…' : state.notice}</p>
     <section className="stk-panel po-review">
       <Tabs.Root value={active} onValueChange={onTab}>
         <PageTabList label="Tipos de produto do pedido" tabs={tabs} />
-        {stage && <Tabs.Content value={active}><StagePanel order={order} stage={stage} edits={edits} run={run}
+        {stage && <Tabs.Content value={active}><StagePanel order={order} stage={stage} edits={edits} run={run} error={state.error}
           setEdit={(itemId, v) => setEdits(e => ({ ...e, [itemId]: v }))} /></Tabs.Content>}
         {active === 'sem-tipo' && <Tabs.Content value="sem-tipo"><Unclassified order={order} run={run} /></Tabs.Content>}
         {active === 'setores' && <Tabs.Content value="setores"><SectorOrders order={order} /></Tabs.Content>}
@@ -434,11 +482,11 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
         {dirty > 0 && saving.status === 'failed'
           ? <Button variant="outline" disabled={state.busy} onClick={reload}>Tentar de novo</Button>
           : <Button variant="outline" disabled={!dirty || state.busy || saving.status === 'saving'} onClick={() => void flush()}>Salvar agora</Button>}
-        {can('PurchasingApprove') && <Dialog><DialogTrigger asChild><Button disabled={state.busy}>Aprovar pedido completo</Button></DialogTrigger>
-          <DialogContent><DialogTitle>Aprovar o pedido completo?</DialogTitle>
-            <DialogDescription>As quantidades aprovadas de todos os tipos serão gravadas e o pedido deixa de aceitar alterações.{dirty > 0 && ` As ${dirty} alterações ainda não salvas entram na aprovação.`}</DialogDescription>
+        {can('PurchasingApprove') && <Dialog><DialogTrigger asChild><Button disabled={state.busy}>Concluir revisão</Button></DialogTrigger>
+          <DialogContent><DialogTitle>Concluir a revisão?</DialogTitle>
+            <DialogDescription>As quantidades de todos os tipos ficam gravadas e a sugestão deixa de aceitar alterações. A SC pode ser vinculada depois.{dirty > 0 && ` As ${dirty} alterações ainda não salvas entram na conclusão.`}</DialogDescription>
             <footer className="po-confirm"><DialogClose asChild><Button variant="outline">Voltar à revisão</Button></DialogClose>
-              <DialogClose asChild><Button onClick={() => void approve()}>Aprovar pedido</Button></DialogClose></footer>
+              <DialogClose asChild><Button onClick={() => void approve()}>Concluir revisão</Button></DialogClose></footer>
           </DialogContent></Dialog>}
       </footer>}
     </section>

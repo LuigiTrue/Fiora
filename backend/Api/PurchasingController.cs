@@ -7,20 +7,23 @@ using Microsoft.EntityFrameworkCore;
 using Fiora.Data;
 using Fiora.Domain.Entities;
 using Fiora.Models.Purchasing;
+using Fiora.Services.Documents;
 using Fiora.Services.Interfaces;
 using Fiora.Services.Purchasing;
 using Fiora.Services.Replenishment;
 
 namespace Fiora.Api;
 
+/// <summary><c>Approved</c> e <c>Pending</c>: produtos com compra dentro e fora das SCs vinculadas, de onde sai <c>Status</c>.</summary>
 public sealed record OrderSummaryDto(Guid Id, string Description, DateTimeOffset Created, string Owner, bool Complete,
-    int FinishedStages, decimal? Cost, bool Partial, int Stages);
+    int FinishedStages, decimal? Cost, bool Partial, int Stages, SuggestionStatus Status, int Approved, int Pending);
 public sealed record StageDto(int Section, string Name, DateTimeOffset? Generated, bool Complete, int? Lead, decimal Safety,
     bool Percent, int Lag, int Pending, bool ServiceLevel);
 public sealed record MonthTotalDto(DateOnly Month, decimal Total, int Days, bool Partial);
+/// <summary><c>Confirmed</c>: o produto está numa SC vinculada à sugestão, ou seja, foi aprovado.</summary>
 public sealed record OrderLineDto(int ItemId, int Section, string Code, string Name, string Unit, decimal? Demand, decimal? Stock,
     decimal? Incoming, decimal? Suggested, decimal? Approved, decimal? Price, DateOnly? Shortage, bool Critical, bool Limited,
-    bool Recheck, string? Reason, decimal? BeforeAdjustment, string Status, MonthTotalDto?[] History);
+    bool Recheck, string? Reason, decimal? BeforeAdjustment, string Status, MonthTotalDto?[] History, bool Confirmed);
 /// <summary>Produto sem tipo no cadastro: fica fora do cálculo até alguém escolher um.</summary>
 public sealed record PendingItemDto(int ItemId, string Code, string Name, string Unit);
 /// <summary>Tipo de produto do cadastro. Com <c>Active</c> falso, só nomeia produtos que já o têm.</summary>
@@ -39,7 +42,7 @@ public sealed record OrderDto(Guid Id, string Description, string Owner, string 
     OrderLineDto[] Lines, PendingItemDto[] Unclassified, int WithoutNeed, SectorDto[] Sectors, SectorItemDto[] SectorItems,
     DateTimeOffset? TransfersCheckedAt, string? TransfersCheckedBy, DateTimeOffset? MirrorImportedAt, bool MirrorBeforeTransfers,
     PendingStockDto[] PendingStocks, ConfigChangeDto[] ConfigChanges,
-    OrderTypeDto[] Types, bool CanClassify);
+    OrderTypeDto[] Types, bool CanClassify, SuggestionStatus Status, LinkedSolicitation[] Solicitations);
 /// <summary>Estoque com saldo e sem papel no pedido: fica fora do saldo até ser classificado nas configurações.</summary>
 public sealed record PendingStockDto(string Code, string Name);
 
@@ -54,17 +57,18 @@ public sealed record VerifyInput(int Version, decimal? Pack, decimal Minimum, bo
     List<ConfirmedReceipt> Receipts);
 
 /// <summary>
-/// Pedido de compras: sugestão, conferência, ajuste e aprovação interna. Só para quem tem todos os estoques e tipos liberados.
+/// Pedido de compras: sugestão, conferência, ajuste, conclusão da revisão e vínculo com a SC que a aprova. Só para quem tem todos os estoques e tipos liberados.
 /// Regras em docs/intelligence/phase-04-pedido-de-compras.md.
 /// </summary>
 [ApiController, Requires(Feature.PurchasingView), CompleteAccess(Unfiltered = true), Route("api/compras/pedidos")]
 public sealed class PurchasingController(IPurchaseRequestService requests, PurchaseWorkflow workflow,
     IDbContextFactory<AppDbContext> factory) : ControllerBase
 {
+    /// <summary>Sugestões, da mais nova para a mais antiga. <paramref name="concluidos"/> separa pela conclusão da revisão.</summary>
     [HttpGet]
-    public async Task<OrderSummaryDto[]> List([FromQuery] bool concluidos = false) =>
+    public async Task<OrderSummaryDto[]> List([FromQuery] bool? concluidos = null) =>
         (await requests.ListAsync(concluidos)).Select(r => new OrderSummaryDto(r.Id, r.Description, r.Created, r.Owner,
-            r.Complete, r.Finished, r.Cost, r.Partial, r.Stages)).ToArray();
+            r.Complete, r.Finished, r.Cost, r.Partial, r.Stages, r.Status, r.Approved, r.Pending)).ToArray();
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<OrderDto>> Open(Guid id) => await Run(id, () => Task.CompletedTask);
@@ -168,6 +172,41 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
         await requests.VerifyAsync(id, input.Version, itemId, evidence, user);
     });
 
+    /// <summary>Estoque por local, últimas entradas e SCs em aberto do produto, lidos na hora.</summary>
+    [HttpGet("{id:guid}/itens/{itemId:int}/contexto"), ProducesResponseType<ItemContext>(200), ProducesResponseType<ProblemDetails>(404)]
+    public async Task<ActionResult<ItemContext>> Context(Guid id, int itemId, CancellationToken token) =>
+        await requests.ContextAsync(id, itemId, token) is { } context ? context : Problem(statusCode: 404, title: "O produto não está nesta sugestão.");
+
+    /// <summary>
+    /// Importa a SC do PDF, como em Solicitações de Compras, e a vincula à sugestão: os produtos que estão nela ficam aprovados.
+    /// Vale também depois de concluída a revisão. 422 quando o PDF não é de uma SC.
+    /// </summary>
+    [HttpPost("{id:guid}/solicitacoes"), Requires(Feature.PurchasingEdit), Requires(Feature.SolicitationsEdit)]
+    [Consumes("multipart/form-data"), RequestSizeLimit(21 * 1024 * 1024)]
+    [ProducesResponseType<OrderDto>(200), ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(422)]
+    public Task<ActionResult<OrderDto>> Link(Guid id, [FromForm] SolicitationUpload upload, [FromServices] PurchaseSolicitationService solicitations,
+        CancellationToken token) => Run(id, async () =>
+    {
+        if (upload.Pdf.Length is < 1 or > SupportingPdf.MaxBytes || Request.Form.Files.Count != 1)
+            throw new SupportingPdfException(400, "Envie um PDF de até 20 MiB.");
+        await using var data = new MemoryStream();
+        await upload.Pdf.CopyToAsync(data, token);
+        var quotation = string.IsNullOrWhiteSpace(upload.Quotation) ? null : upload.Quotation.Trim();
+        var read = await solicitations.ImportFileAsync(data.ToArray(), upload.Pdf.FileName, quotation, User.FindFirstValue(ClaimTypes.Name) ?? "", token,
+            onlySolicitation: true);
+        await requests.LinkAsync(id, read.Numbers, token);
+    });
+
+    /// <summary>Desfaz o vínculo com a SC, que continua guardada.</summary>
+    [HttpPost("{id:guid}/solicitacoes/{solicitationId:int}/exclusao"), Requires(Feature.PurchasingEdit)]
+    public Task<ActionResult<OrderDto>> Unlink(Guid id, int solicitationId, CancellationToken token) =>
+        Run(id, () => requests.UnlinkAsync(id, solicitationId, token));
+
+    /// <summary>Apaga a sugestão. SCs, entradas e o acompanhamento das entregas não mudam.</summary>
+    [HttpPost("{id:guid}/exclusao"), Requires(Feature.PurchasingEdit), ProducesResponseType(204), ProducesResponseType<ProblemDetails>(404)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken token) =>
+        await requests.DeleteAsync(id, token) ? NoContent() : Problem(statusCode: 404, title: "Sugestão não encontrada.");
+
     private const string Stale = "O pedido foi atualizado em outra sessão. Recarregue o pedido.";
 
     private async Task<ActionResult<OrderDto>> Run(Guid id, Func<Task> action)
@@ -177,6 +216,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
                 return Problem(statusCode: 404, title: "Pedido não encontrado.");
         try { await action(); }
         catch (InvalidOperationException ex) { return Problem(statusCode: 409, title: ex.Message); }
+        catch (SupportingPdfException ex) { return Problem(statusCode: ex.Status, title: ex.Message); }
         return await View(id);
     }
 
@@ -197,7 +237,7 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
         var lines = shown.Select(l => new OrderLineDto(l.ItemId, l.Section, l.Code, l.Name, l.Unit, l.Demand, l.Stock, l.Incoming,
             l.Suggested, l.Approved, l.Price, l.Shortage, l.Critical, l.Limited, l.Recheck, l.Reason, l.BeforeAdjustment,
             PurchaseWorkflow.Status(l), view.HistoryMonths.Select(m => view.Consumption.TryGetValue((l.ItemId, m), out var c)
-                ? new MonthTotalDto(m, c.Total, c.Days, c.Partial) : null).ToArray())).ToArray();
+                ? new MonthTotalDto(m, c.Total, c.Days, c.Partial) : null).ToArray(), view.ApprovedItems.Contains(l.ItemId))).ToArray();
         var unclassified = view.Lines.Where(l => l.Section == Sections.Unclassified)
             .Select(l => new PendingItemDto(l.ItemId, l.Code, l.Name, l.Unit)).ToArray();
         string StockName(string code) => view.StockNames.GetValueOrDefault(code, code);
@@ -216,6 +256,6 @@ public sealed class PurchasingController(IPurchaseRequestService requests, Purch
             view.PendingStocks.Select(s => new PendingStockDto(s.Code, s.Name)).ToArray(),
             view.ConfigChanges.Select(c => new ConfigChangeDto(c.ItemId, c.Code, c.Name, c.From, c.To, c.Stocks)).ToArray(),
             view.TypeNames.OrderBy(t => t.Key).Select(t => new OrderTypeDto(t.Key, t.Value, view.Types.Any(a => a.Id == t.Key))).ToArray(),
-            canEdit && this.Can(Feature.CatalogEdit));
+            canEdit && this.Can(Feature.CatalogEdit), view.Status, view.Solicitations.ToArray());
     }
 }

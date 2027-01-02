@@ -44,7 +44,11 @@ public sealed record EntryAnalysis(
     [property: Required] bool NumberMatches,
     [property: Required] bool CnpjMatches,
     SupportingBox? Placement,
-    string? Warning);
+    string? Warning,
+    /// <summary>Código da entrada, códigos das SCs e usuário do Soul MV, quando o comprovante os traz com rótulo.</summary>
+    string? EntryCode,
+    [property: Required] string[] Solicitations,
+    string? RegisteredBy);
 
 public sealed class SupportingPdfException(int status, string message) : Exception(message)
 {
@@ -70,6 +74,10 @@ public sealed class SupportingPdf
     private static readonly Regex EntryCnpj = Rx(@"CNPJ\s*/\s*CPF?\s*:?\s*(\d{2}\.?\d{3}\.?\d{3}\s*/?\s*\d{4}\s*-?\s*\d{2})");
     private static readonly Regex EntrySupplier = Rx(@"FORNECEDOR\s*:?\s*\d{1,9}\s+(.{2,160}?)\s+CNPJ");
     private static readonly Regex EntryTotal = Rx(@"VL\.?\s*TOTAL\s*:\s*([\d.]+,\d{2})");
+    // Rótulos do comprovante. O número não pode ser parte de uma data ("ENTRADA: 21/12/2026").
+    private static readonly Regex EntryCodeLabel = Rx(@"(?:(?:COD(?:IGO)?|CD|NR|NUM(?:ERO)?|N[°º]?)\.?\s*(?:D[AE]\s+)?ENTRADA|(?<!PELA\s)(?<!DE\s)ENTRADA\s*:)\s*:?\s*(\d{1,12})(?![\d/.,])");
+    private static readonly Regex EntrySolicitation = Rx(@"(?:SOLICITACAO|SOLIC\.?|SOL\.)\s*(?:DE\s*)?(?:COMPRAS?\s*)?(?:(?:N[°º.]?|NR\.?|NUMERO|COD(?:IGO)?\.?)\s*)?[:#-]?\s*(\d{1,10})(?![\d/.,])");
+    private static readonly Regex EntryUser = Rx(@"(?:USUARIO(?:\s+(?:DA|DE)\s+ENTRADA|\s+RESPONSAVEL)?|(?:REGISTRAD|LANCAD|DIGITAD|CADASTRAD)[OA]\s+POR)\s*:?\s*([A-Z][A-Z0-9._-]*(?:\s+[A-Z][A-Z.]*){0,7}?)(?=\s+[A-Z][A-Z./]*\s*:|\s+(?:DATA|DT|HORA|EMISSAO|EMITIDO|PAGINA|PAG|RESPONSAVEL|USUARIO|ENTRADA)\b|\s+\d|\s*$)");
     private static readonly HashSet<string> Generic = new(StringComparer.Ordinal)
     {
         "LTDA", "EPP", "ME", "EIRELI", "SA", "S/A", "S.A", "S.A.", "DE", "DA", "DO", "DOS", "DAS", "E", "EM", "COMERCIO", "COMERCIAL",
@@ -269,8 +277,13 @@ public sealed class SupportingPdf
             warning = "Não encontrei a linha \"Responsável pela entrada\". Posicione a assinatura manualmente.";
         }
         var supplier = Group(EntrySupplier, text);
+        var all = string.Join(" ", pages.Select(p => p.Text));
+        var user = Group(EntryUser, all);
         return new(pages.Count, shown, cnpjDigits.Length == 14 ? FormatCnpj(cnpjDigits) : null,
-            supplier is { Length: > 120 } ? supplier[..120] : supplier, Group(EntryTotal, text), numberMatches, cnpjMatches, box, warning);
+            supplier is { Length: > 120 } ? supplier[..120] : supplier, Group(EntryTotal, text), numberMatches, cnpjMatches, box, warning,
+            Group(EntryCodeLabel, all)?.TrimStart('0') is { Length: > 0 } code ? code : null,
+            EntrySolicitation.Matches(all).Select(m => m.Groups[1].Value.TrimStart('0')).Where(n => n.Length > 0).Distinct().Take(10).ToArray(),
+            user is { Length: > 120 } ? user[..120] : user);
     }
 
     /// <summary>Copia as páginas escolhidas, na ordem crescente, para um novo PDF.</summary>
