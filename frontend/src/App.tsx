@@ -31,7 +31,7 @@ export default function App() {
         <Route key={path} path={path} element={<ModulePage name={m.name} path={m.path} />} />))}
       <Route path={productPath + '/:codigo?'} element={<ProductPage />} />
       <Route path="/acesso-negado" element={<><p>Procure quem administra o Fiora para pedir a liberação.</p><Link to="/Home">Voltar ao início</Link></>} />
+      <Route path="*" element={<><h2>Essa página sumiu igual caneta do almoxarifado.</h2><p>Volta pro início ou segue pelo menu.</p><Link to="/Home">Voltar pro início</Link></>} />
     </Route>
-    <Route path="*" element={<main><h1>Essa página sumiu igual caneta do almoxarifado.</h1><p>O endereço pode ter mudado. Volta pro início e segue pelo menu.</p><Link to="/Home">Voltar pro início</Link></main>} />
   </Routes></SessionProvider></BrowserRouter>
 }

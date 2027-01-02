@@ -5,14 +5,15 @@ import { useSession } from '@/auth/SessionProvider'
 import { playLogoutSound } from '@/lib/errorSound'
 import { NotificationBell, NotificationsProvider, useNotifications } from './Notifications'
 import { Breadcrumb } from './Breadcrumb'
+import { crumbsOf, TrailNames, useTrail } from './Trail'
 import { Sidebar, ModuleSearch, navigation } from './Sidebar'
 import { PageHeader } from '@/components/fiora/shared'
 import { PageActionsProvider, PageActionsSlot } from './PageActions'
 import { Menu, Search, ChevronDown, LogOut } from 'lucide-react'
 import { useProfile } from '@/features/settings/preferences'
-import { filterTrail } from '@/lib/stockFilters'
+import { clearTrail } from '@/lib/trail'
 import { useStockItemsReturn } from '@/lib/useProductHref'
-import { homePage, modulesFor, pageForPath, productPath, returnTarget, stockItemsPath } from '@/modules'
+import { homePage, modulesFor, pageForPath, productPath, stockItemsPath } from '@/modules'
 import { PasswordPage } from '@/pages/PasswordPage'
 import { NoProducts } from '@/features/access/AccessNotice'
 
@@ -33,12 +34,11 @@ export function Shell() {
 function AuthenticatedShell({ user }: { user: Session }) {
   const { refresh } = useSession()
   const { notify } = useNotifications()
-  const { pathname, search: query } = useLocation()
+  const { pathname } = useLocation()
   const found = pageForPath(pathname)
   // Quem só tem as SCs vê a tela de compras com o nome delas.
   const page = { ...found, name: modulesFor(user).find(m => m.path === found.path)?.name ?? found.name }
-  const back = returnTarget(query)
-  const trail = page.path === stockItemsPath ? filterTrail(query) : undefined
+  const { trail, named } = useTrail(user.username)
   const stockItems = useStockItemsReturn()
   const [collapsed, collapse] = useState(false)
   const [mobile, open] = useState(false)
@@ -60,6 +60,7 @@ function AuthenticatedShell({ user }: { user: Session }) {
     setBusy(true)
     try {
       await logout()
+      clearTrail()
       playLogoutSound()
       await refresh()
     } catch (e) {
@@ -85,7 +86,7 @@ function AuthenticatedShell({ user }: { user: Session }) {
       />
       <div className="app-workspace" inert={mobile}>
         <header className="app-topbar">
-          <Breadcrumb path={page.path} title={home ? 'Visão geral' : page.name} back={back} trail={trail}>
+          <Breadcrumb crumbs={crumbsOf(trail, user)}>
             <button
               ref={menu}
               className="mobile-menu icon-button"
@@ -135,7 +136,9 @@ function AuthenticatedShell({ user }: { user: Session }) {
             </PageHeader>
           )}
           {user.features.length > 0 && !user.seesProducts && <NoProducts />}
-          <Outlet />
+          <TrailNames named={named}>
+            <Outlet />
+          </TrailNames>
         </main>
         <footer className="app-footer">
           <span>Fiora. Se não tá no sistema, não saiu do almoxarifado.</span>

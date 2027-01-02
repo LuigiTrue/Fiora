@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client'
 import { card as readCard, checkTask, type CardDocument, type InvoiceCardPage } from '@/api/tracking'
 import { SectionPanel } from '@/components/fiora/shared'
 import { PageActions } from '@/components/layout/PageActions'
+import { useScreenName } from '@/components/layout/Trail'
 import { Button } from '@/components/ui/button'
 import { canChoose, destination, permitted } from '@/features/capture/destination'
 import { Empty } from '@/features/home-dashboard/parts'
@@ -29,6 +30,7 @@ export function CardView({ id, edit, username }: { id: string; edit: boolean; us
   const [note, setNote] = useState('')
   const { busy, problem: failure, report, verify } = useVerification()
   const readAt = useRef(0)
+  useScreenName(page?.card.number && 'NF ' + page.card.number)
   const back = new URLSearchParams(params)
   back.delete('cartao')
 

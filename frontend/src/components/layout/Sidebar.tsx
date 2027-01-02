@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { capturePath, deliveriesPath, modulesFor, opmePath, trackingPath } from '@/modules'
+import { capturePath, deliveriesPath, homeTitle, modulesFor, opmePath, trackingPath } from '@/modules'
 import type { Session } from '@/api/client'
 import { Brand } from '@/brand/Brand'
 import { moduleIcons } from './module-icons'
@@ -26,7 +26,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 /** Só as telas que o usuário abre. `to` identifica a tela; `href` leva a aba ou os filtros. */
 export function navigation(user: Pick<Session, 'features'>) {
   return [
-    { to: '/Home', href: '/Home', name: 'Visão geral', icon: LayoutDashboard, detail: 'Estoque, consumo e o que está acabando' },
+    { to: '/Home', href: '/Home', name: homeTitle, icon: LayoutDashboard, detail: 'Estoque, consumo e o que está acabando' },
     ...modulesFor(user).map((m) => ({ to: m.path, href: m.href, name: m.name, detail: m.path, icon: moduleIcons[m.path] })),
   ]
 }

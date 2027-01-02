@@ -6,7 +6,7 @@ import { PageHeader, SectionPanel, StatCard } from '@/components/fiora/shared'
 import { unitPrice } from '@/lib/format'
 import { Quantity, Rate, Unit } from '@/components/shared/Quantity'
 import { PageBanner } from '@/components/fiora/page-banner'
-import { Breadcrumb } from '@/components/layout/Breadcrumb'
+import { Breadcrumb, type Crumb } from '@/components/layout/Breadcrumb'
 import { Sidebar, navigation, ModuleSearch } from '@/components/layout/Sidebar'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -59,6 +59,16 @@ const items = navigation({ features: ['StockView', 'AnalysisView', 'ImportsView'
 const variants = ['default', 'secondary', 'outline', 'destructive', 'ghost', 'link'] as const
 const sizes = ['xs', 'sm', 'default', 'lg', 'icon-xs', 'icon-sm', 'icon', 'icon-lg'] as const
 const options = ['Todos', 'Regular', 'Crítico']
+const path: Crumb[] = [
+  { href: '/Home', name: 'Visão geral' },
+  { href: '/Estoque/Itens?situacao=Critico&sc=sem', name: 'Itens em estoque', filters: ['Críticos', 'Sem SC aberta'] },
+  { href: '/Estoque/Produto/000123', name: 'Ampola de teste 10 mg/2 mL' },
+  { href: '/PedidoCompras', name: 'Pedidos de compras' },
+  { href: '/PedidoCompras?pedido=1', name: 'Pedido mensal de teste' },
+  { href: '/Configuracoes', name: 'Configurações' },
+]
+// No Início, com filtros, com a tela anterior e com o menu das que não cabem.
+const trails = [1, 2, 3, 6].map((stops) => path.slice(0, stops))
 const tabs = [
   { id: 'inventory', label: 'Estoque' },
   { id: 'orders', label: 'Compras' },
@@ -101,7 +111,7 @@ function Library() {
       <ModuleSearch items={items} searchOpen={search} setSearchOpen={find} />
       <div className="app-workspace" inert={mobile}>
         <header className="app-topbar">
-          <Breadcrumb title="Design System" path="/design-system">
+          <Breadcrumb crumbs={[{ href: '/Home', name: 'Visão geral' }, { href: '/design-system', name: 'Design System' }]}>
             <button className="mobile-menu icon-button" aria-label="Abrir menu" onClick={() => open(true)}>
               <Menu size={20} />
             </button>
@@ -110,6 +120,13 @@ function Library() {
         <main className="main-content">
           <PageHeader eyebrow="FIORA" title="Design System" description="Terracota · Componentes em uso" />
           <div className="grid min-w-0 grid-cols-1 gap-6">
+            <SectionPanel title="Caminho de navegação">
+              <div data-testid="breadcrumbs" className="grid min-w-0 gap-4 p-6 pt-0">
+                {trails.map((crumbs) => (
+                  <Breadcrumb key={crumbs.length} crumbs={crumbs} />
+                ))}
+              </div>
+            </SectionPanel>
             <SectionPanel title="Botões">
               <div data-testid="buttons" className="grid gap-4 p-6 pt-0">
                 <div className="flex flex-wrap gap-3">

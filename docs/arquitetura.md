@@ -62,6 +62,8 @@ A emergência simulada exigia setor, item, quantidade de 1 a 1.000.000, prazo a 
 
 A aplicação mantém `AppDbContext`, `IdentityDbContext`, Npgsql e o esquema anterior. O EF lê a configuração existente de conexão. Credenciais locais devem ser fornecidas por ambiente ou User Secrets. Diretórios de dados e relatórios não integram o build. As validações desta migração não dependem de PostgreSQL operacional. Os detalhes do modelo histórico estão em [banco de dados](historico/banco-de-dados.md).
 
+O caminho de navegação não passa pelo servidor. Ele fica em `sessionStorage` (`fiora:caminho`), por aba do navegador e por usuário, com no máximo seis endereços e os nomes das telas. Nunca inclui nome de paciente, e sair da conta apaga tudo. As regras estão em [Caminho de navegação](../frontend/DESIGN_SYSTEM.md#caminho-de-navegação).
+
 ## Captura de notas fiscais
 
 A rota React `/NotasFiscais/Captura` fica em Operações. O módulo `features/capture` concentra a abertura da nota pelo Portal ou por um PDF, as quatro etapas, as permissões locais e a gravação. `barcode.ts` e `CameraScanner.tsx` leem a chave pela câmera no navegador (BarcodeDetector ou ZXing sob demanda) pedem foco contínuo e zoom de 2× quando a câmera oferece (e repetem essas restrições ao ligar a lanterna, para a resolução não cair) e repetem a validação do dígito verificador de `PortalDanfeService.ValidateKey`; o backend continua decidindo. O cliente HTTP compartilha sessão e CSRF com as outras telas. O servidor aplica `Access.EditOperations` em `InvoiceCaptureController`.

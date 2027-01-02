@@ -1,13 +1,21 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Brand } from '@/brand/Brand'
+import { Breadcrumb, type Crumb } from '@/components/layout/Breadcrumb'
+import { homePage, homeTitle } from '@/modules'
+
+const home: Crumb = { href: homePage.path, name: homeTitle }
+const about: Crumb = { href: '/sobre', name: 'Sobre o Fiora' }
+const privacy: Crumb = { href: '/privacidade', name: 'Política de privacidade' }
 
 // Páginas abertas, sem sessão: o Google exige página inicial e política de privacidade públicas para publicar o app.
-function PublicLayout({ title, children }: { title: string; children: ReactNode }) {
+// Sem sessão não há caminho guardado: ele é sempre o da estrutura.
+function PublicLayout({ crumbs, children }: { crumbs: Crumb[]; children: ReactNode }) {
   return <main className="mx-auto grid w-full max-w-3xl min-w-0 content-start gap-6 px-5 py-10 leading-relaxed">
     <header className="grid gap-3 border-b border-border pb-5">
+      <Breadcrumb crumbs={crumbs} />
       <Link to="/sobre" className="justify-self-start"><Brand /></Link>
-      <h1 className="m-0">{title}</h1>
+      <h1 className="m-0">{crumbs[crumbs.length - 1].name}</h1>
     </header>
     {children}
     <footer className="flex flex-wrap gap-4 border-t border-border pt-5 text-sm">
@@ -19,7 +27,7 @@ function PublicLayout({ title, children }: { title: string; children: ReactNode 
 }
 
 export function AboutPage() {
-  return <PublicLayout title="Sobre o Fiora">
+  return <PublicLayout crumbs={[home, about]}>
     <p className="m-0">O Fiora é o sistema interno da equipe de suprimentos de uma unidade hospitalar: estoque, consumo, compras e acompanhamento de notas fiscais. O acesso é restrito a contas criadas pela administração da unidade.</p>
     <section className="grid gap-2">
       <h2 className="m-0">Integração com o Google Drive</h2>
@@ -30,7 +38,7 @@ export function AboutPage() {
 }
 
 export function PrivacyPage() {
-  return <PublicLayout title="Política de privacidade">
+  return <PublicLayout crumbs={[home, about, privacy]}>
     <p className="m-0 text-muted-foreground">Vigente desde dezembro de 2026.</p>
     <section className="grid gap-2">
       <h2 className="m-0">Quem usa o Fiora</h2>

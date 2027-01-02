@@ -1,6 +1,6 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { Tabs } from 'radix-ui'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
   Activity, CalendarClock, CalendarDays, CircleHelp, Coins, Database, Gauge, Clock3, PackageSearch, Receipt, SearchX, Settings2, TriangleAlert, Users,
   Warehouse,
@@ -9,6 +9,7 @@ import { useAccess } from '@/auth/SessionProvider'
 import { Quantity, Unit } from '@/components/shared/Quantity'
 import { readSheet, type ProductSheet } from '@/api/products'
 import { PageHeader, SectionPanel, StatCard } from '@/components/fiora/shared'
+import { useScreenName } from '@/components/layout/Trail'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -120,21 +121,40 @@ function Freshness({ sheet: { freshness: f, today } }: { sheet: ProductSheet }) 
   </ul>
 }
 
+function reveal() {
+  const list = document.getElementById('pd-tabs')
+  list?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  list?.querySelector<HTMLElement>('[role=tab][data-state=active]')?.focus({ preventScroll: true })
+}
+
 function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; reload: () => void; refreshing: boolean; failure?: string }) {
-  const [tab, setTab] = useState<Tab>('resumo')
+  // A aba fica em ?aba=, e a primeira sai sem parâmetro: recarregar e voltar pelo caminho caem na mesma aba.
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = tabs.find(t => t.id === params.get('aba'))?.id ?? 'resumo'
+  const setTab = (next: string) => setParams(old => {
+    const address = new URLSearchParams(old)
+    if (next === 'resumo') address.delete('aba')
+    else address.set('aba', next)
+    return address
+  }, { replace: true })
   const { product, family, highlight } = sheet
   const { can } = useAccess()
   const { pathname, search } = useLocation()
   const opened = highlight ? family.members.find(m => m.code === highlight) : undefined
+  useScreenName(opened?.name ?? product.name)
   const children = family.members.length - 1
+  const jumping = useRef(false)
   function open(next: Tab) {
+    if (next === tab) return reveal()
+    jumping.current = true
     setTab(next)
-    requestAnimationFrame(() => {
-      const list = document.getElementById('pd-tabs')
-      list?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
-      list?.querySelector<HTMLElement>('[role=tab][data-state=active]')?.focus({ preventScroll: true })
-    })
   }
+  // O endereço muda antes da aba: a rolagem e o foco esperam a aba nova estar na tela.
+  useEffect(() => {
+    if (!jumping.current) return
+    jumping.current = false
+    reveal()
+  }, [tab])
   return <div className="pd-page" aria-busy={refreshing || undefined}>
     <div className="pd-top"><ProductSearch /></div>
     <PageHeader eyebrow="FICHA DO PRODUTO" title={product.name} description={`Código ${product.code} · ${unitInfo(product.unit)?.name ?? product.unit} · ${product.type ?? 'Sem tipo'}`}>
@@ -159,7 +179,7 @@ function Sheet({ sheet, reload, refreshing, failure }: { sheet: ProductSheet; re
       <Button variant="outline" size="sm" onClick={reload}>Tentar de novo</Button></p>}
     <Kpis sheet={sheet} />
     <Rules sheet={sheet} />
-    <Tabs.Root className="pd-tabs" value={tab} onValueChange={value => setTab(value as Tab)}>
+    <Tabs.Root className="pd-tabs" value={tab} onValueChange={setTab}>
       <div id="pd-tabs"><PageTabList label="Seções da ficha do produto" tabs={tabs} /></div>
       <Tabs.Content value="resumo" className="pd-stack">
         <SectionPanel className="hd-block" title="O que pede atenção">

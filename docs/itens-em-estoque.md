@@ -44,7 +44,7 @@ Os contadores das situações, **Críticos sem SC** e **SC atrasada** consideram
 
 ## Caminho de navegação
 
-O endereço é o estado da tela. O caminho no topo mostra os filtros ligados ("Itens em estoque › Críticos · Curva A"). Ao abrir a Ficha a partir da lista, o endereço dela leva `?voltar=` com a lista filtrada, e isso continua ao pular de um produto para outro. O link do menu também mantém os filtros enquanto o usuário está na lista ou nessa Ficha. Ir para outra seção zera tudo.
+O endereço é o estado da tela. O caminho no topo mostra os filtros ligados ("Itens em estoque › Críticos · Curva A") e, depois que a pessoa abre outra tela, guarda a lista como estava: clicar em **Itens em estoque: Críticos · Curva A** volta com os mesmos filtros, mesmo depois de passar por outra seção. Ao abrir a Ficha a partir da lista, o endereço dela também leva `?voltar=` com a lista filtrada, para o link continuar certo em outra aba ou computador. O link do menu lateral mantém os filtros enquanto a pessoa está na lista ou nessa Ficha; a partir de outra seção, abre a lista sem filtro. Regras em [Caminho de navegação](../frontend/DESIGN_SYSTEM.md#caminho-de-navegação).
 
 ## Desempenho
 

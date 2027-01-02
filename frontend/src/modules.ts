@@ -1,4 +1,3 @@
-import { filterTrail } from './lib/stockFilters'
 import type { CardStatus } from './lib/invoiceCards'
 import type { Feature, Session } from './api/client'
 
@@ -49,6 +48,8 @@ export const modules = [
 /** Endereços antigos de Configurações: cada conexão tinha a própria aba. */
 export const connections = ['documents', 'trello', 'drive']
 
+/** Nome do Início no menu, no título da tela e no caminho de navegação. */
+export const homeTitle = 'Visão geral'
 export const homePage = { path: '/Home', name: 'Início', eyebrow: 'SEU CENTRO DE CONTROLE', description: 'Cada suprimento no lugar certo. Cada decisão com clareza.' } as const
 
 type Access = Pick<Session, 'features'>
@@ -59,6 +60,7 @@ function needsOf(href: string): readonly Feature[] {
   const [path, search = ''] = href.split('#')[0].split('?')
   const page = pageForPath(path), query = new URLSearchParams(search), tab = query.get('aba')
   if (page.path === productPath) return ['StockView']
+  if (page.path === purchasingPath && query.has('novo')) return ['PurchasingEdit']
   const { needs = [] } = modules.find(m => m.path === page.path) ?? {}
   if (page.path === '/StockAnalysis' && tab) return [tab === 'xyz' ? 'CriticalityView' : 'AnalysisView']
   if (page.path === '/Reposicao' && tab) return [tab === 'contagens' ? 'CountsView' : 'ReplenishmentView']
@@ -91,14 +93,13 @@ export function pageForPath(pathname: string): Page {
   if (path === '/login') return { path, name: 'Entrar' }
   if (path === '/sobre') return { path, name: 'Sobre' }
   if (path === '/privacidade') return { path, name: 'Privacidade' }
-  return { path, name: 'Página não encontrada' }
+  return { path, name: 'Página não encontrada', description: 'O endereço pode ter mudado.' }
 }
+/** Início, telas do menu e Ficha: o que dá para abrir de novo. Página não encontrada e aviso de acesso ficam de fora. */
+export const isKnownPage = ({ path }: Page) => path === homePage.path || path === productPath || modules.some(m => m.path === path)
 
-export const groups = [
-  { label: 'Estoque', paths: [stockItemsPath, '/StockAnalysis', '/DataUpdates', productPath] },
-  { label: 'Operações', paths: ['/PedidoCompras', deliveriesPath, capturePath, opmePath, trackingPath, '/Reposicao'] },
-]
-
+/** Criação de um pedido de compras, dentro da tela de compras. */
+export const newOrder = { novo: '1' }
 /** Endereço do pedido de compras aberto, com a aba escolhida. Serve de volta para Configurações. */
 export const orderHref = (id: string, tab?: string) => '/PedidoCompras?pedido=' + encodeURIComponent(id) + (tab ? '&aba=' + encodeURIComponent(tab) : '')
 /** Acompanhamento de Entregas já filtrado. */
@@ -119,17 +120,16 @@ export const productSettingsHref = (code: string, from: string) => withReturn('/
 
 /**
  * Lê o `?voltar=` de uma tela aberta a partir de outra (a Ficha aberta de Itens em estoque, o atalho para Configurações).
- * Só aceita caminhos internos conhecidos, para o link não levar para fora do Fiora. `trail` são os filtros da lista de origem.
+ * Só aceita caminhos internos conhecidos, para o link não levar para fora do Fiora.
  */
 export function returnTarget(search: string) {
   const to = new URLSearchParams(search).get('voltar')
   if (!to || !to.startsWith('/') || to.startsWith('//') || to.includes('\\')) return null
   const page = pageForPath(to.split(/[?#]/)[0])
-  if (page.path !== homePage.path && !modules.some(m => m.path === page.path) && page.path !== productPath) return null
+  if (!isKnownPage(page)) return null
   const order = page.path === '/PedidoCompras' && new URLSearchParams(to.split('?')[1] ?? '').has('pedido')
-  const trail = page.path === stockItemsPath ? filterTrail(to.split('?')[1] ?? '') : []
-  return { to, name: order ? 'Pedido de compras' : page.name, label: order ? 'Voltar ao pedido' : 'Voltar para ' + page.name, trail }
+  return { to, label: order ? 'Voltar ao pedido' : 'Voltar para ' + page.name }
 }
 
-/** Acrescenta a volta a um link interno: o destino mostra no caminho de navegação de onde o usuário veio. */
+/** Acrescenta a volta a um link interno: o destino mostra o botão de voltar, e o link aberto em outra aba sabe de onde saiu. */
 export const withReturn = (href: string, from: string) => href + (href.includes('?') ? '&' : '?') + 'voltar=' + encodeURIComponent(from)

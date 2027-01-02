@@ -20,7 +20,7 @@ import { useDraft } from '@/lib/drafts'
 import { DraftNote } from './DraftNote'
 import { OrderReview } from './OrderReview'
 import { keepScope } from '@/lib/productScope'
-import { deliveriesHref } from '@/modules'
+import { deliveriesHref, newOrder, purchasingPath } from '@/modules'
 import { Solicitations } from './Solicitations'
 import './purchasing.css'
 
@@ -141,33 +141,37 @@ function Orders({ start, open, tab, setTab }: { start: () => void; open: (id: st
 }
 
 export default function PurchasingPage() {
-  // O pedido aberto fica no endereço (?pedido=…&aba=…): o atalho para Configurações volta direto para ele.
+  // O pedido aberto fica no endereço (?pedido=…&aba=…), e a criação também (?novo=1): dá para voltar direto para eles.
   const [params, setParams] = useSearchParams()
   const { can } = useAccess()
   const id = params.get('pedido')
-  const [creating, setCreating] = useState(false)
+  const creating = !id && params.has('novo')
   const [created, setCreated] = useState<Order>()
   // Ao abrir um pedido, a aba de origem fica guardada para o botão de voltar.
   const [origin, setOrigin] = useState<Situation>('open')
-  const tab = id ? origin : situationOf(params.get('aba'), can('PurchasingView'), can('SolicitationsView'))
+  const tab = id || creating ? origin : situationOf(params.get('aba'), can('PurchasingView'), can('SolicitationsView'))
   const listParams = (situation: Situation): Record<string, string> => { const aba = situations[situation]; return aba ? { aba } : {} }
   function open(order: string, initial?: Order) {
     if (!id) setOrigin(tab)
-    setCreating(false)
     setCreated(initial)
-    setParams(keepScope(params, { pedido: order }))
+    // O pedido criado ocupa o lugar do formulário: voltar não abre outro em branco.
+    setParams(keepScope(params, { pedido: order }), { replace: creating })
+  }
+  function create() {
+    setOrigin(tab)
+    setParams(keepScope(params, newOrder))
   }
   function list() {
-    setCreating(false)
     setCreated(undefined)
     setParams(keepScope(params, listParams(origin)))
   }
   // Endereço da antiga aba Acompanhamento, que virou tela própria.
   if (!id && params.get('aba') === 'acompanhamento') return <Navigate replace to={deliveriesHref()} />
+  if (creating && !can('PurchasingEdit')) return <Navigate replace to={purchasingPath} />
   return <div className="stk-page po-page">
     {id ? <ProductScope note="Vale para as tabelas de produtos. O resumo, os totais e a aprovação continuam com o pedido inteiro."><OrderReview key={id} id={id} initial={created?.id === id ? created : undefined} back={list}
       tab={params.get('aba') ?? undefined} onTab={aba => setParams(keepScope(params, { pedido: id, aba }), { replace: true })} /></ProductScope>
-      : creating ? <CreateOrder back={() => setCreating(false)} created={order => open(order.id, order)} />
-      : <Orders tab={tab} setTab={next => setParams(keepScope(params, listParams(next)), { replace: true })} start={() => setCreating(true)} open={order => open(order)} />}
+      : creating ? <CreateOrder back={list} created={order => open(order.id, order)} />
+      : <Orders tab={tab} setTab={next => setParams(keepScope(params, listParams(next)), { replace: true })} start={create} open={order => open(order)} />}
   </div>
 }

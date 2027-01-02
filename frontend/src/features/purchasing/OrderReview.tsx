@@ -16,6 +16,7 @@ import { clearDraft, readDraft, useDraft, writeDraft } from '@/lib/drafts'
 import { useProductScope, useScoped } from '@/lib/useProductScope'
 import { useServiceRead } from '@/lib/useServiceRead'
 import { deliveriesHref, withReturn } from '@/modules'
+import { useScreenName } from '@/components/layout/Trail'
 import { stamp as moment } from '@/lib/format'
 import { DraftNote } from './DraftNote'
 import { ItemReview } from './ItemReview'
@@ -280,6 +281,7 @@ export function OrderReview({ id, initial, back, tab = '0', onTab }: { id: strin
   const fetched = useServiceRead(read, fresh)
   const [current, setCurrent] = useState<Order | undefined>(initial)
   const order = current ?? fetched.data
+  useScreenName(order?.description)
   const latest = useRef(initial)
   useEffect(() => { if (order && (!latest.current || order.version >= latest.current.version)) latest.current = order }, [order])
   const [draft] = useState(() => (username && readDraft<Record<number, string>>(username, quantitiesDraft(id))) || {})

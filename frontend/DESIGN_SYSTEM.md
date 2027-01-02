@@ -34,6 +34,19 @@ O padrão obrigatório é o de **Análise de estoque**. Monte `PageTabList` dent
 
 A lista tem fundo suave e rótulos de texto. A aba selecionada usa a superfície de cartão, texto semibold e sombra discreta. Em telas estreitas, a lista tem rolagem horizontal. Preserve a navegação por setas, o foco visível e os tokens do tema ativo. A implementação e os estilos compartilhados ficam em [PageTabList.tsx](src/components/ui/PageTabList.tsx) e [page-tabs.css](src/components/ui/page-tabs.css).
 
+## Caminho de navegação
+
+O `Shell` mostra o caminho em toda tela: as telas por onde a pessoa passou, da mais antiga à atual. Cada uma é um link para o endereço em que ela ficou, com a aba e os filtros. Nenhuma tela monta o próprio caminho. As páginas públicas (`/sobre` e `/privacidade`) usam o mesmo `Breadcrumb` com a volta ao início. Login e troca da senha provisória não têm caminho, porque ainda não há tela para voltar.
+
+- **Regras** em [trail.ts](src/lib/trail.ts). Abrir uma tela que já está no caminho volta até ela, sem repetir. Redirecionamento (`replace`) troca a última parada. O limite é de seis telas, com o Início. Passando disso, sai primeiro a mais antiga entre telas seguidas do mesmo tipo (produto a produto) e, se não houver, a mais antiga depois do Início.
+- **Onde fica.** Em `sessionStorage` (`fiora:caminho`), só no navegador, separado por aba e por usuário. Sobrevive a recarregar e some ao fechar a aba ou sair da conta. Nada vai para o servidor.
+- **Link direto.** Sem caminho guardado, ele começa pelas telas de cima: a lista em `?voltar=` ou a tela em que a atual se abre.
+- **Tela interna nova** (um pedido, um cartão, um mês): dê a ela um endereço próprio e uma linha em `screenFor`, com identificação, nome e tela de cima. Sem isso, ela conta como a tela do menu.
+- **Nome que depende dos dados** (produto, pedido, número da NF): chame `useScreenName(nome)` na tela. Nunca passe nome de paciente, porque o caminho fica guardado no navegador.
+- **Largura.** A barra mostra as duas últimas telas e a atual. As outras ficam no menu "…" (**Telas anteriores**). Com menos de 560px para o caminho, fica uma anterior. Com menos de 360px, ficam o menu e a volta para a tela anterior. Só nomes longos encurtam, com o texto inteiro em `title`.
+
+Exemplos no catálogo, seção **Caminho de navegação**.
+
 ## Indicadores e barras do painel
 
 Padrões criados para o Início e a ficha do produto, ainda em aceite. Os exemplos estão no catálogo (`/design-system`, seções de cartões, **Barras** e **Colunas**), no Início e na ficha.

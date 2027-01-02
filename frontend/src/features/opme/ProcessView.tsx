@@ -16,6 +16,7 @@ import { InvoiceStep } from './InvoiceStep'
 import { SigningStep } from './SigningStep'
 import { ProcessSkeleton } from './OpmeSkeleton'
 import { kindLabels, kinds, monthKey, monthLabel } from './names'
+import { useScreenName } from '@/components/layout/Trail'
 import { BackLink, FolderNotice, Progress, StageList, StatusTag, type Stage } from './parts'
 import { firstPending, rowsOf, type Row } from './rows'
 import type { FolderState } from './useFolder'
@@ -44,6 +45,8 @@ export function ProcessView({ username, state, root, data, id, year, month }: { 
 function Process({ username, root, row, year, month, back }: { username: string; root?: Destination; row: Row; year: number; month: number; back: string }) {
   const flow = useProcess({ root, year, month, row })
   const { process, opened, notices, elsewhere } = flow
+  // Só o número: o nome do paciente não vai para o caminho, que fica guardado no navegador.
+  useScreenName(flow.number && 'Processo da NF ' + flow.number)
   const [params, setParams] = useSearchParams()
   const [initial] = useState(() => firstPending(row.process))
   const [accepted, setAccepted] = useState(false)

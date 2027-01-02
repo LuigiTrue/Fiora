@@ -57,18 +57,45 @@
 .sidebar-collapsed .collapse-control { justify-content: center; }
 .app-workspace { margin-left: var(--sidebar-width); min-width: 0; min-height: 100vh; display: flex; flex-direction: column; }
 .app-topbar { height: 65px; background: var(--card); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 0 32px; }
-.breadcrumbs { min-width: 0; display: flex; gap: 11px; align-items: center; font-size: 13px; }
-.breadcrumb-root { color: var(--muted-foreground); }
-.breadcrumbs svg { color: var(--input); }
-.breadcrumb-back { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; color: var(--action-ink); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
-.breadcrumbs .breadcrumb-back svg { color: currentColor; flex-shrink: 0; }
-.breadcrumbs > svg { flex-shrink: 0; }
-.breadcrumb-back { min-width: 0; }
-.breadcrumb-back > span:not(.breadcrumb-trail), .breadcrumb-page { flex-shrink: 0; }
-.breadcrumb-page { display: inline-flex; align-items: center; min-height: 32px; color: var(--action-ink); text-decoration: underline; text-underline-offset: .2em; }
-/* Filtros da lista no caminho: uma linha só, com reticências. */
-.breadcrumb-trail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.breadcrumb-back .breadcrumb-trail { font-weight: 400; }
+.breadcrumbs { container-type: inline-size; flex: 1; min-width: 0; display: flex; gap: 11px; align-items: center; font-size: 13px; }
+.breadcrumbs ol { min-width: 0; display: flex; align-items: center; gap: 11px; list-style: none; margin: 0; padding: 0; }
+.breadcrumbs li { min-width: 0; display: flex; align-items: center; gap: 11px; white-space: nowrap; }
+.breadcrumbs svg { flex-shrink: 0; color: var(--input); }
+.breadcrumbs li > span, .breadcrumbs li > a > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.breadcrumbs a { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; color: var(--action-ink); text-decoration: underline; text-underline-offset: .2em; }
+.breadcrumbs a:hover { text-decoration-thickness: 2px; }
+.breadcrumbs a svg { display: none; color: currentColor; }
+.breadcrumbs :is(.breadcrumb-root, .breadcrumb-more, .icon-button, .breadcrumb-current > a) { flex-shrink: 0; }
+.breadcrumb-root a { color: var(--muted-foreground); text-decoration: none; }
+.breadcrumb-root a:hover { color: var(--action-ink); text-decoration: underline; }
+/* Sem espaço, só os nomes longos encurtam. Os curtos cedem quando os longos chegam ao mínimo: o peso alto evita cortar 1px deles. */
+.breadcrumb-stop { max-width: 300px; }
+.breadcrumbs li[data-long=true] { flex-shrink: 100000; min-width: 90px; }
+/* A barra mostra as duas últimas telas. As outras ficam no menu, e a parada no Início já é o nome do sistema. */
+.breadcrumbs :is(.breadcrumb-home, .breadcrumb-stop:not([data-back="1"], [data-back="2"]), .breadcrumb-more:is([data-stops="1"], [data-stops="2"])) { display: none; }
+/* A medida é a do próprio caminho, e não a da janela: o menu lateral recolhido abre espaço para mais uma tela. */
+@container (max-width: 560px) {
+  .breadcrumbs .breadcrumb-stop[data-back="2"] { display: none; }
+  .breadcrumbs .breadcrumb-more[data-stops="2"] { display: flex; }
+}
+/* No celular o título já está logo abaixo; o caminho mostra o menu e a volta para a tela anterior. */
+@container (max-width: 360px) {
+  .breadcrumbs ol, .breadcrumbs li { gap: 7px; }
+  .breadcrumbs li[data-long=true] { min-width: 0; }
+  .breadcrumbs :is(.breadcrumb-root, li > svg) { display: none; }
+  .breadcrumbs :is(.breadcrumb-stop[data-back="1"], .breadcrumb-more[data-stops]) { display: flex; }
+  .breadcrumbs a svg { display: block; }
+  .breadcrumbs ol:has(.breadcrumb-stop) .breadcrumb-current { display: none; }
+}
+.breadcrumb-more .icon-button[data-state=open] { background: var(--muted); color: var(--action-ink); }
+.breadcrumb-menu { z-index: 24; width: min(21rem, calc(100vw - 24px)); max-height: var(--radix-popover-content-available-height); overflow: auto; overscroll-behavior: contain; background: var(--card); border: 1px solid var(--surface-edge); border-radius: var(--radius); box-shadow: var(--floating-shadow); }
+.breadcrumb-menu ol { list-style: none; margin: 0; padding: 0; }
+.breadcrumb-menu li + li { border-top: 1px solid var(--border); }
+.breadcrumb-menu a { display: grid; align-content: center; gap: 2px; min-height: 44px; padding: 9px 14px; font-size: 13px; overflow-wrap: anywhere; }
+.breadcrumb-menu a:is(:hover, :focus-visible) { background: var(--muted); color: var(--action-ink); }
+/* Por dentro: a rolagem do menu cortaria o contorno. */
+.breadcrumb-menu a:focus-visible { outline-offset: -2px; }
+.breadcrumb-menu small { color: var(--muted-foreground); font-size: 11px; }
 .topbar-actions { display: flex; align-items: center; gap: 18px; }
 .search-trigger { background: transparent; display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--muted-foreground); }
 .search-trigger kbd { border: 1px solid var(--border); padding: 0 5px; font-size: 11px; margin-left: 18px; }
@@ -244,9 +271,7 @@
   .app-topbar { padding: 0 14px; height: 58px; }
   .breadcrumbs { gap: 7px; }
   .topbar-actions { gap: 7px; }
-  .topbar-divider, .breadcrumb-root, .breadcrumbs > svg { display: none; }
-  /* No celular o título já está no cabeçalho da página; o caminho mostra só a volta. */
-  .breadcrumbs:has(.breadcrumb-back) > [aria-current] { display: none; }
+  .topbar-divider { display: none; }
   .page-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
   .page-heading h1 { font-size: 29px; }
   .page-description { font-size: 12px; }
@@ -287,7 +312,6 @@
 .stat-card .stat-value > span[data-long=true] { font-size: 21px; }
 @media (max-width: 640px) {
   .app-sidebar:not(.mobile-open) { visibility: hidden; }
-  .app-topbar .breadcrumbs { overflow-wrap: anywhere; }
 }
 @media print {
   .app-sidebar, .topbar-actions, .app-footer { display: none; }
